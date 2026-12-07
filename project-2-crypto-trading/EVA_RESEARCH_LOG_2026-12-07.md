@@ -37,3 +37,8 @@ RPI orders are excluded from the standard book feed and must not be silently mer
 No historical synchronized BTCUSDT/SOLUSDT trade + standard L2 event archive was downloaded or audited in this run. No conditional markout, strategy backtest, walk-forward, or PnL was computed. The documented archive option applies to historical trades; it does not establish an event-complete historical L2 delta archive.
 
 H1 remains unproven: signed aggressive quote flow + book imbalance/microprice + spread/depth/volatility filter. Next gate is a real, bounded, synchronized trade + L2 sample with coverage/sequence/time-quality audit. If historical L2 events cannot be obtained, downgrade to a separately labeled snapshot-only markout study. No profitability claim.
+
+
+## Additional archive-source probe (same run)
+A current third-party downloader repository documents public Bybit Spot daily trade CSVs at public.bybit.com/spot and daily Spot order-book snapshot/delta ZIPs at quote-saver.bycsi.com/orderbook/spot, with CRC/gzip integrity checks. This is a useful concrete lead, but it is not an exchange endorsement and the downloader's claimed coverage/availability must be verified file-by-file. Official Bybit recent-trade docs independently confirm downloadable archived historical trades, but do not by themselves prove the historical L2 archive format/coverage.
+Attempted direct directory access from the execution container for both quote-saver.bycsi.com/orderbook/spot/BTCUSDT and public.bybit.com/spot/BTCUSDT; both failed DNS resolution (`Temporary failure in name resolution`). Therefore no archive bytes, ZIP CRC, gzip CRC, coverage or trade/book synchronization were verified. This is a runtime network/DNS block, not evidence that the archives do not exist.
