@@ -68,3 +68,20 @@ F. Only after a candidate clears gross edge and execution gates should train/val
 
 ## Status
 No new market data was downloaded or backtested in this run. No PnL was computed. The major concrete research update is a literature-based downgrade of generic short-horizon microstructure trading under retail fees, plus a stricter Hyperliquid copy-trader data-integrity protocol. No strategy is validated or called profitable.
+
+
+## Additional execution and audit completed in the 08:51 run
+Fetched the current v3/v2/test files from GitHub and inspected the exact committed source. Then executed the committed v4 guard logic and its v4 test suite in a local isolated Python workspace:
+- `python -m unittest -v`: 10/10 passed.
+- `python -m py_compile eva_bybit_book_replay_guard_v4.py test_eva_bybit_book_replay_guard_v4.py`: passed.
+
+The 10 tests explicitly exercise the v4 guard itself (not just the separate snapshot adapter): finite snapshot and delta numbers, duplicate and unsorted snapshot levels, atomic rejection of malformed delta, timestamp regression quarantine, non-consecutive standard-channel update IDs, zero-size deletion, u=1 snapshot reset, and crossed-book quarantine. This closes the test-coverage gap identified above for the v3 guard's NaN comparisons and duplicate-level overwrite behavior.
+
+The v4 implementation is present in GitHub:
+- `eva_bybit_book_replay_guard_v4.py`
+- `test_eva_bybit_book_replay_guard_v4.py`
+
+This remains synthetic software validation only. It does not validate exchange captures, historical L2 archive availability, fills, markouts, or strategy returns.
+
+## Current decision
+Do not start a strategy backtest until a real timestamped market dataset is available. The next viable lower-scope experiment, if only archived trades plus sparse snapshots can be obtained, is a snapshot-only conditional markout study with explicit age/staleness strata; it must not be described as event-reconstructed L2. H1 is not yet a trading candidate.
