@@ -45,3 +45,12 @@ No historical trade+L2 dataset was downloaded or checksum-verified in this run. 
 
 ## Cost model reminder
 The 0.24% round-trip figure remains a minimum stress assumption (historically 0.10% fee + 0.02% slippage per side), not a universal or fully observed spread-inclusive cost. Actual fee tier, entry/exit spread, impact, latency, and fill uncertainty must be modeled separately. aggTrades alone cannot supply historical bid/ask, queue position, or execution certainty.
+
+
+## Additional data-access discovery (same run)
+The public Bybit Spot trade archive directory was opened successfully for BTCUSDT:
+https://public.bybit.com/spot/BTCUSDT/
+
+The directory index exposes monthly CSV.GZ files from 2022-11 through 2026-11 and daily CSV.GZ files through 2026-12-09 (the directory was viewed on 2026-12-10). This is a concrete discovery that the prior blanket DNS-block statement should be narrowed: at least the directory index is reachable from the web retrieval layer, and a daily BTC trade archive is listed. It does not prove that the compressed payload can be downloaded into the research runtime; an attempt to open/download the exact CSV.GZ payload was not successful in this run.
+
+Important: this is trades-only data. It does not provide bid/ask snapshots, queue position, or event-complete L2 history. A trade-only conditional-markout study can be prepared from it, but cannot be described as an executable L2 replay. Before any signal test, download a bounded daily BTC and SOL sample, verify gzip CRC and row schema, deduplicate by execution/trade identifiers if available, sort/validate timestamps, inspect missing intervals, and document file hashes. Do not infer the order-book spread from trade prices.
