@@ -72,3 +72,41 @@ Falsification design:
 
 ## Run outcome and limitations
 Completed source review and identified a concrete Bybit public archive API route plus a separate evidence-based funding-dislocation hypothesis. No API endpoint was successfully called; no archive was downloaded; no market dataset, conditional markout, backtest, walk-forward, holdout or PnL was computed. No strategy has passed net-of-costs OOS and forward PAPER validation. No profitability claim.
+
+
+## Additional audit performed in this execution (2026-12-12 08:45 Europe/Zagreb)
+
+Fetched and inspected the exact committed v5/v6 source and v6 test files from GitHub:
+- v5 blob SHA: `661d6fd24019dfcd0b42f1b1d7dd0cf94fe30d8a`
+- v6 blob SHA: `46bd95643827f3af2c379dcd604985aa8af03227`
+- v6 test blob SHA: `1bb5386c6edd22cf6b61c9fc6aad1d35954fa608`
+
+### New critical replay-integrity defect
+The v5 `BybitStandardBook` does not bind an instance to a symbol or depth/topic:
+- `data.s` is never read or validated;
+- `event.topic` is never read or validated.
+
+A single book instance can therefore accept a BTCUSDT snapshot and then a SOLUSDT delta, or mix messages from different depth topics for the same symbol. Sequence checks do not prove instrument/feed identity. This can silently corrupt reconstructed depth and every downstream OFI, microprice, spread or liquidity feature.
+
+Required correction before any L2 result is trusted:
+1. Bind each instance to one exact symbol and one exact topic/depth (or require explicit constructor configuration).
+2. Reject missing or mismatched symbol/topic before any mutation and quarantine the instance.
+3. Add adversarial tests: cross-symbol snapshot/delta, wrong depth topic, missing symbol, and correct snapshot recovery.
+4. Include the symbol/depth identity in every replay artifact and feature row.
+
+### Official protocol cross-check
+Opened the official Bybit standard order-book documentation:
+https://bybit-exchange.github.io/docs/v5/websocket/public/orderbook
+
+It confirms Spot depths 1/50/200/1000 with documented push intervals 10/20/100/200 ms; snapshots replace local state; delta size zero deletes a level; u=1 denotes a restart snapshot; seq compares timing across depth feeds; cts is matching-engine time and correlates with public trade T; standard stream excludes RPI orders.
+
+Also rechecked the separate full-depth protocol:
+https://bybit-exchange.github.io/docs/v5/websocket/public/full-ob
+
+Full-depth is delta-only and requires REST snapshot/buffer bootstrap, consecutive u handling, and reset/re-sync logic. Do not apply those continuity rules blindly to the standard snapshot/delta channel.
+
+### Execution status
+Attempted to retrieve raw source from raw.githubusercontent.com in the container; DNS resolution failed. The Bybit CSV.GZ object also remained inaccessible through the web retrieval layer. v6 tests were not run in this execution. No new code patch, market-data download, replay, backtest, walk-forward, holdout or PnL is claimed.
+
+### Decision
+Do not use any existing v5/v6-derived order-book feature or strategy result until symbol + depth/topic binding is implemented and tested. Keep prior TICK fixed-TP results excluded as evidence of edge. The next valid market step remains obtaining and checksum-validating actual BTC/SOL trade data; for L2, acquire a verified synchronized archive and use the hardened identity-bound replay. No positive net expectancy is established.
