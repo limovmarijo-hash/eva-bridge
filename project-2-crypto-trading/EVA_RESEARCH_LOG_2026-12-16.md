@@ -52,3 +52,11 @@ Old uptick/fixed-TP rows remain exploratory and invalid as proof of edge: short 
 
 ## Decision
 No candidate is promoted. The next meaningful milestone is a checksum-verified BTC/SOL sample and a first descriptive conditional-markout table—not another claim of profitability.
+
+
+## Additional funding-ledger audit (same research date)
+Inspected `eva_settled_funding_ledger_v1.py` and its seven-test suite. Found a limitation: v1 accepts one notional and one position sign per venue rather than per venue-symbol-settlement event. It validates `mark_price` and `interval_hours` but does not use either in the cashflow calculation. Therefore it is only correct when callers have already supplied the exact USD notional and direction for each event; it is not a contract-position ledger and cannot safely represent different BTC/SOL sizes on one venue.
+
+Added separate `eva_settled_funding_ledger_v2.py` and `test_eva_settled_funding_ledger_v2.py`. Each linear-contract event carries its own venue, symbol, settlement timestamp, funding rate, mark, side and base quantity; cashflow is `-side * quantity_base * mark_price * funding_rate`. Different venues/symbols/times remain separate. Basis PnL, collateral, liquidation and execution costs remain outside this primitive.
+
+Executed the new local deterministic suite: 9/9 passed; `py_compile` passed. This validates the arithmetic and input guards only, not exchange integration or profitability. No raw funding records or synchronized bid/ask/basis histories were obtained; no F1 replay or PnL was computed. The next F1 gate remains real per-venue funding histories, instrument specifications, settlement marks and executable quote histories, followed by basis and four-leg execution simulation.
