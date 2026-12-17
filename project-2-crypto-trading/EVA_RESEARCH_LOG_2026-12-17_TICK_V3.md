@@ -50,3 +50,18 @@ Existing uptick/fixed-TP results remain excluded from evidence of edge: prior no
 
 ## Conclusion
 A concrete software integrity improvement is implemented and locally tested. No market data or trading edge was established. PAPER/historical only.
+
+
+## Additional source-of-truth audit: Library TICK 1.4
+After locating the exact Library artifact `eva_tick_research_1_4_flow.py` (version 1, 4,755 bytes), materialized and inspected the complete source. This corrects the scope of any repository-only review: the file is in Library, not in the current GitHub project directory.
+
+Executed:
+- `python -m py_compile /mnt/data/files/eva_tick_research_1_4_flow.py`: passed.
+- `python /mnt/data/files/eva_tick_research_1_4_flow.py`: printed its two demonstration assertions as PASSED and a 0.2400% cost.
+- Adversarial runtime probes against the imported source reproduced: malformed buyer-maker string `yes` silently becomes False/aggressive buy; negative price, NaN price and zero quantity are accepted; out-of-order input causes the last list element (not latest timestamp) to become last_price.
+- The clean-boundary function only tests a local variable set to None; it does not reset or inspect a real portfolio simulator. The parameter-selection function only checks a caller-supplied dictionary and that a caller-supplied holdout_score is None; there is no data split, selection pipeline, or access control. The cost helper defaults spread_round_trip to 0.0, so its 0.24% is not spread-inclusive.
+- The function `signed_flow_features` computes signed base quantity, not quote notional. It includes events at end_ts_us; causal only if the decision is after the event is observed and execution is later.
+
+Therefore 1.4 is definitively a small helper/demo layer, not a backtest engine or a demonstrated train/test/holdout harness. Its printed “checks PASSED” are not evidence of those system-level guarantees. The earlier claims that 1.4 itself validated clean portfolio state and locked holdout were overstated. Its prior market results remain non-evidence of edge.
+
+The v3 files added in this run harden the separate v2 quote-flow feature layer. They do not retroactively fix or replace Library TICK 1.4, and they are not yet integrated with a strategy simulator.
