@@ -68,8 +68,14 @@ def parse_aggtrade_row(row: Sequence[str]) -> Trade:
     return Trade(agg_id, ts_us, _decimal(row[1]), _decimal(row[2]), flag == "true")
 
 
+@dataclass(frozen=True, init=False)
 class ValidatedTradeTape:
-    """One symbol/venue tape. Validate once before any feature queries."""
+    """One immutable symbol/venue tape. Validate once before feature queries."""
+    symbol: str
+    venue: str
+    trades: tuple[Trade, ...]
+    _timestamps: tuple[int, ...]
+
     def __init__(self, trades: Iterable[Trade], *, symbol: str, venue: str):
         if not symbol or not venue:
             raise ValueError("symbol and venue are required to prevent cross-market mixing")
@@ -81,15 +87,16 @@ class ValidatedTradeTape:
                 p = items[i - 1]
                 if t.ts_us < p.ts_us or t.agg_id <= p.agg_id:
                     raise ValueError("tape must be chronological with strictly increasing aggregate IDs")
-        self.symbol, self.venue, self.trades = symbol, venue, items
-        self._timestamps = tuple(t.ts_us for t in items)
+        object.__setattr__(self, "symbol", symbol)
+        object.__setattr__(self, "venue", venue)
+        object.__setattr__(self, "trades", items)
+        object.__setattr__(self, "_timestamps", tuple(t.ts_us for t in items))
 
     def signed_quote_flow(self, end_ts_us: int, lookback_us: int) -> dict:
         if isinstance(end_ts_us, bool) or not isinstance(end_ts_us, int) or end_ts_us <= 0:
             raise ValueError("end timestamp must be positive integer microseconds")
         if isinstance(lookback_us, bool) or not isinstance(lookback_us, int) or lookback_us <= 0:
             raise ValueError("lookback must be positive integer microseconds")
-        # bisect_right guarantees no event with ts > decision timestamp enters features.
         stop = bisect_right(self._timestamps, end_ts_us)
         start_ts = end_ts_us - lookback_us
         start = bisect_right(self._timestamps, start_ts - 1, 0, stop)
