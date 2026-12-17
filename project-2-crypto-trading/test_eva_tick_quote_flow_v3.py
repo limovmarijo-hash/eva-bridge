@@ -27,6 +27,9 @@ class V3Tests(unittest.TestCase):
         a=Trade(2,100,Decimal(100),Decimal(1),False)
         b=Trade(2,100,Decimal(100),Decimal(1),False)
         with self.assertRaises(ValueError): ValidatedTradeTape([a,b],symbol="BTCUSDT",venue="BINANCE_SPOT")
+    def test_tape_is_immutable(self):
+        tape=ValidatedTradeTape([],symbol="BTCUSDT",venue="BINANCE_SPOT")
+        with self.assertRaises((AttributeError, TypeError)): tape.symbol="SOLUSDT"
     def test_symbol_and_venue_required(self):
         with self.assertRaises(ValueError): ValidatedTradeTape([],symbol="",venue="BINANCE_SPOT")
     def test_ms_us_normalization(self):
