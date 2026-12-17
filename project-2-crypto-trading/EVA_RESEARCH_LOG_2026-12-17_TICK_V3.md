@@ -29,10 +29,10 @@ Added `eva_tick_quote_flow_v3.py` and `test_eva_tick_quote_flow_v3.py`.
 
 ## Local verification performed
 Executed from `/tmp/eva17`:
-- `python -m unittest -v`: 7 tests passed.
+- `python -m unittest -v`: 8 tests passed.
 - `python -m py_compile eva_tick_quote_flow_v3.py test_eva_tick_quote_flow_v3.py`: passed.
 
-Tests cover quote-notional sign, direct-constructor validation, exclusion of future events from the feature window, rejection of a malformed chronological tape at ingestion, duplicate IDs, required symbol/venue, and ms/us normalization. These are deterministic synthetic software tests only.
+Tests cover quote-notional sign, direct-constructor validation, exclusion of future events from the feature window, rejection of a malformed chronological tape at ingestion, duplicate IDs, required symbol/venue, tape immutability, and ms/us normalization. These are deterministic synthetic software tests only.
 
 ## Market-data and strategy status
 No raw BTCUSDT or SOLUSDT historical archive was obtained in this run. No ZIP checksum was verified, no market sample count or time coverage was established, and no conditional markout, mean-reversion, momentum, walk-forward, random-entry, buy/hold, or PAPER PnL test was performed. Therefore no new market result or profitability claim is made.
