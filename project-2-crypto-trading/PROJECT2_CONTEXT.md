@@ -84,3 +84,12 @@
 - Found a material F1 provenance difference in official APIs: Binance USD-M funding history includes the markPrice associated with each funding charge; Bybit funding history returns fundingRate and fundingRateTimestamp but no mark. Bybit separately exposes mark-price klines. A one-minute candle close aligned to the settlement timestamp is only a proxy, not a documented exact settlement mark. Thus v2's caller-supplied mark_price must carry provenance and exact/proxy quality; never silently treat a Bybit candle close as exact.
 - Official sources: Binance funding history https://developers.binance.info/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/market-data ; Bybit funding history https://bybit-exchange.github.io/docs/v5/market/history-fund-rate ; Bybit mark-price kline https://bybit-exchange.github.io/docs/v5/market/mark-kline .
 - Created EVA_RESEARCH_LOG_2026-12-17.md (commit 113b61a451c1bece6c04e821a55f53d110355172). No live API rows could be retrieved through the available web route; no dataset, checksum, join, backtest or PnL was produced. H1/M1/F1 remain unproven and separate.
+
+
+## Research run — 2026-12-17 (TICK quote-flow v3)
+- Re-audited current v2 source and found three data-contract weaknesses: direct `Trade` construction bypassed parser validation; whole-sequence validation inside an as-of query allowed future-tail validity to affect earlier queries; and the tape carried no mandatory symbol/venue identity.
+- Added `eva_tick_quote_flow_v3.py` and `test_eva_tick_quote_flow_v3.py`. Trade validates itself; Decimal values must be finite/positive; aggressor is strict bool; validated tape requires symbol+venue and checks chronology/IDs once at ingestion; as-of queries use binary search and exclude events after decision time.
+- Local synthetic tests: 7/7 passed; py_compile passed. These are software tests, not market-performance evidence.
+- No BTC/SOL historical archive or checksum obtained; no market backtest, markout, walk-forward or PnL run. No edge claim.
+- Daily detail: EVA_RESEARCH_LOG_2026-12-17_TICK_V3.md. Commit for log: 6cc62e8e5e9e45232e7ebbf689382d2aee56b170.
+- PAPER/historical only. Old uptick/fixed-TP rows remain excluded as proof of edge. Next gate is checksum-verified symbol-separated historical data, then pre-registered causal markouts and only later costed walk-forward testing.
