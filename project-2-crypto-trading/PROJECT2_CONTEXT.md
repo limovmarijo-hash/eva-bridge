@@ -93,3 +93,9 @@
 - No BTC/SOL historical archive or checksum obtained; no market backtest, markout, walk-forward or PnL run. No edge claim.
 - Daily detail: EVA_RESEARCH_LOG_2026-12-17_TICK_V3.md. Commit for log: 6cc62e8e5e9e45232e7ebbf689382d2aee56b170.
 - PAPER/historical only. Old uptick/fixed-TP rows remain excluded as proof of edge. Next gate is checksum-verified symbol-separated historical data, then pre-registered causal markouts and only later costed walk-forward testing.
+
+
+### TICK 1.4 source-of-truth correction — 2026-12-17
+- Located the exact Library artifact `eva_tick_research_1_4_flow.py` (version 1, 4,755 bytes), materialized it, and executed its demo. py_compile and demo both pass, but adversarial probes confirmed malformed aggressor flags are silently mapped to False; negative/NaN prices and zero quantities are accepted; out-of-order input makes list order determine last_price. Its clean-boundary and parameter-selection functions are toy assertions, not a simulator reset or enforced train/validation/locked-holdout pipeline. Its spread default is zero; 0.24% is not spread-inclusive. Its flow is signed base quantity, not quote notional. Thus 1.4 is a helper/demo layer, not a strategy backtest engine. Prior claims of system-level guarantees from its printed checks were overstated; all 1.4 results remain non-evidence of edge.
+- Separate v3 quote-flow feature files were added and 7/7 synthetic tests passed locally; they are not integrated into a strategy simulator and do not retroactively fix Library 1.4.
+- Detailed amendment: EVA_RESEARCH_LOG_2026-12-17_TICK_V3.md.
