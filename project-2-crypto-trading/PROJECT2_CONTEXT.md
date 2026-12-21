@@ -119,3 +119,12 @@
 - No market dataset or funding rows were downloaded, no archive checksum or coverage was verified, and no market replay/backtest/PnL was run. No edge claim. Detailed record: [EVA_RESEARCH_LOG_2026-12-20.md](./EVA_RESEARCH_LOG_2026-12-20.md).
 - Next gate: checksum-verified daily BTCUSDT/SOLUSDT USD-M aggTrades, then predeclared signed aggressive quote-notional markouts (not OFI) at 1s/5s/30s with spread/fee stress and time-matched/random controls. L2 hypotheses remain blocked without validated order-book events. F1 remains blocked on verified funding rows and complete position/fill provenance.
 - PAPER/historical only; no live orders or funded activity. No strategy declared profitable.
+
+
+## Research run — 2026-12-21 (source-of-truth re-audit)
+- Re-fetched current Project 2 context, TICK quote-flow v3 source, its eight-method unittest file, and the 2026-12-20 archive audit. Static source review only; the eight tests were not re-executed today.
+- Reconfirmed v3's timestamp-only inclusive cutoff: same-timestamp event-level decisions are not representable. Safe use requires a post-bucket decision contract with conservative latency or a trusted event sequence. Timestamp ms/us normalization remains a magnitude heuristic and must be replaced/guarded by source-specific schema and plausible date checks. Caller-supplied venue/symbol labels need an immutable archive manifest binding.
+- Opened the full Bybit Spot BTCUSDT and SOLUSDT ob200 directory listings. Both end at 2026-12-19 (not 2026-12-20). Search snippets that showed future December dates were stale/misleading and were rejected. Exact last jointly listed files are 2026-12-19 BTCUSDT/SOLUSDT ob200 ZIPs. Local HEAD attempts failed DNS; no archive bytes or checksum acquired.
+- Official Binance Public Data docs confirm daily/monthly Spot aggTrades archives, Spot microsecond timestamps from 2025-01-01, checksum files and a downloader supporting symbol/date/checksum. Exact 2026-12-20 checksum URLs were not retrievable through web and no raw data/checksum was downloaded.
+- No new market observations, markout, backtest, train/test, walk-forward or PnL run. Old uptick/fixed-TP results remain non-evidence of edge; aggTrades cannot supply historical bid/ask, queue position or executable fills. Full detail: EVA_RESEARCH_LOG_2026-12-21_SOURCE_AUDIT.md (commit 494b8eae40643b7ff9c10ff38ccd7b7b3b01172f).
+- PAPER/historical only. No live orders, funded activity or trading API keys.
