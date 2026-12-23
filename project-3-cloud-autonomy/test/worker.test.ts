@@ -45,7 +45,8 @@ class FakeStatement {
       return { meta: { changes: row ? 1 : 0 } };
     }
     if (q.startsWith("UPDATE cycles SET status='blocked'")) {
-      const [finished, code, id] = v as string[];
+      const [finished, id] = v as string[];
+      const code = q.includes("AUTONOMY_DISABLED") ? "AUTONOMY_DISABLED" : "RUNTIME_NOT_READY";
       const row = this.db.cycles.find((item) => item.id === id);
       if (row) Object.assign(row, { status: "blocked", finished_at: finished, error_code: code });
       return { meta: { changes: row ? 1 : 0 } };
