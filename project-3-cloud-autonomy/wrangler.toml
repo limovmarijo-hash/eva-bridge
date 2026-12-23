@@ -15,5 +15,6 @@ database_name = "eva-project-3"
 database_id = "REPLACE_ONLY_AFTER_USER_CONFIRMS_FREE_ACCOUNT"
 
 [vars]
+AUTONOMY_ENABLED = "false"
 MODEL_ID = "@cf/zai-org/glm-4.7-flash"
 MAX_MODEL_CALLS_PER_UTC_DAY = "4"
