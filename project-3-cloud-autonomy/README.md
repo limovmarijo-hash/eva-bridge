@@ -20,6 +20,7 @@ A daily Cron at 00:05 UTC is only a recovery trigger after the internal daily bu
 - The initial internal limit is 100 short model attempts/day; every attempt is counted before inference. This is a conservative starting cap, not a guarantee of zero cost or 24/7 AI availability.
 - Workers AI quota/billing errors create durable `QUOTA_STOP`; no paid fallback.
 - Queue retry and D1 unique trigger keys prevent repeated inference on a retried message.
+- Queue consumer is explicitly sequential (`max_concurrency=1`); messages that exhaust five retries go to a dead-letter queue.
 - `/start` and `/pause` require a bearer secret; no secret is stored in this repository.
 - No shell, browser, GitHub writes, trading, payment, messaging, or arbitrary external action.
 
