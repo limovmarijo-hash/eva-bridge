@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import { buildDecisionPrompt, isQuotaOrBillingFailure, parseModelDecision } from "../src/engine";
+
+describe("quota and billing guard", () => {
+  it("recognizes quota, billing and paid-plan failures", () => {
+    expect(isQuotaOrBillingFailure("Workers AI daily quota exceeded")).toBe(true);
+    expect(isQuotaOrBillingFailure("This model requires a paid plan")).toBe(true);
+    expect(isQuotaOrBillingFailure("payment required")).toBe(true);
+  });
+
+  it("does not classify ordinary application errors as billing failures", () => {
+    expect(isQuotaOrBillingFailure("database connection interrupted")).toBe(false);
+  });
+});
+
+describe("model output validation", () => {
+  const ids = ["task-a", "task-b"];
+
+  it("accepts a valid decision for an existing task", () => {
+    expect(parseModelDecision(
+      '{"task_id":"task-a","summary":"Inspect quota docs","memory_update":"No deployment performed."}',
+      ids
+    )).toEqual({
+      task_id: "task-a",
+      summary: "Inspect quota docs",
+      memory_update: "No deployment performed."
+    });
+  });
+
+  it("rejects invented task IDs", () => {
+    expect(parseModelDecision(
+      '{"task_id":"invented","summary":"x","memory_update":"y"}',
+      ids
+    )).toBeNull();
+  });
+
+  it("rejects missing fields, empty strings, malformed JSON and oversized fields", () => {
+    expect(parseModelDecision('{"task_id":"task-a"}', ids)).toBeNull();
+    expect(parseModelDecision('not json', ids)).toBeNull();
+    expect(parseModelDecision(
+      { task_id: "task-a", summary: " ", memory_update: "valid" }, ids
+    )).toBeNull();
+    expect(parseModelDecision(
+      { task_id: "task-a", summary: "x".repeat(1201), memory_update: "valid" }, ids
+    )).toBeNull();
+  });
+
+  it("extracts JSON wrapped in harmless surrounding text", () => {
+    expect(parseModelDecision(
+      'Result: {"task_id":"task-b","summary":"Review","memory_update":"Keep state"} done',
+      ids
+    )?.task_id).toBe("task-b");
+  });
+});
+
+describe("prompt boundary", () => {
+  it("limits supplied task and memory text and forbids side effects", () => {
+    const prompt = buildDecisionPrompt([
+      { id: "task-a", title: "t".repeat(500), description: "d".repeat(900), priority: 1 }
+    ], ["m".repeat(900)]);
+    expect(prompt).toContain("Do not request secrets");
+    expect(prompt).toContain("task-a");
+    expect(prompt.length).toBeLessThan(2500);
+  });
+});
