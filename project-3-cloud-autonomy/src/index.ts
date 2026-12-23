@@ -2,7 +2,7 @@ import { buildDecisionPrompt, isQuotaOrBillingFailure, parseModelDecision, type 
 
 interface Env {
   DB: D1Database;
-  AI: { run(model: string, input: { prompt: string; max_tokens: number }): Promise<unknown> };
+  AI: { run(model: string, input: Record<string, unknown>): Promise<unknown> };
   MODEL_ID: string;
   MAX_MODEL_CALLS_PER_UTC_DAY?: string;
 }
