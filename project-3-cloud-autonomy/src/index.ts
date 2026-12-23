@@ -43,34 +43,31 @@ async function runCycle(env: Env, triggerKey: string): Promise<string> {
 
   if ((reserve.meta?.changes ?? 0) === 0) return "DUPLICATE_IGNORED";
 
-  const state = await env.DB.prepare(
-    "SELECT value FROM meta WHERE key = 'runtime_state'"
-  ).first<{ value: string }>();
-  if (state?.value !== "READY") {
-    await env.DB.prepare(
-      "UPDATE cycles SET status='blocked', finished_at=?, error_code='RUNTIME_NOT_READY' WHERE id=?"
-    ).bind(nowIso(), id).run();
-    await logEvent(env.DB, id, "BLOCKED", "Runtime state is not READY.");
-    return "BLOCKED";
-  }
-
-  const maxCalls = Math.max(1, Math.min(8, Number(env.MAX_MODEL_CALLS_PER_UTC_DAY || "4")));
-  const today = new Date().toISOString().slice(0, 10);
-  const usage = await env.DB.prepare(
-    "SELECT COUNT(*) AS n FROM cycles WHERE substr(started_at,1,10)=? AND model_called=1"
-  ).bind(today).first<{ n: number }>();
-  if ((usage?.n ?? 0) >= maxCalls) {
-    await env.DB.prepare(
-      "UPDATE cycles SET status='quota_stop', finished_at=?, error_code='INTERNAL_DAILY_CAP' WHERE id=?"
-    ).bind(nowIso(), id).run();
-    await env.DB.prepare(
-      "UPDATE meta SET value='QUOTA_STOP', updated_at=? WHERE key='runtime_state'"
-    ).bind(nowIso()).run();
-    await logEvent(env.DB, id, "QUOTA_STOP", "Internal daily model-call cap reached; no model request made.");
-    return "QUOTA_STOP";
-  }
-
   try {
+    const state = await env.DB.prepare(
+      "SELECT value FROM meta WHERE key = 'runtime_state'"
+    ).first<{ value: string }>();
+    if (state?.value !== "READY") {
+      await env.DB.prepare(
+        "UPDATE cycles SET status='blocked', finished_at=?, error_code='RUNTIME_NOT_READY' WHERE id=?"
+      ).bind(nowIso(), id).run();
+      await logEvent(env.DB, id, "BLOCKED", "Runtime state is not READY.");
+      return "BLOCKED";
+    }
+
+    const maxCalls = Math.max(1, Math.min(8, Number(env.MAX_MODEL_CALLS_PER_UTC_DAY || "4")));
+    const today = new Date().toISOString().slice(0, 10);
+    const usage = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM cycles WHERE substr(started_at,1,10)=? AND model_called=1"
+    ).bind(today).first<{ n: number }>();
+    if ((usage?.n ?? 0) >= maxCalls) {
+      await env.DB.prepare(
+        "UPDATE cycles SET status='quota_stop', finished_at=?, error_code='INTERNAL_DAILY_CAP' WHERE id=?"
+      ).bind(nowIso(), id).run();
+      await logEvent(env.DB, id, "DAILY_CAP_REACHED", "Internal daily cap reached; no model request made. The cap resets on the next UTC day.");
+      return "DAILY_CAP_REACHED";
+    }
+
     const tasksResult = await env.DB.prepare(
       "SELECT id, title, description, priority FROM tasks WHERE status IN ('pending','active') ORDER BY priority DESC, created_at ASC LIMIT 20"
     ).all<TaskRow>();
@@ -110,11 +107,14 @@ async function runCycle(env: Env, triggerKey: string): Promise<string> {
         "UPDATE cycles SET status='completed', finished_at=?, task_id=?, summary=? WHERE id=?"
       ).bind(nowIso(), selected.id, decision.summary, id),
       env.DB.prepare(
+        "UPDATE tasks SET status=?, updated_at=? WHERE id=?"
+      ).bind(decision.task_status, nowIso(), selected.id),
+      env.DB.prepare(
         "INSERT INTO memory(created_at, cycle_id, content) VALUES(?, ?, ?)"
       ).bind(nowIso(), id, decision.memory_update),
       env.DB.prepare(
         "INSERT INTO events(created_at, cycle_id, event_type, detail) VALUES(?, ?, 'CYCLE_COMPLETED', ?)"
-      ).bind(nowIso(), id, selected.id + ": " + decision.summary)
+      ).bind(nowIso(), id, selected.id + " [" + decision.task_status + "]: " + decision.summary)
     ]);
     return "COMPLETED";
   } catch (error) {
