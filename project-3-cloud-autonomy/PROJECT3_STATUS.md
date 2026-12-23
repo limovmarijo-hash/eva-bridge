@@ -26,10 +26,11 @@ Last updated: 2026-12-23
 ## Verification completed
 
 - SQLite schema smoke test passed: schema created, three starter tasks seeded, duplicate trigger insert ignored, model-call counter incremented, memory row persisted, and task status updated.
-- Local TypeScript check passed against temporary minimal Cloudflare D1/runtime declarations. This is useful syntax/type validation, but not a substitute for checking against the published Cloudflare types package.
+- GitHub Actions TypeScript check passed using the pinned published `@cloudflare/workers-types@5.20261217.1` package.
 - Local runtime checks passed: 13 assertions covering the default-off switch, quota classifier, Workers AI JSON envelope, strict decision validation, and prompt bounds.
 - GitHub Actions run `51397809489` passed after switching CI to npm 11.21.2: 9 engine tests and TypeScript check passed.
 - GitHub Actions run `51398221361` passed: 12 tests total (9 engine tests + 3 Worker integration simulations) and TypeScript check passed.
+- GitHub Actions run `51398335691` also passed after the status update: dependency install, all 12 tests, and TypeScript check succeeded.
 - Worker integration simulation verified ten completed cycles over three simulated UTC days, durable memory carry-forward, duplicate-trigger rejection, daily-cap reset, default-off behavior, and persistent provider-quota stop.
 - The Worker integration tests use a deterministic fake D1 database and mocked AI binding. They verify application logic, not the live Cloudflare runtime or actual D1 implementation.
 - Official Cloudflare model documentation confirms the selected model ID and JSON Schema response mode. This does not confirm the user's account entitlement or free-plan billing behavior.
