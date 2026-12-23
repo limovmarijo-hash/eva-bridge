@@ -34,3 +34,5 @@ jobs:
         run: npm test
       - name: TypeScript check
         run: npm run typecheck
+      - name: Wrangler configuration and bundle dry-run (no deploy)
+        run: npm run wrangler:check
