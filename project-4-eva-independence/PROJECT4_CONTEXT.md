@@ -1,0 +1,52 @@
+# Project 4 — durable working context
+
+Updated: 2026-12-23 (Europe/Zagreb)
+
+## Mission
+Build EVA as a separate, independently hosted AI system, not dependent on ChatGPT/GPT. Portable elements include EVA's application code, operating rules, project knowledge, external memory, orchestration, adapters, and configuration. The proprietary ChatGPT/GPT model weights and internal runtime cannot simply be copied out. The independent system must use a separately available model/runtime.
+
+Long-range objective: make the software portable to a user-controlled server and eventually connect it to a physical/mobile body with perception, speech, and safe real-world action.
+
+## Project boundaries
+- Project 1: EVA self-development and continuity experiments.
+- Project 2: cryptocurrency research, PAPER only.
+- Project 3: Cloudflare activation.
+- Project 4: independent EVA application/model/runtime and future embodiment.
+Do not merge these project scopes.
+
+## User constraints
+- Do not modify the existing Windows activation automation.
+- Do not write to or merge into main as part of this work; use an isolated branch and draft PR.
+- Do not claim server deployment, model installation, test success, or independent operation without direct evidence.
+- Keep secrets out of GitHub.
+- Work autonomously on safe repository-level tasks; report only genuine external blockers.
+
+## Verified work on 2026-12-23
+- Created isolated branch: eva/project-4-independent-core-2026-12-23, based on main.
+- Added a first Python portable core using only the standard library:
+  - SQLite persistent memory and per-session conversation history.
+  - HTTP inference adapters for Ollama and OpenAI-compatible endpoints.
+  - CLI for init, remember, recall, and chat.
+  - No model-generated shell execution, autonomous self-modification, or background process.
+- Added three unit tests for memory retrieval, session isolation, and rejecting empty memories.
+- Added architecture and milestone documentation.
+- Added branch-scoped GitHub Actions workflow for Python 3.10–3.13.
+- Re-fetched all principal source files from the branch after writing them; GitHub returned content and blob SHAs.
+- Opened draft PR #1 against main. It is not merged.
+- Attempted to retrieve a workflow run for the latest push commit; GitHub returned no workflow runs. Therefore no runtime tests are yet verified as passing.
+
+## Current blockers
+1. No GitHub Actions run is visible for the branch. Possible causes include Actions disabled, workflow permissions/settings, or run not yet created; not yet diagnosed.
+2. No access in this session to the user's Windows PC, Android device, or a provisioned server. Cannot install or execute EVA there.
+3. No target host hardware specifications, deployment budget, or hosting choice is available.
+4. No inference model has been selected or benchmarked against the actual target hardware.
+5. The prototype is a foundation only; it is not yet a continuously operating autonomous agent.
+
+## Next actions
+1. Diagnose why the Project 4 workflow has no run and obtain a real test result.
+2. Add model adapter tests with mocked HTTP responses and persistence/export integrity tests.
+3. Select model candidates only after target hardware is known; compare license, RAM/VRAM, Croatian performance, context size, latency, and cost.
+4. Implement versioned memory export/import and tamper-evident append-only event records.
+5. Add a permissioned tool registry and supervised task runner.
+6. Deploy on a controlled host and prove cold start, persistence, restart recovery, and operation with ChatGPT disconnected.
+7. Only then plan robot/sensor integration, simulation, and independent safety controls.
