@@ -27,33 +27,34 @@ describe("model output validation", () => {
 
   it("accepts a valid decision for an existing task", () => {
     expect(parseModelDecision(
-      '{"task_id":"task-a","task_status":"done","summary":"Inspect quota docs","memory_update":"No deployment performed."}',
+      '{"task_id":"task-a","task_status":"done","summary":"Inspect quota docs","memory_update":"No deployment performed.","next_task":{"title":"","description":"","priority":0}}',
       ids
     )).toEqual({
       task_id: "task-a",
       task_status: "done",
       summary: "Inspect quota docs",
-      memory_update: "No deployment performed."
+      memory_update: "No deployment performed.",
+      next_task: null
     });
   });
 
   it("normalizes the Workers AI JSON response envelope", () => {
-    const payload = { task_id: "task-a", task_status: "pending", summary: "Review", memory_update: "Persist" };
+    const payload = { task_id: "task-a", task_status: "pending", summary: "Review", memory_update: "Persist", next_task: { title: "", description: "", priority: 0 } };
     expect(extractModelPayload({ response: payload })).toEqual(payload);
     expect(extractModelPayload({ response: JSON.stringify(payload) })).toBe(JSON.stringify(payload));
   });
 
   it("rejects invented task IDs, invalid states and unexpected properties", () => {
     expect(parseModelDecision(
-      '{"task_id":"invented","task_status":"done","summary":"x","memory_update":"y"}',
+      '{"task_id":"invented","task_status":"done","summary":"x","memory_update":"y","next_task":{"title":"","description":"","priority":0}}',
       ids
     )).toBeNull();
     expect(parseModelDecision(
-      '{"task_id":"task-a","task_status":"running","summary":"x","memory_update":"y"}',
+      '{"task_id":"task-a","task_status":"running","summary":"x","memory_update":"y","next_task":{"title":"","description":"","priority":0}}',
       ids
     )).toBeNull();
     expect(parseModelDecision(
-      '{"task_id":"task-a","task_status":"done","summary":"x","memory_update":"y","extra":"no"}',
+      '{"task_id":"task-a","task_status":"done","summary":"x","memory_update":"y","next_task":{"title":"","description":"","priority":0},"extra":"no"}',
       ids
     )).toBeNull();
   });
@@ -69,9 +70,21 @@ describe("model output validation", () => {
     )).toBeNull();
   });
 
+  it("accepts a bounded follow-up task only when one task remains and it is completed", () => {
+    const raw = {
+      task_id: "task-a", task_status: "done", summary: "Finished the final task.",
+      memory_update: "Prepare the next test.",
+      next_task: { title: "Test queue recovery", description: "Add a bounded test for queue retry and persisted state recovery.", priority: 75 }
+    };
+    expect(parseModelDecision(raw, ids, true)?.next_task?.title).toBe("Test queue recovery");
+    expect(parseModelDecision(raw, ids, false)).toBeNull();
+    expect(parseModelDecision({ ...raw, task_status: "pending" }, ids, true)).toBeNull();
+    expect(parseModelDecision({ ...raw, next_task: { title: "x", description: "short", priority: 101 } }, ids, true)).toBeNull();
+  });
+
   it("extracts JSON wrapped in harmless surrounding text", () => {
     expect(parseModelDecision(
-      'Result: {"task_id":"task-b","task_status":"pending","summary":"Review","memory_update":"Keep state"} done',
+      'Result: {"task_id":"task-b","task_status":"pending","summary":"Review","memory_update":"Keep state","next_task":{"title":"","description":"","priority":0}} done',
       ids
     )?.task_id).toBe("task-b");
   });
