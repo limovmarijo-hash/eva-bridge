@@ -2,36 +2,22 @@ import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import worker from "../src/index";
 
 type StoredTask = {
-  id: string;
-  title: string;
-  description: string;
-  priority: number;
-  status: "pending" | "active" | "done" | "blocked";
-  created_at: string;
+  id: string; title: string; description: string; priority: number;
+  status: "pending" | "active" | "done" | "blocked"; created_at: string;
 };
-
 type StoredCycle = {
-  id: string;
-  trigger_key: string;
-  started_at: string;
-  finished_at?: string;
-  status: string;
-  task_id?: string;
-  model_id: string;
-  model_called: number;
-  summary?: string;
-  error_code?: string;
+  id: string; trigger_key: string; started_at: string; finished_at?: string;
+  status: string; task_id?: string; model_id: string; model_called: number;
+  summary?: string; error_code?: string;
 };
 
 class FakeStatement {
   private values: unknown[] = [];
   constructor(private db: FakeD1, private sql: string) {}
-  bind(...values: unknown[]): this {
-    this.values = values;
-    return this;
-  }
+  bind(...values: unknown[]): this { this.values = values; return this; }
+
   async run<T = unknown>(): Promise<{ meta: { changes: number }; results?: T[] }> {
-    const q = this.sql.replace(/\s+/g, " ").trim();
+    const q = this.sql.replace(/\\s+/g, " ").trim();
     const v = this.values;
     if (q.startsWith("INSERT OR IGNORE INTO cycles")) {
       const [id, trigger, started, model] = v as string[];
@@ -46,7 +32,8 @@ class FakeStatement {
     }
     if (q.startsWith("UPDATE cycles SET status='blocked'")) {
       const [finished, id] = v as string[];
-      const code = q.includes("AUTONOMY_DISABLED") ? "AUTONOMY_DISABLED" : "RUNTIME_NOT_READY";
+      const code = q.includes("AUTONOMY_DISABLED") ? "AUTONOMY_DISABLED" :
+        q.includes("RUNTIME_NOT_READY") ? "RUNTIME_NOT_READY" : "NO_ELIGIBLE_TASK";
       const row = this.db.cycles.find((item) => item.id === id);
       if (row) Object.assign(row, { status: "blocked", finished_at: finished, error_code: code });
       return { meta: { changes: row ? 1 : 0 } };
@@ -100,20 +87,36 @@ class FakeStatement {
       this.db.runtimeState = "QUOTA_STOP";
       return { meta: { changes: 1 } };
     }
+    if (q.startsWith("UPDATE meta SET value='RUNNING'")) {
+      this.db.chainState = "RUNNING";
+      return { meta: { changes: 1 } };
+    }
+    if (q.startsWith("UPDATE meta SET value='PAUSED'")) {
+      this.db.chainState = "PAUSED";
+      return { meta: { changes: 1 } };
+    }
     throw new Error("Unimplemented fake SQL: " + q);
   }
+
   async first<T = unknown>(): Promise<T | null> {
-    const q = this.sql.replace(/\s+/g, " ").trim();
-    if (q.includes("SELECT value FROM meta")) return { value: this.db.runtimeState } as T;
+    const q = this.sql.replace(/\\s+/g, " ").trim();
+    if (q.includes("SELECT value FROM meta")) {
+      return { value: q.includes("chain_state") ? this.db.chainState : this.db.runtimeState } as T;
+    }
     if (q.includes("SELECT COUNT(*) AS n FROM cycles")) {
       const day = String(this.values[0]);
       const n = this.db.cycles.filter((row) => row.started_at.slice(0, 10) === day && row.model_called === 1).length;
       return { n } as T;
     }
+    if (q.includes("SELECT status FROM cycles WHERE trigger_key")) {
+      const row = this.db.cycles.find((item) => item.trigger_key === this.values[0]);
+      return row ? { status: row.status } as T : null;
+    }
     throw new Error("Unimplemented fake first SQL: " + q);
   }
+
   async all<T = unknown>(): Promise<{ results: T[] }> {
-    const q = this.sql.replace(/\s+/g, " ").trim();
+    const q = this.sql.replace(/\\s+/g, " ").trim();
     if (q.startsWith("SELECT id, title, description, priority FROM tasks")) {
       const results = this.db.tasks
         .filter((row) => row.status === "pending" || row.status === "active")
@@ -131,8 +134,9 @@ class FakeStatement {
 
 class FakeD1 {
   runtimeState = "READY";
+  chainState = "RUNNING";
   tasks: StoredTask[] = [{
-    id: "task-a", title: "Test continuity", description: "Preserve state across repeated scheduled cycles.",
+    id: "task-a", title: "Test continuity", description: "Preserve state across repeated queue-driven cycles.",
     priority: 100, status: "pending", created_at: "2026-12-23T00:00:00.000Z"
   }];
   cycles: StoredCycle[] = [];
@@ -146,105 +150,149 @@ class FakeD1 {
   }
 }
 
-function makeEnv(db: FakeD1, run: (prompt: string) => Promise<unknown>, enabled = "true") {
+class FakeQueue {
+  sent: Array<{ trigger_key: string }> = [];
+  failNext = false;
+  async send(body: { trigger_key: string }): Promise<void> {
+    if (this.failNext) { this.failNext = false; throw new Error("queue write failed"); }
+    this.sent.push(body);
+  }
+}
+
+function makeEnv(db: FakeD1, queue: FakeQueue, run: (prompt: string) => Promise<unknown>, enabled = "true", cap = "100") {
   let modelCalls = 0;
   const env = {
-    DB: db,
-    AI: {
-      run: async (_model: string, input: Record<string, unknown>) => {
-        modelCalls++;
-        return run(String(input.prompt ?? ""));
-      }
-    },
+    DB: db, CYCLE_QUEUE: queue,
+    AI: { run: async (_model: string, input: Record<string, unknown>) => {
+      modelCalls++;
+      return run(String(input.prompt ?? ""));
+    }},
     MODEL_ID: "@cf/zai-org/glm-4.7-flash",
     AUTONOMY_ENABLED: enabled,
-    MAX_MODEL_CALLS_PER_UTC_DAY: "4"
-  } as unknown as Parameters<typeof worker.scheduled>[1];
+    MAX_MODEL_CALLS_PER_UTC_DAY: cap,
+    BOOTSTRAP_SECRET: "test-secret"
+  } as unknown as Parameters<typeof worker.queue>[1];
   return { env, calls: () => modelCalls };
 }
 
-async function fire(env: Parameters<typeof worker.scheduled>[1], scheduledTime: number): Promise<string> {
-  const pending: Promise<string>[] = [];
-  await worker.scheduled(
-    { scheduledTime } as ScheduledController,
+async function deliver(env: Parameters<typeof worker.queue>[1], triggerKey: string) {
+  let acked = false;
+  let retried = false;
+  const message = {
+    id: "msg-" + triggerKey, timestamp: new Date(), body: { trigger_key: triggerKey }, attempts: 1,
+    ack: () => { acked = true; }, retry: () => { retried = true; }
+  };
+  await worker.queue(
+    { queue: "eva-project-3-cycles", messages: [message] } as unknown as MessageBatch<{ trigger_key: string }>,
     env,
-    { waitUntil: (promise: Promise<unknown>) => { pending.push(promise as Promise<string>); } } as unknown as ExecutionContext
+    {} as ExecutionContext
   );
-  return pending[0];
+  return { acked, retried };
 }
 
-describe("scheduled Worker integration simulation", () => {
+describe("queue-driven continuous Worker integration", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it("completes ten durable cycles, ignores duplicates, and resets the daily cap", async () => {
+  it("starts the next cycle immediately after each successful cycle and preserves memory", async () => {
     const db = new FakeD1();
+    const queue = new FakeQueue();
     const prompts: string[] = [];
-    const { env, calls } = makeEnv(db, async (prompt) => {
+    const { env, calls } = makeEnv(db, queue, async (prompt) => {
       prompts.push(prompt);
       return { response: {
-        task_id: "task-a",
-        task_status: "pending",
+        task_id: "task-a", task_status: "pending",
         summary: "Completed one bounded reasoning cycle.",
-        memory_update: "memory-" + (prompts.length)
+        memory_update: "memory-" + prompts.length
       }};
     });
 
-    const day1 = Date.parse("2026-12-23T00:00:00.000Z");
     vi.setSystemTime(new Date("2026-12-23T00:01:00.000Z"));
-    for (const hour of [0, 6, 12, 18]) {
-      expect(await fire(env, day1 + hour * 3600000)).toBe("COMPLETED");
+    let key = "bootstrap-first";
+    for (let n = 0; n < 10; n++) {
+      const result = await deliver(env, key);
+      expect(result.acked).toBe(true);
+      expect(result.retried).toBe(false);
+      expect(queue.sent).toHaveLength(n + 1);
+      key = queue.sent.shift()!.trigger_key;
     }
-    expect(await fire(env, day1 + 20 * 3600000)).toBe("DAILY_CAP_REACHED");
-    expect(calls()).toBe(4);
-    expect(db.runtimeState).toBe("READY");
-
-    const day2 = Date.parse("2026-12-24T00:00:00.000Z");
-    vi.setSystemTime(new Date("2026-12-24T00:01:00.000Z"));
-    for (const hour of [0, 6, 12, 18]) {
-      expect(await fire(env, day2 + hour * 3600000)).toBe("COMPLETED");
-    }
-
-    const day3 = Date.parse("2026-12-25T00:00:00.000Z");
-    vi.setSystemTime(new Date("2026-12-25T00:01:00.000Z"));
-    for (const hour of [0, 6]) {
-      expect(await fire(env, day3 + hour * 3600000)).toBe("COMPLETED");
-    }
-
     expect(calls()).toBe(10);
     expect(db.cycles.filter((row) => row.status === "completed")).toHaveLength(10);
-    expect(db.cycles.filter((row) => row.error_code === "INTERNAL_DAILY_CAP")).toHaveLength(1);
     expect(db.memory).toHaveLength(10);
     expect(db.memory[9].content).toBe("memory-10");
     expect(prompts[9]).toContain("memory-9");
-
-    expect(await fire(env, day3 + 6 * 3600000)).toBe("DUPLICATE_IGNORED");
-    expect(calls()).toBe(10);
-    expect(db.cycles).toHaveLength(11);
   });
 
-  it("does not call the model while the default-off autonomy switch is disabled", async () => {
+  it("recovers a queue publish failure without repeating model inference", async () => {
     const db = new FakeD1();
-    const { env, calls } = makeEnv(db, async () => {
-      throw new Error("The model must not be called");
-    }, "false");
-    vi.setSystemTime(new Date("2026-12-23T00:01:00.000Z"));
-    expect(await fire(env, Date.parse("2026-12-23T00:00:00.000Z"))).toBe("AUTONOMY_DISABLED");
-    expect(calls()).toBe(0);
-    expect(db.cycles[0].error_code).toBe("AUTONOMY_DISABLED");
-  });
-
-  it("durably stops after a provider quota failure and does not retry the model", async () => {
-    const db = new FakeD1();
-    const { env, calls } = makeEnv(db, async () => {
-      throw new Error("Workers AI daily quota exceeded");
-    });
-    vi.setSystemTime(new Date("2026-12-23T00:01:00.000Z"));
-    expect(await fire(env, Date.parse("2026-12-23T00:00:00.000Z"))).toBe("QUOTA_STOP");
-    expect(db.runtimeState).toBe("QUOTA_STOP");
-    vi.setSystemTime(new Date("2026-12-23T06:01:00.000Z"));
-    expect(await fire(env, Date.parse("2026-12-23T06:00:00.000Z"))).toBe("BLOCKED");
+    const queue = new FakeQueue();
+    const { env, calls } = makeEnv(db, queue, async () => ({ response: {
+      task_id: "task-a", task_status: "pending", summary: "Done", memory_update: "Persist"
+    }}));
+    queue.failNext = true;
+    const first = await deliver(env, "bootstrap-retry");
+    expect(first.retried).toBe(true);
     expect(calls()).toBe(1);
-    expect(db.cycles[1].error_code).toBe("RUNTIME_NOT_READY");
+    const retry = await deliver(env, "bootstrap-retry");
+    expect(retry.acked).toBe(true);
+    expect(calls()).toBe(1);
+    expect(queue.sent).toHaveLength(1);
+  });
+
+  it("stops at the internal daily cap and resumes through the daily recovery trigger", async () => {
+    const db = new FakeD1();
+    const queue = new FakeQueue();
+    const { env, calls } = makeEnv(db, queue, async () => ({ response: {
+      task_id: "task-a", task_status: "pending", summary: "Done", memory_update: "Persist"
+    }}), "true", "2");
+    vi.setSystemTime(new Date("2026-12-23T00:01:00.000Z"));
+    await deliver(env, "cap-cycle-1");
+    const next1 = queue.sent.shift()!.trigger_key;
+    await deliver(env, next1);
+    const next2 = queue.sent.shift()!.trigger_key;
+    await deliver(env, next2);
+    expect(calls()).toBe(2);
+    expect(queue.sent).toHaveLength(0);
+
+    const scheduled: Promise<void>[] = [];
+    await worker.scheduled(
+      { scheduledTime: Date.parse("2026-12-24T00:05:00.000Z") } as ScheduledController,
+      env
+    );
+    expect(queue.sent).toEqual([{ trigger_key: "daily_resume_2026-12-24" }]);
+  });
+
+  it("does not call the model while autonomy is disabled", async () => {
+    const db = new FakeD1();
+    const queue = new FakeQueue();
+    const { env, calls } = makeEnv(db, queue, async () => { throw new Error("must not call"); }, "false");
+    await deliver(env, "disabled-cycle");
+    expect(calls()).toBe(0);
+    expect(queue.sent).toHaveLength(0);
+  });
+
+  it("stops the chain permanently after a provider quota failure", async () => {
+    const db = new FakeD1();
+    const queue = new FakeQueue();
+    const { env, calls } = makeEnv(db, queue, async () => { throw new Error("Workers AI daily quota exceeded"); });
+    await deliver(env, "quota-cycle");
+    expect(calls()).toBe(1);
+    expect(db.runtimeState).toBe("QUOTA_STOP");
+    expect(queue.sent).toHaveLength(0);
+    await worker.scheduled({ scheduledTime: Date.parse("2026-12-24T00:05:00.000Z") } as ScheduledController, env);
+    expect(queue.sent).toHaveLength(0);
+  });
+
+  it("requires the bootstrap secret and supports explicit pause", async () => {
+    const db = new FakeD1();
+    const queue = new FakeQueue();
+    const { env } = makeEnv(db, queue, async () => ({}));
+    const denied = await worker.fetch(new Request("https://eva.invalid/start", { method: "POST" }), env);
+    expect(denied.status).toBe(401);
+    const paused = await worker.fetch(new Request("https://eva.invalid/pause", {
+      method: "POST", headers: { Authorization: "Bearer test-secret" }
+    }), env);
+    expect(paused.status).toBe(200);
+    expect(db.chainState).toBe("PAUSED");
   });
 });
