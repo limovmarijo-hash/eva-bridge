@@ -17,16 +17,6 @@ function cycleId(triggerKey: string): string {
   return "cy_" + triggerKey.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 80);
 }
 
-function extractModelText(result: unknown): unknown {
-  if (typeof result === "string") return result;
-  if (result && typeof result === "object") {
-    const obj = result as Record<string, unknown>;
-    if (typeof obj.response === "string" || (obj.response && typeof obj.response === "object")) return obj.response;
-    if (typeof obj.output === "string" || (obj.output && typeof obj.output === "object")) return obj.output;
-  }
-  return result;
-}
-
 async function logEvent(db: D1Database, cycle: string | null, type: string, detail: string): Promise<void> {
   await db.prepare(
     "INSERT INTO events(created_at, cycle_id, event_type, detail) VALUES(?, ?, ?, ?)"
