@@ -13,7 +13,8 @@ binding = "AI"
 [[d1_databases]]
 binding = "DB"
 database_name = "eva-project-3"
-database_id = "REPLACE_ONLY_AFTER_USER_CONFIRMS_FREE_ACCOUNT"
+# Replace this syntactically valid placeholder with the real D1 database ID only after Free-plan approval.
+database_id = "00000000-0000-0000-0000-000000000000"
 
 [vars]
 AUTONOMY_ENABLED = "false"
