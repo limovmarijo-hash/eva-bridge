@@ -1,7 +1,7 @@
 name = "eva-project-3-cloud-autonomy"
 main = "src/index.ts"
 compatibility_date = "2026-12-23"
-workers_dev = false
+workers_dev = true
 
 [triggers]
 # Daily recovery only after the internal free-tier budget reset; the Queue drives normal continuity.
