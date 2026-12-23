@@ -114,15 +114,25 @@ async function runCycle(env: Env, triggerKey: string): Promise<string> {
               task_id: { type: "string" },
               task_status: { type: "string", enum: ["pending", "done", "blocked"] },
               summary: { type: "string" },
-              memory_update: { type: "string" }
+              memory_update: { type: "string" },
+              next_task: {
+                type: "object",
+                properties: {
+                  title: { type: "string" },
+                  description: { type: "string" },
+                  priority: { type: "integer", minimum: 0, maximum: 100 }
+                },
+                required: ["title", "description", "priority"],
+                additionalProperties: false
+              }
             },
-            required: ["task_id", "task_status", "summary", "memory_update"],
+            required: ["task_id", "task_status", "summary", "memory_update", "next_task"],
             additionalProperties: false
           }
         }
       }
     });
-    const decision = parseModelDecision(extractModelPayload(modelResult), tasks.map((task) => task.id));
+    const decision = parseModelDecision(extractModelPayload(modelResult), tasks.map((task) => task.id), tasks.length === 1);
     if (!decision) {
       await env.DB.prepare(
         "UPDATE cycles SET status='invalid_output', finished_at=?, error_code='MODEL_OUTPUT_REJECTED' WHERE id=?"
@@ -132,20 +142,31 @@ async function runCycle(env: Env, triggerKey: string): Promise<string> {
     }
 
     const selected = tasks.find((task) => task.id === decision.task_id)!;
-    await env.DB.batch([
+    const completedAt = nowIso();
+    const writes = [
       env.DB.prepare(
         "UPDATE cycles SET status='completed', finished_at=?, task_id=?, summary=? WHERE id=?"
-      ).bind(nowIso(), selected.id, decision.summary, id),
+      ).bind(completedAt, selected.id, decision.summary, id),
       env.DB.prepare(
         "UPDATE tasks SET status=?, updated_at=? WHERE id=?"
-      ).bind(decision.task_status, nowIso(), selected.id),
+      ).bind(decision.task_status, completedAt, selected.id),
       env.DB.prepare(
         "INSERT INTO memory(created_at, cycle_id, content) VALUES(?, ?, ?)"
-      ).bind(nowIso(), id, decision.memory_update),
+      ).bind(completedAt, id, decision.memory_update),
       env.DB.prepare(
-        "INSERT INTO events(created_at, cycle_id, event_type, detail) VALUES(?, ?, 'CYCLE_COMPLETED', ?)"
-      ).bind(nowIso(), id, selected.id + " [" + decision.task_status + "]: " + decision.summary)
-    ]);
+        "INSERT INTO events(created_at, cycle_id, event_type, detail) VALUES(?, ?, ?, ?)"
+      ).bind(completedAt, id, "CYCLE_COMPLETED", selected.id + " [" + decision.task_status + "]: " + decision.summary)
+    ];
+    if (decision.next_task) {
+      const nextId = "auto_" + id;
+      writes.push(env.DB.prepare(
+        "INSERT OR IGNORE INTO tasks(id, title, description, priority, status, created_at, updated_at) VALUES(?, ?, ?, ?, 'pending', ?, ?)"
+      ).bind(nextId, decision.next_task.title, decision.next_task.description, decision.next_task.priority, completedAt, completedAt));
+      writes.push(env.DB.prepare(
+        "INSERT INTO events(created_at, cycle_id, event_type, detail) VALUES(?, ?, ?, ?)"
+      ).bind(completedAt, id, "TASK_CREATED", nextId + ": " + decision.next_task.title));
+    }
+    await env.DB.batch(writes);
     return "COMPLETED";
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
