@@ -305,6 +305,21 @@ describe("queue-driven continuous Worker integration", () => {
     const { env } = makeEnv(db, queue, async () => ({}));
     const denied = await worker.fetch(new Request("https://eva.invalid/start", { method: "POST" }), env);
     expect(denied.status).toBe(401);
+
+    db.chainState = "IDLE";
+    const started = await worker.fetch(new Request("https://eva.invalid/start", {
+      method: "POST", headers: { Authorization: "Bearer test-secret" }
+    }), env);
+    expect(started.status).toBe(202);
+    expect(db.chainState).toBe("RUNNING");
+    expect(queue.sent).toHaveLength(1);
+
+    const duplicateStart = await worker.fetch(new Request("https://eva.invalid/start", {
+      method: "POST", headers: { Authorization: "Bearer test-secret" }
+    }), env);
+    expect(duplicateStart.status).toBe(409);
+    expect(queue.sent).toHaveLength(1);
+
     const paused = await worker.fetch(new Request("https://eva.invalid/pause", {
       method: "POST", headers: { Authorization: "Bearer test-secret" }
     }), env);
