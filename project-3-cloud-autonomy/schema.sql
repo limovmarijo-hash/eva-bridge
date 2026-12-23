@@ -60,7 +60,9 @@ CREATE INDEX IF NOT EXISTS idx_memory_created_at
   ON memory(created_at);
 
 INSERT OR IGNORE INTO meta(key, value, updated_at)
-VALUES ('runtime_state', 'READY', strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+VALUES
+('runtime_state', 'READY', strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+('chain_state', 'IDLE', strftime('%Y-%m-%dT%H:%M:%fZ','now'));
 
 INSERT OR IGNORE INTO tasks
 (id, title, description, priority, status, created_at, updated_at)
