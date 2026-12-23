@@ -25,11 +25,13 @@ export default {
 export class EvaContinuity extends DurableObject {
   async load() {
     const s = await this.ctx.storage.get("state");
-    if (!s) return {schema:3,running:false,cycle_count:0,cycles_today:0,budget_day:utcDay(),last_cycle:null};
+    if (!s) return {schema:3,running:false,cycle_count:0,cycles_today:0,consecutive_failures:0,budget_day:utcDay(),last_cycle:null};
     if (s.schema !== 3 || !Number.isSafeInteger(s.cycle_count) || s.cycle_count < 0 ||
         !Number.isSafeInteger(s.cycles_today) || s.cycles_today < 0 || typeof s.budget_day !== "string") {
       throw new Error("EVA_STATE_INVALID; refusing reset");
     }
+    s.consecutive_failures ??= 0;
+    if (!Number.isSafeInteger(s.consecutive_failures) || s.consecutive_failures < 0) throw new Error("EVA_FAILURE_COUNTER_INVALID; refusing reset");
     return s;
   }
 
@@ -89,6 +91,7 @@ export class EvaContinuity extends DurableObject {
       };
       s.last_result="No AI task executed; activation-chain proof only.";
       s.last_error=null;
+      s.consecutive_failures=0;
       s.stop_reason=null;
       await this.ctx.storage.put("state",s);
 
@@ -107,11 +110,17 @@ export class EvaContinuity extends DurableObject {
         status:"failed",trigger:"previous_cycle_completed"
       };
       s.last_error=String(e).slice(0,400);
+      s.consecutive_failures += 1;
+      if (s.consecutive_failures >= 3) {
+        s.running=false;
+        s.stop_reason="three_consecutive_cycle_failures";
+        s.stopped_at=new Date().toISOString();
+      }
       await this.ctx.storage.put("state",s);
       if (s.running && s.cycles_today < MAX_CYCLES_PER_UTC_DAY) {
-        // Failure is a completed activation too; continue immediately, bounded by the daily budget.
+        // A failed activation is recorded; retry immediately, but stop after 3 consecutive failures.
         await this.ctx.storage.setAlarm(Date.now());
-      } else {
+      } else if (s.running) {
         s.running=false;
         s.stop_reason="daily_free_plan_cycle_budget_reached";
         s.stopped_at=new Date().toISOString();
