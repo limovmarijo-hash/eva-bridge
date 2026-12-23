@@ -18,7 +18,7 @@ Izgraditi internetski agentni ciklus Eve koji ne koristi Marijevo Windows račun
 ## Arhitektura v0.2 — događajno samonastavljanje ciklusa
 - **Cloudflare Worker** je izvršno okruženje i jedini AI agentni runtime.
 - **Cloudflare Queues** je primarni okidač. Jedna poruka pokrene jedan ciklus; nakon uspjeha Worker šalje sljedeću poruku. Queue automatski poziva consumer Worker. Ne postoji fiksni interval između uspješnog ciklusa i sljedećeg; novi ciklus se pokreće čim ga Queue isporuči.
-- Isti Worker je producer i consumer. Consumer je konfiguriran s batch size 1 kako se ciklusi ne bi paralelizirali kroz isti red.
+- Isti Worker je producer i consumer. Consumer je konfiguriran s batch size 1 i max_concurrency 1 kako se ciklusi ne bi paralelizirali. Poruke koje ne uspiju nakon pet pokušaja šalju se u zaseban dead-letter Queue radi dijagnostike.
 - **D1** čuva runtime_state, chain_state, zadatke, cikluse, memoriju i događaje. Jedinstveni trigger_key odbacuje ponovljenu isporuku poruke bez ponavljanja AI poziva.
 - Ako se objava sljedeće poruke ne uspije, Queue poruka se retrya. Ponovljena isporuka ponovno provjerava postojeći ciklus i nastavlja bez ponavljanja inferencea.
 - **Start/pause** endpointi zaštićeni su tajnim bearer tokenom. Start se poziva jednom za početak lanca; pause prekida slanje sljedeće poruke. Tajna se unosi kao Cloudflare Worker secret, nikad u Git ili razgovor.
@@ -35,6 +35,7 @@ Izgraditi internetski agentni ciklus Eve koji ne koristi Marijevo Windows račun
 - Maksimalno zadržavanje poruka na Free planu: 24 sata.
 - Jedan ciklus koristi približno tri queue operacije (write/read/delete); 100 ciklusa dnevno je približno 300 operacija, daleko ispod kvote. Stvarna potrošnja mora se pratiti u dashboardu.
 - Queue osigurava isporuku nakon potvrđenog zapisa, ali isporuka je barem-jednom, ne točno-jednom; zato D1 idempotentnost ostaje obvezna.
+- Cloudflare Queues po zadanim postavkama skalira consumer paralelno; zato je eksplicitni `max_concurrency=1` nužan za jedan logički EVA ciklus odjednom.
 
 ### Workers AI Free
 - 10.000 Neurons dnevno bez naknade; nakon dosezanja Free kvote zahtjevi na Free planu ne prolaze. Ne smije se prebaciti na Paid.
