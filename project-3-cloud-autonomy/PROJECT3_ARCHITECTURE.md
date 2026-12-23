@@ -61,8 +61,9 @@ Izgraditi internetski agentni ciklus Eve koji ne koristi Marijevo Windows račun
 
 ## Ograničenja sposobnosti v0.2
 - Model bira jedan od postojećih zadataka, analizira zadani tekst i sprema sažetak/memoriju.
-- Nema preglednika, proizvoljnog izvršavanja koda, shell naredbi, GitHub write pristupa, kripto naloga, poruka ili vanjskih radnji.
-- Ako nema preostalih zadataka, ciklus se zaustavlja. Samostalno generiranje novih zadataka i izvršavanje stvarnih projektnih radnji zaseban je sljedeći razvojni korak; ne smije se predstavljati kao već ostvarena sposobnost.
+- Kada ostane točno jedan aktivni zadatak i model ga označi dovršenim, smije predložiti jedan novi, strogo ograničen Project 3 follow-up zadatak. Worker validira naslov, opis, prioritet i uvjet dovršenosti prije upisa u D1.
+- Novi zadatak mora biti offline analiza, arhitektura, planiranje testova ili dokumentacija; nema preglednika, shell naredbi, vanjskih API-ja, računa, tajni ni vanjskih radnji.
+- Ako model ne predloži valjan sljedeći zadatak, lanac se zaustavlja. To je samostalno planiranje sljedećeg koraka, a ne još izvršavanje proizvoljnog koda ili GitHub izmjena.
 
 ## Faze
 ### Faza 0 — lokalni prototip
@@ -88,7 +89,7 @@ Potrebna je korisnikova pomoć samo za prijavu/otvaranje računa i provjeru Work
 - Nije provjeren stvarni model entitlement i AI neurons potrošnja na računu.
 - Queue, D1 i Worker nisu kreirani ni deployani.
 - Nema stvarnih cloud ciklusa.
-- v0.2 još uvijek radi samo s unaprijed unesenim zadacima; self-generation of tasks nije implementiran.
+- v0.2/v0.3 sada dopušta ograničeno generiranje jednog follow-up zadatka kada ostane samo jedan aktivni zadatak. Nema općeg izvršavanja alata.
 
 ## Službeni izvori
 - Workers limits: https://developers.cloudflare.com/workers/platform/limits/
