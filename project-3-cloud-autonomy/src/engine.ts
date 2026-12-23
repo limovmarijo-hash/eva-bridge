@@ -1,5 +1,6 @@
 export type ModelDecision = {
   task_id: string;
+  task_status: "pending" | "done" | "blocked";
   summary: string;
   memory_update: string;
 };
@@ -41,6 +42,7 @@ export function parseModelDecision(raw: unknown, allowedTaskIds: string[]): Mode
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const item = value as Record<string, unknown>;
   if (typeof item.task_id !== "string" || !allowedTaskIds.includes(item.task_id)) return null;
+  if (item.task_status !== "pending" && item.task_status !== "done" && item.task_status !== "blocked") return null;
   if (typeof item.summary !== "string" || typeof item.memory_update !== "string") return null;
 
   const summary = item.summary.trim();
@@ -48,7 +50,7 @@ export function parseModelDecision(raw: unknown, allowedTaskIds: string[]): Mode
   if (!summary || !memory_update) return null;
   if (summary.length > MAX_FIELD_LENGTH || memory_update.length > MAX_FIELD_LENGTH) return null;
 
-  return { task_id: item.task_id, summary, memory_update };
+  return { task_id: item.task_id, task_status: item.task_status, summary, memory_update };
 }
 
 export function buildDecisionPrompt(tasks: TaskOption[], recentMemory: string[]): string {
@@ -59,11 +61,14 @@ export function buildDecisionPrompt(tasks: TaskOption[], recentMemory: string[])
     priority: task.priority
   }));
   return [
-    "You are the planning component of EVA Project 3, a zero-cost cloud autonomy prototype.",
+    "You are the planning and reflection component of EVA Project 3, a zero-cost cloud autonomy prototype.",
     "Select exactly one task from the supplied task list. Do not invent IDs or tasks.",
+    "Work only with the supplied task descriptions and memory. You have no web browser or external tools.",
+    "Do not claim to have checked live services, executed code, deployed software, or verified facts not present in the input.",
     "Do not request secrets, make purchases, deploy software, contact people, trade, or perform external actions.",
-    "Return only JSON with string fields task_id, summary, memory_update.",
-    "summary must describe one bounded, evidence-based next step. memory_update must preserve useful state for the next cycle.",
+    "Return only JSON with string fields task_id, task_status, summary, memory_update.",
+    "task_status must be pending, done, or blocked. Use done only when the described reasoning step is actually complete; otherwise use pending.",
+    "summary must state what was reasoned from available information and any uncertainty. memory_update must preserve useful state for the next cycle.",
     "TASKS:",
     JSON.stringify(safeTasks),
     "RECENT MEMORY:",
