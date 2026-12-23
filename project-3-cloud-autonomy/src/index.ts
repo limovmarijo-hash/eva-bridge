@@ -3,7 +3,9 @@ import { buildDecisionPrompt, extractModelPayload, isAutonomyEnabled, isQuotaOrB
 interface Env {
   DB: D1Database;
   AI: { run(model: string, input: Record<string, unknown>): Promise<unknown> };
+  CYCLE_QUEUE: Queue<{ trigger_key: string }>;
   MODEL_ID: string;
+  BOOTSTRAP_SECRET?: string;
   AUTONOMY_ENABLED?: string;
   MAX_MODEL_CALLS_PER_UTC_DAY?: string;
 }
@@ -12,6 +14,17 @@ type TaskRow = TaskOption;
 
 function nowIso(): string {
   return new Date().toISOString();
+}
+
+async function nextTriggerKey(triggerKey: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(triggerKey));
+  const hex = Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return "chain_" + hex.slice(0, 40);
+}
+
+function authorized(request: Request, secret: string | undefined): boolean {
+  if (!secret) return false;
+  return request.headers.get("Authorization") === "Bearer " + secret;
 }
 
 function cycleId(triggerKey: string): string {
@@ -54,7 +67,7 @@ async function runCycle(env: Env, triggerKey: string): Promise<string> {
       return "BLOCKED";
     }
 
-    const maxCalls = Math.max(1, Math.min(8, Number(env.MAX_MODEL_CALLS_PER_UTC_DAY || "4")));
+    const maxCalls = Math.max(1, Math.min(100, Number(env.MAX_MODEL_CALLS_PER_UTC_DAY || "100")));
     const today = new Date().toISOString().slice(0, 10);
     const usage = await env.DB.prepare(
       "SELECT COUNT(*) AS n FROM cycles WHERE substr(started_at,1,10)=? AND model_called=1"
@@ -153,16 +166,90 @@ async function runCycle(env: Env, triggerKey: string): Promise<string> {
 }
 
 export default {
-  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    const key = "cron_" + new Date(controller.scheduledTime).toISOString();
-    ctx.waitUntil(runCycle(env, key));
+  async scheduled(controller: ScheduledController, env: Env): Promise<void> {
+    // Recovery only: resume a deliberately paused-by-budget chain after the UTC daily reset.
+    const chain = await env.DB.prepare("SELECT value FROM meta WHERE key='chain_state'").first<{ value: string }>();
+    const runtime = await env.DB.prepare("SELECT value FROM meta WHERE key='runtime_state'").first<{ value: string }>();
+    if (chain?.value === "RUNNING" && runtime?.value === "READY") {
+      const day = new Date(controller.scheduledTime).toISOString().slice(0, 10);
+      await env.CYCLE_QUEUE.send({ trigger_key: "daily_resume_" + day });
+    }
   },
 
-  async fetch(request: Request): Promise<Response> {
+  async queue(batch: MessageBatch<{ trigger_key: string }>, env: Env): Promise<void> {
+    for (const message of batch.messages) {
+      try {
+        const chain = await env.DB.prepare("SELECT value FROM meta WHERE key='chain_state'").first<{ value: string }>();
+        if (chain?.value !== "RUNNING") {
+          message.ack();
+          continue;
+        }
+
+        const triggerKey = message.body.trigger_key;
+        const result = await runCycle(env, triggerKey);
+        let completed = result === "COMPLETED";
+
+        // A queue delivery can be retried after the cycle committed but before its next
+        // message was published. Recover that case without repeating model inference.
+        if (result === "DUPLICATE_IGNORED") {
+          const prior = await env.DB.prepare(
+            "SELECT status FROM cycles WHERE trigger_key=?"
+          ).bind(triggerKey).first<{ status: string }>();
+          completed = prior?.status === "completed";
+        }
+
+        if (completed) {
+          const stillRunning = await env.DB.prepare(
+            "SELECT value FROM meta WHERE key='chain_state'"
+          ).first<{ value: string }>();
+          if (stillRunning?.value === "RUNNING") {
+            await env.CYCLE_QUEUE.send({ trigger_key: await nextTriggerKey(triggerKey) });
+          }
+        }
+        message.ack();
+      } catch {
+        message.retry({ delaySeconds: 30 });
+      }
+    }
+  },
+
+  async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/health") {
-      return Response.json({ service: "eva-project-3", version: "0.1.0", deploy_ready: false });
+      const chain = await env.DB.prepare("SELECT value FROM meta WHERE key='chain_state'").first<{ value: string }>();
+      const runtime = await env.DB.prepare("SELECT value FROM meta WHERE key='runtime_state'").first<{ value: string }>();
+      return Response.json({
+        service: "eva-project-3",
+        version: "0.2.0",
+        chain_state: chain?.value ?? "UNKNOWN",
+        runtime_state: runtime?.value ?? "UNKNOWN"
+      });
     }
+
+    if ((url.pathname === "/start" || url.pathname === "/pause") && request.method === "POST") {
+      if (!authorized(request, env.BOOTSTRAP_SECRET)) {
+        return new Response("Unauthorized", { status: 401 });
+      }
+      const runtime = await env.DB.prepare("SELECT value FROM meta WHERE key='runtime_state'").first<{ value: string }>();
+      if (runtime?.value !== "READY") {
+        return Response.json({ error: "Runtime is not READY; refusing to start." }, { status: 423 });
+      }
+
+      if (url.pathname === "/pause") {
+        await env.DB.prepare("UPDATE meta SET value='PAUSED', updated_at=? WHERE key='chain_state'").bind(nowIso()).run();
+        return Response.json({ chain_state: "PAUSED" });
+      }
+
+      await env.DB.prepare("UPDATE meta SET value='RUNNING', updated_at=? WHERE key='chain_state'").bind(nowIso()).run();
+      try {
+        await env.CYCLE_QUEUE.send({ trigger_key: "bootstrap_" + crypto.randomUUID() });
+      } catch {
+        await env.DB.prepare("UPDATE meta SET value='PAUSED', updated_at=? WHERE key='chain_state'").bind(nowIso()).run();
+        return Response.json({ error: "Could not enqueue the first cycle; chain paused safely." }, { status: 503 });
+      }
+      return Response.json({ chain_state: "RUNNING", message: "Initial cycle queued; successful cycles enqueue their successor." }, { status: 202 });
+    }
+
     return new Response("Not found", { status: 404 });
   }
 };
