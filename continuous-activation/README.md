@@ -1,40 +1,50 @@
 # EVA Continuous Activation — Foundation
 
-This directory is an isolated deployment candidate. It does not modify the existing Windows launcher, Task Scheduler, or the currently deployed Hello World Worker.
+This is an isolated deployment candidate. It does not modify the existing Windows launcher, Task Scheduler, or the currently deployed Hello World Worker.
 
-## What this version actually does
+## Current capability (honest scope)
 
-- Cloudflare Cron Trigger requests one scheduled cycle every 15 minutes.
-- The Worker stores a durable heartbeat and monotonically increasing cycle counter in a KV namespace.
+- Cloudflare Cron Trigger requests one cycle every 15 minutes (96 scheduled invocations/day).
+- Each cycle reads and writes one persistent KV state record and increments a counter.
 - `GET /` and `GET /health` expose the current service mode and persisted state.
-- An optional authenticated `POST /wake` can record a manually requested heartbeat when a `WAKE_TOKEN` secret is configured.
+- Optional authenticated `POST /wake` records a manually requested heartbeat when `WAKE_TOKEN` is configured.
 
-**Important:** this is a scheduler + persistence proof, not yet an autonomous AI agent. It does not call an LLM, select tasks, or claim to think between runs. That next layer must be added only after the free-usage limits and any model-inference allowance are verified. No Workers AI inference is invoked by this version.
+**This is not yet an autonomous AI agent.** It proves scheduling plus persistence only. It does not call a model, select/execute research tasks, or think between invocations.
 
-## Cost and safety posture
+## Free-plan and cost constraints
 
-- Designed for the Cloudflare Workers Free plan: 96 scheduled invocations/day and one KV write per invocation, below the published Workers Free request and KV write quotas at the time this file was prepared.
-- No paid-plan setting, billing upgrade, payment method, external API, model inference, or secret is required for the heartbeat path.
-- If the account is upgraded to a paid plan or the free quotas change, reassess before deployment.
-- KV namespace is declared without an ID so Wrangler can provision it during deployment; confirm Cloudflare's deployment preview/account plan before accepting any change.
-- Do not expose `WAKE_TOKEN` in source control. Configure it only as a Worker secret if manual wake is needed.
+Cloudflare's current published Workers Free limits include 100,000 requests/day, 5 Cron Triggers/account, and 10 ms CPU per Cron invocation. At 15-minute intervals this design uses 96 scheduled invocations/day and one Cron Trigger. Workers KV Free includes 1,000 writes/day; this design performs one write per scheduled invocation (96/day) and one read per invocation. Limits are account-wide where Cloudflare specifies them; check current account usage before deployment. If a quota is exceeded, operations fail rather than this design intentionally upgrading the account.
 
-## Deploy when ready
+Workers AI currently publishes a free allocation of 10,000 Neurons/day, but this is not unlimited and some models require a paid billing method. Model inference is deliberately excluded from this first proof. Any later model adapter must use only a model eligible on the no-billing Free plan, enforce a strict daily budget, and stop on quota/authentication errors. Never switch plans, add a payment method, or enable paid usage.
 
-From this directory, using an authenticated Cloudflare account and Wrangler:
+## Required one-time KV setup (Wrangler requires a namespace ID)
+
+The namespace is **not** auto-created by the current Wrangler configuration. Create it once in the Cloudflare dashboard under Workers & Pages > KV, or with an authenticated Wrangler CLI:
+
+```bash
+npx wrangler kv namespace create EVA_STATE
+```
+
+Copy the returned namespace ID into `wrangler.jsonc` at `kv_namespaces[0].id`, replacing `REPLACE_WITH_EVA_STATE_KV_NAMESPACE_ID`. Do not commit credentials or secrets. The namespace ID is an account resource identifier, not an API secret, but keep the deployed config aligned with the actual namespace.
+
+## Deploy and verify
+
+From this directory, with an authenticated Cloudflare account:
 
 ```bash
 npx wrangler deploy
 ```
 
-The Wrangler config is the source of truth for the Cron Trigger. After deployment, inspect the Worker in Cloudflare and verify that the trigger is listed. Wait for propagation (Cloudflare documents that Cron changes can take several minutes, up to 15 minutes), then call `/health` twice, separated by at least 15 minutes, and verify that `cycle_count` increases and `last_cycle.trigger` records the Cron expression.
+Confirm the deployment preview does not request a paid plan or billing method. Then inspect Workers & Pages > eva-continuity-core > Triggers and confirm the Cron Trigger is listed. Cloudflare notes that Cron changes can take several minutes to propagate.
 
-## Acceptance test
+Call `/health` twice, separated by at least 15 minutes. Confirm that `cycle_count` increases and `last_cycle.trigger` records the Cron expression. Confirm the KV state survives separate invocations.
 
-1. Deployment succeeds without switching to a paid plan or adding billing.
+## Acceptance criteria before adding AI
+
+1. Deployment succeeds on Workers Free without adding billing.
 2. `/health` returns `mode: heartbeat_only_no_model_inference`.
-3. After at least two scheduled windows, `cycle_count` increases by at least two.
-4. KV state survives separate invocations.
+3. At least two scheduled invocations are recorded, not merely manual HTTP requests.
+4. The counter increases across separate invocations and the persisted state is readable.
 5. Existing Windows automation remains untouched.
 
-Only after these tests pass should the next branch add a bounded task queue and model adapter. Model calls are deliberately excluded here because inference billing/free allowances must be verified independently.
+Only after these tests pass should the next isolated change add a bounded task queue and model adapter. The next agent version must select one small task per invocation, save its plan/result/checkpoint, recover safely after failure, and never describe a heartbeat as completed cognitive work.
