@@ -11,7 +11,7 @@ Last updated: 2026-12-23
 - Replaced the six-hour Cron as primary scheduler with Cloudflare Queue producer/consumer self-chaining.
 - A successful cycle publishes the deterministic successor trigger; the Queue invokes the next Worker cycle immediately after delivery.
 - A retry after a successful D1 commit checks the stored cycle status and can republish the successor without repeating AI inference.
-- Queue consumer uses batch size 1 to avoid intentional parallel cycles.
+- Queue consumer uses batch size 1 and `max_concurrency=1`; failed messages after five retries are sent to a dead-letter queue.
 - Added authenticated `POST /start` and `POST /pause`; a bearer secret is required and is not stored in Git.
 - Added `chain_state` to D1; autonomy remains default-off.
 - Cron now runs only once daily at 00:05 UTC to recover after the internal daily cap reset. It is not the ordinary activation mechanism.
