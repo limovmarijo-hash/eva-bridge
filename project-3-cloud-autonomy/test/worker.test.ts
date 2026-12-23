@@ -213,7 +213,7 @@ describe("queue-driven continuous Worker integration", () => {
       const result = await deliver(env, key);
       expect(result.acked).toBe(true);
       expect(result.retried).toBe(false);
-      expect(queue.sent).toHaveLength(n + 1);
+      expect(queue.sent).toHaveLength(1);
       key = queue.sent.shift()!.trigger_key;
     }
     expect(calls()).toBe(10);
