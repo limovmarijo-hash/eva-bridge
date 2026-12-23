@@ -40,7 +40,7 @@ Last updated: 2026-12-23
 - Live Queue/D1 creation.
 - Actual Workers AI model entitlement, Neurons use, and 0-cost behavior on the user's account.
 - Ten consecutive real cloud cycles.
-- Autonomous creation of new tasks or execution of real project work.
+- Execution of real project work beyond bounded reasoning and follow-up task planning.
 
 ## Hard stop
 Do not deploy until the Cloudflare account is confirmed to be Workers Free and model entitlement/billing behavior are verified. No passwords, API tokens, recovery codes, or payment details should be sent in chat.
