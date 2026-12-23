@@ -14,6 +14,10 @@ export type TaskOption = {
 
 const MAX_FIELD_LENGTH = 1200;
 
+export function isAutonomyEnabled(value: string | undefined): boolean {
+  return value === "true";
+}
+
 export function isQuotaOrBillingFailure(message: string): boolean {
   const value = message.toLowerCase();
   return [
