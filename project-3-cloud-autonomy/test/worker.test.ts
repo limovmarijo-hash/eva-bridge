@@ -52,9 +52,9 @@ class FakeStatement {
       return { meta: { changes: row ? 1 : 0 } };
     }
     if (q.startsWith("UPDATE cycles SET status='quota_stop'")) {
-      const [finished, code, id] = v as string[];
+      const [finished, id] = v as string[];
       const row = this.db.cycles.find((item) => item.id === id);
-      if (row) Object.assign(row, { status: "quota_stop", finished_at: finished, error_code: code });
+      if (row) Object.assign(row, { status: "quota_stop", finished_at: finished, error_code: "INTERNAL_DAILY_CAP" });
       return { meta: { changes: row ? 1 : 0 } };
     }
     if (q.startsWith("UPDATE cycles SET status='invalid_output'")) {
