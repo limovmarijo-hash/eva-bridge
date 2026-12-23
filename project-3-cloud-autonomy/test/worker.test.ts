@@ -68,6 +68,13 @@ class FakeStatement {
       if (row) Object.assign(row, { status, updated_at: updatedAt });
       return { meta: { changes: row ? 1 : 0 } };
     }
+    if (q.startsWith("INSERT OR IGNORE INTO tasks")) {
+      const [id, title, description, priority, createdAt, updatedAt] = v as [string, string, string, number, string, string];
+      if (!this.db.tasks.some((row) => row.id === id)) {
+        this.db.tasks.push({ id, title, description, priority, status: "pending", created_at: createdAt, updated_at: updatedAt } as StoredTask);
+      }
+      return { meta: { changes: 1 } };
+    }
     if (q.startsWith("INSERT INTO memory")) {
       const [createdAt, cycleId, content] = v as string[];
       this.db.memory.push({ created_at: createdAt, cycle_id: cycleId, content });
@@ -200,9 +207,14 @@ describe("queue-driven continuous Worker integration", () => {
     const { env, calls } = makeEnv(db, queue, async (prompt) => {
       prompts.push(prompt);
       return { response: {
-        task_id: "task-a", task_status: "pending",
+        task_id: "task-a", task_status: "done",
         summary: "Completed one bounded reasoning cycle.",
-        memory_update: "memory-" + prompts.length
+        memory_update: "memory-" + prompts.length,
+        next_task: {
+          title: "Follow-up " + prompts.length,
+          description: "Perform the next bounded Project 3 reasoning and validation step.",
+          priority: 90
+        }
       }};
     });
 
@@ -220,13 +232,15 @@ describe("queue-driven continuous Worker integration", () => {
     expect(db.memory).toHaveLength(10);
     expect(db.memory[9].content).toBe("memory-10");
     expect(prompts[9]).toContain("memory-9");
+    expect(db.tasks.filter((row) => row.id.startsWith("auto_"))).toHaveLength(10);
   });
 
   it("recovers a queue publish failure without repeating model inference", async () => {
     const db = new FakeD1();
     const queue = new FakeQueue();
     const { env, calls } = makeEnv(db, queue, async () => ({ response: {
-      task_id: "task-a", task_status: "pending", summary: "Done", memory_update: "Persist"
+      task_id: "task-a", task_status: "pending", summary: "Done", memory_update: "Persist",
+      next_task: { title: "", description: "", priority: 0 }
     }}));
     queue.failNext = true;
     const first = await deliver(env, "bootstrap-retry");
@@ -242,7 +256,8 @@ describe("queue-driven continuous Worker integration", () => {
     const db = new FakeD1();
     const queue = new FakeQueue();
     const { env, calls } = makeEnv(db, queue, async () => ({ response: {
-      task_id: "task-a", task_status: "pending", summary: "Done", memory_update: "Persist"
+      task_id: "task-a", task_status: "pending", summary: "Done", memory_update: "Persist",
+      next_task: { title: "", description: "", priority: 0 }
     }}), "true", "2");
     vi.setSystemTime(new Date("2026-12-23T00:01:00.000Z"));
     await deliver(env, "cap-cycle-1");
