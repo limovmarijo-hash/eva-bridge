@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { buildDecisionPrompt, extractModelPayload, isQuotaOrBillingFailure, parseModelDecision } from "../src/engine";
+import { buildDecisionPrompt, extractModelPayload, isAutonomyEnabled, isQuotaOrBillingFailure, parseModelDecision } from "../src/engine";
+
+describe("deployment safety switch", () => {
+  it("is disabled unless explicitly set to the exact string true", () => {
+    expect(isAutonomyEnabled(undefined)).toBe(false);
+    expect(isAutonomyEnabled("false")).toBe(false);
+    expect(isAutonomyEnabled("TRUE")).toBe(false);
+    expect(isAutonomyEnabled("true")).toBe(true);
+  });
+});
 
 describe("quota and billing guard", () => {
   it("recognizes quota, billing and paid-plan failures", () => {
