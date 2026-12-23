@@ -13,6 +13,7 @@ It does not change the existing Windows automation, Project 1, Project 2, or the
 
 ## Safety properties
 
+- Autonomy is disabled by default in Wrangler and requires the explicit string `AUTONOMY_ENABLED="true"` before any model call.
 - Internal daily cap defaults to four model attempts, below the architecture's provisional ceiling.
 - An attempt is counted before the model request.
 - Provider errors that resemble quota/billing/paid-plan failures set durable runtime state to `QUOTA_STOP`.
