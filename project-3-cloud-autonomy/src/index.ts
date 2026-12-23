@@ -1,4 +1,4 @@
-import { buildDecisionPrompt, isQuotaOrBillingFailure, parseModelDecision, type TaskOption } from "./engine";
+import { buildDecisionPrompt, extractModelPayload, isQuotaOrBillingFailure, parseModelDecision, type TaskOption } from "./engine";
 
 interface Env {
   DB: D1Database;
@@ -110,7 +110,7 @@ async function runCycle(env: Env, triggerKey: string): Promise<string> {
         }
       }
     });
-    const decision = parseModelDecision(extractModelText(modelResult), tasks.map((task) => task.id));
+    const decision = parseModelDecision(extractModelPayload(modelResult), tasks.map((task) => task.id));
     if (!decision) {
       await env.DB.prepare(
         "UPDATE cycles SET status='invalid_output', finished_at=?, error_code='MODEL_OUTPUT_REJECTED' WHERE id=?"
