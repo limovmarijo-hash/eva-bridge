@@ -1,0 +1,36 @@
+name: EVA Project 3 CI
+
+on:
+  push:
+    branches:
+      - project-3-cloud-autonomy
+    paths:
+      - "project-3-cloud-autonomy/**"
+      - ".github/workflows/project3-ci.yml"
+  pull_request:
+    paths:
+      - "project-3-cloud-autonomy/**"
+      - ".github/workflows/project3-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: project-3-cloud-autonomy
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: project-3-cloud-autonomy/package.json
+      - name: Install dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Unit tests
+        run: npm test
+      - name: TypeScript check
+        run: npm run typecheck
