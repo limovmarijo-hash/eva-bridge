@@ -240,6 +240,10 @@ export default {
         return Response.json({ chain_state: "PAUSED" });
       }
 
+      const currentChain = await env.DB.prepare("SELECT value FROM meta WHERE key='chain_state'").first<{ value: string }>();
+      if (currentChain?.value === "RUNNING") {
+        return Response.json({ chain_state: "RUNNING", message: "The autonomous chain is already active." }, { status: 409 });
+      }
       await env.DB.prepare("UPDATE meta SET value='RUNNING', updated_at=? WHERE key='chain_state'").bind(nowIso()).run();
       try {
         await env.CYCLE_QUEUE.send({ trigger_key: "bootstrap_" + crypto.randomUUID() });
