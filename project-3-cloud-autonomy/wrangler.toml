@@ -29,3 +29,5 @@ queue = "eva-project-3-cycles"
 max_batch_size = 1
 max_batch_timeout = 1
 max_retries = 5
+max_concurrency = 1
+dead_letter_queue = "eva-project-3-dead-letter"
