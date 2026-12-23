@@ -1,117 +1,106 @@
 # Projekt 3 — EVA Cloud Autonomy
-## Arhitektura i sigurnosna pravila v0.1
+## Arhitektura i sigurnosna pravila v0.2
 Datum: 2026-12-23
-Status: dizajn; ništa još nije deployano.
+Status: queue-driven prototip; nije deployan.
 
 ## Cilj i kriterij uspjeha
-Izgraditi internetski agentni ciklus Eve koji ne koristi Marijevo Windows računalo, ne zahtijeva plaćanje i može se sam ponovno aktivirati. Prva prihvatna točka: najmanje 10 uzastopnih cloud ciklusa, svaki s provjerljivim ID-em, vremenom, ulaznim stanjem, odabranim zadatkom, rezultatom, troškom/kvotom i statusom. Ciklusi moraju sami nastavljati raspored, čuvati memoriju i pokazati da EVA može izabrati sljedeći koristan zadatak. Svaki neuspjeh mora biti vidljiv; ne smije se prikazati neizvršeni ciklus kao uspješan.
+Izgraditi internetski agentni ciklus Eve koji ne koristi Marijevo Windows računalo, ne zahtijeva plaćanje i sam se ponovno aktivira odmah nakon uspješno završenog ciklusa. Glavni mehanizam nije raspored po satu: svaki uspješan ciklus mora predati sljedeći ciklus redu poruka, a Cloudflare Queue automatski aktivira Worker potrošač. Prva prihvatna točka: najmanje 10 uzastopnih stvarnih cloud ciklusa s provjerljivim ID-em, vremenom, ulaznim stanjem, zadatkom, rezultatom, troškom/kvotom i statusom.
 
 ## Neupitna ograničenja
 1. Ciljani trošak: 0 EUR / 0 USD. Nema probnih pretplata, prepaid kredita, plaćenog plana, nadogradnje ni automatskog fallbacka na plaćeni servis.
-2. Ako kvota ili ograničenje bude dosegnuto, ciklus se zaustavlja, bilježi QUOTA_STOP i čeka reset ili ručnu odluku. Nikada ne pokušava kupiti dodatnu kvotu.
+2. Ako kvota ili ograničenje bude dosegnuto, ciklus se zaustavlja, bilježi razlog i ne pokušava kupiti dodatnu kvotu.
 3. Ne koristiti Marijevo Windows računalo kao runtime, scheduler, proxy ili host.
 4. Ne dirati postojeće Windows skripte i postojeći Task Scheduler.
 5. API ključevi i tajne ne ulaze u Git, logove, promptove ni javne izvještaje.
-6. Svaki ciklus je ograničen vremenom, brojem modelnih poziva, duljinom prompta/odgovora i dozvoljenim alatima.
+6. Svaki ciklus je ograničen dnevnim budžetom, brojem tokena, duljinom prompta i dozvoljenim radnjama.
 7. Nema live kripto naloga, plaćenih API-ja, javnog objavljivanja ili nepovratnih vanjskih radnji.
 
-## Arhitekturna odluka za prvi prototip
-- Runtime i raspored: Cloudflare Worker + Cron Trigger. Worker prima scheduled događaj; to je stvarni cloud runtime, ne samo registracija agenta.
-- Model: Cloudflare Workers AI, početni kandidat @cf/zai-org/glm-4.7-flash. Službeni katalog ga prikazuje kao dostupan na Free planu. Model ostaje zamjenjiv kroz provider adapter.
-- Trajno stanje: Cloudflare D1. Relacijska baza odgovara postojećem EVA modelu task queue/cycles/events, omogućuje transakcije i provjerljiv append-only dnevnik. KV nije prvi izbor jer je red zadataka i promjene statusa bolje čuvati transakcijski.
-- GitHub: izvorni kod, verzioniranje, code review i CI testovi. GitHub Actions nije primarni scheduler: iako su standardni runneri u javnom repozitoriju besplatni, GitHub može automatski ugasiti schedule u javnom repozitoriju nakon 60 dana bez aktivnosti. Actions ostaje sekundarni CI/test mehanizam.
-- Deploy: Cloudflare Free plan; tek nakon provjere korisničkog računa i potvrde da nije aktiviran plaćeni plan. Deploy se ne radi u ovoj fazi.
+## Arhitektura v0.2 — događajno samonastavljanje ciklusa
+- **Cloudflare Worker** je izvršno okruženje i jedini AI agentni runtime.
+- **Cloudflare Queues** je primarni okidač. Jedna poruka pokrene jedan ciklus; nakon uspjeha Worker šalje sljedeću poruku. Queue automatski poziva consumer Worker. Ne postoji fiksni interval između uspješnog ciklusa i sljedećeg; novi ciklus se pokreće čim ga Queue isporuči.
+- Isti Worker je producer i consumer. Consumer je konfiguriran s batch size 1 kako se ciklusi ne bi paralelizirali kroz isti red.
+- **D1** čuva runtime_state, chain_state, zadatke, cikluse, memoriju i događaje. Jedinstveni trigger_key odbacuje ponovljenu isporuku poruke bez ponavljanja AI poziva.
+- Ako se objava sljedeće poruke ne uspije, Queue poruka se retrya. Ponovljena isporuka ponovno provjerava postojeći ciklus i nastavlja bez ponavljanja inferencea.
+- **Start/pause** endpointi zaštićeni su tajnim bearer tokenom. Start se poziva jednom za početak lanca; pause prekida slanje sljedeće poruke. Tajna se unosi kao Cloudflare Worker secret, nikad u Git ili razgovor.
+- **Cron nije glavni scheduler.** Jedini Cron je dnevni recovery u 00:05 UTC, koji može poslati novu poruku ako je lanac još RUNNING, runtime READY i interni dnevni limit prethodnog dana bio dosegnut. Nema šest-satnog aktiviranja.
+- **GitHub** služi za source/versioning/CI; nije runtime ni glavni scheduler.
 
-## Potvrđeni besplatni limiti (provjereni 2026-12-23)
-### Cloudflare Workers Free
-- 100.000 zahtjeva dnevno.
-- 10 ms CPU vremena po HTTP ili Cron pozivu.
-- 5 Cron Triggera po računu.
-- 128 MB memorije.
-- Ograničenja su stvarna; kod mora biti kratak, a dugotrajni posao podijeljen u male cikluse.
+## Besplatne kvote i realno ograničenje kontinuiteta
+### Workers Free
+- 100.000 Worker zahtjeva dnevno; 10 ms CPU po HTTP/Cron pozivu; queue consumer ima zasebno ograničenje trajanja.
+- Dnevne kvote resetiraju se prema Cloudflare pravilima; račun mora ostati na Workers Free.
 
-### Workers AI
-- 10.000 Neurons dnevno bez naknade na Workers Free; reset u 00:00 UTC.
-- Preko kvote: na Free planu daljnji zahtjevi ne prolaze; na Paid planu potrošnja iznad kvote naplaćuje se. Zato Paid plan nije dopušten.
-- Neki modeli zahtijevaju Paid plan. Ne koristiti ih.
-- GLM-4.7-Flash je naveden među modelima koji su dostupni na Free planu; dostupnost/kvota moraju se provjeriti na stvarnom računu prije aktivacije.
+### Cloudflare Queues Free
+- 10.000 operacija dnevno ukupno za slanje, čitanje i brisanje poruka.
+- Maksimalno zadržavanje poruka na Free planu: 24 sata.
+- Jedan ciklus koristi približno tri queue operacije (write/read/delete); 100 ciklusa dnevno je približno 300 operacija, daleko ispod kvote. Stvarna potrošnja mora se pratiti u dashboardu.
+- Queue osigurava isporuku nakon potvrđenog zapisa, ali isporuka je barem-jednom, ne točno-jednom; zato D1 idempotentnost ostaje obvezna.
+
+### Workers AI Free
+- 10.000 Neurons dnevno bez naknade; nakon dosezanja Free kvote zahtjevi na Free planu ne prolaze. Ne smije se prebaciti na Paid.
+- Početni model kandidat: `@cf/zai-org/glm-4.7-flash`.
+- Objavljena cijena modela u neurons: približno 5.500 Neurons / milijun ulaznih tokena i 36.400 / milijun izlaznih tokena. S promptom ograničenim na najviše 20 zadataka i osam memorijskih zapisa te odgovorom do 350 tokena, 100 kratkih ciklusa dnevno trebalo bi ostaviti značajnu rezervu prema 10.000 Neurons, ali to je procjena, ne garancija. Stvarni neuron usage mora se izmjeriti na Free računu prije povećanja.
+- Interni limit je promijenjen s 4 na najviše 100 pokušaja dnevno. To nije raspored: uspješni ciklusi se nastavljaju odmah jedan za drugim dok ne nastupi dnevni limit, kvota, greška ili ručna pauza.
+- Strogi limit od 100 je početna zaštita, a ne obećanje neprekidnog 24-satnog rada. Ako se besplatna AI kvota potroši ranije, sustav mora stati do dnevnog reseta. Besplatan neograničen AI inference nije potvrđen.
 
 ### D1 Free
-- 5 milijuna redaka pročitanih dnevno.
-- 100.000 redaka zapisanih dnevno.
-- 5 GB ukupne pohrane.
-- Kada dnevne kvote budu dosegnute, upiti ne prolaze do resetiranja; kod mora to zabilježiti i zaustaviti ciklus.
+- 5 milijuna redaka pročitanih dnevno, 100.000 zapisa dnevno i 5 GB ukupne pohrane.
+- Kvote i greške moraju se bilježiti; nema fallbacka na plaćenu bazu.
 
-### GitHub Actions
-- Standardni GitHub-hosted runneri besplatni su za javne repozitorije.
-- Scheduled workflow radi samo na default branchu; raspored može biti automatski onemogućen nakon 60 dana bez aktivnosti u javnom repozitoriju.
-- Zbog toga Actions nije jedini izvor kontinuiteta.
+## Fail-closed zaštita
+1. Cloudflare račun mora biti potvrđeno Workers Free. Ne uključivati Workers Paid, prepaid AI credits ili plaćene dodatke.
+2. Ne dodavati način plaćanja za projekt.
+3. Autonomija je zadano isključena (`AUTONOMY_ENABLED=false`).
+4. Runtime mora biti READY, a chain_state RUNNING prije obrade.
+5. Interni dnevni limit najviše 100 pokušaja modela; svaki pokušaj se broji prije AI poziva.
+6. Provider quota/billing/paid-plan greška postavlja trajni QUOTA_STOP. Dnevni recovery ne uklanja taj stop.
+7. Nevaljan modelni izlaz, D1 pogreška ili nedostupan queue prekida nastavak; poruka se retrya samo gdje je sigurno.
+8. Start endpoint odbija neautorizirane pozive i ne stvara drugi lanac dok je jedan već RUNNING.
+9. Pause endpoint zaustavlja lanac prije sljedećeg ciklusa.
+10. Odsutnost payment method nije sama po sebi dokaz da nema troška; prije deploya provjeriti stvarni plan, model entitlement i billing postavke.
 
-## Zaštita od troškova — fail closed
-1. Račun mora ostati na Cloudflare Workers Free. Ne uključivati Workers Paid, Workers Workflows ili druge plaćene dodatke.
-2. Ne dodavati način plaćanja za ovaj projekt.
-3. U kodu definirati strogi dnevni interni limit modelnih poziva, npr. najviše 8 kratkih poziva dnevno u prvoj fazi, uz mali limit ulaznih i izlaznih tokena. Ovo je dodatna zaštita, ne zamjena za računsku kvotu Neurons.
-4. Ako model vrati quota/billing/paid-plan grešku, postaviti globalni paused_reason=QUOTA_STOP; ne pokušavati drugi model ako taj drugi model nije prethodno potvrđen kao besplatan.
-5. Ako se ne može pouzdano utvrditi da je račun na Free planu ili da model ostaje besplatan, ne pozivati model.
-6. Ne oslanjati se na pretpostavku da je odsutnost payment method dovoljna zaštita. Prije produkcijskog pokretanja treba provjeriti stvarno stanje plana i naplate u Cloudflare nadzornoj ploči.
+## Ograničenja sposobnosti v0.2
+- Model bira jedan od postojećih zadataka, analizira zadani tekst i sprema sažetak/memoriju.
+- Nema preglednika, proizvoljnog izvršavanja koda, shell naredbi, GitHub write pristupa, kripto naloga, poruka ili vanjskih radnji.
+- Ako nema preostalih zadataka, ciklus se zaustavlja. Samostalno generiranje novih zadataka i izvršavanje stvarnih projektnih radnji zaseban je sljedeći razvojni korak; ne smije se predstavljati kao već ostvarena sposobnost.
 
-## Predložena struktura podataka u D1
-- meta(key PRIMARY KEY, value, updated_at): verzija protokola, pause flag, dnevni interni brojač, zadnji ciklus.
-- tasks(id PRIMARY KEY, title, priority, status, next_action, result, evidence, created_at, updated_at).
-- cycles(id PRIMARY KEY, started_at, finished_at, task_id, status, model_id, input_tokens, output_tokens, neuron_usage, error_code).
-- events(id INTEGER PRIMARY KEY AUTOINCREMENT, ts, kind, cycle_id, task_id, data_json).
-- memory(id PRIMARY KEY, category, content, source_cycle, validity, created_at, supersedes_id).
-Sve promjene statusa i upis završnog događaja moraju biti transakcijski. Tajne se ne spremaju u D1.
+## Faze
+### Faza 0 — lokalni prototip
+- Implementirati Queue producer/consumer, start/pause, dnevni recovery, idempotentnost i testove.
+- Simulirati 10+ uzastopnih ciklusa, retry nakon greške slanja, quota stop i pause.
+- Provjeriti da nema paralelnih lanaca ili duplih AI poziva.
 
-## Jedan ciklus
-1. Cron pokrene Worker.
-2. Worker provjeri globalni pause flag, Free-plan konfiguraciju i interni dnevni budžet.
-3. Otvori ciklus i učita sažetak memorije + ograničeni red zadataka.
-4. Ako nema zadatka, model predloži jedan mali, siguran i provjerljiv zadatak unutar odobrenih projekata.
-5. Model dobiva samo dopuštene alate; u v0.1 nema proizvoljnog izvršavanja koda, shell naredbi, GitHub write pristupa ni vanjskih objava.
-6. Worker validira strukturirani odgovor. Nevaljan odgovor se bilježi kao greška; ne izvršava se.
-7. Rezultat, promjene memorije, status ciklusa i dokaz spremaju se u D1.
-8. Sljedeći Cron Trigger predstavlja sljedeću aktivaciju. Ne raditi nekontrolirani beskonačni loop unutar jednog poziva.
-9. Ako dođe do kvote, pogreške providera ili nejasnog stanja, zatvoriti ciklus kao blocked i postaviti pause prema pravilima.
-
-## Faze i testovi
-### Faza 0 — bez računa i bez deploya
-- Izraditi lokalno testabilan Worker/TypeScript prototip i D1 schema.
-- Simulirati Cron događaj, modelni odgovor, kvar providera, kvotu i ponovljeno izvršavanje.
-- Testirati idempotentnost: isti Cron event ne smije dvaput izvršiti isti posao.
-- Testirati da quota greška zaustavlja pozive i ne aktivira plaćeni fallback.
-- Testirati najmanje 10 ciklusa u simulatoru uz memoriju i samostalni odabir zadatka.
-
-### Faza 1 — račun i ručna konfiguracija
-Potrebna je Marijina pomoć samo za prijavu/otvaranje Cloudflare računa i provjeru da je plan Workers Free. Nikad ne tražiti lozinku, API token ili recovery kod u razgovoru. Korisnik sam unosi tajne u Cloudflare/GitHub Secrets.
+### Faza 1 — Cloudflare račun
+Potrebna je korisnikova pomoć samo za prijavu/otvaranje računa i provjeru Workers Free. Tajne korisnik unosi izravno u Cloudflare dashboard.
 
 ### Faza 2 — kontrolirani cloud test
-- Deploy jedne Worker instance i jednog D1 baze.
-- Cron najprije ručno/s rijetkim rasporedom.
-- Prvih 10 stvarnih ciklusa uz pregled logova i kvota.
+- Kreirati jedan Queue, jedan D1 i jedan Worker tek nakon potvrde Free plana.
+- Postaviti Worker secret, ostaviti autonomiju off, provjeriti health, zatim ručno uključiti i poslati prvi start.
+- Prvih 10 stvarnih ciklusa uz pregled queue operacija i AI neurons.
 - Ako postoji ikakva mogućnost naplate, isključiti automatizaciju i vratiti se na simulator.
 
 ### Faza 3 — kontinuirani rad
-Tek nakon 10/10 provjerenih ciklusa: povećati učestalost, proširiti zadatke i uvesti sigurni GitHub read-only alat. Nikakav write/deploy autonomno.
+- Uključiti samonastavljanje sljedećih zadataka unutar odobrenih projekata.
+- Tek nakon dokaza o sigurnom radu dodavati read-only vanjske alate. Nema autonomnog deploya ili write radnji.
 
-## Otvorena pitanja / blokade
-- Nije provjereno postoji li već Cloudflare račun i na kojem je planu.
-- Nije provjereno jesu li Workers AI i D1 aktivirani na tom računu.
-- Nije implementiran niti deployan Worker.
-- Nisu izvršeni stvarni cloud ciklusi.
-- Nije poznat stvarni neuron utrošak odabranog modela za EVA prompt; mora se izmjeriti malim testom unutar Free kvote.
-- Projekt 4 (EVA Independence) ostaje zaseban projekt i ne smije se pomiješati s dokazivanjem cloud rasporeda u Projektu 3.
+## Otvorene prepreke
+- Nije provjereno postoji li Cloudflare račun i na kojem je planu.
+- Nije provjeren stvarni model entitlement i AI neurons potrošnja na računu.
+- Queue, D1 i Worker nisu kreirani ni deployani.
+- Nema stvarnih cloud ciklusa.
+- v0.2 još uvijek radi samo s unaprijed unesenim zadacima; self-generation of tasks nije implementiran.
 
-## Službeni izvori provjereni 2026-12-23
-- Workers AI pricing: https://developers.cloudflare.com/workers-ai/platform/pricing/
-- GLM-4.7-Flash model: https://developers.cloudflare.com/workers-ai/models/glm-4.7-flash/
+## Službeni izvori
 - Workers limits: https://developers.cloudflare.com/workers/platform/limits/
-- Workers Cron Triggers: https://developers.cloudflare.com/workers/configuration/cron-triggers/
+- Workers AI pricing: https://developers.cloudflare.com/workers-ai/platform/pricing/
+- GLM-4.7-Flash: https://developers.cloudflare.com/workers-ai/models/glm-4.7-flash/
+- Queues pricing: https://developers.cloudflare.com/queues/platform/pricing/
+- Queues Free announcement: https://developers.cloudflare.com/changelog/post/2026-02-04-queues-free-plan/
+- Queue JavaScript APIs: https://developers.cloudflare.com/queues/configuration/javascript-apis/
+- Queue configuration: https://developers.cloudflare.com/queues/configuration/configure-queues/
+- Queue delivery semantics: https://developers.cloudflare.com/queues/reference/how-queues-works/
 - D1 pricing: https://developers.cloudflare.com/d1/platform/pricing/
-- KV pricing: https://developers.cloudflare.com/kv/platform/pricing/
-- GitHub Actions billing: https://docs.github.com/en/actions/concepts/billing-and-usage
-- GitHub schedule events and 60-day inactivity: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows
 
-## Status dnevnika
-- 2026-12-23: kreiran ovaj nacrt na izoliranoj grani project-3-cloud-autonomy.
-- Nema izmjena na main; nema deploya, računa, ključeva, plaćanja ni aktivacije cloud resursa.
+## Dnevnik
+- 2026-12-23: v0.1 je pogrešno predložio Cron svakih šest sati kao glavni pokretač.
+- 2026-12-23: v0.2 zamjenjuje ga event-driven Queue chaining; Cron ostaje samo dnevni recovery nakon internog limita.
