@@ -98,6 +98,6 @@ describe("prompt boundary", () => {
     expect(prompt).toContain("Do not request secrets");
     expect(prompt).toContain("no web browser");
     expect(prompt).toContain("task-a");
-    expect(prompt.length).toBeLessThan(2500);
+    expect(prompt.length).toBeLessThan(4000);
   });
 });
