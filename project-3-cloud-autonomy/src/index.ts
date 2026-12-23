@@ -21,8 +21,8 @@ function extractModelText(result: unknown): unknown {
   if (typeof result === "string") return result;
   if (result && typeof result === "object") {
     const obj = result as Record<string, unknown>;
-    if (typeof obj.response === "string") return obj.response;
-    if (typeof obj.output === "string") return obj.output;
+    if (typeof obj.response === "string" || (obj.response && typeof obj.response === "object")) return obj.response;
+    if (typeof obj.output === "string" || (obj.output && typeof obj.output === "object")) return obj.output;
   }
   return result;
 }
@@ -90,7 +90,25 @@ async function runCycle(env: Env, triggerKey: string): Promise<string> {
 
     const modelResult = await env.AI.run(model, {
       prompt: buildDecisionPrompt(tasks, memory),
-      max_tokens: 350
+      max_completion_tokens: 350,
+      response_format: {
+        type: "json_schema",
+        json_schema: {
+          name: "eva_cycle_decision",
+          strict: true,
+          schema: {
+            type: "object",
+            properties: {
+              task_id: { type: "string" },
+              task_status: { type: "string", enum: ["pending", "done", "blocked"] },
+              summary: { type: "string" },
+              memory_update: { type: "string" }
+            },
+            required: ["task_id", "task_status", "summary", "memory_update"],
+            additionalProperties: false
+          }
+        }
+      }
     });
     const decision = parseModelDecision(extractModelText(modelResult), tasks.map((task) => task.id));
     if (!decision) {
