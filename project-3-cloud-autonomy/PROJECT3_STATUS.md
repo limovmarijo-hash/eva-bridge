@@ -20,10 +20,12 @@ Last updated: 2026-12-23
 - Workers AI Free includes 10,000 Neurons/day. GLM-4.7-Flash pricing indicates an estimated margin for 100 bounded cycles, but actual usage is not measured and must be verified before raising the cap.
 
 ## Implemented boundaries
-- One cycle selects an existing task, calls Workers AI with strict JSON schema, validates the selected task ID and status, writes result and memory.
+- One cycle selects an existing task, calls Workers AI with strict JSON schema, validates the selected task ID and status, and writes result and memory.
+- When exactly one eligible task remains and it is marked done, the model may propose one bounded Project 3 follow-up task. The Worker validates its title, description, priority and status condition, then inserts it atomically with the cycle result.
 - A successful cycle queues its successor. A provider quota/billing error causes durable `QUOTA_STOP`; no paid fallback.
+- Blocked or invalid cycles pause the chain; the daily Cron only recovers a chain that stopped specifically at the internal daily cap.
 - No browser, arbitrary code execution, shell, GitHub write, trading, payment, messaging, or external side effect.
-- If the task list is exhausted, the chain stops. Model-generated follow-up tasks are not yet implemented.
+- If no valid follow-up task is proposed, the chain stops.
 
 ## Verification
 - Previous v0.1 CI had 12 passing tests and TypeScript check.
@@ -35,8 +37,7 @@ Last updated: 2026-12-23
 - The integration tests use a deterministic fake D1 and mocked Queue/AI; they do not prove live Cloudflare behavior.
 
 ## Not verified
-- Wrangler dry-run validation of the final Queue/DLQ configuration.
-- Wrangler validation and live Queue/D1 creation.
+- Live Queue/D1 creation.
 - Actual Workers AI model entitlement, Neurons use, and 0-cost behavior on the user's account.
 - Ten consecutive real cloud cycles.
 - Autonomous creation of new tasks or execution of real project work.
