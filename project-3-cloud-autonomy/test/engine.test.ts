@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildDecisionPrompt, isQuotaOrBillingFailure, parseModelDecision } from "../src/engine";
+import { buildDecisionPrompt, extractModelPayload, isQuotaOrBillingFailure, parseModelDecision } from "../src/engine";
 
 describe("quota and billing guard", () => {
   it("recognizes quota, billing and paid-plan failures", () => {
@@ -28,13 +28,23 @@ describe("model output validation", () => {
     });
   });
 
-  it("rejects invented task IDs and invalid task states", () => {
+  it("normalizes the Workers AI JSON response envelope", () => {
+    const payload = { task_id: "task-a", task_status: "pending", summary: "Review", memory_update: "Persist" };
+    expect(extractModelPayload({ response: payload })).toEqual(payload);
+    expect(extractModelPayload({ response: JSON.stringify(payload) })).toBe(JSON.stringify(payload));
+  });
+
+  it("rejects invented task IDs, invalid states and unexpected properties", () => {
     expect(parseModelDecision(
       '{"task_id":"invented","task_status":"done","summary":"x","memory_update":"y"}',
       ids
     )).toBeNull();
     expect(parseModelDecision(
       '{"task_id":"task-a","task_status":"running","summary":"x","memory_update":"y"}',
+      ids
+    )).toBeNull();
+    expect(parseModelDecision(
+      '{"task_id":"task-a","task_status":"done","summary":"x","memory_update":"y","extra":"no"}',
       ids
     )).toBeNull();
   });
