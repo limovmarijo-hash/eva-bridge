@@ -18,18 +18,23 @@ describe("model output validation", () => {
 
   it("accepts a valid decision for an existing task", () => {
     expect(parseModelDecision(
-      '{"task_id":"task-a","summary":"Inspect quota docs","memory_update":"No deployment performed."}',
+      '{"task_id":"task-a","task_status":"done","summary":"Inspect quota docs","memory_update":"No deployment performed."}',
       ids
     )).toEqual({
       task_id: "task-a",
+      task_status: "done",
       summary: "Inspect quota docs",
       memory_update: "No deployment performed."
     });
   });
 
-  it("rejects invented task IDs", () => {
+  it("rejects invented task IDs and invalid task states", () => {
     expect(parseModelDecision(
-      '{"task_id":"invented","summary":"x","memory_update":"y"}',
+      '{"task_id":"invented","task_status":"done","summary":"x","memory_update":"y"}',
+      ids
+    )).toBeNull();
+    expect(parseModelDecision(
+      '{"task_id":"task-a","task_status":"running","summary":"x","memory_update":"y"}',
       ids
     )).toBeNull();
   });
@@ -38,27 +43,28 @@ describe("model output validation", () => {
     expect(parseModelDecision('{"task_id":"task-a"}', ids)).toBeNull();
     expect(parseModelDecision('not json', ids)).toBeNull();
     expect(parseModelDecision(
-      { task_id: "task-a", summary: " ", memory_update: "valid" }, ids
+      { task_id: "task-a", task_status: "pending", summary: " ", memory_update: "valid" }, ids
     )).toBeNull();
     expect(parseModelDecision(
-      { task_id: "task-a", summary: "x".repeat(1201), memory_update: "valid" }, ids
+      { task_id: "task-a", task_status: "pending", summary: "x".repeat(1201), memory_update: "valid" }, ids
     )).toBeNull();
   });
 
   it("extracts JSON wrapped in harmless surrounding text", () => {
     expect(parseModelDecision(
-      'Result: {"task_id":"task-b","summary":"Review","memory_update":"Keep state"} done',
+      'Result: {"task_id":"task-b","task_status":"pending","summary":"Review","memory_update":"Keep state"} done',
       ids
     )?.task_id).toBe("task-b");
   });
 });
 
 describe("prompt boundary", () => {
-  it("limits supplied task and memory text and forbids side effects", () => {
+  it("limits supplied task and memory text and forbids side effects and unsupported claims", () => {
     const prompt = buildDecisionPrompt([
       { id: "task-a", title: "t".repeat(500), description: "d".repeat(900), priority: 1 }
     ], ["m".repeat(900)]);
     expect(prompt).toContain("Do not request secrets");
+    expect(prompt).toContain("no web browser");
     expect(prompt).toContain("task-a");
     expect(prompt.length).toBeLessThan(2500);
   });
