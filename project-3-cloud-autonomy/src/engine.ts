@@ -100,7 +100,7 @@ export function buildDecisionPrompt(tasks: TaskOption[], recentMemory: string[])
     "Select exactly one task from the supplied task list. Do not invent IDs or claim to have executed external actions.",
     "If exactly one eligible task is supplied and you mark it done, propose one concrete, novel, safe Project 3 follow-up task in next_task.",
     "If more than one task is supplied, or task_status is not done, next_task must be {title:\"\",description:\"\",priority:0}.",
-    "A follow-up task must be an offline reasoning, architecture, test-design or documentation activity that needs no browser, shell, external API, account access or secret."
+    "A follow-up task must be an offline reasoning, architecture, test-design or documentation activity that needs no browser, shell, external API, account access or secret.",
     "Work only with the supplied task descriptions and memory. You have no web browser or external tools.",
     "Do not claim to have checked live services, executed code, deployed software, or verified facts not present in the input.",
     "Do not request secrets, make purchases, deploy software, contact people, trade, or perform external actions.",
