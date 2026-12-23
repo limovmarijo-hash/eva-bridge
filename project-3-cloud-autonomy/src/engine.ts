@@ -22,6 +22,16 @@ export function isQuotaOrBillingFailure(message: string): boolean {
   ].some((term) => value.includes(term));
 }
 
+export function extractModelPayload(result: unknown): unknown {
+  if (typeof result === "string") return result;
+  if (result && typeof result === "object") {
+    const obj = result as Record<string, unknown>;
+    if (typeof obj.response === "string" || (obj.response && typeof obj.response === "object")) return obj.response;
+    if (typeof obj.output === "string" || (obj.output && typeof obj.output === "object")) return obj.output;
+  }
+  return result;
+}
+
 export function parseModelDecision(raw: unknown, allowedTaskIds: string[]): ModelDecision | null {
   let value: unknown = raw;
   if (typeof value === "string") {
@@ -41,6 +51,8 @@ export function parseModelDecision(raw: unknown, allowedTaskIds: string[]): Mode
 
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const item = value as Record<string, unknown>;
+  const allowedFields = ["task_id", "task_status", "summary", "memory_update"];
+  if (Object.keys(item).some((key) => !allowedFields.includes(key))) return null;
   if (typeof item.task_id !== "string" || !allowedTaskIds.includes(item.task_id)) return null;
   if (item.task_status !== "pending" && item.task_status !== "done" && item.task_status !== "blocked") return null;
   if (typeof item.summary !== "string" || typeof item.memory_update !== "string") return null;
