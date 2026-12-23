@@ -28,11 +28,13 @@ Last updated: 2026-12-23
 ## Verification
 - Previous v0.1 CI had 12 passing tests and TypeScript check.
 - First v0.2 Queue CI run `51399318423`: 15 tests passed, TypeScript check failed because the test called the queue handler with one extra argument. The invocation was corrected.
-- Queue-driven tests now cover ten chained cycles, generated follow-up tasks, memory carry-forward, queue-send retry without repeated inference, daily-cap recovery, provider quota stop, default-off behavior and authenticated pause. The latest CI run is pending.
+- Intermediate CI run `51400045571`: test suite exposed a prompt-size assertion that still used the old limit; the test threshold was corrected to reflect the new self-planning instructions.
+- Latest CI run `51400235029` passed: all 16 tests and the official Cloudflare TypeScript check succeeded.
+- Queue-driven tests cover ten chained cycles, generated follow-up tasks, memory carry-forward, queue-send retry without repeated inference, daily-cap recovery, provider quota stop, default-off behavior, authenticated start, duplicate-start rejection and pause.
 - The integration tests use a deterministic fake D1 and mocked Queue/AI; they do not prove live Cloudflare behavior.
 
 ## Not verified
-- Latest queue-driven test suite and official Cloudflare typecheck.
+- Wrangler dry-run validation of the final Queue/DLQ configuration.
 - Wrangler validation and live Queue/D1 creation.
 - Actual Workers AI model entitlement, Neurons use, and 0-cost behavior on the user's account.
 - Ten consecutive real cloud cycles.
