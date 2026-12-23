@@ -184,8 +184,7 @@ async function deliver(env: Parameters<typeof worker.queue>[1], triggerKey: stri
   };
   await worker.queue(
     { queue: "eva-project-3-cycles", messages: [message] } as unknown as MessageBatch<{ trigger_key: string }>,
-    env,
-    {} as ExecutionContext
+    env
   );
   return { acked, retried };
 }
