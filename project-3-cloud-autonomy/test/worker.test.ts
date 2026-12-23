@@ -168,7 +168,7 @@ async function fire(env: Parameters<typeof worker.scheduled>[1], scheduledTime: 
   await worker.scheduled(
     { scheduledTime } as ScheduledController,
     env,
-    { waitUntil: (promise: Promise<unknown>) => pending.push(promise as Promise<string>) } as ExecutionContext
+    { waitUntil: (promise: Promise<unknown>) => { pending.push(promise as Promise<string>); } } as unknown as ExecutionContext
   );
   return pending[0];
 }
