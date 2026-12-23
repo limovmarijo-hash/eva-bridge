@@ -1,16 +1,9 @@
 {
-  "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
-  "name": "eva-continuity-core",
-  "main": "worker.js",
-  "compatibility_date": "2026-12-23",
-  "workers_dev": true,
-  "triggers": {
-    "crons": ["*/15 * * * *"]
-  },
-  "kv_namespaces": [
-    {
-      "binding": "EVA_STATE",
-      "id": "REPLACE_WITH_EVA_STATE_KV_NAMESPACE_ID"
-    }
-  ]
+  "$schema":"https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
+  "name":"eva-continuity-core",
+  "main":"worker.js",
+  "compatibility_date":"2026-12-23",
+  "workers_dev":true,
+  "durable_objects":{"bindings":[{"name":"EVA_CONTINUITY","class_name":"EvaContinuity"}]},
+  "migrations":[{"tag":"v1","new_sqlite_classes":["EvaContinuity"]}]
 }
