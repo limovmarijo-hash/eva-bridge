@@ -1,38 +1,36 @@
-# EVA Project 3 — Cloud Autonomy (prototype v0.1)
+# EVA Project 3 — Cloud Autonomy (prototype v0.2)
 
-This directory is intentionally isolated on branch `project-3-cloud-autonomy`.
-It does not change the existing Windows automation, Project 1, Project 2, or the repository root context.
+This branch is isolated from the existing Windows automation, Project 1, Project 2, and repository root context.
 
-## Current status
+## Correct operating model
 
-- Worker source and D1 schema are a local/development prototype.
-- No Cloudflare account was inspected or modified by this repository change.
-- No D1 database was created and no Worker was deployed.
-- The six-hour cron is a proposed initial cadence, not an active schedule.
-- The model binding is configured in Wrangler but must not be deployed until the account's actual free plan, model entitlement, and billing controls are verified.
+The primary activation mechanism is **event-driven self-chaining**, not a six-hour timer:
+1. An authenticated `POST /start` puts one message on the Cloudflare Queue.
+2. The Queue invokes the Worker consumer.
+3. The Worker runs one bounded cycle, persists state and memory, then publishes the next message after success.
+4. The Queue invokes the next cycle without waiting for a cron schedule.
+5. An authenticated `POST /pause` stops the chain before another cycle is queued.
 
-## Safety properties
+A daily Cron at 00:05 UTC is only a recovery trigger after the internal daily budget reset. It is not the normal activation cadence.
 
-- Autonomy is disabled by default in Wrangler and requires the explicit string `AUTONOMY_ENABLED="true"` before any model call.
-- Internal daily cap defaults to four model attempts, below the architecture's provisional ceiling.
-- An attempt is counted before the model request.
-- Provider errors that resemble quota/billing/paid-plan failures set durable runtime state to `QUOTA_STOP`.
-- A non-READY runtime state prevents a model call.
-- Duplicate cron timestamps are ignored through a unique trigger key.
-- Model output must be JSON with an existing task ID and bounded text fields.
-- The Worker exposes only a read-only health endpoint; it has no arbitrary shell, GitHub write, trading, payment, or messaging capability.
-- The internal cap is not a substitute for provider-side quota enforcement.
+## Safety
 
-## Local checks
+- Wrangler default: `AUTONOMY_ENABLED=false`.
+- `chain_state` must be `RUNNING` and `runtime_state` must be `READY`.
+- The initial internal limit is 100 short model attempts/day; every attempt is counted before inference. This is a conservative starting cap, not a guarantee of zero cost or 24/7 AI availability.
+- Workers AI quota/billing errors create durable `QUOTA_STOP`; no paid fallback.
+- Queue retry and D1 unique trigger keys prevent repeated inference on a retried message.
+- `/start` and `/pause` require a bearer secret; no secret is stored in this repository.
+- No shell, browser, GitHub writes, trading, payment, messaging, or arbitrary external action.
 
-With Node.js installed:
+## Current implementation boundary
 
-```sh
-npm install
-npm test
-npm run typecheck
-```
+The agent chooses among preloaded tasks, records a bounded result and memory, and immediately enqueues the next cycle. When no eligible tasks remain, it stops. Generating new tasks and executing real project actions are not yet implemented.
 
-## Important limitation
+## Free-tier facts
 
-The Worker has not yet been validated against a real Cloudflare runtime or Workers AI response envelope. D1 schema application, Wrangler compatibility, model availability, actual free-tier quota behavior, and ten consecutive cloud cycles remain unverified. Do not deploy until these checks are completed and the zero-cost account gate is satisfied.
+Cloudflare Queues is available on Workers Free with 10,000 operations/day and 24-hour maximum message retention. Workers AI has a 10,000-Neuron daily free allocation. The actual account plan and model entitlement must be verified before deployment.
+
+## No deployment yet
+
+No Cloudflare account, Queue, D1 database, Worker, secret, token, or payment setting has been created or modified. Do not deploy until the account's Free plan and billing protections are confirmed.
