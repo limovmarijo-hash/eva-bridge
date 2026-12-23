@@ -209,6 +209,7 @@ export default {
         const triggerKey = message.body.trigger_key;
         const result = await runCycle(env, triggerKey);
         let completed = result === "COMPLETED";
+        let priorStatus: string | null = null;
 
         // A queue delivery can be retried after the cycle committed but before its next
         // message was published. Recover that case without repeating model inference.
@@ -216,7 +217,14 @@ export default {
           const prior = await env.DB.prepare(
             "SELECT status FROM cycles WHERE trigger_key=?"
           ).bind(triggerKey).first<{ status: string }>();
-          completed = prior?.status === "completed";
+          priorStatus = prior?.status ?? null;
+          completed = priorStatus === "completed";
+        }
+
+        if (!completed && result !== "DAILY_CAP_REACHED" && result !== "DUPLICATE_IGNORED") {
+          await env.DB.prepare("UPDATE meta SET value='PAUSED', updated_at=? WHERE key='chain_state'").bind(nowIso()).run();
+        } else if (result === "DUPLICATE_IGNORED" && priorStatus && priorStatus !== "completed") {
+          await env.DB.prepare("UPDATE meta SET value='PAUSED', updated_at=? WHERE key='chain_state'").bind(nowIso()).run();
         }
 
         if (completed) {
