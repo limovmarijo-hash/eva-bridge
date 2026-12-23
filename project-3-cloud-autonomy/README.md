@@ -25,7 +25,7 @@ A daily Cron at 00:05 UTC is only a recovery trigger after the internal daily bu
 
 ## Current implementation boundary
 
-The agent chooses among preloaded tasks, records a bounded result and memory, and immediately enqueues the next cycle. When no eligible tasks remain, it stops. Generating new tasks and executing real project actions are not yet implemented.
+The agent chooses among existing tasks, records a bounded result and memory, and immediately enqueues the next cycle. When exactly one eligible task remains and it is completed, the model may propose one strictly validated Project 3 follow-up task. If no valid next task is proposed, the chain stops. It still has no browser, shell, or external action tools.
 
 ## Free-tier facts
 
@@ -33,4 +33,4 @@ Cloudflare Queues is available on Workers Free with 10,000 operations/day and 24
 
 ## No deployment yet
 
-No Cloudflare account, Queue, D1 database, Worker, secret, token, or payment setting has been created or modified. Do not deploy until the account's Free plan and billing protections are confirmed.
+No Cloudflare account, Queue, D1 database, Worker, secret, token, or payment setting has been created or modified. Before deployment, verify the account's Free plan and billing protections, create the Queue and D1, and set `BOOTSTRAP_SECRET` with `wrangler secret put BOOTSTRAP_SECRET`. Do not put that value in Git or chat.
