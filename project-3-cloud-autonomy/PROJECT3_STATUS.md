@@ -27,7 +27,8 @@ Last updated: 2026-12-23
 
 ## Verification
 - Previous v0.1 CI had 12 passing tests and TypeScript check.
-- First CI after the v0.2 Queue refactor (run `51399318423`) failed because the old scheduled-trigger integration tests no longer matched the new queue-based interface. Those tests have been rewritten for Queue chaining, retry recovery, daily cap recovery, provider quota stop, and authenticated pause. New CI result is pending.
+- First v0.2 Queue CI run `51399318423`: 15 tests passed, TypeScript check failed because the test called the queue handler with one extra argument. The invocation was corrected.
+- Queue-driven tests now cover ten chained cycles, generated follow-up tasks, memory carry-forward, queue-send retry without repeated inference, daily-cap recovery, provider quota stop, default-off behavior and authenticated pause. The latest CI run is pending.
 - The integration tests use a deterministic fake D1 and mocked Queue/AI; they do not prove live Cloudflare behavior.
 
 ## Not verified
