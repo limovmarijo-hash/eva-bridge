@@ -9,7 +9,8 @@
   },
   "kv_namespaces": [
     {
-      "binding": "EVA_STATE"
+      "binding": "EVA_STATE",
+      "id": "REPLACE_WITH_EVA_STATE_KV_NAMESPACE_ID"
     }
   ]
 }
