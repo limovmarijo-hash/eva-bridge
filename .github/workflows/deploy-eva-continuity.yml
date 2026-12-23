@@ -13,14 +13,19 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Deploy separate EVA Worker
-        uses: cloudflare/wrangler-action@v3
+        uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: continuous-activation
           command: deploy --config wrangler.jsonc
+          secrets: |
+            CONTROL_TOKEN
+        env:
+          CONTROL_TOKEN: ${{ secrets.EVA_CONTROL_TOKEN }}
