@@ -4,7 +4,8 @@ compatibility_date = "2026-12-23"
 workers_dev = false
 
 [triggers]
-crons = ["0 */6 * * *"]
+# Daily recovery only after the internal free-tier budget reset; the Queue drives normal continuity.
+crons = ["5 0 * * *"]
 
 [ai]
 binding = "AI"
@@ -17,4 +18,14 @@ database_id = "REPLACE_ONLY_AFTER_USER_CONFIRMS_FREE_ACCOUNT"
 [vars]
 AUTONOMY_ENABLED = "false"
 MODEL_ID = "@cf/zai-org/glm-4.7-flash"
-MAX_MODEL_CALLS_PER_UTC_DAY = "4"
+MAX_MODEL_CALLS_PER_UTC_DAY = "100"
+
+[[queues.producers]]
+binding = "CYCLE_QUEUE"
+queue = "eva-project-3-cycles"
+
+[[queues.consumers]]
+queue = "eva-project-3-cycles"
+max_batch_size = 1
+max_batch_timeout = 1
+max_retries = 5
