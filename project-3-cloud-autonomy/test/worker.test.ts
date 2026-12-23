@@ -206,8 +206,10 @@ describe("queue-driven continuous Worker integration", () => {
     const prompts: string[] = [];
     const { env, calls } = makeEnv(db, queue, async (prompt) => {
       prompts.push(prompt);
+      const tasksText = prompt.split("TASKS:\\n")[1]?.split("\\nRECENT MEMORY:")[0] ?? "[]";
+      const currentTask = JSON.parse(tasksText) as Array<{ id: string }>;
       return { response: {
-        task_id: "task-a", task_status: "done",
+        task_id: currentTask[0].id, task_status: "done",
         summary: "Completed one bounded reasoning cycle.",
         memory_update: "memory-" + prompts.length,
         next_task: {
