@@ -1,9 +1,10 @@
-import { buildDecisionPrompt, extractModelPayload, isQuotaOrBillingFailure, parseModelDecision, type TaskOption } from "./engine";
+import { buildDecisionPrompt, extractModelPayload, isAutonomyEnabled, isQuotaOrBillingFailure, parseModelDecision, type TaskOption } from "./engine";
 
 interface Env {
   DB: D1Database;
   AI: { run(model: string, input: Record<string, unknown>): Promise<unknown> };
   MODEL_ID: string;
+  AUTONOMY_ENABLED?: string;
   MAX_MODEL_CALLS_PER_UTC_DAY?: string;
 }
 
@@ -34,6 +35,14 @@ async function runCycle(env: Env, triggerKey: string): Promise<string> {
   if ((reserve.meta?.changes ?? 0) === 0) return "DUPLICATE_IGNORED";
 
   try {
+    if (!isAutonomyEnabled(env.AUTONOMY_ENABLED)) {
+      await env.DB.prepare(
+        "UPDATE cycles SET status='blocked', finished_at=?, error_code='AUTONOMY_DISABLED' WHERE id=?"
+      ).bind(nowIso(), id).run();
+      await logEvent(env.DB, id, "BLOCKED", "Autonomy is disabled by the deployment safety switch; no model request made.");
+      return "AUTONOMY_DISABLED";
+    }
+
     const state = await env.DB.prepare(
       "SELECT value FROM meta WHERE key = 'runtime_state'"
     ).first<{ value: string }>();
