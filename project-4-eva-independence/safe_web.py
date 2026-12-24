@@ -45,6 +45,7 @@ class SafeHTTPSClient:
         last_error = None
         for address in public:
             raw = None
+            tls_socket = None
             try:
                 raw = socket.create_connection((address, 443), timeout=self.timeout)
                 tls_socket = self._tls.wrap_socket(raw, server_hostname=host)
@@ -80,7 +81,12 @@ class SafeHTTPSClient:
                 if isinstance(exc, (ValueError, ssl.SSLError)):
                     raise
             finally:
-                if raw is not None:
+                if tls_socket is not None:
+                    try:
+                        tls_socket.close()
+                    except OSError:
+                        pass
+                elif raw is not None:
                     try:
                         raw.close()
                     except OSError:
