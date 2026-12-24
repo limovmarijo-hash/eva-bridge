@@ -7,7 +7,7 @@ from unittest.mock import Mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from eva_agent import ModelTaskPlanner, ToolRegistry
 from provider_router import ProviderProfile, RouteRequest
-from routed_model import ProviderRoutingError, RoutedModelClient
+from routed_model import ProviderRoutingError, RoutedModelClient, build_routed_model_client
 
 
 class RoutedModelClientTests(unittest.TestCase):
@@ -138,6 +138,32 @@ class RoutedModelClientTests(unittest.TestCase):
         with self.assertRaises(ProviderRoutingError):
             routed.chat([])
         self.assertEqual(remote.chat.call_count, 1)
+
+    def test_endpoint_factory_uses_profile_model_and_explicit_configuration(self):
+        calls = []
+        def factory(**kwargs):
+            calls.append(kwargs)
+            return Mock()
+        profile = self.profile("local")
+        routed = build_routed_model_client(
+            [profile],
+            {"local": {"provider": "ollama", "base_url": "http://127.0.0.1:11434",
+                       "api_key": None, "timeout": 30}},
+            client_factory=factory,
+        )
+        self.assertIsInstance(routed, RoutedModelClient)
+        self.assertEqual(calls, [{
+            "provider": "ollama", "base_url": "http://127.0.0.1:11434",
+            "model": profile.model, "api_key": None, "timeout": 30,
+        }])
+
+    def test_endpoint_factory_rejects_unknown_or_incomplete_config(self):
+        with self.assertRaisesRegex(ValueError, "unknown providers"):
+            build_routed_model_client([], {"typo": {"provider": "ollama", "base_url": "x"}})
+        with self.assertRaisesRegex(ValueError, "base_url"):
+            build_routed_model_client(
+                [self.profile("local")], {"local": {"provider": "ollama"}}
+            )
 
     def test_duplicate_provider_ids_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "unique"):
