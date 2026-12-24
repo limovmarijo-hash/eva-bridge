@@ -1,15 +1,19 @@
+import io
+import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from eva_core import MemoryStore
+from eva_core import MemoryStore, ModelClient
 
 class MemoryStoreTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.store = MemoryStore(Path(self.tmp.name) / "eva.sqlite3")
+        self.root = Path(self.tmp.name)
+        self.store = MemoryStore(self.root / "eva.sqlite3")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -32,6 +36,62 @@ class MemoryStoreTests(unittest.TestCase):
     def test_empty_memory_rejected(self):
         with self.assertRaises(ValueError):
             self.store.remember("   ")
+
+    def test_event_ledger_detects_tampering(self):
+        self.store.remember("keep this decision", "project")
+        self.assertTrue(self.store.verify_ledger()["ok"])
+        with self.store.connect() as c:
+            c.execute("UPDATE events SET payload_json='{}' WHERE seq=1")
+        self.assertFalse(self.store.verify_ledger()["ok"])
+
+    def test_export_import_round_trip(self):
+        self.store.remember("portable memory", "project")
+        self.store.add_message("session-a", "user", "hello")
+        archive = self.root / "eva-export.json"
+        result = self.store.export_json(archive)
+        self.assertTrue(result["ok"])
+        restored = MemoryStore(self.root / "restored.sqlite3")
+        imported = restored.import_json(archive)
+        self.assertTrue(imported["ledger"]["ok"])
+        self.assertEqual(restored.recall("portable")[0]["content"], "portable memory")
+        self.assertEqual(restored.recent_messages("session-a")[0]["content"], "hello")
+
+    def test_export_checksum_rejects_modified_file(self):
+        self.store.remember("protected")
+        archive = self.root / "eva-export.json"
+        self.store.export_json(archive)
+        data = json.loads(archive.read_text(encoding="utf-8"))
+        data["data"]["memories"][0]["content"] = "tampered"
+        archive.write_text(json.dumps(data), encoding="utf-8")
+        restored = MemoryStore(self.root / "empty.sqlite3")
+        with self.assertRaises(ValueError):
+            restored.import_json(archive)
+
+    def test_import_refuses_nonempty_database(self):
+        self.store.remember("source")
+        archive = self.root / "eva-export.json"
+        self.store.export_json(archive)
+        other = MemoryStore(self.root / "other.sqlite3")
+        other.remember("existing")
+        with self.assertRaises(RuntimeError):
+            other.import_json(archive)
+
+class ModelClientTests(unittest.TestCase):
+    def test_ollama_response_adapter(self):
+        payload = {"message": {"content": "Pozdrav iz lokalnog modela"}}
+        response = io.BytesIO(json.dumps(payload).encode("utf-8"))
+        with patch("eva_core.urllib.request.urlopen", return_value=response):
+            client = ModelClient("ollama", "http://localhost:11434", "test-model")
+            self.assertEqual(client.chat([{"role": "user", "content": "Bok"}]),
+                             "Pozdrav iz lokalnog modela")
+
+    def test_openai_compatible_response_adapter(self):
+        payload = {"choices": [{"message": {"content": "Hello from alternate backend"}}]}
+        response = io.BytesIO(json.dumps(payload).encode("utf-8"))
+        with patch("eva_core.urllib.request.urlopen", return_value=response):
+            client = ModelClient("openai-compatible", "https://example.invalid/v1", "test-model")
+            self.assertEqual(client.chat([{"role": "user", "content": "Hi"}]),
+                             "Hello from alternate backend")
 
 if __name__ == "__main__":
     unittest.main()
