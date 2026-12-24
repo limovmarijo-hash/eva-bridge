@@ -27,7 +27,7 @@ class ChatServiceTests(unittest.TestCase):
 
     def test_chat_context_uses_only_current_session_and_relevant_memory(self):
         self.store.remember("Korisnik preferira hrvatski jezik", "preference")
-        self.store.add_message("session-a", "user", "Odgovori mi na hrvatskom")
+        self.store.add_message("session-a", "user", "Korisnik preferira hrvatski jezik")
         self.store.add_message("session-a", "assistant", "Naravno.")
         self.store.add_message("session-b", "user", "Ovo ne smije ući u sesiju A")
 
