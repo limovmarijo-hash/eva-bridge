@@ -64,12 +64,12 @@ class ChatServiceTests(unittest.TestCase):
     def test_desktop_builder_honors_history_and_memory_limits(self):
         for index in range(3):
             self.store.remember(f"Bilješka o temi {index}", "test")
-        self.store.add_message("session-a", "user", "tema")
+        self.store.add_message("session-a", "user", "temi")
         messages = build_chat_messages(
             self.store, "session-a", history_limit=1, memory_limit=1
         )
         self.assertEqual(len(messages), 2)
-        self.assertEqual(messages[1]["content"], "tema")
+        self.assertEqual(messages[1]["content"], "temi")
         self.assertEqual(messages[0]["content"].count('"category": "test"'), 1)
 
     def test_only_local_ollama_urls_are_accepted(self):
