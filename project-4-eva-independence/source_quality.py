@@ -159,6 +159,30 @@ def score_source_review(review: SourceReview, *, minimum_coverage: float = 0.60)
     )
 
 
+def review_research_report(
+    report,
+    claim: str,
+    reviewer: Callable[[str], dict],
+    *,
+    minimum_coverage: float = 0.60,
+) -> tuple[tuple[SourceReview, SourceQualityScore], ...]:
+    """Review every retrieved source against one claim, preserving source IDs."""
+    if not callable(reviewer):
+        raise TypeError("A source reviewer callback is required")
+    results = []
+    for source in report.sources:
+        source_payload = {
+            "source_id": source.source_id,
+            "url": source.url,
+            "title": source.title,
+            "content": source.content,
+        }
+        results.append(review_source_quality(
+            source_payload, claim, reviewer, minimum_coverage=minimum_coverage
+        ))
+    return tuple(results)
+
+
 def make_model_source_reviewer(model_client) -> Callable[[str], dict]:
     """Adapt any configured EVA .chat(messages) model client to the reviewer API.
 
