@@ -74,6 +74,30 @@ Start-Sleep -Seconds 2
 if ([EvaHandoffWin32]::GetForegroundWindow() -ne $Stable.Handle) {
   throw 'The new ChatGPT window could not be focused; no handoff was sent.'
 }
+
+# Do not paste blindly into a browser window. Require an accessibility-visible
+# ChatGPT composer and focus it explicitly before submitting the clipboard text.
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+$RootElement = [System.Windows.Automation.AutomationElement]::FromHandle($Stable.Handle)
+$EditCondition = [System.Windows.Automation.PropertyCondition]::new(
+  [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+  [System.Windows.Automation.ControlType]::Edit
+)
+$Editors = $RootElement.FindAll([System.Windows.Automation.TreeScope]::Descendants, $EditCondition)
+$Composer = $null
+for ($i = 0; $i -lt $Editors.Count; $i++) {
+  $Candidate = $Editors.Item($i)
+  if ($Candidate.Current.Name -match '(?i)message|ask anything|send a message') {
+    $Composer = $Candidate
+    break
+  }
+}
+if (-not $Composer) {
+  throw 'ChatGPT composer was not found through Windows accessibility; no handoff was sent.'
+}
+$Composer.SetFocus()
+Start-Sleep -Milliseconds 500
 $Shell = New-Object -ComObject WScript.Shell
 $Shell.SendKeys('^v')
 Start-Sleep -Milliseconds 900
