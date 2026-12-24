@@ -45,10 +45,12 @@ if ($RelayRepository -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') {
     throw "RelayRepository mora biti u obliku vlasnik/naziv."
 }
 
+$RepoCreatedByInstaller = $false
 $RepoJson = & $Gh.Source repo view $RelayRepository --json name,visibility 2>$null
 if ($LASTEXITCODE -ne 0) {
     & $Gh.Source repo create $RelayRepository --private --description "Private task relay for Slobodna EVA local bridge" --add-readme
     if ($LASTEXITCODE -ne 0) { throw "Ne mogu stvoriti privatni relay repozitorij." }
+    $RepoCreatedByInstaller = $true
     $RepoJson = & $Gh.Source repo view $RelayRepository --json name,visibility
 }
 $RepoInfo = $RepoJson | ConvertFrom-Json
@@ -72,12 +74,16 @@ if (Test-Path -LiteralPath $RelayPath) {
 } else {
     & $Git.Source clone "https://github.com/$RelayRepository.git" $RelayPath
     if ($LASTEXITCODE -ne 0) { throw "Kloniranje privatnog relay repozitorija nije uspjelo." }
+    $RelayWasClonedByInstaller = $true
 }
 
 function Initialize-RelayBranch([string]$Name) {
     $RemoteBranch = & $Git.Source -C $RelayPath ls-remote --heads origin "refs/heads/$Name"
     if ($LASTEXITCODE -ne 0) { throw "Ne mogu provjeriti relay granu $Name." }
     if ([string]::IsNullOrWhiteSpace(($RemoteBranch -join ""))) {
+        if (-not ($RepoCreatedByInstaller -and $RelayWasClonedByInstaller)) {
+            throw "Sigurnosno zaustavljanje: nedostaje relay grana $Name u već postojećem repozitoriju ili lokalnom klonu. Nijedna postojeća datoteka nije obrisana."
+        }
         & $Git.Source -C $RelayPath switch --orphan $Name
         if ($LASTEXITCODE -ne 0) { throw "Ne mogu pripremiti granu $Name." }
         Get-ChildItem -LiteralPath $RelayPath -Force | Where-Object { $_.Name -ne ".git" } |
