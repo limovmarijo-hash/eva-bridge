@@ -116,6 +116,19 @@ class ActivationConsumer:
         listing = _run(["git", "-C", str(self.relay_repo), "ls-tree", "-r", "--name-only", "origin/results"])
         return sorted(line for line in listing.splitlines() if EVENT_RE.fullmatch(line))
 
+    def _receipt_exists(self, event_id: str) -> bool:
+        result = subprocess.run(
+            ["git", "-C", str(self.relay_repo), "cat-file", "-e",
+             f"origin/results:activations/{event_id}.json"],
+            capture_output=True, timeout=20, check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        if result.returncode == 0:
+            return True
+        if result.returncode == 1:
+            return False
+        raise BridgeError("activation_receipt_lookup_failed")
+
     def _read_event(self, path: str) -> dict[str, Any]:
         raw = _run(["git", "-C", str(self.relay_repo), "show", f"origin/results:{path}"])
         event = validate_handoff_event(raw)
@@ -164,6 +177,8 @@ class ActivationConsumer:
         state = self._state()
         for path in self._event_paths():
             event_id = EVENT_RE.fullmatch(path).group(1)
+            if self._receipt_exists(event_id):
+                continue
             previous = state["events"].get(event_id)
             if previous and previous.get("status") in {"submitted_attempted", "failed"}:
                 # A relay outage after the UI attempt must not lose its receipt.
