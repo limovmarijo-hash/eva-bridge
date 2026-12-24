@@ -93,7 +93,7 @@ def _optional_text(value, field: str) -> str | None:
         return None
     if not isinstance(value, str) or not value.strip():
         raise ValueError(field + " must be non-empty text or null")
-    return re.sub(r"\\s+", " ", value).strip().casefold()
+    return re.sub(r"\s+", " ", value).strip().casefold()
 
 
 def validate_claim_evidence(source: dict, raw: dict) -> ClaimEvidence:
