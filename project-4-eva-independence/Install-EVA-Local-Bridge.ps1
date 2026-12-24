@@ -7,6 +7,10 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# gh.exe reports an expected "repository not found" on stderr when the private relay
+# does not exist yet. In PowerShell 7, prevent native stderr from becoming a
+# terminating ErrorRecord so the installer can inspect $LASTEXITCODE and create it.
+$PSNativeCommandUseErrorActionPreference = $false
 if ([string]::IsNullOrWhiteSpace($ProjectRoot)) {
     $ProjectRoot = (Resolve-Path $PSScriptRoot).Path
 } else {
