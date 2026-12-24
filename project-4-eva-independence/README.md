@@ -48,7 +48,7 @@ The benchmark has not yet produced a model quality result. The user's local run 
 - Local Python 3.14.10: 20/20 core tests passed after safe synchronization.
 - Local Python 3.14.10: 38/38 combined core, planner, task journal, and benchmark tests passed in isolated staging.
 - GitHub CI previously passed the same 38-test agent milestone across Python 3.10–3.13.
-- Planner-integrated provider routing and explicit endpoint construction passed 61 tests on each of Python 3.10, 3.11, 3.12, and 3.13 in GitHub Actions (commit `2b2901ca088a2ab1de0a781c39241a668fe91daf`). This is CI validation; local Windows Python 3.14.10 validation of the latest branch changes is still pending.
+- Current branch passed 78 tests and CLI syntax checks on each of Python 3.10, 3.11, 3.12, and 3.13 in GitHub Actions (commit `d2fde29781df66bbc47159106fd99034429b5aba`). Tests include planner-integrated provider routing, source provenance, claim-citation validation, approval gating, DuckDuckGo parsing, and HTTPS/DNS safety checks. Local Windows Python 3.14.10 validation of the latest branch changes is still pending.
 - Existing local SQLite database, Ollama installation, model files, and Windows activation automation were not changed.
 - Isolated branch: `eva/project-4-independent-core-2026-12-23`; draft PR #1 remains unmerged. `main` is unchanged.
 
