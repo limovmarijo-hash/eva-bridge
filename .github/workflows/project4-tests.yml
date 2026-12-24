@@ -60,3 +60,24 @@ jobs:
             }
           }
           Write-Host "PowerShell syntax passed"
+      - name: Parse handoff scripts with Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $scripts = @(
+            "Start-Eva-HandoffActivation.ps1",
+            "Install-EVA-GPT-Activation-Consumer.ps1"
+          )
+          foreach ($script in $scripts) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              $script,
+              [ref]$tokens,
+              [ref]$errors
+            ) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error $_.Message }
+              exit 1
+            }
+          }
+          Write-Host "Windows PowerShell 5.1 syntax passed"
