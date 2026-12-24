@@ -53,8 +53,11 @@ $RelayPath = Join-Path $Base "relay"
 $Logs = Join-Path $Base "logs"
 New-Item -ItemType Directory -Force -Path $Base,$Logs | Out-Null
 
-if (-not (Test-Path (Join-Path $RelayPath ".git"))) {
-    if (Test-Path $RelayPath) { Remove-Item -LiteralPath $RelayPath -Recurse -Force }
+if (Test-Path -LiteralPath $RelayPath) {
+    if (-not (Test-Path -LiteralPath (Join-Path $RelayPath ".git"))) {
+        throw "Sigurnosno zaustavljanje: relay putanja već postoji, ali nije Git repozitorij. Nijedna datoteka nije obrisana. Pregledaj ili ručno premjesti: $RelayPath"
+    }
+} else {
     & $Git.Source clone "https://github.com/$RelayRepository.git" $RelayPath
     if ($LASTEXITCODE -ne 0) { throw "Kloniranje privatnog relay repozitorija nije uspjelo." }
 }
