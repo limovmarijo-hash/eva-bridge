@@ -1,6 +1,6 @@
 # Project 4 — durable working context
 
-Updated: 2026-12-24 (Europe/Zagreb)
+Updated: 2026-12-24 (Europe/Zagreb), 16:30
 
 ## Mission
 Build EVA as a separate, independently hosted AI system, not dependent on ChatGPT/GPT. Portable elements include EVA's application code, operating rules, project knowledge, external memory, orchestration, adapters, and configuration. The proprietary ChatGPT/GPT model weights and internal runtime cannot simply be copied out. The independent system must use a separately available model/runtime.
@@ -51,18 +51,30 @@ Do not merge these project scopes.
 - Added benchmark usage to README. The runner has not yet been executed against a real model endpoint.
 - CI run #25 (51549382709), commit 473d03d824b870bcf0e448e7fe3c2fd4c4374e60, passed on all four Python versions; this includes the new benchmark-runner unit test and syntax check.
 
+## Faza 1 — pouzdana memorija i oporavak (verified repository work, 2026-12-24)
+- Local Windows copy was reported by the user to have deterministic SQLite connection closing through `@contextmanager`; the two regression tests `test_connection_closes_after_success` and `test_connection_closes_and_rolls_back_after_exception` were ported to the isolated GitHub branch.
+- The GitHub core now uses a single SQLite read transaction for export data and ledger verification, so memories/messages/events come from one consistent snapshot.
+- Export writes to a uniquely named temporary file and uses `os.replace` to avoid leaving a partially written destination file.
+- Import validates the envelope/schema/checksum, row structure, known event types, hash chain, and event-to-table correspondence in a disposable in-memory SQLite database before modifying the target.
+- Import uses `BEGIN IMMEDIATE`, verifies the inserted state before commit, and rolls back all imported rows if any insert or verification fails.
+- `verify_ledger()` now rejects unknown event types, malformed event payloads, duplicate event-to-record IDs, invalid message roles, and inconsistent memory/message tables.
+- Added regression coverage for connection closing/rollback, concurrent-write snapshot consistency, unknown event type rejection, and rollback after a mid-import failure.
+- Latest branch commit: `4fc96f414bce8a82dc2d6caecdfce5fbf2b49d2b`.
+- GitHub Actions run #40 (`51614548310`) completed successfully on Python 3.10, 3.11, 3.12, and 3.13. The 3.11 log confirms 17 tests passed; all four matrix jobs passed unit tests and CLI syntax compilation.
+- Draft PR #1 remains open, unmerged, and mergeable. No changes were made to `main`.
+- The user's local Python 3.14.10 copy previously passed 14/14 tests after the connection lifecycle fix. The later export/import hardening on GitHub has not yet been synchronized to or tested on the local copy.
+
 ## Current blockers
-1. No GitHub Actions run is visible for the branch. Possible causes include Actions disabled, workflow permissions/settings, or run not yet created; not yet diagnosed.
-2. No access in this session to the user's Windows PC, Android device, or a provisioned server. Cannot install or execute EVA there.
-3. No target host hardware specifications, deployment budget, or hosting choice is available.
-4. No inference model has been selected or benchmarked against the actual target hardware.
-5. The prototype is a foundation only; it is not yet a continuously operating autonomous agent.
+1. The newest GitHub memory/export/import changes still need to be synchronized into the local Windows project without overwriting local-only work, then tested on Python 3.14.10.
+2. No access in this session to the user's Windows PC or Android device; local file synchronization and local-runtime verification require the user's machine.
+3. No model has been selected or benchmarked against the Lenovo hardware. The Croatian benchmark runner exists, but no real-model benchmark result is claimed.
+4. The prototype is a foundation, not yet a continuously operating autonomous agent. Signed checkpoints, encrypted backups, remote backup synchronization, permissions/tool registry, and supervised task execution remain future work.
 
 ## Next actions
-1. Diagnose why the Project 4 workflow has no run and obtain a real test result.
-2. Add model adapter tests with mocked HTTP responses and persistence/export integrity tests.
-3. Select model candidates only after target hardware is known; compare license, RAM/VRAM, Croatian performance, context size, latency, and cost.
-4. Implement versioned memory export/import and tamper-evident append-only event records.
+1. Prepare a non-destructive local synchronization package that preserves the user's local connection-lifecycle changes and backups.
+2. Run the complete updated test suite on the user's Python 3.14.10 environment and compare it with GitHub CI.
+3. Add tests for malformed record schemas and any additional recovery edge cases discovered during review.
+4. Design signed checkpoints and encrypted, versioned backups before adding a remote backup adapter.
 5. Add a permissioned tool registry and supervised task runner.
-6. Deploy on a controlled host and prove cold start, persistence, restart recovery, and operation with ChatGPT disconnected.
+6. Prove cold start, persistence, restart recovery, and migration on the local host before considering a second host.
 7. Only then plan robot/sensor integration, simulation, and independent safety controls.

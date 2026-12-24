@@ -59,10 +59,11 @@ Model output is untrusted. No model-generated command execution is implemented. 
 
 ## Memory integrity and migration (prototype v2)
 
-The core now records memory/message creation events in a SHA-256 hash chain and supports:
-- `python eva_core.py verify` — verify the local event chain.
-- `python eva_core.py export ./eva-backup.json` — export memories, conversation records, and event history with a canonical SHA-256 checksum.
-- `python eva_core.py import ./eva-backup.json` — validate and import into an empty database. Import deliberately refuses to merge into or overwrite a non-empty database.
+The core records memory/message creation events in a SHA-256 hash chain and supports:
+- `python eva_core.py verify` — validate the hash chain, known event types, event payload structure, and one-to-one correspondence with the memory/message tables.
+- `python eva_core.py export ./eva-backup.json` — export memories, conversation records, and event history from one consistent SQLite read snapshot, protected by a canonical SHA-256 checksum. The completed export is written to a temporary file and atomically moved into place.
+- `python eva_core.py import ./eva-backup.json` — validate the package structure, checksum, event types, hash chain, and cross-table relationships in a disposable in-memory database before touching the destination. The import then uses one `BEGIN IMMEDIATE` transaction and performs a final integrity check before commit. Any failure rolls back all imported rows. Import refuses to merge into or overwrite a non-empty database.
+- Every SQLite connection is closed deterministically; the connection context commits on success and rolls back on exceptions.
 
 Example migration:
 1. Stop the EVA process before copying the live SQLite database, or use the JSON export command.
