@@ -17,6 +17,12 @@ if ($StartConsumer -and -not $RegisterScheduledTask) {
     $ExistingTask = Get-ScheduledTask -TaskName 'EVA - GPT Handoff Consumer' -ErrorAction SilentlyContinue
     if (-not $ExistingTask) { throw 'Za -StartConsumer najprije mora postojati zaseban consumer task.' }
 }
+if ($RegisterScheduledTask -and (Get-ScheduledTask -TaskName 'EVA - GPT Handoff Consumer' -ErrorAction SilentlyContinue)) {
+    throw "Zadatak 'EVA - GPT Handoff Consumer' već postoji; neću ga prepisati."
+}
+if ($RestartLocalBridge -and -not (Get-ScheduledTask -TaskName 'EVA Local Bridge' -ErrorAction SilentlyContinue)) {
+    throw "Postojeći zadatak 'EVA Local Bridge' nije pronađen; ne mogu ga sigurno ponovno pokrenuti."
+}
 $Project4Root = (Resolve-Path -LiteralPath $Project4Root).Path
 $AutomationRoot = (Resolve-Path -LiteralPath $AutomationRoot).Path
 $SourceRoot = (Resolve-Path -LiteralPath $SourceRoot).Path
@@ -35,6 +41,7 @@ if (-not (Test-Path $BridgeConfig -PathType Leaf) -or -not (Test-Path $Installed
 $Files = @(
     'autonomous_cli.py',
     'autonomous_loop.py',
+    'development_handoff.py',
     'eva_local_bridge.py',
     'gpt_activation_consumer.py',
     'gpt_response_inbox.py'
@@ -166,8 +173,6 @@ foreach ($Name in $Files) {
 if ($LASTEXITCODE -ne 0) { throw "Instalirani Local Bridge nije valjan. Sigurnosne kopije: $BackupRoot" }
 
 if ($RegisterScheduledTask) {
-    $ExistingTask = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-    if ($ExistingTask) { throw "Zadatak '$TaskName' već postoji; neću ga prepisati." }
     $Action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $RunnerPath + '"')
     $Trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
     $Principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited
