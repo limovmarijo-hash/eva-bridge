@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from autonomous_loop import AutonomousTaskLoop, ModelObjectiveBacklog
+from autonomous_loop import AutonomousTaskLoop, ModelObjectiveBacklog, run_autonomous_mission
 from eva_agent import ModelTaskPlanner, TaskJournal, TaskSupervisor, ToolRegistry, ToolSpec
 
 
@@ -111,6 +111,21 @@ class AutonomousTaskLoopTests(unittest.TestCase):
                 selector.completed[0]["objective"], "Persist this completed task"
             )
 
+
+    def test_mission_entrypoint_runs_bounded_autonomous_cycle(self):
+        supervisor, calls = self.make_supervisor()
+        selector = Mock()
+        selector.chat.side_effect = [
+            json.dumps({"objective": "Task one"}),
+            json.dumps({"objective": None}),
+        ]
+        result = run_autonomous_mission(
+            supervisor, selector, "Complete a bounded test mission",
+            max_tasks_per_cycle=3,
+        )
+        self.assertEqual(result.status, "completed")
+        self.assertEqual(len(result.completed_tasks), 1)
+        self.assertEqual(calls, ["one"])
 
 if __name__ == "__main__":
     unittest.main()
