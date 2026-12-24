@@ -8,15 +8,22 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
 import uuid
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Callable, Iterable
+from pathlib import Path
+from typing import Any, Callable, Iterator
 
 
 _TOOL_NAME = re.compile(r"^[a-z][a-z0-9_.-]{1,63}$")
 _ALLOWED_PERMISSIONS = {"read", "write", "external", "system"}
 MAX_PLAN_STEPS = 8
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat()
 
 
 @dataclass(frozen=True)
@@ -40,7 +47,6 @@ class ToolSpec:
             raise ValueError("Tool handler must be callable")
         if not self.required_arguments.issubset(self.allowed_arguments):
             raise ValueError("Required arguments must be allowed")
-        # Mutating, external, and system capabilities are never implicitly trusted.
         if self.permission != "read" and not self.approval_required:
             object.__setattr__(self, "approval_required", True)
 
@@ -55,6 +61,9 @@ class ToolRegistry:
         if tool.name in self._tools:
             raise ValueError("Tool already registered: " + tool.name)
         self._tools[tool.name] = tool
+
+    def get(self, name: str) -> ToolSpec | None:
+        return self._tools.get(name)
 
     def describe(self) -> list[dict[str, Any]]:
         return [
@@ -107,6 +116,225 @@ class TaskPlan:
     steps: tuple[PlanStep, ...]
 
 
+@dataclass(frozen=True)
+class ApprovalGrant:
+    """Approval evidence supplied by the supervising interface after user consent."""
+
+    approved_by: str
+    reason: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.approved_by, str) or not self.approved_by.strip():
+            raise ValueError("Approval actor is required")
+        if not isinstance(self.reason, str) or not self.reason.strip():
+            raise ValueError("Approval reason is required")
+
+
+class TaskJournal:
+    """Durable task/step state and audit events, separate from EVA's memory database."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = Path(path).expanduser()
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self._connect() as connection:
+            connection.execute("PRAGMA foreign_keys=ON")
+            connection.executescript("""
+                CREATE TABLE IF NOT EXISTS tasks(
+                    task_id TEXT PRIMARY KEY,
+                    objective TEXT NOT NULL,
+                    summary TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS task_steps(
+                    task_id TEXT NOT NULL,
+                    step_index INTEGER NOT NULL,
+                    tool TEXT NOT NULL,
+                    arguments_json TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    result_json TEXT,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY(task_id, step_index),
+                    FOREIGN KEY(task_id) REFERENCES tasks(task_id) ON DELETE CASCADE
+                );
+                CREATE TABLE IF NOT EXISTS task_audit(
+                    event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    task_id TEXT NOT NULL,
+                    step_index INTEGER,
+                    event_type TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(task_id) REFERENCES tasks(task_id) ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS idx_task_status ON tasks(status, updated_at);
+                CREATE INDEX IF NOT EXISTS idx_task_audit ON task_audit(task_id, event_id);
+            """)
+
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
+        connection = sqlite3.connect(self.path, timeout=15)
+        connection.row_factory = sqlite3.Row
+        try:
+            with connection:
+                yield connection
+        finally:
+            connection.close()
+
+    @staticmethod
+    def _json(value: Any) -> str:
+        return json.dumps(value, ensure_ascii=False, sort_keys=True, default=repr)
+
+    def save_plan(self, plan: TaskPlan) -> None:
+        now = _utc_now()
+        with self._connect() as connection:
+            connection.execute(
+                "INSERT INTO tasks(task_id,objective,summary,status,created_at,updated_at) "
+                "VALUES(?,?,?,?,?,?)",
+                (plan.task_id, plan.objective, plan.summary, "planned", now, now),
+            )
+            for index, step in enumerate(plan.steps):
+                connection.execute(
+                    "INSERT INTO task_steps(task_id,step_index,tool,arguments_json,reason,status,updated_at) "
+                    "VALUES(?,?,?,?,?,?,?)",
+                    (plan.task_id, index, step.tool, self._json(step.arguments),
+                     step.reason, "pending", now),
+                )
+            connection.execute(
+                "INSERT INTO task_audit(task_id,step_index,event_type,payload_json,created_at) "
+                "VALUES(?,?,?,?,?)",
+                (plan.task_id, None, "task.planned",
+                 self._json({"objective": plan.objective, "step_count": len(plan.steps)}), now),
+            )
+            if not plan.steps:
+                connection.execute(
+                    "UPDATE tasks SET status='completed',updated_at=? WHERE task_id=?",
+                    (now, plan.task_id),
+                )
+
+    def load_plan(self, task_id: str) -> TaskPlan:
+        with self._connect() as connection:
+            task = connection.execute(
+                "SELECT * FROM tasks WHERE task_id=?", (task_id,)
+            ).fetchone()
+            if task is None:
+                raise KeyError("Unknown task: " + task_id)
+            rows = connection.execute(
+                "SELECT * FROM task_steps WHERE task_id=? ORDER BY step_index",
+                (task_id,),
+            ).fetchall()
+        steps = tuple(
+            PlanStep(
+                tool=row["tool"],
+                arguments=json.loads(row["arguments_json"]),
+                reason=row["reason"],
+            )
+            for row in rows
+        )
+        return TaskPlan(task_id, task["objective"], task["summary"], steps)
+
+    def record_step(
+        self,
+        task_id: str,
+        step_index: int,
+        status: str,
+        result: dict[str, Any],
+        approval: ApprovalGrant | None = None,
+    ) -> None:
+        if status not in {"ok", "approval_required", "error"}:
+            raise ValueError("Invalid task step status")
+        now = _utc_now()
+        payload = {"status": status, "result": result}
+        if approval is not None:
+            payload["approval"] = {
+                "approved_by": approval.approved_by,
+                "reason": approval.reason,
+            }
+        with self._connect() as connection:
+            exists = connection.execute(
+                "SELECT 1 FROM task_steps WHERE task_id=? AND step_index=?",
+                (task_id, step_index),
+            ).fetchone()
+            if exists is None:
+                raise KeyError("Unknown task step")
+            connection.execute(
+                "UPDATE task_steps SET status=?,result_json=?,updated_at=? "
+                "WHERE task_id=? AND step_index=?",
+                (status, self._json(result), now, task_id, step_index),
+            )
+            connection.execute(
+                "INSERT INTO task_audit(task_id,step_index,event_type,payload_json,created_at) "
+                "VALUES(?,?,?,?,?)",
+                (task_id, step_index, "task.step." + status, self._json(payload), now),
+            )
+            if status == "approval_required":
+                task_status = "awaiting_approval"
+            elif status == "error":
+                task_status = "failed"
+            else:
+                pending = connection.execute(
+                    "SELECT COUNT(*) FROM task_steps WHERE task_id=? AND status!='ok'",
+                    (task_id,),
+                ).fetchone()[0]
+                task_status = "completed" if pending == 0 else "running"
+            connection.execute(
+                "UPDATE tasks SET status=?,updated_at=? WHERE task_id=?",
+                (task_status, now, task_id),
+            )
+
+    def get_state(self, task_id: str) -> dict[str, Any]:
+        with self._connect() as connection:
+            task = connection.execute(
+                "SELECT * FROM tasks WHERE task_id=?", (task_id,)
+            ).fetchone()
+            if task is None:
+                raise KeyError("Unknown task: " + task_id)
+            steps = connection.execute(
+                "SELECT step_index,tool,arguments_json,reason,status,result_json,updated_at "
+                "FROM task_steps WHERE task_id=? ORDER BY step_index",
+                (task_id,),
+            ).fetchall()
+        return {
+            "task_id": task["task_id"],
+            "objective": task["objective"],
+            "summary": task["summary"],
+            "status": task["status"],
+            "created_at": task["created_at"],
+            "updated_at": task["updated_at"],
+            "steps": [
+                {
+                    "step_index": row["step_index"],
+                    "tool": row["tool"],
+                    "arguments": json.loads(row["arguments_json"]),
+                    "reason": row["reason"],
+                    "status": row["status"],
+                    "result": json.loads(row["result_json"]) if row["result_json"] else None,
+                    "updated_at": row["updated_at"],
+                }
+                for row in steps
+            ],
+        }
+
+    def audit_events(self, task_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT event_id,step_index,event_type,payload_json,created_at "
+                "FROM task_audit WHERE task_id=? ORDER BY event_id",
+                (task_id,),
+            ).fetchall()
+        return [
+            {
+                "event_id": row["event_id"],
+                "step_index": row["step_index"],
+                "event_type": row["event_type"],
+                "payload": json.loads(row["payload_json"]),
+                "created_at": row["created_at"],
+            }
+            for row in rows
+        ]
+
+
 class ModelTaskPlanner:
     """Ask a replaceable model for a constrained JSON plan; never execute it here."""
 
@@ -148,22 +376,22 @@ class ModelTaskPlanner:
             raise ValueError("Planner steps must be an array of at most 8 items")
 
         steps: list[PlanStep] = []
-        known_tools = {item["name"] for item in self.registry.describe()}
         for item in data["steps"]:
             if not isinstance(item, dict) or set(item) != {"tool", "arguments", "reason"}:
                 raise ValueError("Each plan step must contain tool, arguments, and reason")
-            if not isinstance(item["tool"], str) or item["tool"] not in known_tools:
+            if not isinstance(item["tool"], str):
+                raise ValueError("Planner tool name must be text")
+            tool = self.registry.get(item["tool"])
+            if tool is None:
                 raise ValueError("Planner selected a tool outside the allowlist")
             if not isinstance(item["arguments"], dict):
                 raise ValueError("Planner step arguments must be an object")
             if not isinstance(item["reason"], str) or not item["reason"].strip():
                 raise ValueError("Planner step reason must be non-empty text")
-            # Validate the proposed argument shape without invoking the handler.
-            tool = next(t for t in self.registry._tools.values() if t.name == item["tool"])
             keys = set(item["arguments"])
             if not tool.required_arguments.issubset(keys) or not keys.issubset(tool.allowed_arguments):
                 raise ValueError("Planner supplied invalid arguments for " + tool.name)
-            steps.append(PlanStep(item["tool"], dict(item["arguments"]), item["reason"].strip()))
+            steps.append(PlanStep(tool.name, dict(item["arguments"]), item["reason"].strip()))
 
         return TaskPlan(
             task_id="task_" + uuid.uuid4().hex,
@@ -176,43 +404,57 @@ class ModelTaskPlanner:
 class TaskSupervisor:
     """Executes read-only steps; pauses at every step needing explicit approval."""
 
-    def __init__(self, planner: ModelTaskPlanner, registry: ToolRegistry) -> None:
+    def __init__(
+        self,
+        planner: ModelTaskPlanner,
+        registry: ToolRegistry,
+        journal: TaskJournal | None = None,
+    ) -> None:
         self.planner = planner
         self.registry = registry
+        self.journal = journal
         self.audit_log: list[dict[str, Any]] = []
 
     def plan(self, objective: str) -> TaskPlan:
         plan = self.planner.plan(objective)
+        if self.journal is not None:
+            self.journal.save_plan(plan)
         self._audit(plan, None, "planned", {"step_count": len(plan.steps)})
         return plan
 
     def execute_step(
-        self, plan: TaskPlan, step_index: int, *, approved: bool = False
+        self,
+        plan: TaskPlan,
+        step_index: int,
+        *,
+        approval: ApprovalGrant | None = None,
     ) -> dict[str, Any]:
         if not isinstance(step_index, int) or isinstance(step_index, bool):
             raise ValueError("Step index must be an integer")
         if step_index < 0 or step_index >= len(plan.steps):
             raise IndexError("Step index out of range")
+        if approval is not None and not isinstance(approval, ApprovalGrant):
+            raise TypeError("approval must be an ApprovalGrant")
         step = plan.steps[step_index]
         try:
-            result = self.registry.execute(step.tool, step.arguments, approved=approved)
+            result = self.registry.execute(
+                step.tool, step.arguments, approved=approval is not None
+            )
         except Exception as exc:
-            result = {
-                "status": "error",
-                "error": type(exc).__name__ + ": " + str(exc),
-            }
+            result = {"status": "error", "error": type(exc).__name__ + ": " + str(exc)}
         self._audit(plan, step_index, result["status"], result)
+        if self.journal is not None:
+            self.journal.record_step(plan.task_id, step_index, result["status"], result, approval)
         return result
 
     def run_read_only(self, plan: TaskPlan, start_at: int = 0) -> dict[str, Any]:
-        """Run only read-only steps, stopping before the first approval-gated action."""
         if not isinstance(start_at, int) or isinstance(start_at, bool):
             raise ValueError("start_at must be an integer")
         if start_at < 0 or start_at > len(plan.steps):
             raise ValueError("start_at is outside the plan")
         results = []
         for index in range(start_at, len(plan.steps)):
-            result = self.execute_step(plan, index, approved=False)
+            result = self.execute_step(plan, index)
             results.append({"step": index, **result})
             if result["status"] != "ok":
                 return {
@@ -222,6 +464,11 @@ class TaskSupervisor:
                     "results": results,
                     "next_step": index,
                 }
+        if self.journal is not None and not plan.steps:
+            state = self.journal.get_state(plan.task_id)
+            if state["status"] != "completed":
+                # Empty plans are marked complete when first saved.
+                raise RuntimeError("Empty task journal state is inconsistent")
         return {
             "task_id": plan.task_id,
             "status": "completed",
@@ -230,11 +477,27 @@ class TaskSupervisor:
             "next_step": None,
         }
 
+    def resume(self, task_id: str) -> dict[str, Any]:
+        if self.journal is None:
+            raise RuntimeError("A durable TaskJournal is required to resume tasks")
+        plan = self.journal.load_plan(task_id)
+        state = self.journal.get_state(task_id)
+        for step in state["steps"]:
+            if step["status"] != "ok":
+                return self.run_read_only(plan, start_at=step["step_index"])
+        return {
+            "task_id": task_id,
+            "status": "completed",
+            "completed_steps": len(plan.steps),
+            "results": [],
+            "next_step": None,
+        }
+
     def _audit(
         self, plan: TaskPlan, step_index: int | None, status: str, details: dict[str, Any]
     ) -> None:
         self.audit_log.append({
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": _utc_now(),
             "task_id": plan.task_id,
             "step": step_index,
             "status": status,
