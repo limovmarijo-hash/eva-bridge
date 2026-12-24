@@ -1,6 +1,6 @@
 # Project 4 — durable working context
 
-Updated: 2026-12-24 (Europe/Zagreb), 16:40
+Updated: 2026-12-24 (Europe/Zagreb), 16:43
 
 ## Mission — Slobodna EVA
 
@@ -35,7 +35,7 @@ Portable assets include EVA code, identity/configuration, project registry, oper
 - Memory: backend-independent interface; SQLite local transactional store initially; later encrypted, versioned, off-device backups and migration.
 - Model interface: local Ollama and replaceable compatible inference providers; external models/tools only when suitable, free, authorized, and privacy-appropriate.
 - Tools: explicit allowlist, strict argument schemas, least privilege, approvals for writes/external/system actions, audit and human override.
-- Execution: supervised task runner, restart/recovery, health checks, and later optional distributed workers.
+- Execution: supervised task runner, durable task journal, restart/resume, health checks, and later optional distributed workers.
 - Embodiment: simulation first; narrow sensor/actuator API, independent safety controller, movement limits, emergency stop.
 
 ## Verified work
@@ -47,39 +47,41 @@ Portable assets include EVA code, identity/configuration, project registry, oper
 - SHA-256 chained event ledger; integrity verification across event history and memory/message tables.
 - Consistent-snapshot JSON export, atomic file replacement, strict import preflight, empty-database guard, transactional import and rollback.
 - CI run #44 passed 20 tests on Python 3.10–3.13.
-- On 2026-12-24 the user synchronized only `eva_core.py` and `tests/test_eva_core.py` from the tested staging commit to the local project. Local Python 3.14.10 then passed 20/20 tests and `py_compile`. Backup of replaced local files: `C:\Users\marij\EVA-Automation\Project4-SlobodnaEva\_backups\sync-20261224-163453`.
+- On 2026-12-24 the user synchronized only `eva_core.py` and `tests/test_eva_core.py` from the tested staging commit to the local project. Local Python 3.14.10 passed 20/20 tests and `py_compile`. Backup: `C:\Users\marij\EVA-Automation\Project4-SlobodnaEva\_backups\sync-20261224-163453`.
 - The local SQLite database, Ollama, models, and Windows automation were not changed by that synchronization.
 
 ### Host/model research
 - First execution host is Lenovo 81V5; do not assume it can host a large model.
 - User rejected card-required hosting. Do not rely on Oracle Cloud or any provider that requires a card.
 - Qwen3 0.6B, 1.7B, and 4B are only candidate models; none is selected or benchmarked on the Lenovo yet.
+- Existing local model reported in diagnostics: `qwen2.5:0.5b`; do not install or remove models for the benchmark.
 - Fixed 12-prompt Croatian evaluation set and benchmark runner exist. No actual model benchmark result is claimed.
 
-### New supervised autonomy milestone (2026-12-24)
-- Added `eva_agent.py`: model-generated JSON task plans, exact allowlisted tool names/arguments, a permissioned tool registry, explicit approval for write/external/system capabilities, and a task supervisor that runs read-only steps and pauses at approval boundaries.
-- Added narrow memory recall (read) and memory remember (write, approval-gated) tool adapters.
-- Added tests for tool allowlisting, argument validation, approval gating, invented-tool rejection, malformed model output, plan limits, and stopping after errors.
-- Added `SUPERVISED_AUTONOMY_MILESTONE.md` documenting scope and next steps.
-- This is a supervised orchestration foundation, not yet a persistent task journal, always-on agent, self-modifying system, or deployed independent operation.
-- CI run #50/#51 was observed queued/in progress for commit `81773fc77d6336814f6640d9acd5bc2ae6aa5267`; final result must be checked before claiming the new tests pass.
+### Supervised autonomy and durable task state (2026-12-24)
+- Added `eva_agent.py`: model-generated JSON task plans, exact allowlisted tool names/arguments, permissioned tool registry, explicit approval for write/external/system capabilities, and supervised read-only execution.
+- Added `ApprovalGrant`; the supervising interface must supply explicit approval evidence before a gated tool can execute.
+- Added a separate SQLite `TaskJournal` for durable plans, step states, approval evidence, results, and audit events. It supports loading plans after restart and resuming unfinished steps.
+- The task journal is separate from the existing memory database; no changes to the user's live database.
+- Added tests for tool allowlisting, argument validation, approval gating, invented-tool rejection, malformed model output, plan limits, stopping after errors, task persistence, approval audit, and restart/resume.
+- GitHub Actions run #59, commit `61b4c2681c09f2d8b5b1d144041cfc9c4466b5b5`: all four Python jobs (3.10–3.13) passed; Python 3.12 log records 38 tests.
+- New planner/journal tests have not yet been run on the user's local Python 3.14.10.
 
 ## Current genuine blockers
 
-1. The new planner/supervisor needs CI confirmation and later a local Python 3.14.10 test run.
-2. Task plans, step state, approvals, and audit trail are currently in-process; next implement a durable task journal and restart recovery.
-3. No model is selected or benchmarked on the Lenovo. Need inspect installed Ollama models and run the fixed Croatian benchmark against candidates already available, without installing/uninstalling models until hardware headroom is assessed.
-4. The local database has not yet been verified using the new core; verification must be read-only and use the exact configured database path.
-5. Encrypted, versioned backups, private off-device synchronization, provider capability/cost/privacy scoring, constrained search, and cold-start migration remain to be implemented and tested.
-6. No always-on service, second host, distributed worker, or robot hardware is configured.
+1. Run the new planner/journal test suite locally on Python 3.14.10 without replacing any more original files; use a separate staging directory.
+2. The task journal audit is durable but not yet hash-chained/signed; signed checkpoints and encrypted versioned backups remain.
+3. No model is selected or benchmarked on the Lenovo. The existing `qwen2.5:0.5b` is the only known installed model; benchmark it before considering any larger model.
+4. Verify the existing live memory database read-only using its exact configured path; do not modify it.
+5. Add free-first provider capability/cost/privacy scoring and constrained search/research with provenance.
+6. Prove cold-start recovery and migration to a clean second host.
+7. No always-on service, second host, distributed worker, or robot hardware is configured.
 
 ## Immediate development sequence
 
-1. Confirm CI for the new supervised planner/tool registry.
-2. Add a durable task journal with task/step states, approval decisions, and append-only audit events; test restart/resume and tamper/failure cases.
-3. Add provider capability/cost/privacy scoring and safe fallback across free local/external providers.
-4. Integrate a constrained search/research tool behind permissions and provenance capture.
-5. Inspect current local Ollama models and benchmark on the Lenovo using the fixed Croatian set; choose only from measured results.
-6. Prove persistence, cold-start recovery, and migration to a clean second host.
-7. Add service supervision and optional multi-host execution.
-8. Only after software safety is proven, develop simulated perception/speech/actuation interfaces and later physical embodiment.
+1. Test the new task journal and planner on local Python 3.14.10 in staging.
+2. Benchmark the already-installed Qwen2.5 0.5B using the fixed Croatian set, provided it is already loaded and the host has safe memory headroom; do not install another model.
+3. Add provider capability/cost/privacy routing and constrained search with provenance.
+4. Add signed checkpoints and encrypted, versioned backups.
+5. Prove persistence, cold-start recovery, and migration to a clean second host.
+6. Add service supervision and optional multi-host execution.
+7. Only after software safety is proven, develop simulation-first perception/speech/actuation interfaces and later physical embodiment.
