@@ -276,6 +276,8 @@ def main(argv: list[str] | None = None) -> int:
                 os.kill(owner_pid, 0)
                 logging.warning("activation_consumer_already_running")
                 return 3
+            except PermissionError:
+                return 3
             except (ValueError, OSError, ProcessLookupError):
                 try:
                     lock.unlink()
