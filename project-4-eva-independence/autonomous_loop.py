@@ -136,6 +136,7 @@ class ModelObjectiveBacklog:
         mission: str,
         *,
         max_history: int = 10,
+        journal: Any | None = None,
     ) -> None:
         if not callable(getattr(model_client, "chat", None)):
             raise TypeError("model_client must expose chat(messages)")
@@ -146,12 +147,23 @@ class ModelObjectiveBacklog:
         self.model_client = model_client
         self.mission = mission.strip()
         self.max_history = max_history
-        self.completed: list[dict] = []
+        if journal is not None and not callable(getattr(journal, "recent_completed_tasks", None)):
+            raise TypeError("journal must expose recent_completed_tasks(limit)")
+        self.journal = journal
+        self.completed: list[dict] = (
+            journal.recent_completed_tasks(max_history) if journal is not None else []
+        )
 
     def record_completed(self, task_result: dict) -> None:
         if not isinstance(task_result, dict) or task_result.get("status") != "completed":
             raise ValueError("Only completed task results may enter continuation history")
-        self.completed.append(dict(task_result))
+        # Never pass tool result payloads to the continuation model. Keep only
+        # task metadata; a durable journal can repopulate this after restart.
+        self.completed.append({
+            key: task_result[key]
+            for key in ("task_id", "objective", "summary", "status", "completed_steps")
+            if key in task_result
+        })
         self.completed = self.completed[-self.max_history:]
 
     def __call__(self) -> str | None:
