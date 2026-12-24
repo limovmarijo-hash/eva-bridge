@@ -18,7 +18,8 @@ The standard-library Python implementation includes:
 - SHA-256 memory/message event ledger; integrity verification across event history and stored rows.
 - Consistent-snapshot JSON export, strict import preflight, transactional import, and rollback.
 - Model-proposed task plans, exact allowlisted tools/arguments, permission-gated execution, and a separate durable task journal with restart/resume.
-- Free-first, privacy-aware provider selection in `provider_router.py`. It filters by verified cost, capability, availability, locality, and explicit external-data approval. It is advisory and does not make network calls.
+- Free-first, privacy-aware provider selection in `provider_router.py`, connected through `routed_model.py` to the planner's existing `.chat(messages)` interface. It filters by verified cost, capability, availability, locality, and explicit external-data approval; tries eligible fallbacks after provider failures; and supports explicit per-request routing policy.
+- `build_routed_model_client` constructs existing `eva_core.ModelClient` adapters only from explicitly supplied endpoint configuration. It does not discover endpoints, load models, or store credentials.
 
 No arbitrary model-generated shell/Python execution or self-modifying code is implemented.
 
@@ -36,7 +37,7 @@ The benchmark has not yet produced a model quality result. The user's local run 
 - Free-only by default. Paid and unknown-cost providers are excluded.
 - Local inference is preferred.
 - External inference is disabled unless explicitly allowed for the request; non-public data additionally requires explicit data-sharing approval.
-- Routing never sends data or performs a paid call.
+- Routing never makes a paid call. The routed adapter sends a prompt only to a selected, explicitly configured provider when its `.chat()` method is invoked; external use remains opt-in and private-data sharing requires separate approval.
 - Mutating, external, and system tools require explicit approval.
 - Keep secrets, private memory, and production databases out of the public repository.
 
