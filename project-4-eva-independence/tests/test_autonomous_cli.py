@@ -2,7 +2,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from autonomous_cli import build_local_supervisor, check_local_model_available
@@ -10,7 +10,7 @@ from autonomous_cli import build_local_supervisor, check_local_model_available
 
 class AutonomousCliTests(unittest.TestCase):
     def test_local_model_preflight_checks_tags_without_inference(self):
-        opener = Mock()
+        opener = MagicMock()
         response = opener.return_value.__enter__.return_value
         response.read.return_value = b'{"models":[{"name":"qwen2.5:0.5b"}]}'
         check_local_model_available(
@@ -26,7 +26,7 @@ class AutonomousCliTests(unittest.TestCase):
             )
 
     def test_missing_model_is_not_downloaded_or_installed(self):
-        opener = Mock()
+        opener = MagicMock()
         opener.return_value.__enter__.return_value.read.return_value = (
             b'{"models":[{"name":"another-model"}]}'
         )
