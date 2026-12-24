@@ -196,6 +196,60 @@ class MemoryStoreTests(unittest.TestCase):
             self.assertEqual(c.execute("SELECT COUNT(*) FROM memories").fetchone()[0], 0)
             self.assertEqual(c.execute("SELECT COUNT(*) FROM events").fetchone()[0], 0)
 
+    def test_verify_rejects_unknown_event_type(self):
+        self.store.remember("unknown event must be rejected")
+        with self.store.connect() as c:
+            row = dict(c.execute("SELECT * FROM events WHERE seq=1").fetchone())
+            event_core = {
+                "id": row["id"],
+                "created_at": row["created_at"],
+                "event_type": "memory.deleted",
+                "payload_json": row["payload_json"],
+                "prev_hash": row["prev_hash"],
+            }
+            c.execute(
+                "UPDATE events SET event_type=?, event_hash=? WHERE seq=1",
+                ("memory.deleted", sha256_text(canonical_json(event_core))),
+            )
+        result = self.store.verify_ledger()
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["reason"], "unknown_event_type")
+
+    def test_verify_rejects_malformed_event_payload(self):
+        self.store.remember("malformed event payload must be rejected")
+        with self.store.connect() as c:
+            row = dict(c.execute("SELECT * FROM events WHERE seq=1").fetchone())
+            event_core = {
+                "id": row["id"],
+                "created_at": row["created_at"],
+                "event_type": row["event_type"],
+                "payload_json": "[]",
+                "prev_hash": row["prev_hash"],
+            }
+            c.execute(
+                "UPDATE events SET payload_json=?, event_hash=? WHERE seq=1",
+                ("[]", sha256_text(canonical_json(event_core))),
+            )
+        result = self.store.verify_ledger()
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["reason"], "invalid_event_payload")
+
+    def test_import_rejects_malformed_record_structure_before_writing(self):
+        source_store = MemoryStore(self.root / "source-malformed.sqlite3")
+        source_store.remember("valid source record")
+        archive = self.root / "malformed-record.json"
+        source_store.export_json(archive)
+        envelope = json.loads(archive.read_text(encoding="utf-8"))
+        del envelope["data"]["memories"][0]["source"]
+        envelope["sha256"] = sha256_text(canonical_json(envelope["data"]))
+        archive.write_text(json.dumps(envelope), encoding="utf-8")
+
+        with self.assertRaisesRegex(ValueError, "Invalid record structure"):
+            self.store.import_json(archive)
+        with self.store.connect() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM memories").fetchone()[0], 0)
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM events").fetchone()[0], 0)
+
 class ModelClientTests(unittest.TestCase):
     def test_ollama_response_adapter(self):
         payload = {"message": {"content": "Pozdrav iz lokalnog modela"}}

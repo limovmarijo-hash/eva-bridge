@@ -4,7 +4,7 @@
 Standard-library only. Model responses are untrusted text; no tool execution.
 """
 from __future__ import annotations
-import argparse, hashlib, json, os, sqlite3, sys, time, urllib.error, urllib.request, uuid
+import argparse, hashlib, json, math, os, sqlite3, sys, time, urllib.error, urllib.request, uuid
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -240,13 +240,47 @@ class MemoryStore:
             "schema_version", "memories", "messages", "events"
         }:
             raise ValueError("Invalid export data structure")
-        if body["schema_version"] != 1:
+        if type(body["schema_version"]) is not int or body["schema_version"] != 1:
             raise ValueError("Unsupported export schema")
         if not isinstance(envelope["sha256"], str) or sha256_text(canonical_json(body)) != envelope["sha256"]:
             raise ValueError("Export checksum/schema validation failed")
         for key in ("memories", "messages", "events"):
             if not isinstance(body[key], list):
                 raise ValueError("Invalid export collection: " + key)
+
+        row_specs = {
+            "memories": {
+                "keys": {"id", "created_at", "category", "content", "source"},
+                "strings": {"id", "category", "content", "source"},
+            },
+            "messages": {
+                "keys": {"id", "created_at", "session_id", "role", "content"},
+                "strings": {"id", "session_id", "role", "content"},
+            },
+            "events": {
+                "keys": {"seq", "id", "created_at", "event_type", "payload_json",
+                         "prev_hash", "event_hash"},
+                "strings": {"id", "event_type", "payload_json", "prev_hash", "event_hash"},
+            },
+        }
+        for collection, spec in row_specs.items():
+            for row in body[collection]:
+                if not isinstance(row, dict) or set(row) != spec["keys"]:
+                    raise ValueError("Invalid record structure in " + collection)
+                if any(not isinstance(row[key], str) for key in spec["strings"]):
+                    raise ValueError("Invalid text field in " + collection)
+                timestamp = row["created_at"]
+                if (isinstance(timestamp, bool) or not isinstance(timestamp, (int, float))
+                        or not math.isfinite(timestamp)):
+                    raise ValueError("Invalid timestamp in " + collection)
+                if collection == "events" and (type(row["seq"]) is not int or row["seq"] < 1):
+                    raise ValueError("Invalid event sequence")
+                if collection == "memories" and (not row["id"] or not row["content"].strip()):
+                    raise ValueError("Invalid memory record")
+                if collection == "messages" and (
+                    not row["id"] or row["role"] not in {"user", "assistant"}
+                ):
+                    raise ValueError("Invalid message record")
 
         # Validate all rows, event types, hash links, and cross-table relationships
         # in a disposable in-memory database before touching the destination database.
