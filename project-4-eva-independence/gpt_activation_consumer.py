@@ -133,7 +133,11 @@ class ActivationConsumer:
         )
         if existing.returncode == 0:
             current = json.loads(_run(["git", "-C", str(self.relay_repo), "show", f"origin/results:{relative}"]))
-            if current.get("event_id") != event_id or current.get("status") != receipt["status"]:
+            if (
+                current.get("event_id") != event_id
+                or current.get("status") != receipt["status"]
+                or current.get("correlation_id") != receipt["correlation_id"]
+            ):
                 raise BridgeError("activation_receipt_conflict")
             return
         target = self.relay_repo / relative
@@ -161,7 +165,17 @@ class ActivationConsumer:
         for path in self._event_paths():
             event_id = EVENT_RE.fullmatch(path).group(1)
             previous = state["events"].get(event_id)
-            if previous and previous.get("status") in {"claimed", "submitted_attempted", "expired", "failed"}:
+            if previous and previous.get("status") in {"submitted_attempted", "failed"}:
+                # A relay outage after the UI attempt must not lose its receipt.
+                self._publish_receipt({
+                    "schema_version": 1,
+                    "event_id": event_id,
+                    "correlation_id": previous["correlation_id"],
+                    "status": previous["status"],
+                    "recorded_at": previous.get("submitted_at") or previous.get("updated_at"),
+                })
+                continue
+            if previous and previous.get("status") in {"claimed", "expired"}:
                 continue
             try:
                 event = self._read_event(path)
@@ -249,13 +263,27 @@ def main(argv: list[str] | None = None) -> int:
     )
     lock = Path(config.get("lock_file", Path.home() / ".eva" / "gpt-activation-consumer.lock"))
     lock.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-    except FileExistsError:
-        logging.warning("activation_consumer_already_running")
+    fd = None
+    for _ in range(2):
+        try:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            os.write(fd, str(os.getpid()).encode("ascii"))
+            os.fsync(fd)
+            break
+        except FileExistsError:
+            try:
+                owner_pid = int(lock.read_text(encoding="ascii").strip())
+                os.kill(owner_pid, 0)
+                logging.warning("activation_consumer_already_running")
+                return 3
+            except (ValueError, OSError, ProcessLookupError):
+                try:
+                    lock.unlink()
+                except OSError:
+                    return 3
+    if fd is None:
         return 3
     try:
-        os.write(fd, str(os.getpid()).encode("ascii"))
         while True:
             try:
                 status = consumer.process_one()
