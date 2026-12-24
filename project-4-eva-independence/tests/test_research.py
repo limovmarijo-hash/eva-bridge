@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from eva_agent import ToolRegistry
-from research import ResearchEngine, SearchHit, register_research_tool
+from research import ResearchEngine, SearchHit, assess_claim, register_research_tool
 
 
 class FakeSearch:
@@ -119,6 +119,58 @@ class ResearchTests(unittest.TestCase):
         )
         self.assertEqual(report.status, "insufficient_independent_sources")
         self.assertEqual(len(report.sources), 0)
+
+    def test_claim_assessment_requires_real_sources_and_independent_domains(self):
+        hits = [
+            SearchHit("https://alpha.example.org/a", "Alpha"),
+            SearchHit("https://beta.example.net/b", "Beta"),
+        ]
+        report = ResearchEngine(
+            FakeSearch(hits),
+            FakeFetcher({hit.url: "Evidence text" for hit in hits}),
+            clock=self.clock,
+        ).research("topic", min_independent_domains=2)
+        ids = [source.source_id for source in report.sources]
+        reviewer = lambda claim, evidence: {
+            "verdict": "provisionally_supported",
+            "rationale": "Both sources contain relevant evidence.",
+            "supporting_source_ids": ids,
+            "contradicting_source_ids": [],
+        }
+        assessment = assess_claim("The claim", report, reviewer)
+        self.assertEqual(assessment.verdict, "provisionally_supported")
+        self.assertEqual(len(assessment.supporting_domains), 2)
+
+    def test_claim_assessment_rejects_fabricated_citation(self):
+        hit = SearchHit("https://alpha.example.org/a", "Alpha")
+        report = ResearchEngine(
+            FakeSearch([hit]), FakeFetcher({hit.url: "Evidence"}),
+            clock=self.clock,
+        ).research("topic", min_independent_domains=1)
+        reviewer = lambda claim, evidence: {
+            "verdict": "provisionally_supported",
+            "rationale": "Claim is supported.",
+            "supporting_source_ids": ["invented-source"],
+            "contradicting_source_ids": [],
+        }
+        with self.assertRaisesRegex(ValueError, "not retrieved"):
+            assess_claim("The claim", report, reviewer, min_independent_domains=1)
+
+    def test_claim_assessment_rejects_single_domain_as_independent_confirmation(self):
+        hit = SearchHit("https://alpha.example.org/a", "Alpha")
+        report = ResearchEngine(
+            FakeSearch([hit]), FakeFetcher({hit.url: "Evidence"}),
+            clock=self.clock,
+        ).research("topic", min_independent_domains=1)
+        source_id = report.sources[0].source_id
+        reviewer = lambda claim, evidence: {
+            "verdict": "provisionally_supported",
+            "rationale": "One source.",
+            "supporting_source_ids": [source_id],
+            "contradicting_source_ids": [],
+        }
+        with self.assertRaisesRegex(ValueError, "independent source domains"):
+            assess_claim("The claim", report, reviewer)
 
     def test_research_tool_requires_approval_before_external_call(self):
         search = FakeSearch([SearchHit("https://alpha.example.org/a", "Alpha")])
