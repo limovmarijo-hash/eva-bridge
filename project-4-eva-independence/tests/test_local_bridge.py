@@ -46,6 +46,14 @@ class LocalBridgeValidationTests(unittest.TestCase):
         with self.assertRaisesRegex(BridgeError, "invalid_task_id"):
             validate_task(self.make_task(task_id="../results/escape"))
 
+    def test_rejects_expiry_before_creation(self):
+        now = dt.datetime.now(dt.timezone.utc)
+        with self.assertRaisesRegex(BridgeError, "invalid_task_time_order"):
+            validate_task(self.make_task(
+                created_at=(now + dt.timedelta(minutes=2)).isoformat(),
+                expires_at=(now + dt.timedelta(minutes=1)).isoformat(),
+            ))
+
     def test_rejects_expired_task(self):
         old = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=2)
         with self.assertRaisesRegex(BridgeError, "task_expired"):
@@ -85,6 +93,7 @@ class LocalBridgeOperationTests(unittest.TestCase):
             (root / ".venv").mkdir()
             (root / ".venv" / "ignored.py").write_text("this is not valid python !!!\n", encoding="utf-8")
             result = run_operation("compile_project", root)
+            self.assertFalse((root / "__pycache__").exists())
         self.assertTrue(result["passed"])
         self.assertEqual(result["files_compiled"], 1)
 
@@ -97,6 +106,7 @@ class LocalBridgeOperationTests(unittest.TestCase):
                 encoding="utf-8",
             )
             result = run_operation("run_project_tests", root)
+            self.assertFalse((root / "tests" / "__pycache__").exists())
         self.assertTrue(result["passed"])
         self.assertEqual(result["tests_run"], 1)
         self.assertNotIn("stdout", result)
