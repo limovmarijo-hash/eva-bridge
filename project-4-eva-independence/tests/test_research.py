@@ -1,12 +1,17 @@
 import hashlib
+import json
 import sys
+import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from eva_agent import ToolRegistry
-from research import ResearchEngine, SearchHit, assess_claim, create_free_public_research_engine, register_research_tool
+from eva_agent import ApprovalGrant, ModelTaskPlanner, TaskJournal, TaskSupervisor, ToolRegistry
+from research import (
+    ResearchEngine, ResearchReport, SearchHit, SourceEvidence, assess_claim,
+    create_free_public_research_engine, register_research_tool,
+)
 
 
 class FakeSearch:
@@ -191,6 +196,77 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(approved["status"], "ok")
         self.assertEqual(len(search.queries), 1)
 
+
+    def test_agent_supervisor_approval_journal_and_claim_review_end_to_end(self):
+        hits = [
+            SearchHit("https://alpha.example.org/a", "Alpha"),
+            SearchHit("https://beta.example.net/b", "Beta"),
+        ]
+        search = FakeSearch(hits)
+        fetcher = FakeFetcher({hit.url: "Evidence for the public claim." for hit in hits})
+        engine = ResearchEngine(search, fetcher, clock=self.clock)
+        registry = ToolRegistry()
+        register_research_tool(registry, engine)
+
+        model = type("PlannerModel", (), {
+            "chat": lambda self, messages: json.dumps({
+                "summary": "Gather and assess public evidence.",
+                "steps": [{
+                    "tool": "research.search",
+                    "arguments": {"query": "public policy", "max_results": 2},
+                    "reason": "Retrieve public sources before assessing the claim.",
+                }],
+            })
+        })()
+        with tempfile.TemporaryDirectory() as directory:
+            journal = TaskJournal(Path(directory) / "tasks.sqlite3")
+            supervisor = TaskSupervisor(ModelTaskPlanner(model, registry), registry, journal)
+            plan = supervisor.plan("Research a public policy claim")
+
+            paused = supervisor.run_read_only(plan)
+            self.assertEqual(paused["status"], "approval_required")
+            self.assertEqual(search.queries, [])
+            self.assertEqual(fetcher.calls, [])
+            self.assertEqual(journal.get_state(plan.task_id)["status"], "awaiting_approval")
+
+            executed = supervisor.execute_step(
+                plan, 0,
+                approval=ApprovalGrant("supervisor", "Approved this public research query."),
+            )
+            self.assertEqual(executed["status"], "ok")
+            self.assertEqual(len(search.queries), 1)
+            self.assertEqual(len(fetcher.calls), 2)
+
+            state = journal.get_state(plan.task_id)
+            self.assertEqual(state["status"], "completed")
+            self.assertEqual(state["steps"][0]["status"], "ok")
+            self.assertEqual(len(state["steps"][0]["result"]["result"]["sources"]), 2)
+            events = journal.audit_events(plan.task_id)
+            self.assertEqual(events[-1]["payload"]["approval"]["approved_by"], "supervisor")
+
+            payload = executed["result"]
+            sources = tuple(SourceEvidence(**item) for item in payload["sources"])
+            report = ResearchReport(
+                query=payload["query"],
+                status=payload["status"],
+                sources=sources,
+                independent_domains=tuple(payload["independent_domains"]),
+                rejected=tuple(tuple(item) for item in payload["rejected"]),
+                generated_at=payload["generated_at"],
+            )
+            source_ids = [source.source_id for source in report.sources]
+            assessment = assess_claim(
+                "The public policy claim is supported.",
+                report,
+                lambda claim, evidence: {
+                    "verdict": "provisionally_supported",
+                    "rationale": "The reviewer found supporting material in both retrieved sources.",
+                    "supporting_source_ids": source_ids,
+                    "contradicting_source_ids": [],
+                },
+            )
+            self.assertEqual(assessment.verdict, "provisionally_supported")
+            self.assertEqual(len(assessment.supporting_domains), 2)
 
 if __name__ == "__main__":
     unittest.main()
