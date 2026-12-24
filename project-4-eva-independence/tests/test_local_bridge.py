@@ -1,0 +1,107 @@
+import datetime as dt
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from eva_local_bridge import (
+    ALLOWED_OPERATIONS,
+    BridgeError,
+    run_operation,
+    validate_task,
+)
+
+
+class LocalBridgeValidationTests(unittest.TestCase):
+    def make_task(self, **overrides):
+        now = dt.datetime.now(dt.timezone.utc)
+        task = {
+            "schema_version": 1,
+            "task_id": "a" * 32,
+            "created_at": now.isoformat(),
+            "expires_at": (now + dt.timedelta(minutes=10)).isoformat(),
+            "operation": "health_check",
+            "parameters": {},
+        }
+        task.update(overrides)
+        return json.dumps(task)
+
+    def test_accepts_well_formed_allowlisted_task(self):
+        task = validate_task(self.make_task())
+        self.assertEqual(task["operation"], "health_check")
+
+    def test_rejects_arbitrary_shell_operation(self):
+        with self.assertRaisesRegex(BridgeError, "operation_not_allowed"):
+            validate_task(self.make_task(operation="shell"))
+
+    def test_rejects_any_remote_parameters(self):
+        with self.assertRaisesRegex(BridgeError, "parameters_not_supported"):
+            validate_task(self.make_task(parameters={"command": "whoami"}))
+
+    def test_rejects_extra_schema_fields(self):
+        with self.assertRaisesRegex(BridgeError, "invalid_task_schema"):
+            validate_task(self.make_task(command="whoami"))
+
+    def test_rejects_path_traversal_task_id(self):
+        with self.assertRaisesRegex(BridgeError, "invalid_task_id"):
+            validate_task(self.make_task(task_id="../results/escape"))
+
+    def test_rejects_expired_task(self):
+        old = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=2)
+        with self.assertRaisesRegex(BridgeError, "task_expired"):
+            validate_task(self.make_task(
+                created_at=(old - dt.timedelta(minutes=10)).isoformat(),
+                expires_at=old.isoformat(),
+            ))
+
+    def test_rejects_naive_timestamps(self):
+        with self.assertRaisesRegex(BridgeError, "timestamp_must_be_timezone_aware"):
+            validate_task(self.make_task(created_at="2026-12-24T12:00:00"))
+
+    def test_allowlist_is_finite(self):
+        self.assertEqual(
+            ALLOWED_OPERATIONS,
+            {
+                "health_check", "powershell_diagnostics", "ollama_list",
+                "ollama_running", "run_project_tests", "compile_project",
+            },
+        )
+
+
+class LocalBridgeOperationTests(unittest.TestCase):
+    def test_health_check_returns_only_non_sensitive_summary(self):
+        with tempfile.TemporaryDirectory() as temp:
+            result = run_operation("health_check", Path(temp))
+        self.assertIn("python_version", result)
+        self.assertIn("platform", result)
+        self.assertNotIn("username", result)
+        self.assertNotIn("environment", result)
+        self.assertNotIn("path", result)
+
+    def test_compile_project_compiles_python_files(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "sample.py").write_text("answer = 42\n", encoding="utf-8")
+            (root / ".venv").mkdir()
+            (root / ".venv" / "ignored.py").write_text("this is not valid python !!!\n", encoding="utf-8")
+            result = run_operation("compile_project", root)
+        self.assertTrue(result["passed"])
+        self.assertEqual(result["files_compiled"], 1)
+
+    def test_project_test_runner_returns_aggregate_only(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "tests").mkdir()
+            (root / "tests" / "test_sample.py").write_text(
+                "import unittest\nclass T(unittest.TestCase):\n def test_ok(self): self.assertTrue(True)\n",
+                encoding="utf-8",
+            )
+            result = run_operation("run_project_tests", root)
+        self.assertTrue(result["passed"])
+        self.assertEqual(result["tests_run"], 1)
+        self.assertNotIn("stdout", result)
+        self.assertNotIn("stderr", result)
+
+
+if __name__ == "__main__":
+    unittest.main()
