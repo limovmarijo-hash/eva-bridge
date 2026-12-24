@@ -46,6 +46,7 @@ class ActivationConsumerTests(unittest.TestCase):
             state = {"schema_version": 1, "events": {}}
             consumer._state = lambda: state
             consumer._refresh = lambda: None
+            consumer._receipt_exists = lambda event_id: False
             consumer._event_paths = lambda: [f"events/{event['event_id']}.json"]
             consumer._read_event = lambda path: event
             consumer._publish_receipt = lambda receipt: self.assertEqual(
@@ -110,6 +111,28 @@ class ActivationConsumerTests(unittest.TestCase):
                 read_event.assert_not_called()
             self.assertEqual(len(receipts), 1)
             self.assertEqual(receipts[0]["correlation_id"], correlation)
+
+    def test_existing_remote_receipt_prevents_duplicate_activation(self):
+        event = self.event()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            relay.mkdir()
+            (relay / ".git").mkdir()
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+            )
+            consumer._state = lambda: {"schema_version": 1, "events": {}}
+            consumer._refresh = lambda: None
+            consumer._receipt_exists = lambda event_id: True
+            consumer._event_paths = lambda: [f"events/{event['event_id']}.json"]
+            with patch.object(consumer, "_read_event") as read_event:
+                self.assertEqual(consumer.process_one(), "idle")
+                read_event.assert_not_called()
+            self.assertFalse((root / "prompt.txt").exists())
 
     def test_expired_event_is_not_activated(self):
         event = self.event()
