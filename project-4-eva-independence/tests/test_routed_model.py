@@ -1,0 +1,129 @@
+import json
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import Mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from eva_agent import ModelTaskPlanner, ToolRegistry
+from provider_router import ProviderProfile, RouteRequest
+from routed_model import ProviderRoutingError, RoutedModelClient
+
+
+class RoutedModelClientTests(unittest.TestCase):
+    def profile(self, provider_id, locality="local", priority=0, available=True):
+        return ProviderProfile(
+            provider_id, "test-model", frozenset({"chat", "planning"}),
+            "free", locality, available, priority,
+        )
+
+    def test_planner_uses_router_selected_model_client(self):
+        local = Mock()
+        remote = Mock()
+        local.chat.return_value = json.dumps({"summary": "local", "steps": []})
+        remote.chat.return_value = json.dumps({"summary": "remote", "steps": []})
+        routed = RoutedModelClient(
+            [self.profile("local"), self.profile("remote", "external", 50)],
+            {"local": local, "remote": remote},
+        )
+        planner = ModelTaskPlanner(routed, ToolRegistry())
+        plan = planner.plan("Plan a safe task")
+        self.assertEqual(plan.summary, "local")
+        local.chat.assert_called_once()
+        remote.chat.assert_not_called()
+
+    def test_capability_and_priority_are_applied_per_request(self):
+        basic = Mock()
+        specialist = Mock()
+        basic.chat.return_value = "basic"
+        specialist.chat.return_value = "specialist"
+        routed = RoutedModelClient(
+            [self.profile("basic"), ProviderProfile(
+                "specialist", "special", frozenset({"chat", "planning", "long_context"}),
+                "free", "local", True, 4,
+            )],
+            {"basic": basic, "specialist": specialist},
+        )
+        result = routed.chat([], route_request=RouteRequest(
+            required_capabilities=frozenset({"chat", "long_context"})
+        ))
+        self.assertEqual(result, "specialist")
+        specialist.chat.assert_called_once()
+        basic.chat.assert_not_called()
+
+    def test_external_provider_needs_explicit_allowance(self):
+        remote = Mock()
+        remote.chat.return_value = "external"
+        routed = RoutedModelClient([self.profile("remote", "external")], {"remote": remote})
+        with self.assertRaises(ProviderRoutingError):
+            routed.chat([])
+        remote.chat.assert_not_called()
+        self.assertEqual(routed.chat([], route_request=RouteRequest(
+            data_sensitivity="public", allow_external=True
+        )), "external")
+
+    def test_private_data_needs_separate_approval(self):
+        remote = Mock()
+        remote.chat.return_value = "external"
+        routed = RoutedModelClient([self.profile("remote", "external")], {"remote": remote})
+        with self.assertRaises(ProviderRoutingError):
+            routed.chat([], route_request=RouteRequest(
+                data_sensitivity="private", allow_external=True
+            ))
+        remote.chat.assert_not_called()
+
+    def test_paid_and_unknown_cost_providers_are_never_called(self):
+        for cost in ("paid", "unknown"):
+            provider = ProviderProfile("blocked", "model", frozenset({"chat"}),
+                                       cost, "local", True)
+            client = Mock()
+            routed = RoutedModelClient([provider], {"blocked": client})
+            with self.assertRaises(ProviderRoutingError):
+                routed.chat([])
+            client.chat.assert_not_called()
+
+    def test_falls_back_after_selected_provider_failure(self):
+        first, second = Mock(), Mock()
+        first.chat.side_effect = RuntimeError("offline")
+        second.chat.return_value = "fallback"
+        routed = RoutedModelClient(
+            [self.profile("first", priority=5), self.profile("second")],
+            {"first": first, "second": second},
+        )
+        self.assertEqual(routed.chat([]), "fallback")
+        first.chat.assert_called_once()
+        second.chat.assert_called_once()
+
+    def test_unavailable_primary_is_excluded_before_call(self):
+        unavailable, available = Mock(), Mock()
+        available.chat.return_value = "available"
+        routed = RoutedModelClient(
+            [self.profile("offline", available=False), self.profile("online")],
+            {"offline": unavailable, "online": available},
+        )
+        self.assertEqual(routed.chat([]), "available")
+        unavailable.chat.assert_not_called()
+
+    def test_calls_do_not_leak_route_policy_between_requests(self):
+        local, remote = Mock(), Mock()
+        local.chat.return_value = "local"
+        remote.chat.return_value = "remote"
+        routed = RoutedModelClient(
+            [self.profile("local"), self.profile("remote", "external")],
+            {"local": local, "remote": remote},
+        )
+        self.assertEqual(routed.chat([]), "local")
+        self.assertEqual(routed.chat([], route_request=RouteRequest(
+            data_sensitivity="public", allow_external=True
+        )), "local")
+        # Local is always preferred, even when external is explicitly allowed.
+        local.chat.assert_has_calls([unittest.mock.call([]), unittest.mock.call([])])
+        remote.chat.assert_not_called()
+
+    def test_duplicate_provider_ids_are_rejected(self):
+        with self.assertRaisesRegex(ValueError, "unique"):
+            RoutedModelClient([self.profile("same"), self.profile("same")], {})
+
+
+if __name__ == "__main__":
+    unittest.main()
