@@ -9,6 +9,7 @@ from eva_local_bridge import (
     BridgeError,
     run_operation,
     validate_task,
+    validate_handoff_event,
 )
 
 
@@ -65,6 +66,43 @@ class LocalBridgeValidationTests(unittest.TestCase):
     def test_rejects_naive_timestamps(self):
         with self.assertRaisesRegex(BridgeError, "timestamp_must_be_timezone_aware"):
             validate_task(self.make_task(created_at="2026-12-24T12:00:00"))
+
+
+    def test_accepts_well_formed_handoff_event(self):
+        from development_handoff import build_handoff_event
+        event = build_handoff_event({
+            "task_id": "test-123", "objective": "Verify handoff",
+            "summary": "Unit test passed", "status": "completed",
+            "completed_steps": 1,
+        })
+        parsed = validate_handoff_event(json.dumps(event))
+        self.assertEqual(parsed["event_id"], event["event_id"])
+
+    def test_rejects_handoff_event_with_extra_or_sensitive_fields(self):
+        from development_handoff import build_handoff_event
+        event = build_handoff_event({
+            "task_id": "test-456", "objective": "Verify handoff",
+            "summary": "Unit test passed", "status": "completed",
+            "completed_steps": 1,
+        })
+        event["task"]["raw_output"] = "private"
+        with self.assertRaisesRegex(BridgeError, "invalid_handoff_task"):
+            validate_handoff_event(json.dumps(event))
+        event["task"].pop("raw_output")
+        event["task"]["summary"] = "password=not-for-sharing"
+        with self.assertRaisesRegex(BridgeError, "sensitive_handoff_content"):
+            validate_handoff_event(json.dumps(event))
+
+    def test_rejects_expired_handoff_event(self):
+        from development_handoff import build_handoff_event
+        old = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=2)
+        event = build_handoff_event({
+            "task_id": "test-789", "objective": "Verify handoff",
+            "summary": "Unit test passed", "status": "completed",
+            "completed_steps": 1,
+        }, now=old)
+        with self.assertRaisesRegex(BridgeError, "handoff_expired"):
+            validate_handoff_event(json.dumps(event))
 
     def test_allowlist_is_finite(self):
         self.assertEqual(
