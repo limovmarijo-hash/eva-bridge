@@ -1,0 +1,331 @@
+#!/usr/bin/env python3
+"""Safe outbound-only task bridge for Slobodna EVA.
+
+The bridge polls a PRIVATE GitHub relay repository over Git. It accepts only
+fixed, read-only diagnostics and project verification operations. It never
+executes command text supplied by a remote task.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import logging
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+BRIDGE_VERSION = "0.1.0"
+TASK_ID_RE = re.compile(r"^[a-f0-9]{32}$")
+ALLOWED_OPERATIONS = {
+    "health_check", "powershell_diagnostics", "ollama_list",
+    "ollama_running", "run_project_tests", "compile_project",
+}
+EXCLUDED_DIRS = {".git", ".venv", "venv", "__pycache__", "node_modules", ".pytest_cache"}
+POWERSHELL_DIAGNOSTIC = r"""
+$os = Get-CimInstance Win32_OperatingSystem
+$drive = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"
+[pscustomobject]@{
+  PowerShellVersion = $PSVersionTable.PSVersion.ToString()
+  WindowsVersion = [Environment]::OSVersion.Version.ToString()
+  TotalMemoryGB = [math]::Round($os.TotalVisibleMemorySize / 1MB, 1)
+  FreeMemoryGB = [math]::Round($os.FreePhysicalMemory / 1MB, 1)
+  CDriveFreeGB = [math]::Round($drive.FreeSpace / 1GB, 1)
+} | ConvertTo-Json -Compress
+"""
+
+
+class BridgeError(RuntimeError):
+    pass
+
+
+def utc_now() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def parse_utc(value: str) -> dt.datetime:
+    if not isinstance(value, str):
+        raise BridgeError("invalid_timestamp")
+    try:
+        parsed = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise BridgeError("invalid_timestamp") from exc
+    if parsed.tzinfo is None:
+        raise BridgeError("timestamp_must_be_timezone_aware")
+    return parsed.astimezone(dt.timezone.utc)
+
+
+def validate_task(raw: str) -> dict[str, Any]:
+    if len(raw.encode("utf-8")) > 16_384:
+        raise BridgeError("task_too_large")
+    try:
+        task = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise BridgeError("invalid_json") from exc
+    required = {
+        "schema_version", "task_id", "created_at", "expires_at",
+        "operation", "parameters",
+    }
+    if not isinstance(task, dict) or set(task) != required:
+        raise BridgeError("invalid_task_schema")
+    if type(task["schema_version"]) is not int or task["schema_version"] != 1:
+        raise BridgeError("unsupported_schema_version")
+    task_id = task["task_id"]
+    if not isinstance(task_id, str) or not TASK_ID_RE.fullmatch(task_id):
+        raise BridgeError("invalid_task_id")
+    operation = task["operation"]
+    if not isinstance(operation, str) or operation not in ALLOWED_OPERATIONS:
+        raise BridgeError("operation_not_allowed")
+    if not isinstance(task["parameters"], dict) or task["parameters"]:
+        raise BridgeError("parameters_not_supported")
+    created = parse_utc(task["created_at"])
+    expires = parse_utc(task["expires_at"])
+    now = utc_now()
+    if created > now + dt.timedelta(minutes=5):
+        raise BridgeError("task_created_in_future")
+    if expires <= now:
+        raise BridgeError("task_expired")
+    if expires - created > dt.timedelta(hours=24):
+        raise BridgeError("task_lifetime_too_long")
+    return task
+
+
+def _run(args: list[str], *, cwd: Path | None = None, timeout: int = 60) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        args, cwd=str(cwd) if cwd else None, text=True,
+        encoding="utf-8", errors="replace", capture_output=True,
+        timeout=timeout, check=False,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+
+
+def git(repo: Path, *args: str, timeout: int = 90) -> str:
+    completed = _run(["git", "-C", str(repo), *args], timeout=timeout)
+    if completed.returncode:
+        raise BridgeError("git_operation_failed")
+    return completed.stdout.strip()
+
+
+def _powershell_executable() -> str:
+    for candidate in ("pwsh.exe", "powershell.exe", "pwsh", "powershell"):
+        found = shutil.which(candidate)
+        if found:
+            return found
+    raise BridgeError("powershell_not_found")
+
+
+def run_operation(operation: str, project_root: Path) -> dict[str, Any]:
+    started = time.monotonic()
+    if operation == "health_check":
+        result = {
+            "bridge_version": BRIDGE_VERSION,
+            "python_version": platform.python_version(),
+            "platform": platform.system(),
+            "project_available": project_root.is_dir(),
+            "ollama_cli_available": shutil.which("ollama") is not None,
+            "powershell_available": any(
+                shutil.which(name) for name in ("pwsh.exe", "powershell.exe", "pwsh", "powershell")
+            ),
+        }
+    elif operation == "powershell_diagnostics":
+        completed = _run(
+            [_powershell_executable(), "-NoLogo", "-NoProfile", "-NonInteractive",
+             "-Command", POWERSHELL_DIAGNOSTIC],
+            timeout=45,
+        )
+        if completed.returncode:
+            raise BridgeError("powershell_diagnostic_failed")
+        try:
+            result = json.loads(completed.stdout.strip())
+        except json.JSONDecodeError as exc:
+            raise BridgeError("powershell_diagnostic_invalid_output") from exc
+        allowed = {"PowerShellVersion", "WindowsVersion", "TotalMemoryGB", "FreeMemoryGB", "CDriveFreeGB"}
+        if not isinstance(result, dict) or set(result) != allowed:
+            raise BridgeError("powershell_diagnostic_schema_mismatch")
+    elif operation in {"ollama_list", "ollama_running"}:
+        executable = shutil.which("ollama")
+        if not executable:
+            raise BridgeError("ollama_not_found")
+        subcommand = "list" if operation == "ollama_list" else "ps"
+        completed = _run([executable, subcommand], timeout=30)
+        if completed.returncode:
+            raise BridgeError("ollama_command_failed")
+        names = []
+        for line in completed.stdout.splitlines()[1:]:
+            fields = line.split()
+            if fields:
+                names.append(fields[0])
+        result = {"models": names[:50], "count": len(names)}
+    elif operation == "run_project_tests":
+        if not (project_root / "tests").is_dir():
+            raise BridgeError("tests_directory_missing")
+        completed = _run(
+            [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py"],
+            cwd=project_root, timeout=900,
+        )
+        output = completed.stdout + "\n" + completed.stderr
+        match = re.search(r"Ran\s+(\d+)\s+tests?", output)
+        result = {
+            "exit_code": completed.returncode,
+            "tests_run": int(match.group(1)) if match else None,
+            "passed": completed.returncode == 0 and "OK" in output,
+            "failure_present": completed.returncode != 0,
+        }
+    elif operation == "compile_project":
+        import py_compile
+        compiled = 0
+        for path in project_root.rglob("*.py"):
+            if any(part in EXCLUDED_DIRS for part in path.parts):
+                continue
+            try:
+                py_compile.compile(str(path), doraise=True)
+                compiled += 1
+            except (OSError, py_compile.PyCompileError):
+                raise BridgeError("python_compile_failed") from None
+        result = {"files_compiled": compiled, "passed": True}
+    else:
+        raise BridgeError("operation_not_allowed")
+    result["duration_seconds"] = round(time.monotonic() - started, 3)
+    return result
+
+
+class Relay:
+    def __init__(self, path: Path, remote: str):
+        self.path = path
+        self.remote = remote
+        if not (path / ".git").is_dir():
+            raise BridgeError("relay_repository_not_initialized")
+
+    def refresh(self) -> None:
+        git(self.path, "fetch", "--no-tags", self.remote,
+            "+refs/heads/requests:refs/remotes/origin/requests")
+        git(self.path, "fetch", "--no-tags", self.remote,
+            "+refs/heads/results:refs/remotes/origin/results")
+        git(self.path, "switch", "results")
+        git(self.path, "pull", "--ff-only", self.remote, "results")
+
+    def task_paths(self) -> list[str]:
+        listing = git(self.path, "ls-tree", "-r", "--name-only", "origin/requests")
+        return sorted(
+            item for item in listing.splitlines()
+            if re.fullmatch(r"tasks/[a-f0-9]{32}\.json", item)
+        )
+
+    def result_exists(self, task_id: str) -> bool:
+        completed = _run(
+            ["git", "-C", str(self.path), "cat-file", "-e",
+             f"origin/results:results/{task_id}.json"],
+            timeout=20,
+        )
+        return completed.returncode == 0
+
+    def read_task(self, path: str) -> str:
+        return git(self.path, "show", f"origin/requests:{path}")
+
+    def publish_result(self, task_id: str, value: dict[str, Any]) -> None:
+        results_dir = self.path / "results"
+        results_dir.mkdir(exist_ok=True)
+        target = results_dir / f"{task_id}.json"
+        temporary = target.with_suffix(".tmp")
+        temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        os.replace(temporary, target)
+        git(self.path, "add", "--", f"results/{task_id}.json")
+        git(self.path, "commit", "-m", f"Record local bridge result {task_id}")
+        try:
+            git(self.path, "push", self.remote, "results")
+        except BridgeError:
+            git(self.path, "pull", "--rebase", self.remote, "results")
+            git(self.path, "push", self.remote, "results")
+
+
+def acquire_lock(path: Path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        os.write(fd, str(os.getpid()).encode("ascii"))
+        return fd
+    except FileExistsError:
+        try:
+            pid = int(path.read_text(encoding="ascii").strip())
+            os.kill(pid, 0)
+        except (ValueError, OSError, ProcessLookupError):
+            try:
+                path.unlink()
+            except OSError:
+                pass
+            return acquire_lock(path)
+        raise BridgeError("bridge_already_running")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Slobodna EVA outbound-only local task bridge")
+    parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument("--once", action="store_true", help="poll once and exit")
+    args = parser.parse_args(argv)
+    config = json.loads(args.config.read_text(encoding="utf-8-sig"))
+    project_root = Path(config["project_root"]).resolve()
+    relay_path = Path(config["relay_path"]).resolve()
+    remote = config.get("remote", "origin")
+    poll_seconds = max(10, min(int(config.get("poll_seconds", 20)), 300))
+    log_path = Path(config["log_path"]).resolve()
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(
+        filename=log_path, level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(message)s", encoding="utf-8",
+    )
+    logger = logging.getLogger("eva_local_bridge")
+    lock_path = Path(config["lock_path"]).resolve()
+    lock_fd = acquire_lock(lock_path)
+    relay = Relay(relay_path, remote)
+    logger.info("bridge_started version=%s", BRIDGE_VERSION)
+    try:
+        while True:
+            try:
+                relay.refresh()
+                for task_path in relay.task_paths():
+                    task_id = Path(task_path).stem
+                    if relay.result_exists(task_id):
+                        continue
+                    try:
+                        task = validate_task(relay.read_task(task_path))
+                        if task["task_id"] != task_id:
+                            raise BridgeError("task_id_path_mismatch")
+                        operation = task["operation"]
+                        outcome = run_operation(operation, project_root)
+                        result = {
+                            "schema_version": 1, "task_id": task_id,
+                            "operation": operation, "status": "success",
+                            "completed_at": utc_now().isoformat(), "result": outcome,
+                        }
+                    except Exception as exc:
+                        reason = exc.args[0] if isinstance(exc, BridgeError) and exc.args else "execution_failed"
+                        result = {
+                            "schema_version": 1, "task_id": task_id,
+                            "operation": "rejected_or_failed", "status": "error",
+                            "completed_at": utc_now().isoformat(),
+                            "error_code": str(reason)[:80],
+                        }
+                    relay.publish_result(task_id, result)
+                    logger.info("task_finished id=%s status=%s", task_id, result["status"])
+            except Exception as exc:
+                logger.warning("poll_failed type=%s", type(exc).__name__)
+            if args.once:
+                return 0
+            time.sleep(poll_seconds)
+    finally:
+        os.close(lock_fd)
+        try:
+            lock_path.unlink()
+        except OSError:
+            pass
+        logger.info("bridge_stopped")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
