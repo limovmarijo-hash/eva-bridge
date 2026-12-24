@@ -99,8 +99,12 @@ def validate_claim_evidence(source: dict, raw: dict) -> ClaimEvidence:
         raise ValueError("Source provenance fields are incomplete")
     if set(raw) != _REQUIRED:
         raise ValueError("Reviewer response must contain exactly the required evidence fields")
-    if raw["stance"] not in _STANCES:
+    if not isinstance(source["source_id"], str) or not source["source_id"].strip():
+        raise ValueError("Source ID must be non-empty text")
+    if not isinstance(raw["stance"], str) or raw["stance"] not in _STANCES:
         raise ValueError("Invalid evidence stance")
+    for field in ("author", "publisher", "funder", "underlying_primary_source"):
+        _optional_text(raw[field], field)
     if not isinstance(raw["rationale"], str) or not raw["rationale"].strip():
         raise ValueError("Evidence rationale is required")
     quote = raw["quote"]
