@@ -119,8 +119,12 @@ class MemoryStore:
     def verify_ledger(self) -> dict[str, Any]:
         expected_prev = "0" * 64
         count = 0
+        memory_events: dict[str, dict[str, Any]] = {}
+        message_events: dict[str, dict[str, Any]] = {}
         with self.connect() as c:
             rows = c.execute("SELECT * FROM events ORDER BY seq").fetchall()
+            memories = c.execute("SELECT id,category,content,source FROM memories").fetchall()
+            messages = c.execute("SELECT id,session_id,role,content FROM messages").fetchall()
         for row in rows:
             envelope = {"id": row["id"], "created_at": row["created_at"],
                         "event_type": row["event_type"], "payload_json": row["payload_json"],
@@ -130,7 +134,25 @@ class MemoryStore:
             actual = sha256_text(canonical_json(envelope))
             if actual != row["event_hash"]:
                 return {"ok": False, "checked": count, "failed_seq": row["seq"], "reason": "event_hash_mismatch"}
+            try:
+                payload = json.loads(row["payload_json"])
+            except (TypeError, json.JSONDecodeError):
+                return {"ok": False, "checked": count, "failed_seq": row["seq"], "reason": "invalid_event_payload"}
+            if row["event_type"] == "memory.created":
+                memory_events[payload.get("id")] = {
+                    "id": payload.get("id"), "category": payload.get("category"),
+                    "content": payload.get("content"), "source": payload.get("source")}
+            elif row["event_type"] == "message.created":
+                message_events[payload.get("id")] = {
+                    "id": payload.get("id"), "session_id": payload.get("session_id"),
+                    "role": payload.get("role"), "content": payload.get("content")}
             expected_prev, count = actual, count + 1
+        actual_memories = {r["id"]: dict(r) for r in memories}
+        actual_messages = {r["id"]: dict(r) for r in messages}
+        if memory_events != actual_memories:
+            return {"ok": False, "checked": count, "reason": "memory_event_mismatch"}
+        if message_events != actual_messages:
+            return {"ok": False, "checked": count, "reason": "message_event_mismatch"}
         return {"ok": True, "checked": count, "head": expected_prev}
 
     def export_json(self, destination: Path) -> dict[str, Any]:
