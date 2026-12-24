@@ -1,6 +1,6 @@
 # Project 4 — durable working context
 
-Updated: 2026-12-23 (Europe/Zagreb)
+Updated: 2026-12-24 (Europe/Zagreb)
 
 ## Mission
 Build EVA as a separate, independently hosted AI system, not dependent on ChatGPT/GPT. Portable elements include EVA's application code, operating rules, project knowledge, external memory, orchestration, adapters, and configuration. The proprietary ChatGPT/GPT model weights and internal runtime cannot simply be copied out. The independent system must use a separately available model/runtime.
@@ -33,7 +33,9 @@ Do not merge these project scopes.
 - Added branch-scoped GitHub Actions workflow for Python 3.10–3.13.
 - Re-fetched all principal source files from the branch after writing them; GitHub returned content and blob SHAs.
 - Opened draft PR #1 against main. It is not merged.
-- Attempted to retrieve a workflow run for the latest push commit; GitHub returned no workflow runs. Therefore no runtime tests are yet verified as passing.
+- The earlier workflow run supplied by the user (run 51434263234) was inspected: all four Python matrix jobs (3.10, 3.11, 3.12, 3.13) completed successfully, including unit tests and syntax check.
+- Follow-up work on 2026-12-24 adds a SHA-256 chained event ledger for memory/message creation, ledger verification, JSON export/import with checksum and empty-database import guard, plus tests for tamper detection, migration, checksum rejection, non-empty DB refusal, and both model adapters.
+- Latest commits after that successful run have not yet produced a workflow run visible through the GitHub connector. The new tests are therefore committed but not yet CI-verified.
 
 ## Current blockers
 1. No GitHub Actions run is visible for the branch. Possible causes include Actions disabled, workflow permissions/settings, or run not yet created; not yet diagnosed.
