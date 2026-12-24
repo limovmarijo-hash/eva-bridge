@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from claim_evidence import assess_research_report, review_claim_evidence
+from claim_evidence import assess_research_report, review_claim_evidence, validate_claim_evidence
 
 
 class ClaimEvidenceTests(unittest.TestCase):
@@ -121,6 +121,18 @@ class ClaimEvidenceTests(unittest.TestCase):
         self.assertEqual(len(result.source_quality), 3)
         self.assertEqual(result.source_quality[0]["score"], 80.0)
 
+
+    def test_rejects_unquoted_or_invented_dependency_metadata(self):
+        source = {
+            "source_id": "s1",
+            "content": self.report.sources[0].content,
+        }
+        raw = self.response(
+            "supporting", "The measured value increased by 12 percent."
+        )
+        raw["underlying_primary_source"] = "Invented upstream study"
+        with self.assertRaisesRegex(ValueError, "exact quote containing"):
+            validate_claim_evidence(source, raw)
 
 if __name__ == "__main__":
     unittest.main()
