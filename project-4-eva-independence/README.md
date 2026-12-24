@@ -107,3 +107,17 @@ The bridge was installed and exercised on the Lenovo. These are observed local r
 The local bridge therefore demonstrated the complete request → Lenovo execution → private relay result path for every version 0.1 allowlisted operation. The local test count (29) is distinct from the GitHub Actions matrix count (132) reported for PR #7. The local model was not loaded and no inference benchmark or autonomous model cycle was performed; available free RAM was about 1 GB. No source files, local databases, Ollama models, or pre-existing Windows automation tasks were changed by these diagnostic runs.
 
 The bridge remains deliberately limited to diagnostics and verification. It is not a general remote shell, file editor, installer, desktop controller, or always-on reasoning agent.
+
+## Experimental ChatGPT reactivation
+
+A separate experimental UI handoff worker is documented in
+[CHATGPT_REACTIVATION.md](CHATGPT_REACTIVATION.md). It can run a bounded mission
+through a manually authenticated ChatGPT browser profile and queue the next
+prompt after a response explicitly ends with `EVA_CONTINUE`. It defaults to
+10 cycles (maximum 100), stops on `EVA_STOP`, missing continuation instruction,
+errors, or the cycle limit, and uses no paid API.
+
+This is not yet connected to the local `AutonomousTaskLoop` or task journal and
+has not been verified end-to-end on the Lenovo. It requires a separate Chrome
+profile, free Playwright package, manual ChatGPT sign-in, and an active foreground
+worker. It does not modify Project 1 automation or the existing Local Bridge.
