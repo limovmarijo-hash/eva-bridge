@@ -30,6 +30,19 @@ OpenAI-compatible endpoint:
 
 Never commit API keys, passwords, private SSH keys, personal data, or production databases.
 
+## Croatian model benchmark
+
+A fixed 12-prompt Croatian evaluation set and a one-shot benchmark runner are included:
+- `benchmarks/croatian_eval.json` contains prompts and manual scoring rubrics.
+- `benchmark_model.py` sends every prompt as an independent request and records raw output, latency, host/runtime metadata, model/provider, and prompt-set SHA-256.
+- The runner does not assign an automatic quality score; compare outputs manually against the rubric.
+
+Example against a local Ollama endpoint:
+
+    python benchmark_model.py --provider ollama --base-url http://127.0.0.1:11434 --model qwen3:1.7b --output ./benchmark-results/qwen3-1.7b.json
+
+Run the exact same prompt set for each candidate and retain the output files. Do not compare models using different prompts or context. The benchmark can be run on the eventual ARM64 host; it has not yet been run against any model in this project.
+
 ## Status
 This is a first executable foundation, not an independent intelligence yet. It requires a reachable model endpoint. No user PC, phone, or server has been provisioned or deployed by this change.
 
