@@ -40,6 +40,7 @@ class AutonomousTaskLoop:
         next_objective: Callable[[], str | None],
         *,
         max_tasks_per_cycle: int = 5,
+        on_task_completed: Callable[[dict], None] | None = None,
     ) -> None:
         if not isinstance(supervisor, TaskSupervisor):
             raise TypeError("supervisor must be a TaskSupervisor")
@@ -50,6 +51,9 @@ class AutonomousTaskLoop:
         self.supervisor = supervisor
         self.next_objective = next_objective
         self.max_tasks_per_cycle = max_tasks_per_cycle
+        if on_task_completed is not None and not callable(on_task_completed):
+            raise TypeError("on_task_completed must be callable or None")
+        self.on_task_completed = on_task_completed
 
     def run(self) -> AutonomousCycleResult:
         completed: list[dict] = []
@@ -102,6 +106,28 @@ class AutonomousTaskLoop:
                 record = getattr(self.next_objective, "record_completed", None)
                 if callable(record):
                     record(task_result)
+                if self.on_task_completed is not None:
+                    # Send only stable task metadata to an external handoff.
+                    # Tool results may contain private data and are deliberately
+                    # excluded from this notification payload.
+                    handoff_event = {
+                        key: task_result[key]
+                        for key in (
+                            "task_id", "objective", "summary",
+                            "status", "completed_steps",
+                        )
+                    }
+                    try:
+                        self.on_task_completed(handoff_event)
+                    except Exception as exc:
+                        return AutonomousCycleResult(
+                            "handoff_failed", tuple(completed),
+                            {
+                                "task_id": plan.task_id,
+                                "error_type": type(exc).__name__,
+                            },
+                            True, "completion_handoff_failed",
+                        )
                 continue
             return AutonomousCycleResult(
                 "blocked", tuple(completed), task_result, True,
