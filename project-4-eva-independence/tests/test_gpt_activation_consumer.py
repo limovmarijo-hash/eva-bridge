@@ -75,6 +75,7 @@ class ActivationConsumerTests(unittest.TestCase):
             )
             consumer._state = lambda: state
             consumer._refresh = lambda: None
+            consumer._receipt_exists = lambda event_id: False
             consumer._event_paths = lambda: [f"events/{event['event_id']}.json"]
             with patch("gpt_activation_consumer._run") as run:
                 self.assertEqual(consumer.process_one(), "idle")
@@ -103,6 +104,7 @@ class ActivationConsumerTests(unittest.TestCase):
             )
             consumer._state = lambda: state
             consumer._refresh = lambda: None
+            consumer._receipt_exists = lambda event_id: False
             consumer._event_paths = lambda: [f"events/{event['event_id']}.json"]
             receipts = []
             consumer._publish_receipt = receipts.append
@@ -151,6 +153,7 @@ class ActivationConsumerTests(unittest.TestCase):
             )
             consumer._state = lambda: state
             consumer._refresh = lambda: None
+            consumer._receipt_exists = lambda event_id: False
             consumer._event_paths = lambda: [f"events/{event['event_id']}.json"]
             consumer._read_event = lambda path: event
             self.assertEqual(consumer.process_one(), "idle")
