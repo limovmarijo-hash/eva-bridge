@@ -6,8 +6,9 @@ is synthesized and no arbitrary tools are introduced.
 """
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
-from typing import Callable
+from typing import Any, Callable
 
 from eva_agent import TaskSupervisor
 
@@ -96,6 +97,9 @@ class AutonomousTaskLoop:
             }
             if result["status"] == "completed":
                 completed.append(task_result)
+                record = getattr(self.next_objective, "record_completed", None)
+                if callable(record):
+                    record(task_result)
                 continue
             return AutonomousCycleResult(
                 "blocked", tuple(completed), task_result, True,
@@ -105,3 +109,69 @@ class AutonomousTaskLoop:
             "cycle_limit_reached", tuple(completed), None, True,
             "max_tasks_per_cycle",
         )
+
+
+
+class ModelObjectiveBacklog:
+    """Ask the configured EVA model to choose the next task from a mission.
+
+    This is a task selector, not an execution authority. Every selected
+    objective is replanned through ModelTaskPlanner and all tool permissions
+    remain enforced by TaskSupervisor.
+    """
+
+    SYSTEM_PROMPT = (
+        "You are EVA's task-continuation selector. Choose the single most useful "
+        "next bounded task that advances the mission, based on the completed-task "
+        "history. Do not repeat completed work. Prefer a small verifiable task. "
+        "Do not request arbitrary shell/code execution, secrets, paid services, "
+        "or actions that bypass the tool allowlist. If the mission is complete, "
+        "blocked, or no safe useful task remains, return null. Return only JSON "
+        "with exactly one key: objective (a non-empty string or null)."
+    )
+
+    def __init__(
+        self,
+        model_client: Any,
+        mission: str,
+        *,
+        max_history: int = 10,
+    ) -> None:
+        if not callable(getattr(model_client, "chat", None)):
+            raise TypeError("model_client must expose chat(messages)")
+        if not isinstance(mission, str) or not mission.strip():
+            raise ValueError("mission must be non-empty text")
+        if type(max_history) is not int or not 1 <= max_history <= 50:
+            raise ValueError("max_history must be between 1 and 50")
+        self.model_client = model_client
+        self.mission = mission.strip()
+        self.max_history = max_history
+        self.completed: list[dict] = []
+
+    def record_completed(self, task_result: dict) -> None:
+        if not isinstance(task_result, dict) or task_result.get("status") != "completed":
+            raise ValueError("Only completed task results may enter continuation history")
+        self.completed.append(dict(task_result))
+        self.completed = self.completed[-self.max_history:]
+
+    def __call__(self) -> str | None:
+        payload = {
+            "mission": self.mission,
+            "completed_tasks": self.completed[-self.max_history:],
+        }
+        raw = self.model_client.chat([
+            {"role": "system", "content": self.SYSTEM_PROMPT},
+            {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+        ])
+        try:
+            data = json.loads(raw)
+        except (TypeError, json.JSONDecodeError) as exc:
+            raise ValueError("Task selector returned invalid JSON") from exc
+        if not isinstance(data, dict) or set(data) != {"objective"}:
+            raise ValueError("Task selector must return exactly the objective field")
+        objective = data["objective"]
+        if objective is not None and (
+            not isinstance(objective, str) or not objective.strip() or len(objective) > 1000
+        ):
+            raise ValueError("Next objective must be null or 1..1000 characters")
+        return objective.strip() if isinstance(objective, str) else None
