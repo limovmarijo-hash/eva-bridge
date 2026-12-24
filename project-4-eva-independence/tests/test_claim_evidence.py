@@ -73,4 +73,20 @@ class ClaimEvidenceTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    unittest.main()        def quality_reviewer(prompt):
+            source = json.loads(prompt.split("SOURCE_JSON:\\n", 1)[1])
+            quote = source["content"]
+            return {
+                "source_type": "primary", "author": "Research team",
+                "publisher": "Research institute", "published_at": "2025-01-01",
+                "peer_reviewed": True, "funding_disclosed": True,
+                "ratings": {
+                    "authority": 4, "directness": 4, "methodology": 4,
+                    "currency": 4, "relevance": 4, "transparency": 4, "balance": 4,
+                },
+                "evidence_quotes": {key: quote for key in (
+                    "authority", "directness", "methodology", "currency",
+                    "relevance", "transparency", "balance",
+                )},
+                "rationale": "The retrieved source content supports these ratings.",
+            }
