@@ -71,9 +71,16 @@ class ClaimEvidenceTests(unittest.TestCase):
         self.assertEqual(result.dependency_groups, ())
         self.assertIn("do not prove", result.limitation)
 
+    def test_end_to_end_combines_quality_direction_and_conflict(self):
+        def evidence_reviewer(prompt):
+            source = json.loads(prompt.split("SOURCE_JSON:\\n", 1)[1])
+            if source["source_id"] == "s1":
+                return self.response("supporting", "The measured value increased by 12 percent.")
+            if source["source_id"] == "s2":
+                return self.response("contradicting", "The measured value decreased by 4 percent.")
+            return self.response("neutral", "")
 
-if __name__ == "__main__":
-    unittest.main()        def quality_reviewer(prompt):
+        def quality_reviewer(prompt):
             source = json.loads(prompt.split("SOURCE_JSON:\\n", 1)[1])
             quote = source["content"]
             return {
@@ -90,3 +97,16 @@ if __name__ == "__main__":
                 )},
                 "rationale": "The retrieved source content supports these ratings.",
             }
+
+        result = assess_research_report(
+            self.report, "The value increased.",
+            evidence_reviewer, quality_reviewer,
+        )
+        self.assertEqual(result.claim_evidence.provisional_verdict, "mixed")
+        self.assertEqual(len(result.claim_evidence.conflicts), 1)
+        self.assertEqual(len(result.source_quality), 3)
+        self.assertEqual(result.source_quality[0]["score"], 80.0)
+
+
+if __name__ == "__main__":
+    unittest.main()
