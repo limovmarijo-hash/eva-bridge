@@ -16,14 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from eva_core import ModelClient
-
-SYSTEM_PROMPT = (
-    "Odgovaraj na standardnom hrvatskom jeziku i pravilno koristi č, ć, dž, đ, š i ž. "
-    "Ne izmišljaj činjenice. Jasno razlikuj potvrđeno od nepoznatog. "
-    "Slijedi format koji korisnik izričito zatraži."
-)
-
+from eva_core import ModelClient, SYSTEM_PROMPT
 
 def load_prompt_set(path: Path) -> dict[str, Any]:
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -98,7 +91,7 @@ def main() -> int:
     parser.add_argument("--provider", choices=["ollama", "openai-compatible"], required=True)
     parser.add_argument("--base-url", required=True)
     parser.add_argument("--model", required=True)
-    parser.add_argument("--prompts", default=str(Path(__file__).parent / "benchmarks" / "croatian_eval.json"))
+    parser.add_argument("--prompts", default=str(Path(__file__).parent / "benchmarks" / "croatian_eval_v2.json"))
     parser.add_argument("--output", required=True)
     parser.add_argument("--api-key", default=None)
     args = parser.parse_args()
