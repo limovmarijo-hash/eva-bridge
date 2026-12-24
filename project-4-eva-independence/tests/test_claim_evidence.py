@@ -130,7 +130,7 @@ class ClaimEvidenceTests(unittest.TestCase):
     def test_normalizes_whitespace_in_verified_dependency_metadata(self):
         source = {
             "source_id": "s-whitespace",
-            "content": "Author: Research\\tteam.\\nPublisher: Example Institute.",
+            "content": "Author: Research\tteam.\nPublisher: Example Institute.",
         }
         raw = {
             "stance": "insufficient",
@@ -141,7 +141,7 @@ class ClaimEvidenceTests(unittest.TestCase):
             "funder": None,
             "underlying_primary_source": None,
             "dependency_quotes": {
-                "author": "Author: Research\\tteam.",
+                "author": "Author: Research\tteam.",
                 "publisher": "Publisher: Example Institute.",
             },
         }
