@@ -5,7 +5,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from source_quality import (
     DIMENSION_WEIGHTS, SourceReview, build_source_review_prompt,
-    review_source_quality, score_source_review, validate_source_review,
+    make_model_source_reviewer, review_source_quality, score_source_review,
+    validate_source_review,
 )
 
 
@@ -106,6 +107,32 @@ class SourceQualityTests(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertEqual(review.source_type, "primary")
         self.assertEqual(score.band, "strong")
+
+    def test_model_client_adapter_uses_existing_chat_interface(self):
+        import json
+        class FakeModel:
+            def __init__(self):
+                self.messages = None
+            def chat(self, messages):
+                self.messages = messages
+                return json.dumps(self.raw)
+        model = FakeModel()
+        model.raw = self.raw
+        reviewer = make_model_source_reviewer(model)
+        review, score = review_source_quality(
+            self.source, "Does this report support the claim?", reviewer
+        )
+        self.assertEqual(review.source_id, self.source["source_id"])
+        self.assertEqual(score.band, "strong")
+        self.assertEqual(model.messages[0]["role"], "user")
+        self.assertIn("Does this report support the claim?", model.messages[0]["content"])
+
+    def test_model_adapter_rejects_non_json_output(self):
+        class BadModel:
+            def chat(self, messages):
+                return "not json"
+        with self.assertRaisesRegex(ValueError, "valid JSON"):
+            make_model_source_reviewer(BadModel())("prompt")
 
     def test_unknown_source_type_is_rejected(self):
         raw = dict(self.raw, source_type="authoritative_domain")
