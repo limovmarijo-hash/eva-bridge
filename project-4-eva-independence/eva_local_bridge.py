@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -348,6 +349,75 @@ class Relay:
                 )
         return published
 
+    def import_gpt_responses(self, inbox: Path) -> int:
+        """Import only correlated, hash-verified GPT responses into EVA's local inbox."""
+        listing = git(self.path, "ls-tree", "-r", "--name-only", "origin/results")
+        names = set(listing.splitlines())
+        response_paths = sorted(
+            name for name in names
+            if re.fullmatch(r"activations/[a-f0-9]{32}\\.json", name)
+        )
+        imported = 0
+        for relative in response_paths:
+            event_id = Path(relative).stem
+            if f"events/{event_id}.json" not in names:
+                continue
+            target = inbox / f"{event_id}.json"
+            if target.exists() or (inbox / "processed" / target.name).exists():
+                continue
+            try:
+                receipt = json.loads(git(self.path, "show", f"origin/results:{relative}"))
+                required = {
+                    "schema_version", "event_id", "correlation_id", "status",
+                    "recorded_at", "response_received_at", "response_sha256", "response_text",
+                }
+                if not isinstance(receipt, dict) or set(receipt) != required:
+                    raise BridgeError("invalid_gpt_response_receipt")
+                if type(receipt["schema_version"]) is not int or receipt["schema_version"] != 1:
+                    raise BridgeError("invalid_gpt_response_schema")
+                if receipt["event_id"] != event_id or receipt["status"] != "response_received":
+                    raise BridgeError("gpt_response_not_verified")
+                correlation_id = receipt["correlation_id"]
+                try:
+                    if str(uuid.UUID(correlation_id)) != correlation_id:
+                        raise ValueError
+                except (ValueError, TypeError, AttributeError):
+                    raise BridgeError("invalid_gpt_response_correlation") from None
+                parse_utc(receipt["recorded_at"])
+                parse_utc(receipt["response_received_at"])
+                response_text = receipt["response_text"]
+                if not isinstance(response_text, str) or not response_text.strip() or len(response_text) > 30_000:
+                    raise BridgeError("invalid_gpt_response_text")
+                digest = hashlib.sha256(response_text.encode("utf-8")).hexdigest()
+                if not isinstance(receipt["response_sha256"], str) or digest != receipt["response_sha256"]:
+                    raise BridgeError("gpt_response_hash_mismatch")
+                inbox.mkdir(parents=True, exist_ok=True)
+                fd, temporary_name = tempfile.mkstemp(prefix=".gpt-response-", suffix=".tmp", dir=inbox)
+                try:
+                    with os.fdopen(fd, "w", encoding="utf-8", newline="\\n") as handle:
+                        json.dump(receipt, handle, ensure_ascii=False, sort_keys=True, indent=2)
+                        handle.write("\\n")
+                        handle.flush()
+                        os.fsync(handle.fileno())
+                    if target.exists():
+                        existing = json.loads(target.read_text(encoding="utf-8"))
+                        if existing != receipt:
+                            raise BridgeError("gpt_response_inbox_conflict")
+                    else:
+                        os.replace(temporary_name, target)
+                        imported += 1
+                finally:
+                    try:
+                        os.unlink(temporary_name)
+                    except FileNotFoundError:
+                        pass
+            except (BridgeError, json.JSONDecodeError, OSError) as exc:
+                reason = exc.args[0] if isinstance(exc, BridgeError) and exc.args else "invalid_gpt_response"
+                logging.getLogger("eva_local_bridge").warning(
+                    "gpt_response_rejected event=%s reason=%s", event_id, str(reason)[:80]
+                )
+        return imported
+
     def publish_result(self, task_id: str, value: dict[str, Any]) -> None:
         results_dir = self.path / "results"
         results_dir.mkdir(exist_ok=True)
@@ -404,6 +474,7 @@ def main(argv: list[str] | None = None) -> int:
     lock_fd = acquire_lock(lock_path)
     relay = Relay(relay_path, remote)
     handoff_outbox = Path(config.get("handoff_outbox", Path.home() / ".eva" / "project4-handoff-outbox")).expanduser().resolve()
+    gpt_response_inbox = Path(config.get("gpt_response_inbox", Path.home() / ".eva" / "project4-gpt-response-inbox")).expanduser().resolve()
     logger.info("bridge_started version=%s", BRIDGE_VERSION)
     try:
         while True:
@@ -412,6 +483,9 @@ def main(argv: list[str] | None = None) -> int:
                 published_handoffs = relay.flush_handoff_outbox(handoff_outbox)
                 if published_handoffs:
                     logger.info("handoffs_published count=%s", published_handoffs)
+                imported_responses = relay.import_gpt_responses(gpt_response_inbox)
+                if imported_responses:
+                    logger.info("gpt_responses_imported count=%s", imported_responses)
                 for task_path in relay.task_paths():
                     task_id = Path(task_path).stem
                     if relay.result_exists(task_id):
