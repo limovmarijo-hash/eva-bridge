@@ -126,6 +126,29 @@ class ClaimEvidenceTests(unittest.TestCase):
         self.assertEqual(result.source_quality[0]["score"], 80.0)
 
 
+
+    def test_normalizes_whitespace_in_verified_dependency_metadata(self):
+        source = {
+            "source_id": "s-whitespace",
+            "content": "Author: Research\tteam.\nPublisher: Example Institute.",
+        }
+        raw = {
+            "stance": "insufficient",
+            "quote": "",
+            "rationale": "No directional evidence is present.",
+            "author": "Research team",
+            "publisher": "Example Institute",
+            "funder": None,
+            "underlying_primary_source": None,
+            "dependency_quotes": {
+                "author": "Author: Research\tteam.",
+                "publisher": "Publisher: Example Institute.",
+            },
+        }
+        validated = validate_claim_evidence(source, raw)
+        self.assertEqual(validated.author, "Research team")
+        self.assertEqual(validated.publisher, "Example Institute")
+
     def test_rejects_unquoted_or_invented_dependency_metadata(self):
         source = {
             "source_id": "s1",
