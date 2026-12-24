@@ -178,51 +178,6 @@ class SafePublicSourceFetcher:
         else:
             text = body
         return text[:max_chars]
-()*+,/?-._~")) if parsed.query else "")
-        last_error = None
-        for address in public:
-            raw = None
-            try:
-                raw = socket.create_connection((address, 443), timeout=self.timeout)
-                tls_socket = self._tls.wrap_socket(raw, server_hostname=host)
-                request = (
-                    f"GET {path} HTTP/1.1\r\n"
-                    f"Host: {host}\r\n"
-                    "User-Agent: EVA-Research/1.0 (public-source retrieval)\r\n"
-                    "Accept: text/html,text/plain;q=0.9\r\n"
-                    "Accept-Encoding: identity\r\n"
-                    "Connection: close\r\n\r\n"
-                ).encode("ascii")
-                tls_socket.sendall(request)
-                response = http.client.HTTPResponse(tls_socket)
-                response.begin()
-                if response.status in {301, 302, 303, 307, 308}:
-                    raise ValueError("Redirects are disabled; destination must be revalidated explicitly")
-                if response.status != 200:
-                    raise OSError(f"HTTPS request returned status {response.status}")
-                content_type = response.getheader("Content-Type", "").lower()
-                if not (content_type.startswith("text/html") or content_type.startswith("text/plain")):
-                    raise ValueError("Only HTML and plain-text sources are accepted")
-                body = response.read(limit + 1)
-                if len(body) > limit:
-                    raise ValueError("Response exceeds configured size limit")
-                charset = "utf-8"
-                for part in content_type.split(";")[1:]:
-                    part = part.strip()
-                    if part.startswith("charset="):
-                        charset = part.split("=", 1)[1].strip('" ')
-                return content_type, body.decode(charset, errors="replace")
-            except Exception as exc:
-                last_error = exc
-                if isinstance(exc, (ValueError, ssl.SSLError)):
-                    raise
-            finally:
-                if raw is not None:
-                    try:
-                        raw.close()
-                    except OSError:
-                        pass
-        raise OSError("All validated public addresses failed") from last_error
 
 
 class _TextExtractor(HTMLParser):
