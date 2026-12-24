@@ -134,7 +134,7 @@ def validate_handoff_event(raw: str) -> dict[str, Any]:
         value = task[field]
         if not isinstance(value, str) or not value.strip() or len(value) > 500:
             raise BridgeError("invalid_handoff_" + field)
-        if re.search(r"(?i)(api[_-]?key|access[_-]?token|password|secret)\\s*[:=]\\s*\\S+|gh[pousr]_[A-Za-z0-9]{20,}|(?i:bearer)\\s+[A-Za-z0-9._~+/-]{16,}", value):
+        if re.search(r"(?i)(api[_-]?key|access[_-]?token|password|secret)\s*[:=]\s*\S+|gh[pousr]_[A-Za-z0-9]{20,}|(?i:bearer)\s+[A-Za-z0-9._~+/-]{16,}", value):
             raise BridgeError("sensitive_handoff_content")
     if task["status"] != "completed" or type(task["completed_steps"]) is not int or not 0 <= task["completed_steps"] <= 1000:
         raise BridgeError("invalid_handoff_completion")
