@@ -5,6 +5,7 @@ Standard-library only. Model responses are untrusted text; no tool execution.
 """
 from __future__ import annotations
 import argparse, hashlib, json, os, sqlite3, sys, time, urllib.error, urllib.request, uuid
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -29,10 +30,16 @@ class MemoryStore:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._init()
 
+    @contextmanager
     def connect(self):
+        """Yield a transaction-scoped SQLite connection and always close it."""
         c = sqlite3.connect(self.path, timeout=15)
         c.row_factory = sqlite3.Row
-        return c
+        try:
+            with c:
+                yield c
+        finally:
+            c.close()
 
     def _init(self):
         with self.connect() as c:

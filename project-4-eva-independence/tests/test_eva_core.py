@@ -1,5 +1,6 @@
 import io
 import json
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -91,6 +92,30 @@ class MemoryStoreTests(unittest.TestCase):
         other.remember("existing")
         with self.assertRaises(RuntimeError):
             other.import_json(archive)
+
+    def test_connection_closes_after_success(self):
+        with patch.object(self.store, "connect", wraps=self.store.connect) as connect:
+            with connect() as c:
+                c.execute("SELECT 1")
+            with self.assertRaises(sqlite3.ProgrammingError):
+                c.execute("SELECT 1")
+
+    def test_connection_closes_and_rolls_back_after_exception(self):
+        with patch.object(self.store, "connect", wraps=self.store.connect) as connect:
+            with self.assertRaises(RuntimeError):
+                with connect() as c:
+                    c.execute(
+                        "INSERT INTO memories(id,created_at,category,content,source) VALUES(?,?,?,?,?)",
+                        ("mem_rollback_test", 1.0, "test", "must roll back", "test"),
+                    )
+                    raise RuntimeError("forced rollback")
+            with self.assertRaises(sqlite3.ProgrammingError):
+                c.execute("SELECT 1")
+        with self.store.connect() as c:
+            count = c.execute(
+                "SELECT COUNT(*) FROM memories WHERE id='mem_rollback_test'"
+            ).fetchone()[0]
+        self.assertEqual(count, 0)
 
 class ModelClientTests(unittest.TestCase):
     def test_ollama_response_adapter(self):
