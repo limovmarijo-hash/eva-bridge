@@ -159,6 +159,31 @@ def score_source_review(review: SourceReview, *, minimum_coverage: float = 0.60)
     )
 
 
+def make_model_source_reviewer(model_client) -> Callable[[str], dict]:
+    """Adapt any configured EVA .chat(messages) model client to the reviewer API.
+
+    Provider selection and external-data approval remain the responsibility of
+    the host's RoutedModelClient. The caller must pass only public source material
+    when using an external provider.
+    """
+    if not callable(getattr(model_client, "chat", None)):
+        raise TypeError("model_client must expose chat(messages)")
+
+    def reviewer(prompt: str) -> dict:
+        response = model_client.chat([{"role": "user", "content": prompt}])
+        if not isinstance(response, str):
+            raise TypeError("Model reviewer must return text")
+        try:
+            parsed = json.loads(response)
+        except json.JSONDecodeError as exc:
+            raise ValueError("Model reviewer did not return valid JSON") from exc
+        if not isinstance(parsed, dict):
+            raise ValueError("Model reviewer JSON must be an object")
+        return parsed
+
+    return reviewer
+
+
 def review_source_quality(
     source: dict,
     claim: str,
