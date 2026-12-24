@@ -51,6 +51,17 @@ class SourceEvidence:
 
 
 @dataclass(frozen=True)
+class ClaimAssessment:
+    claim: str
+    verdict: str
+    rationale: str
+    supporting_source_ids: tuple[str, ...]
+    contradicting_source_ids: tuple[str, ...]
+    supporting_domains: tuple[str, ...]
+    contradicting_domains: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class ResearchReport:
     query: str
     status: str
@@ -178,7 +189,7 @@ class ResearchEngine:
             content = content[:MAX_SOURCE_CHARS]
             digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
             evidence.append(SourceEvidence(
-                source_id="sha256:" + digest[:16],
+                source_id="source:" + hashlib.sha256((hit.url + "\\0" + digest).encode("utf-8")).hexdigest()[:20],
                 url=hit.url,
                 domain=domain,
                 title=hit.title[:500],
@@ -198,6 +209,78 @@ class ResearchEngine:
             rejected=tuple(rejected),
             generated_at=self.clock().astimezone(timezone.utc).isoformat(),
         )
+
+
+def assess_claim(
+    claim: str,
+    report: ResearchReport,
+    reviewer: Callable[[str, list[dict]], dict],
+    *,
+    min_independent_domains: int = 2,
+) -> ClaimAssessment:
+    """Validate a reviewer assessment against retrieved source IDs.
+
+    This validates provenance and evidence diversity, not the truth of the claim.
+    A reviewer must inspect the supplied source text; its output remains provisional.
+    """
+    if not isinstance(claim, str) or not claim.strip():
+        raise ValueError("Claim must be non-empty text")
+    if not callable(reviewer):
+        raise TypeError("A claim reviewer is required")
+    if not 1 <= min_independent_domains <= 10:
+        raise ValueError("min_independent_domains must be between 1 and 10")
+    evidence = [
+        {
+            "source_id": source.source_id,
+            "domain": source.domain,
+            "url": source.url,
+            "title": source.title,
+            "content": source.content,
+            "content_sha256": source.content_sha256,
+        }
+        for source in report.sources
+    ]
+    raw = reviewer(claim.strip(), evidence)
+    required = {
+        "verdict", "rationale", "supporting_source_ids", "contradicting_source_ids"
+    }
+    if not isinstance(raw, dict) or set(raw) != required:
+        raise ValueError("Reviewer response must contain exactly the required evidence fields")
+    verdict = raw["verdict"]
+    if verdict not in {"provisionally_supported", "provisionally_refuted", "mixed", "insufficient"}:
+        raise ValueError("Invalid claim verdict")
+    if not isinstance(raw["rationale"], str) or not raw["rationale"].strip():
+        raise ValueError("Reviewer rationale is required")
+    support = raw["supporting_source_ids"]
+    contradict = raw["contradicting_source_ids"]
+    if not isinstance(support, list) or not isinstance(contradict, list):
+        raise ValueError("Reviewer citations must be arrays")
+    if any(not isinstance(item, str) for item in support + contradict):
+        raise ValueError("Reviewer source IDs must be strings")
+    if len(set(support)) != len(support) or len(set(contradict)) != len(contradict):
+        raise ValueError("Reviewer source IDs must be unique")
+    if set(support) & set(contradict):
+        raise ValueError("A source cannot support and contradict the same assessment")
+    by_id = {source.source_id: source for source in report.sources}
+    if not set(support + contradict).issubset(by_id):
+        raise ValueError("Reviewer cited a source that was not retrieved")
+    support_domains = tuple(sorted({by_id[item].domain for item in support}))
+    contradict_domains = tuple(sorted({by_id[item].domain for item in contradict}))
+    if verdict in {"provisionally_supported", "provisionally_refuted"}:
+        relevant = support_domains if verdict == "provisionally_supported" else contradict_domains
+        if len(relevant) < min_independent_domains:
+            raise ValueError("Claim verdict lacks the required independent source domains")
+    if verdict == "mixed" and (not support_domains or not contradict_domains):
+        raise ValueError("Mixed verdict requires both supporting and contradicting sources")
+    return ClaimAssessment(
+        claim=claim.strip(),
+        verdict=verdict,
+        rationale=raw["rationale"].strip(),
+        supporting_source_ids=tuple(support),
+        contradicting_source_ids=tuple(contradict),
+        supporting_domains=support_domains,
+        contradicting_domains=contradict_domains,
+    )
 
 
 def register_research_tool(registry, engine: ResearchEngine) -> None:
