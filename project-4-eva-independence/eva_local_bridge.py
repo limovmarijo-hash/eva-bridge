@@ -355,7 +355,7 @@ class Relay:
         names = set(listing.splitlines())
         response_paths = sorted(
             name for name in names
-            if re.fullmatch(r"activations/[a-f0-9]{32}\\.json", name)
+            if re.fullmatch(r"activations/[a-f0-9]{32}\.json", name)
         )
         imported = 0
         for relative in response_paths:
