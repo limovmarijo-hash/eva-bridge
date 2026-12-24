@@ -52,11 +52,16 @@ New-Item -ItemType Directory -Force -Path $Profile | Out-Null
 Start-Process $Chrome -ArgumentList @('--remote-debugging-port=9222', ('--user-data-dir=' + $Profile), 'https://chatgpt.com/')
 ```
 
-Sign in manually in that profile, then start a bounded continuation mission:
+Sign in manually in that profile, then run the new launcher from the Project 4
+directory:
 
 ```powershell
-python chatgpt_ui_worker.py --mission "Continue Project 4 — improve Slobodna EVA safely and verify each change." --max-cycles 10
+.\Start-EVA-ChatGPT-Worker.ps1 -Mission "Continue Project 4 — improve Slobodna EVA safely and verify each change." -MaxCycles 10
 ```
+
+The launcher uses a separate Chrome profile and does not alter the existing
+Project 1 Chrome/activation setup. It asks for confirmation after manual sign-in,
+then starts the worker.
 
 The worker polls the local queue and automatically submits the next task only when
 the preceding ChatGPT response ends with EVA_CONTINUE. Increase max-cycles up to 100
