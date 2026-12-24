@@ -57,6 +57,10 @@ if (Test-Path -LiteralPath $RelayPath) {
     if (-not (Test-Path -LiteralPath (Join-Path $RelayPath ".git"))) {
         throw "Sigurnosno zaustavljanje: relay putanja već postoji, ali nije Git repozitorij. Nijedna datoteka nije obrisana. Pregledaj ili ručno premjesti: $RelayPath"
     }
+    $ExistingRemote = & $Git.Source -C $RelayPath remote get-url origin
+    if ($LASTEXITCODE -ne 0 -or $ExistingRemote.Trim() -ne "https://github.com/$RelayRepository.git") {
+        throw "Sigurnosno zaustavljanje: postojeći relay Git repozitorij ne odgovara odabranom privatnom repozitoriju. Nijedna datoteka nije promijenjena."
+    }
 } else {
     & $Git.Source clone "https://github.com/$RelayRepository.git" $RelayPath
     if ($LASTEXITCODE -ne 0) { throw "Kloniranje privatnog relay repozitorija nije uspjelo." }
