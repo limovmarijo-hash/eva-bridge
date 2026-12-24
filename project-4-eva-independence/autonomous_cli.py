@@ -11,6 +11,7 @@ import json
 import sys
 import urllib.request
 from pathlib import Path
+from urllib.parse import urlsplit
 from typing import Any, Callable
 
 from autonomous_loop import run_autonomous_mission
@@ -28,6 +29,18 @@ DEFAULT_MODEL = "qwen2.5:0.5b"
 DEFAULT_BASE_URL = "http://127.0.0.1:11434"
 
 
+def _validate_local_endpoint(base_url: str) -> None:
+    parsed = urlsplit(base_url)
+    if (
+        parsed.scheme not in {"http", "https"}
+        or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.port not in (None, 11434)
+    ):
+        raise ValueError("Only the local Ollama endpoint on loopback is allowed")
+
+
 def check_local_model_available(
     base_url: str,
     model: str,
@@ -35,6 +48,7 @@ def check_local_model_available(
     opener: Callable[..., Any] | None = None,
 ) -> None:
     """Check Ollama's local model catalogue without loading or invoking a model."""
+    _validate_local_endpoint(base_url)
     open_request = opener or urllib.request.urlopen
     request = urllib.request.Request(
         base_url.rstrip("/") + "/api/tags",
@@ -68,6 +82,9 @@ def build_local_supervisor(
     base_url: str = DEFAULT_BASE_URL,
 ):
     """Build the supervised runtime using only a configured local Ollama model."""
+    _validate_local_endpoint(base_url)
+    if Path(memory_db).expanduser().resolve() == Path(task_db).expanduser().resolve():
+        raise ValueError("Memory and task journals must use separate database files")
     memory = MemoryStore(Path(memory_db))
     journal = TaskJournal(Path(task_db))
     profile = ProviderProfile(
