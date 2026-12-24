@@ -1,0 +1,138 @@
+import hashlib
+import sys
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from eva_agent import ToolRegistry
+from research import ResearchEngine, SearchHit, register_research_tool
+
+
+class FakeSearch:
+    def __init__(self, hits):
+        self.hits = hits
+        self.queries = []
+    def search(self, query, limit):
+        self.queries.append((query, limit))
+        return self.hits[:limit]
+
+
+class FakeFetcher:
+    def __init__(self, pages=None, failures=None):
+        self.pages = pages or {}
+        self.failures = failures or {}
+        self.calls = []
+    def fetch(self, url, max_chars):
+        self.calls.append((url, max_chars))
+        if url in self.failures:
+            raise self.failures[url]
+        return self.pages.get(url, "")
+
+
+class ResearchTests(unittest.TestCase):
+    def setUp(self):
+        self.clock = lambda: datetime(2026, 12, 24, tzinfo=timezone.utc)
+
+    def test_records_url_timestamp_and_content_hash_for_each_source(self):
+        hits = [
+            SearchHit("https://alpha.example.org/a", "Alpha", "snippet A"),
+            SearchHit("https://beta.example.net/b", "Beta", "snippet B"),
+        ]
+        pages = {
+            hits[0].url: "Evidence from alpha.",
+            hits[1].url: "Evidence from beta.",
+        }
+        engine = ResearchEngine(FakeSearch(hits), FakeFetcher(pages), clock=self.clock)
+        report = engine.research("public policy", min_independent_domains=2)
+        self.assertEqual(report.status, "sufficient_source_diversity")
+        self.assertEqual(len(report.sources), 2)
+        self.assertEqual(
+            report.sources[0].content_sha256,
+            hashlib.sha256(report.sources[0].content.encode()).hexdigest(),
+        )
+        self.assertTrue(report.sources[0].retrieved_at.startswith("2026-12-24"))
+        self.assertEqual(len(report.independent_domains), 2)
+
+    def test_same_publisher_subdomains_do_not_count_as_independent(self):
+        hits = [
+            SearchHit("https://news.example.com/a", "One"),
+            SearchHit("https://research.example.com/b", "Two"),
+        ]
+        fetcher = FakeFetcher({hit.url: "Some content" for hit in hits})
+        report = ResearchEngine(FakeSearch(hits), fetcher, clock=self.clock).research(
+            "topic", min_independent_domains=2
+        )
+        self.assertEqual(report.status, "insufficient_independent_sources")
+        self.assertEqual(len(report.sources), 1)
+        self.assertEqual(report.rejected[0][1], "duplicate_publisher_domain")
+
+    def test_rejects_http_localhost_private_ip_and_nonstandard_port(self):
+        urls = [
+            "http://example.org/a",
+            "https://localhost/a",
+            "https://127.0.0.1/a",
+            "https://example.org:8443/a",
+        ]
+        hits = [SearchHit(url, "bad") for url in urls]
+        fetcher = FakeFetcher()
+        report = ResearchEngine(FakeSearch(hits), fetcher, clock=self.clock).research(
+            "topic", min_independent_domains=1
+        )
+        self.assertEqual(len(report.sources), 0)
+        self.assertEqual(len(report.rejected), 4)
+        self.assertEqual(fetcher.calls, [])
+
+    def test_rejects_secret_bearing_query_before_search(self):
+        search = FakeSearch([])
+        engine = ResearchEngine(search, FakeFetcher(), clock=self.clock)
+        with self.assertRaisesRegex(ValueError, "secret-bearing"):
+            engine.research("Find my api_key and use it")
+        self.assertEqual(search.queries, [])
+
+    def test_rejects_overlong_query_and_invalid_limits(self):
+        engine = ResearchEngine(FakeSearch([]), FakeFetcher(), clock=self.clock)
+        with self.assertRaises(ValueError):
+            engine.research("x" * 501)
+        with self.assertRaises(ValueError):
+            engine.research("topic", max_results=11)
+
+    def test_fetch_failures_are_reported_without_losing_other_sources(self):
+        hits = [
+            SearchHit("https://alpha.example.org/a", "Alpha"),
+            SearchHit("https://beta.example.net/b", "Beta"),
+        ]
+        fetcher = FakeFetcher(
+            {hits[1].url: "Fetched"},
+            {hits[0].url: TimeoutError()},
+        )
+        report = ResearchEngine(FakeSearch(hits), fetcher, clock=self.clock).research(
+            "topic", min_independent_domains=1
+        )
+        self.assertEqual(len(report.sources), 1)
+        self.assertIn("fetch_failed:TimeoutError", report.rejected[0][1])
+
+    def test_empty_sources_do_not_count(self):
+        hit = SearchHit("https://alpha.example.org/a", "Alpha")
+        report = ResearchEngine(FakeSearch([hit]), FakeFetcher(), clock=self.clock).research(
+            "topic", min_independent_domains=1
+        )
+        self.assertEqual(report.status, "insufficient_independent_sources")
+        self.assertEqual(len(report.sources), 0)
+
+    def test_research_tool_requires_approval_before_external_call(self):
+        search = FakeSearch([SearchHit("https://alpha.example.org/a", "Alpha")])
+        engine = ResearchEngine(search, FakeFetcher({ "https://alpha.example.org/a": "text" }),
+                                clock=self.clock)
+        registry = ToolRegistry()
+        register_research_tool(registry, engine)
+        result = registry.execute("research.search", {"query": "topic"})
+        self.assertEqual(result["status"], "approval_required")
+        self.assertEqual(search.queries, [])
+        approved = registry.execute("research.search", {"query": "topic"}, approved=True)
+        self.assertEqual(approved["status"], "ok")
+        self.assertEqual(len(search.queries), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
