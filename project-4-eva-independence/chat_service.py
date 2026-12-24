@@ -6,7 +6,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from eva_core import MemoryStore, SYSTEM_PROMPT
+from eva_core import MemoryStore, build_chat_messages as build_core_chat_messages
 
 DEFAULT_MODEL = "qwen2.5:0.5b"
 DEFAULT_BASE_URL = "http://127.0.0.1:11434"
@@ -60,17 +60,10 @@ def build_chat_messages(
     history_limit: int = 12,
     memory_limit: int = 6,
 ) -> list[dict[str, str]]:
-    """Build the same memory-aware message shape used by EVA's core CLI."""
-    history = store.recent_messages(session_id, limit=history_limit)
-    latest_user_text = next(
-        (item["content"] for item in reversed(history) if item["role"] == "user"),
-        "",
+    """Delegate to the canonical core request builder used by desktop and CLI."""
+    return build_core_chat_messages(
+        store,
+        session_id,
+        history_limit=history_limit,
+        memory_limit=memory_limit,
     )
-    memories = store.recall(latest_user_text, limit=memory_limit)
-    memory_text = "\n".join(
-        f"- [{item['category']}] {item['content']}" for item in memories
-    )
-    system = SYSTEM_PROMPT + "\n\nRelevant stored memories:\n" + (
-        memory_text or "(none found)"
-    )
-    return [{"role": "system", "content": system}, *history]
