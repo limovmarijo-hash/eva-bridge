@@ -26,9 +26,6 @@ $ChromeCandidates = @()
 if (-not [string]::IsNullOrWhiteSpace($env:ProgramFiles)) {
     $ChromeCandidates += Join-Path $env:ProgramFiles "Google\Chrome\Application\chrome.exe"
 }
-if (-not [string]::IsNullOrWhiteSpace($env:ProgramFiles)) {
-    $ChromeCandidates += Join-Path $env:ProgramFiles "Google\Chrome\Application\chrome.exe"
-}
 if (-not [string]::IsNullOrWhiteSpace(${env:ProgramFiles(x86)})) {
     $ChromeCandidates += Join-Path ${env:ProgramFiles(x86)} "Google\Chrome\Application\chrome.exe"
 }
@@ -55,7 +52,7 @@ if (-not $CdpReady) {
     $Arguments = @(
         "--remote-debugging-address=127.0.0.1",
         "--remote-debugging-port=$DebugPort",
-        "--user-data-dir=$Profile",
+        "--user-data-dir=`"$Profile`"",
         "https://chatgpt.com/"
     )
     Start-Process -FilePath $Chrome -ArgumentList $Arguments
