@@ -1,6 +1,6 @@
-"""Optional Playwright adapter for a manually authenticated ChatGPT browser session."""
+"""Optional Playwright adapter and bounded continuous mission supervisor."""
 from __future__ import annotations
-import argparse, time
+import argparse, hashlib, time
 from pathlib import Path
 from typing import Any
 from chatgpt_handoff import HandoffQueue
@@ -72,6 +72,61 @@ class PlaywrightChatGPT:
         except Exception:
             pass
 
+def _mission_prompt(mission: str, cycle: int) -> str:
+    return (
+        "Continue the following Project 4 mission autonomously: " + mission + "\n\n"
+        "Review the conversation history, including completed work and evidence. "
+        "Choose and execute one next bounded, useful task. Prefer verifiable code, "
+        "tests, documentation, or research. Work only on isolated project branches; "
+        "do not change main, Project 1 automation, local databases, model files, "
+        "or user settings. Never pay for services or bypass approvals. Do not claim "
+        "actions that were not performed. If blocked, require user input, or the "
+        "mission is complete, end with the exact final line EVA_STOP. If another "
+        "safe task can be performed, end with the exact final line EVA_CONTINUE. "
+        "Cycle number: " + str(cycle) + "."
+    )
+
+def ensure_mission_request(queue: HandoffQueue, mission: str, max_cycles: int) -> None:
+    """Start once, then recover the next cycle from durable completed records."""
+    records = []
+    for state in ("pending", "inflight", "completed", "failed"):
+        for path in (queue.root / state).glob("*.json"):
+            try:
+                item = __import__("json").loads(path.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            if item.get("mission") == mission:
+                records.append((state, item))
+    if not records:
+        cycle = 0
+    else:
+        active = [item for state, item in records if state in {"pending", "inflight"}]
+        if active:
+            return
+        completed = [item for state, item in records if state == "completed"]
+        if not completed:
+            return
+        latest = max(completed, key=lambda item: int(item.get("cycle", 0)))
+        response = latest.get("result", {}).get("response", "")
+        if not isinstance(response, str) or not response.rstrip().endswith("EVA_CONTINUE"):
+            return
+        cycle = int(latest.get("cycle", 0)) + 1
+    if cycle >= max_cycles:
+        return
+    request_id = hashlib.sha256((mission + "\\0" + str(cycle)).encode("utf-8")).hexdigest()[:32]
+    try:
+        queue.enqueue(
+            "Project 4 continuous mission — cycle " + str(cycle + 1),
+            _mission_prompt(mission, cycle + 1),
+            task_id=request_id,
+            mission=mission,
+            cycle=cycle,
+        )
+    except FileExistsError:
+        # A previous process may have created the deterministic request just
+        # before it stopped. The durable queue already owns that cycle.
+        pass
+
 def run_once(queue: HandoffQueue, client: Any, timeout: int) -> bool:
     request = queue.claim_next()
     if request is None:
@@ -87,7 +142,6 @@ def run_once(queue: HandoffQueue, client: Any, timeout: int) -> bool:
     except TimeoutError:
         queue.fail(request_id, "chatgpt_response_timeout")
     except Exception as exc:
-        # Store only a stable error identifier; never persist browser internals.
         code = str(exc).lower().replace("-", "_").replace(" ", "_")
         code = "".join(ch for ch in code if ch.isalnum() or ch == "_")[:80] or type(exc).__name__.lower()
         queue.fail(request_id, code)
@@ -99,16 +153,24 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cdp", default="http://127.0.0.1:9222")
     parser.add_argument("--poll-seconds", type=int, default=5)
     parser.add_argument("--timeout-seconds", type=int, default=900)
+    parser.add_argument("--mission", help="Enable bounded automatic continuation after each response")
+    parser.add_argument("--max-cycles", type=int, default=10)
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args(argv)
     if not 1 <= args.poll_seconds <= 300 or not 30 <= args.timeout_seconds <= 3600:
         parser.error("poll must be 1..300 seconds and timeout 30..3600 seconds")
+    if not 1 <= args.max_cycles <= 100:
+        parser.error("--max-cycles must be between 1 and 100")
+    if args.mission is not None and not args.mission.strip():
+        parser.error("--mission cannot be empty")
     queue = HandoffQueue(args.queue)
     queue.recover_inflight()
     client = None
     try:
         client = PlaywrightChatGPT(args.cdp)
         while True:
+            if args.mission:
+                ensure_mission_request(queue, args.mission.strip(), args.max_cycles)
             did_work = run_once(queue, client, args.timeout_seconds)
             if args.once:
                 return 0
