@@ -70,7 +70,7 @@ class ChatServiceTests(unittest.TestCase):
         )
         self.assertEqual(len(messages), 2)
         self.assertEqual(messages[1]["content"], "tema")
-        self.assertEqual(messages[0]["content"].count('"id": "mem_'), 1)
+        self.assertEqual(messages[0]["content"].count('"category": "test"'), 1)
 
     def test_only_local_ollama_urls_are_accepted(self):
         self.assertEqual(
