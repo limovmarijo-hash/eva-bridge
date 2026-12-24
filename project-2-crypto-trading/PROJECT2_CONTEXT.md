@@ -143,3 +143,13 @@
 - Rechecked official Binance public-data README and attempted BTCUSDT/SOLUSDT USD-M daily aggTrades plus checksum URLs for 2026-12-22. Web retrieval returned inaccessible/internal errors and the container downloader could not verify the exact URLs. No bytes/checksum/data/backtest obtained.
 - Detailed source register and limits: `EVA_RESEARCH_LOG_2026-12-23.md` (commit `5cec9193140c71f601c13a4e9cfbef41a82636cd`).
 - No new market observations, wallet audit, markout, backtest or PnL. H1/M1/F1/TICK/RISING/MICRO MOVEMENT/copy research remain distinct and unproven. PAPER only.
+
+
+## Research run — 2026-12-24
+- Re-read current context, 2026-12-23 log, funding replay v1, its 14-test suite and funding ledger v2. Preserved v1 unchanged; confirmed binary-float epsilon defect and missing sub-1e-12 regression coverage.
+- Added separate Decimal/instrument-quantity-step-aware funding replay v2 and 13 regression tests. Local run: 13/13 passed; py_compile passed. v2 rejects float/bool inputs, validates quantities against explicit historical instrument lot steps, retains tiny residuals, and rejects any exact reduce-only over-close. This is arithmetic/software validation only; complete exchange event capture, settlement ordering and mark provenance remain unproven.
+- Reviewed Bieganowski & Ślepaczuk (2026), arXiv:2602.00776. Their Binance Futures 1-second LOB/trade study supports H1 feature families (OFI, spread, VWAP-mid), but their own table reports BTC taker p=0.7474 and all maker p-values >0.05; only ETC/ENJ/ROSE taker tests show p<0.05. Taker latency is not modelled, and ROSE result is influenced by the Oct 10 2025 crash. Treat as a preprint/hypothesis source, not validation of BTC/SOL profitability.
+- Fresh official Hyperliquid docs rechecked the 2,000-fill page and 10,000 most-recent fill cap, and separately describe pagination of time-range responses. Existing copy-trader truncation and ledger-reconciliation safeguards remain.
+- Tried 2026-12-23 Binance USD-M daily BTCUSDT/SOLUSDT aggTrades ZIPs and checksum sidecars. Web retrieval returned inaccessible/internal errors; direct container request failed DNS resolution. No bytes/checksum/market rows, markouts, backtest or PnL obtained.
+- Detailed source register: EVA_RESEARCH_LOG_2026-12-24.md. Commit: 351ff65cdb49fac68294220ff7f832566bdc2381.
+- H1/M1/F1/TICK/RISING/MICRO MOVEMENT/copy research remain separate and unproven. PAPER/historical only.
