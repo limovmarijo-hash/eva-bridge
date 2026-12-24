@@ -10,6 +10,7 @@ from eva_local_bridge import (
     run_operation,
     validate_task,
     validate_handoff_event,
+    Relay,
 )
 
 
@@ -112,6 +113,74 @@ class LocalBridgeValidationTests(unittest.TestCase):
                 "ollama_running", "run_project_tests", "compile_project",
             },
         )
+
+
+class LocalBridgeResponseImportTests(unittest.TestCase):
+    def make_receipt(self, event_id):
+        import hashlib
+        import uuid
+        now = dt.datetime.now(dt.timezone.utc).isoformat()
+        response = "EVA received a correlated GPT response."
+        return {
+            "schema_version": 1,
+            "event_id": event_id,
+            "correlation_id": str(uuid.uuid4()),
+            "status": "response_received",
+            "recorded_at": now,
+            "response_received_at": now,
+            "response_sha256": hashlib.sha256(response.encode("utf-8")).hexdigest(),
+            "response_text": response,
+        }
+
+    def test_imports_only_correlated_hash_verified_response(self):
+        import json
+        from unittest.mock import patch
+        event_id = "a" * 32
+        receipt = self.make_receipt(event_id)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            relay = Relay(root, "origin")
+            listing = f"events/{event_id}.json\\nactivations/{event_id}.json"
+            def fake_git(repo, *args, timeout=90):
+                if args[:3] == ("ls-tree", "-r", "--name-only"):
+                    return listing
+                if args[:1] == ("show",):
+                    if args[1] == f"origin/results:activations/{event_id}.json":
+                        return json.dumps(receipt)
+                    if args[1] == f"origin/results:events/{event_id}.json":
+                        return json.dumps({"event_id": event_id})
+                raise AssertionError(args)
+            with patch("eva_local_bridge.git", side_effect=fake_git):
+                imported = relay.import_gpt_responses(root / "inbox")
+            self.assertEqual(imported, 1)
+            stored = json.loads((root / "inbox" / f"{event_id}.json").read_text(encoding="utf-8"))
+            self.assertEqual(stored, receipt)
+
+    def test_rejects_response_with_wrong_hash(self):
+        import json
+        from unittest.mock import patch
+        event_id = "b" * 32
+        receipt = self.make_receipt(event_id)
+        receipt["response_sha256"] = "0" * 64
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            relay = Relay(root, "origin")
+            listing = f"events/{event_id}.json\\nactivations/{event_id}.json"
+            def fake_git(repo, *args, timeout=90):
+                if args[:3] == ("ls-tree", "-r", "--name-only"):
+                    return listing
+                if args[:1] == ("show",):
+                    if args[1] == f"origin/results:activations/{event_id}.json":
+                        return json.dumps(receipt)
+                    if args[1] == f"origin/results:events/{event_id}.json":
+                        return json.dumps({"event_id": event_id})
+                raise AssertionError(args)
+            with patch("eva_local_bridge.git", side_effect=fake_git):
+                imported = relay.import_gpt_responses(root / "inbox")
+            self.assertEqual(imported, 0)
+            self.assertFalse((root / "inbox" / f"{event_id}.json").exists())
 
 
 class LocalBridgeOperationTests(unittest.TestCase):
