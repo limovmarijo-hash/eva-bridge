@@ -82,7 +82,14 @@ Privatni red zadataka. Ne stavljati lozinke, tokene, privatne datoteke ni osobne
 
 Initialize-RelayBranch "requests"
 Initialize-RelayBranch "results"
-& $Git.Source -C $RelayPath switch results
+& $Git.Source -C $RelayPath fetch origin
+if ($LASTEXITCODE -ne 0) { throw "Ne mogu osvježiti relay grane." }
+$LocalResultsBranch = & $Git.Source -C $RelayPath branch --list results
+if ([string]::IsNullOrWhiteSpace(($LocalResultsBranch -join ""))) {
+    & $Git.Source -C $RelayPath switch --track -c results origin/results
+} else {
+    & $Git.Source -C $RelayPath switch results
+}
 if ($LASTEXITCODE -ne 0) { throw "Ne mogu otvoriti granu results." }
 & $Git.Source -C $RelayPath config user.name "EVA Local Bridge"
 & $Git.Source -C $RelayPath config user.email "eva-local-bridge@users.noreply.github.com"
