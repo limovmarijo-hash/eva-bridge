@@ -38,6 +38,18 @@ class PlaywrightChatGPT:
         except Exception:
             return False
 
+    def response_for_marker(self, marker: str) -> str | None:
+        """Recover an already completed response for a previously submitted request."""
+        users = self.page.locator('[data-message-author-role="user"]')
+        assistants = self.page.locator('[data-message-author-role="assistant"]')
+        for index in range(users.count() - 1, -1, -1):
+            if marker in users.nth(index).inner_text():
+                if assistants.count() > index:
+                    response = assistants.nth(index).inner_text().strip()
+                    return response or None
+                return None
+        return None
+
     def submit(self, prompt: str) -> int:
         messages = self.page.locator('[data-message-author-role="assistant"]')
         baseline = messages.count()
@@ -49,6 +61,8 @@ class PlaywrightChatGPT:
     def wait_for_response(self, baseline: int, timeout_seconds: int) -> str:
         deadline = time.monotonic() + timeout_seconds
         messages = self.page.locator('[data-message-author-role="assistant"]')
+        stable_text = ""
+        stable_polls = 0
         while time.monotonic() < deadline:
             count = messages.count()
             stop_visible = False
@@ -61,8 +75,14 @@ class PlaywrightChatGPT:
                     pass
             if count > baseline and not stop_visible:
                 response = messages.last.inner_text().strip()
-                if response:
+                if response and response == stable_text:
+                    stable_polls += 1
+                elif response:
+                    stable_text, stable_polls = response, 0
+                if stable_polls >= 2:
                     return response
+            else:
+                stable_text, stable_polls = "", 0
             self.page.wait_for_timeout(1000)
         raise TimeoutError("chatgpt_response_timeout")
 
@@ -134,10 +154,13 @@ def run_once(queue: HandoffQueue, client: Any, timeout: int) -> bool:
     request_id = request["request_id"]
     try:
         if client.contains_marker(request["marker"]):
-            baseline = client.page.locator('[data-message-author-role="assistant"]').count()
+            response = client.response_for_marker(request["marker"])
+            if response is None:
+                baseline = client.page.locator('[data-message-author-role="assistant"]').count()
+                response = client.wait_for_response(baseline, timeout)
         else:
             baseline = client.submit(request["prompt"])
-        response = client.wait_for_response(baseline, timeout)
+            response = client.wait_for_response(baseline, timeout)
         queue.complete(request_id, response)
     except TimeoutError:
         queue.fail(request_id, "chatgpt_response_timeout")
