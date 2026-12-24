@@ -42,16 +42,27 @@ if (-not $Gh) {
 if (-not $Gh) { throw "GitHub CLI (gh) nije pronađen u PATH-u ni na uobičajenim lokacijama." }
 $Git = Get-Command git.exe -ErrorAction SilentlyContinue
 if (-not $Git) {
-    $KnownGitPaths = @(
-        (Join-Path $env:ProgramFiles "Git\cmd\git.exe"),
-        (Join-Path $env:ProgramFiles "Git\bin\git.exe"),
-        (Join-Path $env:ProgramFiles "Git\mingw64\bin\git.exe"),
-        (Join-Path ${env:ProgramFiles(x86)} "Git\cmd\git.exe"),
-        (Join-Path $env:LOCALAPPDATA "Programs\Git\cmd\git.exe"),
-        (Join-Path $env:USERPROFILE "scoop\apps\git\current\cmd\git.exe"),
-        (Join-Path $env:ChocolateyInstall "bin\git.exe")
-    )
-    $KnownGit = $KnownGitPaths | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
+    # Build candidates only from environment roots that actually exist.
+    # Join-Path throws in Windows PowerShell 5.1 when -Path is null.
+    $KnownGitPaths = @()
+    if (-not [string]::IsNullOrWhiteSpace($env:ProgramFiles)) {
+        $KnownGitPaths += Join-Path $env:ProgramFiles "Git\cmd\git.exe"
+        $KnownGitPaths += Join-Path $env:ProgramFiles "Git\bin\git.exe"
+        $KnownGitPaths += Join-Path $env:ProgramFiles "Git\mingw64\bin\git.exe"
+    }
+    if (-not [string]::IsNullOrWhiteSpace(${env:ProgramFiles(x86)})) {
+        $KnownGitPaths += Join-Path ${env:ProgramFiles(x86)} "Git\cmd\git.exe"
+    }
+    if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
+        $KnownGitPaths += Join-Path $env:LOCALAPPDATA "Programs\Git\cmd\git.exe"
+    }
+    if (-not [string]::IsNullOrWhiteSpace($env:USERPROFILE)) {
+        $KnownGitPaths += Join-Path $env:USERPROFILE "scoop\apps\git\current\cmd\git.exe"
+    }
+    if (-not [string]::IsNullOrWhiteSpace($env:ChocolateyInstall)) {
+        $KnownGitPaths += Join-Path $env:ChocolateyInstall "bin\git.exe"
+    }
+    $KnownGit = $KnownGitPaths | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
     if ($KnownGit) { $Git = [pscustomobject]@{ Source = $KnownGit } }
 }
 if (-not $Git) { throw "Git nije pronađen. Potreban je Git for Windows; instalacija je zaustavljena prije promjena." }
