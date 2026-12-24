@@ -41,7 +41,7 @@ class SafeHTTPSClient:
         if not public:
             raise OSError("No public IP address found")
         limit = min(max_bytes or self.max_bytes, self.max_bytes)
-        path = quote(parsed.path or "/", safe="/%:@!        path = urlunsplit(("", "", parsed.path or "/", parsed.query, ""))'()*+,;=-._~") + (("?" + quote(parsed.query, safe="=&;%:@!
+        path = quote(parsed.path or "/", safe="/%") + (("?" + quote(parsed.query, safe="=&%")) if parsed.query else "")
         last_error = None
         for address in public:
             raw = None
