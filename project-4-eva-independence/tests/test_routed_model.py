@@ -51,6 +51,26 @@ class RoutedModelClientTests(unittest.TestCase):
         specialist.chat.assert_called_once()
         basic.chat.assert_not_called()
 
+    def test_planner_can_request_capability_specific_provider(self):
+        basic = Mock()
+        specialist = Mock()
+        basic.chat.return_value = json.dumps({"summary": "basic", "steps": []})
+        specialist.chat.return_value = json.dumps({"summary": "specialist", "steps": []})
+        routed = RoutedModelClient(
+            [self.profile("basic"), ProviderProfile(
+                "specialist", "special", frozenset({"chat", "planning", "long_context"}),
+                "free", "local", True, 4,
+            )],
+            {"basic": basic, "specialist": specialist},
+        )
+        planner = ModelTaskPlanner(
+            routed, ToolRegistry(),
+            route_request=RouteRequest(required_capabilities=frozenset({"chat", "long_context"})),
+        )
+        self.assertEqual(planner.plan("Handle a long-context task").summary, "specialist")
+        specialist.chat.assert_called_once()
+        basic.chat.assert_not_called()
+
     def test_external_provider_needs_explicit_allowance(self):
         remote = Mock()
         remote.chat.return_value = "external"
@@ -105,20 +125,19 @@ class RoutedModelClientTests(unittest.TestCase):
         unavailable.chat.assert_not_called()
 
     def test_calls_do_not_leak_route_policy_between_requests(self):
-        local, remote = Mock(), Mock()
-        local.chat.return_value = "local"
+        remote = Mock()
         remote.chat.return_value = "remote"
         routed = RoutedModelClient(
-            [self.profile("local"), self.profile("remote", "external")],
-            {"local": local, "remote": remote},
+            [self.profile("remote", "external")], {"remote": remote},
         )
-        self.assertEqual(routed.chat([]), "local")
+        with self.assertRaises(ProviderRoutingError):
+            routed.chat([])
         self.assertEqual(routed.chat([], route_request=RouteRequest(
             data_sensitivity="public", allow_external=True
-        )), "local")
-        # Local is always preferred, even when external is explicitly allowed.
-        local.chat.assert_has_calls([unittest.mock.call([]), unittest.mock.call([])])
-        remote.chat.assert_not_called()
+        )), "remote")
+        with self.assertRaises(ProviderRoutingError):
+            routed.chat([])
+        self.assertEqual(remote.chat.call_count, 1)
 
     def test_duplicate_provider_ids_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "unique"):
