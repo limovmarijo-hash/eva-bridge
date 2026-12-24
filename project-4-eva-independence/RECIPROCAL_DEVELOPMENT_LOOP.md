@@ -1,6 +1,6 @@
 # Reciprocal GPT–EVA development loop
 
-Status: interface implemented and unit-tested; relay adapter and ChatGPT activation consumer remain future integration work.
+Status: completion callback, local durable outbox, and private-relay event publisher implemented; ChatGPT activation consumer and Lenovo end-to-end verification remain outstanding.
 
 ## Goal
 
@@ -57,7 +57,7 @@ The relay adapter should publish an envelope with a strict schema similar to:
 }
 ```
 
-The schema is a design proposal, not yet an implemented wire protocol. Reject unknown fields, oversized events, expired events, invalid IDs, and any payload containing credentials or raw tool output. Keep relay repositories private and do not treat private GitHub storage as end-to-end encrypted.
+The event schema is implemented in `development_handoff.py` and independently validated by `eva_local_bridge.py`. Reject unknown fields, oversized events, expired events, invalid IDs, and any payload containing credentials or raw tool output. Keep relay repositories private and do not treat private GitHub storage as end-to-end encrypted.
 
 ## Activation constraints
 
@@ -79,4 +79,4 @@ The schema is a design proposal, not yet an implemented wire protocol. Reject un
 6. Run a full Lenovo test with a harmless test event before enabling development-task handoffs.
 7. Demonstrate at least two consecutive EVA task completions followed by two distinct GPT development activations, with audit records for each transition.
 
-Until these checks pass, the correct status is **completion hook implemented; reciprocal activation not yet operational**.
+Until these checks pass, the correct status is **completion event reaches the private relay when the Local Bridge is running; automatic ChatGPT activation is not yet operational**.
