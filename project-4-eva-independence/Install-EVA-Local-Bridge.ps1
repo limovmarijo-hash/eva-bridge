@@ -41,7 +41,20 @@ if (-not $Gh) {
 }
 if (-not $Gh) { throw "GitHub CLI (gh) nije pronađen u PATH-u ni na uobičajenim lokacijama." }
 $Git = Get-Command git.exe -ErrorAction SilentlyContinue
-if (-not $Git) { throw "Git nije pronađen u PATH-u." }
+if (-not $Git) {
+    $KnownGitPaths = @(
+        (Join-Path $env:ProgramFiles "Git\cmd\git.exe"),
+        (Join-Path $env:ProgramFiles "Git\bin\git.exe"),
+        (Join-Path $env:ProgramFiles "Git\mingw64\bin\git.exe"),
+        (Join-Path ${env:ProgramFiles(x86)} "Git\cmd\git.exe"),
+        (Join-Path $env:LOCALAPPDATA "Programs\Git\cmd\git.exe"),
+        (Join-Path $env:USERPROFILE "scoop\apps\git\current\cmd\git.exe"),
+        (Join-Path $env:ChocolateyInstall "bin\git.exe")
+    )
+    $KnownGit = $KnownGitPaths | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
+    if ($KnownGit) { $Git = [pscustomobject]@{ Source = $KnownGit } }
+}
+if (-not $Git) { throw "Git nije pronađen. Potreban je Git for Windows; instalacija je zaustavljena prije promjena." }
 
 & $Gh.Source auth status
 if ($LASTEXITCODE -ne 0) { throw "GitHub CLI nije prijavljen. Pokreni gh auth login pa ponovi instalaciju." }
@@ -58,14 +71,24 @@ if ($RelayRepository -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') {
 }
 
 $RepoCreatedByInstaller = $false
+# Windows PowerShell 5.1 can turn native stderr into NativeCommandError when
+# ErrorActionPreference is Stop. Temporarily allow capture so a missing repo
+# can be distinguished from an actual gh failure by its exit code.
+$SavedErrorActionPreference = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
 $RepoJson = @(& $Gh.Source repo view $RelayRepository --json name,visibility 2>&1)
 $RepoViewExitCode = $LASTEXITCODE
+$ErrorActionPreference = $SavedErrorActionPreference
 if ($RepoViewExitCode -ne 0) {
     & $Gh.Source repo create $RelayRepository --private --description "Private task relay for Slobodna EVA local bridge" --add-readme
     if ($LASTEXITCODE -ne 0) { throw "Ne mogu stvoriti privatni relay repozitorij." }
     $RepoCreatedByInstaller = $true
+    $SavedErrorActionPreference = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
     $RepoJson = @(& $Gh.Source repo view $RelayRepository --json name,visibility 2>&1)
-    if ($LASTEXITCODE -ne 0) { throw "Privatni relay repozitorij je stvoren, ali ga ne mogu ponovno provjeriti: $($RepoJson -join ' ')" }
+    $RepoViewExitCode = $LASTEXITCODE
+    $ErrorActionPreference = $SavedErrorActionPreference
+    if ($RepoViewExitCode -ne 0) { throw "Privatni relay repozitorij je stvoren, ali ga ne mogu ponovno provjeriti: $($RepoJson -join ' ')" }
 }
 $RepoInfo = ($RepoJson -join "`n") | ConvertFrom-Json
 if ($RepoInfo.visibility -ne "private") {
