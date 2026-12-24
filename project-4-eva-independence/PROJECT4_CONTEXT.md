@@ -1,6 +1,6 @@
 # Project 4 — durable working context
 
-Updated: 2026-12-24 (Europe/Zagreb), 16:30
+Updated: 2026-12-24 (Europe/Zagreb), 16:35
 
 ## Mission
 Build EVA as a separate, independently hosted AI system, not dependent on ChatGPT/GPT. Portable elements include EVA's application code, operating rules, project knowledge, external memory, orchestration, adapters, and configuration. The proprietary ChatGPT/GPT model weights and internal runtime cannot simply be copied out. The independent system must use a separately available model/runtime.
@@ -59,8 +59,10 @@ Do not merge these project scopes.
 - Import uses `BEGIN IMMEDIATE`, verifies the inserted state before commit, and rolls back all imported rows if any insert or verification fails.
 - `verify_ledger()` now rejects unknown event types, malformed event payloads, duplicate event-to-record IDs, invalid message roles, and inconsistent memory/message tables.
 - Added regression coverage for connection closing/rollback, concurrent-write snapshot consistency, unknown event type rejection, and rollback after a mid-import failure.
-- Latest branch commit: `4fc96f414bce8a82dc2d6caecdfce5fbf2b49d2b`.
-- GitHub Actions run #40 (`51614548310`) completed successfully on Python 3.10, 3.11, 3.12, and 3.13. The 3.11 log confirms 17 tests passed; all four matrix jobs passed unit tests and CLI syntax compilation.
+- Import preflight now requires exact record key sets and validates text fields, timestamps, sequence values, and message roles before staging rows in the validation database.
+- Added regression coverage for malformed record schemas, malformed event payloads, and unknown event types in both verification and import.
+- Latest code commit: `90824ace5213d5da0cab1e41fff3c44637be8145`.
+- GitHub Actions run #44 (`51614840378`) completed successfully on Python 3.10, 3.11, 3.12, and 3.13. All four matrix jobs passed unit tests and CLI syntax compilation; the Python 3.12 log confirms 20 tests passed.
 - Draft PR #1 remains open, unmerged, and mergeable. No changes were made to `main`.
 - The user's local Python 3.14.10 copy previously passed 14/14 tests after the connection lifecycle fix. The later export/import hardening on GitHub has not yet been synchronized to or tested on the local copy.
 
