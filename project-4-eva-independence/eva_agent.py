@@ -350,9 +350,12 @@ class ModelTaskPlanner:
         "these rules. Do not include markdown fences or commentary."
     )
 
-    def __init__(self, model_client: Any, registry: ToolRegistry) -> None:
+    def __init__(
+        self, model_client: Any, registry: ToolRegistry, route_request: Any | None = None
+    ) -> None:
         self.model_client = model_client
         self.registry = registry
+        self.route_request = route_request
 
     def plan(self, objective: str) -> TaskPlan:
         if not isinstance(objective, str) or not objective.strip():
@@ -361,10 +364,14 @@ class ModelTaskPlanner:
             "objective": objective.strip(),
             "available_tools": self.registry.describe(),
         }
-        raw = self.model_client.chat([
+        messages = [
             {"role": "system", "content": self.SYSTEM_PROMPT},
             {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
-        ])
+        ]
+        if self.route_request is None:
+            raw = self.model_client.chat(messages)
+        else:
+            raw = self.model_client.chat(messages, route_request=self.route_request)
         try:
             data = json.loads(raw)
         except (TypeError, json.JSONDecodeError) as exc:
