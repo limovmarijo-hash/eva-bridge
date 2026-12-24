@@ -1,0 +1,101 @@
+import datetime as dt
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from development_handoff import build_handoff_event
+from gpt_activation_consumer import ActivationConsumer, build_activation_prompt
+
+
+class ActivationConsumerTests(unittest.TestCase):
+    def event(self):
+        return build_handoff_event({
+            "task_id": "activation-test-1",
+            "objective": "Verify reciprocal development",
+            "summary": "Completed one bounded task and recorded the result",
+            "status": "completed",
+            "completed_steps": 2,
+        })
+
+    def test_prompt_contains_event_and_safety_constraints(self):
+        prompt = build_activation_prompt(self.event())
+        self.assertIn("activation-test-1", prompt)
+        self.assertIn("ne spajaj PR u main", prompt)
+        self.assertIn("free-only", prompt)
+
+    def test_consumer_records_claim_before_activation_and_receipt_after(self):
+        event = self.event()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            relay.mkdir()
+            (relay / ".git").mkdir()
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+            )
+            state = {"schema_version": 1, "events": {}}
+            consumer._state = lambda: state
+            consumer._refresh = lambda: None
+            consumer._event_paths = lambda: [f"events/{event['event_id']}.json"]
+            consumer._read_event = lambda path: event
+            consumer._publish_receipt = lambda receipt: self.assertEqual(
+                receipt["status"], "submitted_attempted"
+            )
+            with patch("gpt_activation_consumer._run", return_value="EVA_GPT_HANDOFF_SUBMITTED"):
+                self.assertEqual(consumer.process_one(), "submitted_attempted")
+            self.assertEqual(state["events"][event["event_id"]]["status"], "submitted_attempted")
+            self.assertTrue((root / "prompt.txt").exists())
+
+    def test_claimed_event_is_not_replayed_after_uncertain_crash(self):
+        event = self.event()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            relay.mkdir()
+            (relay / ".git").mkdir()
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            state = {"schema_version": 1, "events": {
+                event["event_id"]: {"status": "claimed", "correlation_id": "prior"}
+            }}
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+            )
+            consumer._state = lambda: state
+            consumer._refresh = lambda: None
+            consumer._event_paths = lambda: [f"events/{event['event_id']}.json"]
+            with patch("gpt_activation_consumer._run") as run:
+                self.assertEqual(consumer.process_one(), "idle")
+                run.assert_not_called()
+
+    def test_expired_event_is_not_activated(self):
+        event = self.event()
+        event["expires_at"] = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=1)).isoformat()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            relay.mkdir()
+            (relay / ".git").mkdir()
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            state = {"schema_version": 1, "events": {}}
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+            )
+            consumer._state = lambda: state
+            consumer._refresh = lambda: None
+            consumer._event_paths = lambda: [f"events/{event['event_id']}.json"]
+            consumer._read_event = lambda path: event
+            self.assertEqual(consumer.process_one(), "idle")
+            self.assertEqual(state["events"][event["event_id"]]["status"], "expired")
+
+
+if __name__ == "__main__":
+    unittest.main()
