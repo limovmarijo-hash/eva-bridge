@@ -27,7 +27,15 @@ $Pythonw = Join-Path (Split-Path $Python -Parent) "pythonw.exe"
 if (-not (Test-Path -LiteralPath $Pythonw)) { $Pythonw = $Python }
 
 $Gh = Get-Command gh.exe -ErrorAction SilentlyContinue
-if (-not $Gh) { throw "GitHub CLI (gh) nije pronađen. Instaliraj GitHub CLI i prijavi se naredbom gh auth login." }
+if (-not $Gh) {
+    $KnownGhPaths = @(
+        (Join-Path $env:ProgramFiles "GitHub CLI\gh.exe"),
+        (Join-Path $env:LOCALAPPDATA "Programs\GitHub CLI\gh.exe")
+    )
+    $KnownGh = $KnownGhPaths | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+    if ($KnownGh) { $Gh = Get-Item -LiteralPath $KnownGh }
+}
+if (-not $Gh) { throw "GitHub CLI (gh) nije pronađen u PATH-u ni na uobičajenim lokacijama." }
 $Git = Get-Command git.exe -ErrorAction SilentlyContinue
 if (-not $Git) { throw "Git nije pronađen u PATH-u." }
 
