@@ -336,6 +336,31 @@ class TaskJournal:
         ]
 
 
+    def recent_completed_tasks(self, limit: int = 10) -> list[dict[str, Any]]:
+        """Return bounded, privacy-minimized continuation history."""
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise ValueError("limit must be between 1 and 100")
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT t.task_id,t.objective,t.summary,t.status,"
+                "COUNT(s.step_index) AS step_count "
+                "FROM tasks t LEFT JOIN task_steps s ON s.task_id=t.task_id "
+                "WHERE t.status='completed' GROUP BY t.task_id "
+                "ORDER BY t.updated_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [
+            {
+                "task_id": row["task_id"],
+                "objective": row["objective"],
+                "summary": row["summary"],
+                "status": row["status"],
+                "completed_steps": row["step_count"],
+            }
+            for row in reversed(rows)
+        ]
+
+
 class ModelTaskPlanner:
     """Ask a replaceable model for a constrained JSON plan; never execute it here."""
 
