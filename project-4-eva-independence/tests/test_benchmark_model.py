@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from benchmark_model import load_prompt_set, run_benchmark
+from benchmark_model import load_prompt_set, run_benchmark, SYSTEM_PROMPT
 
 
 class FakeClient:
@@ -17,6 +17,11 @@ class FakeClient:
 
 
 class BenchmarkTests(unittest.TestCase):
+    def test_benchmark_uses_same_croatian_eva_constitution(self):
+        self.assertIn("Ti si EVA, lokalni AI asistent", SYSTEM_PROMPT)
+        self.assertIn("standardnim hrvatskim jezikom", SYSTEM_PROMPT)
+        self.assertNotIn("You are EVA", SYSTEM_PROMPT)
+
     def test_load_prompt_set_and_run_independent_requests(self):
         with tempfile.TemporaryDirectory() as tmp:
             prompt_file = Path(tmp) / "prompts.json"
