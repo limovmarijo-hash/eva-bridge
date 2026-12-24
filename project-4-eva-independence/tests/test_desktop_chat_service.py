@@ -72,6 +72,27 @@ class ChatServiceTests(unittest.TestCase):
         self.assertEqual(messages[1]["content"], "temi")
         self.assertEqual(messages[0]["content"].count('"category": "test"'), 1)
 
+    def test_memory_retrieval_survives_store_reopen_and_new_session(self):
+        fact = "Nakon ponovnog pokretanja dogovorena rijec je JADRAN-4821."
+        self.store.remember(fact, "continuity_test", source="test")
+        self.store.add_message("old-session", "user", "Stari razgovor ne smije se prenijeti.")
+        database_path = self.store.path
+
+        reopened_store = MemoryStore(database_path)
+        reopened_store.add_message(
+            "fresh-session", "user",
+            "Koja je dogovorena rijec nakon ponovnog pokretanja?"
+        )
+        messages = build_chat_messages(reopened_store, "fresh-session")
+
+        self.assertIn(fact, messages[0]["content"])
+        self.assertNotIn("Stari razgovor ne smije se prenijeti", str(messages))
+        self.assertEqual(
+            reopened_store.recent_messages("fresh-session"),
+            [{"role": "user", "content": "Koja je dogovorena rijec nakon ponovnog pokretanja?"}],
+        )
+        self.assertTrue(reopened_store.verify_ledger()["ok"])
+
     def test_only_local_ollama_urls_are_accepted(self):
         self.assertEqual(
             validate_local_ollama_url("http://127.0.0.1:11434/"),
