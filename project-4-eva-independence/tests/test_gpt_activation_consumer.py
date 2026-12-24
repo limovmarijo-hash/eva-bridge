@@ -73,6 +73,43 @@ class ActivationConsumerTests(unittest.TestCase):
             self.assertEqual(receipts[0]["response_text"], "Verified test response")
             self.assertTrue((root / "prompt.txt").exists())
 
+    def test_response_with_wrong_correlation_is_not_accepted(self):
+        event = self.event()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            relay.mkdir()
+            (relay / ".git").mkdir()
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+            )
+            state = {"schema_version": 1, "events": {}}
+            consumer._state = lambda: state
+            consumer._refresh = lambda: None
+            consumer._receipt_exists = lambda event_id: False
+            consumer._event_paths = lambda: [f"events/{event['event_id']}.json"]
+            consumer._read_event = lambda path: event
+            receipts = []
+            consumer._publish_receipt = receipts.append
+
+            def fake_activation(args, timeout=60):
+                response_path = Path(args[args.index("-ResponseFile") + 1])
+                response_path.write_text(json.dumps({
+                    "schema_version": 1,
+                    "correlation_id": "wrong-correlation",
+                    "response_text": "Not this event's answer",
+                }), encoding="utf-8")
+                return "EVA_GPT_HANDOFF_SUBMITTED\\nEVA_GPT_HANDOFF_RESPONSE_RECEIVED"
+
+            with patch("gpt_activation_consumer._run", side_effect=fake_activation):
+                self.assertEqual(consumer.process_one(), "submitted_attempted")
+            self.assertFalse(state["events"][event["event_id"]].get("response_verified", False))
+            self.assertNotIn("response_text", state["events"][event["event_id"]])
+            self.assertEqual(receipts[0]["status"], "submitted_attempted")
+
     def test_claimed_event_is_not_replayed_after_uncertain_crash(self):
         event = self.event()
         with tempfile.TemporaryDirectory() as temp:
