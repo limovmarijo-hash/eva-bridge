@@ -29,6 +29,8 @@ class ActivationConsumerTests(unittest.TestCase):
         self.assertIn("activation-test-1", prompt)
         self.assertIn("Ne spajaj PR u main", prompt)
         self.assertIn("free-only", prompt)
+        self.assertIn("EVA_GPT_RESPONSE_BEGIN:corr-123", prompt)
+        self.assertIn("EVA_GPT_RESPONSE_END:corr-123", prompt)
 
     def test_consumer_records_claim_before_activation_and_receipt_after(self):
         event = self.event()
