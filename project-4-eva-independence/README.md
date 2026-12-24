@@ -43,7 +43,7 @@ The runner continues automatically after each completed task. It stops when the 
 
 The intended GPT↔EVA development loop is specified in [RECIPROCAL_DEVELOPMENT_LOOP.md](RECIPROCAL_DEVELOPMENT_LOOP.md). The autonomous runner now exposes a tested completion-notification seam: after a task is durably recorded as completed, it can send a minimal metadata event to a caller-supplied handoff adapter. This is an integration point, not yet an automatic ChatGPT wake-up mechanism.
 
-The current Local Bridge can execute only its fixed diagnostic/verification allowlist. It does not launch ChatGPT, call a paid model API, or keep a ChatGPT session thinking between turns. Immediate GPT reactivation still requires a separate, explicitly installed host-side activation consumer that can safely consume the handoff queue and start a permitted ChatGPT interaction. Until that consumer exists and is verified on the Lenovo, handoffs are notifications only; do not describe the loop as continuous or fully automatic.
+The current Local Bridge can execute only its fixed diagnostic/verification allowlist. A separate GPT activation consumer and PowerShell UI launcher now exist on the isolated Project 4 branch. They consume completion events, construct a constrained prompt, open a fresh ChatGPT window, attempt submission, and publish a correlated receipt. They do not call a paid model API or keep a ChatGPT session thinking between turns. The consumer is not yet installed or verified on the Lenovo; until a harmless end-to-end test succeeds, handoffs are not operational. Even after verification, this is event-triggered reactivation, not continuous thought.
 
 ## Croatian model benchmark
 
