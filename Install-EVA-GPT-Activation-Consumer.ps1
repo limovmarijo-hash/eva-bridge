@@ -46,7 +46,8 @@ $config = @{
   lock_file = (Join-Path $EvaHome 'gpt-activation-consumer.lock')
   poll_seconds = $PollSeconds
 }
-$config | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $ConfigPath -Encoding UTF8
+$ConfigJson = $config | ConvertTo-Json -Depth 5
+[System.IO.File]::WriteAllText($ConfigPath, $ConfigJson, (New-Object System.Text.UTF8Encoding($false)))
 
 $runner = @'
 $ErrorActionPreference = 'Stop'
