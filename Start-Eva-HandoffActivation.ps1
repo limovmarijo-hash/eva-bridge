@@ -7,7 +7,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 if (-not (Test-Path -LiteralPath $PromptFile)) { throw 'Handoff prompt file is missing.' }
-if ($CorrelationId -notmatch '^[a-f0-9-]{36}$Prompt = [System.IO.File]::ReadAllText((Resolve-Path -LiteralPath $PromptFile), [System.Text.Encoding]::UTF8).Trim()
+if ($CorrelationId -notmatch '^[a-f0-9-]{36}$') { throw 'Invalid handoff correlation ID.' }
+$Prompt = [System.IO.File]::ReadAllText((Resolve-Path -LiteralPath $PromptFile), [System.Text.Encoding]::UTF8).Trim()
 if ([string]::IsNullOrWhiteSpace($Prompt) -or $Prompt.Length -gt 12000) {
   throw 'Handoff prompt is empty or exceeds 12000 characters.'
 }
