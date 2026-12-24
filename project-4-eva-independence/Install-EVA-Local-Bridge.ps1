@@ -1,13 +1,21 @@
 [CmdletBinding()]
 param(
+    [string]$ProjectRoot = "",
     [string]$RelayRepository = "",
     [int]$PollSeconds = 20,
     [switch]$NoAutostart
 )
 
 $ErrorActionPreference = "Stop"
-$ProjectRoot = (Resolve-Path $PSScriptRoot).Path
-$BridgeSource = Join-Path $ProjectRoot "eva_local_bridge.py"
+if ([string]::IsNullOrWhiteSpace($ProjectRoot)) {
+    $ProjectRoot = (Resolve-Path $PSScriptRoot).Path
+} else {
+    $ProjectRoot = (Resolve-Path -LiteralPath $ProjectRoot).Path
+}
+if (-not (Test-Path -LiteralPath (Join-Path $ProjectRoot "tests") -PathType Container)) {
+    throw "Odabrani ProjectRoot nema tests direktorij. Instalacija je zaustavljena prije promjena."
+}
+$BridgeSource = Join-Path $PSScriptRoot "eva_local_bridge.py"
 if (-not (Test-Path -LiteralPath $BridgeSource)) {
     throw "Nedostaje eva_local_bridge.py u direktoriju Projekta 4."
 }
