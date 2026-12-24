@@ -221,3 +221,63 @@ def review_claim_evidence(
         dependency_groups=tuple(sorted(groups)),
         provisional_verdict=verdict,
     )
+
+
+@dataclass(frozen=True)
+class ResearchAssessment:
+    """Combined claim-evidence direction and per-source quality appraisal."""
+
+    claim_evidence: ClaimEvidenceReport
+    source_quality: tuple[dict, ...]
+
+    def to_dict(self) -> dict:
+        return {
+            "claim_evidence": self.claim_evidence.to_dict(),
+            "source_quality": list(self.source_quality),
+            "interpretation": (
+                "Source quality and evidence direction are separate dimensions; "
+                "neither is a truth probability."
+            ),
+        }
+
+
+def assess_research_report(
+    report,
+    claim: str,
+    evidence_reviewer: Callable[[str], dict],
+    quality_reviewer: Callable[[str], dict],
+    *,
+    minimum_quality_coverage: float = 0.60,
+) -> ResearchAssessment:
+    """Run both independent reviews over one retrieved report.
+
+    The caller must keep the existing research.search approval gate. This
+    function itself performs no network access and makes no approval decisions.
+    """
+    from source_quality import review_research_report
+
+    evidence = review_claim_evidence(report, claim, evidence_reviewer)
+    quality = review_research_report(
+        report, claim, quality_reviewer,
+        minimum_coverage=minimum_quality_coverage,
+    )
+    quality_rows = []
+    for review, score in quality:
+        quality_rows.append({
+            "source_id": review.source_id,
+            "source_type": review.source_type,
+            "author": review.author,
+            "publisher": review.publisher,
+            "published_at": review.published_at,
+            "peer_reviewed": review.peer_reviewed,
+            "funding_disclosed": review.funding_disclosed,
+            "ratings": dict(review.ratings),
+            "evidence_quotes": dict(review.evidence_quotes),
+            "rationale": review.rationale,
+            "score": score.score,
+            "coverage": score.coverage,
+            "confidence": score.confidence,
+            "band": score.band,
+            "quality_note": score.note,
+        })
+    return ResearchAssessment(evidence, tuple(quality_rows))
