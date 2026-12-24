@@ -309,7 +309,7 @@ class Relay:
         events_dir = self.path / "events"
         events_dir.mkdir(exist_ok=True)
         target = self.path / relative
-        payload = json.dumps(event, ensure_ascii=False, sort_keys=True, indent=2) + "\\n"
+        payload = json.dumps(event, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
         if target.exists() and target.read_text(encoding="utf-8") != payload:
             raise BridgeError("handoff_event_collision")
         if not target.exists():
@@ -394,9 +394,9 @@ class Relay:
                 inbox.mkdir(parents=True, exist_ok=True)
                 fd, temporary_name = tempfile.mkstemp(prefix=".gpt-response-", suffix=".tmp", dir=inbox)
                 try:
-                    with os.fdopen(fd, "w", encoding="utf-8", newline="\\n") as handle:
+                    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
                         json.dump(receipt, handle, ensure_ascii=False, sort_keys=True, indent=2)
-                        handle.write("\\n")
+                        handle.write("\n")
                         handle.flush()
                         os.fsync(handle.fileno())
                     if target.exists():
