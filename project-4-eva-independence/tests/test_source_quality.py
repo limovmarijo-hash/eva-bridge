@@ -1,11 +1,13 @@
 import sys
 import unittest
+from types import SimpleNamespace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from source_quality import (
     DIMENSION_WEIGHTS, SourceReview, build_source_review_prompt,
-    make_model_source_reviewer, review_source_quality, score_source_review,
+    make_model_source_reviewer, review_research_report, review_source_quality,
+    score_source_review,
     validate_source_review,
 )
 
@@ -133,6 +135,22 @@ class SourceQualityTests(unittest.TestCase):
                 return "not json"
         with self.assertRaisesRegex(ValueError, "valid JSON"):
             make_model_source_reviewer(BadModel())("prompt")
+
+    def test_reviews_every_source_in_a_research_report(self):
+        second = dict(self.source, source_id="source:second", url="https://other.example/report")
+        report = SimpleNamespace(sources=[
+            SimpleNamespace(**self.source),
+            SimpleNamespace(**second),
+        ])
+        reviewed = review_research_report(
+            report, "Does the evidence support the claim?", lambda prompt: self.raw
+        )
+        self.assertEqual(len(reviewed), 2)
+        self.assertEqual(
+            [item[0].source_id for item in reviewed],
+            ["source:abc123", "source:second"],
+        )
+        self.assertTrue(all(item[1].band == "strong" for item in reviewed))
 
     def test_unknown_source_type_is_rejected(self):
         raw = dict(self.raw, source_type="authoritative_domain")
