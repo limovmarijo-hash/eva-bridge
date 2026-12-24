@@ -90,4 +90,18 @@ Set-ExecutionPolicy -Scope Process Bypass -Force
 
 The installer requires Git, Python, and GitHub CLI authenticated with gh auth login. It creates or verifies a private relay repository named OWNER/eva-local-bridge, initializes separate requests and results branches, and registers a limited user-logon task. The ChatGPT GitHub connection must separately be granted access to that private repository before this conversation can submit tasks or read results.
 
-See LOCAL_BRIDGE_SECURITY.md and BRIDGE_TASK_PROTOCOL.md. This initial implementation has passed no local Lenovo execution test yet; the GitHub Actions matrix is the next code-validation step. The bridge does not modify existing Windows automation, Project 4 databases, Ollama models, or application source files.
+See LOCAL_BRIDGE_SECURITY.md and BRIDGE_TASK_PROTOCOL.md. ## Local verification — 24 December 2026
+
+The bridge was installed and exercised on the Lenovo. These are observed local results, not CI simulations:
+
+- `health_check`: success; Python 3.14.10, Windows, Project 4, Ollama CLI, and PowerShell detected.
+- `powershell_diagnostics`: success; Windows 10.0.19045.0, Windows PowerShell 5.1.19041.6456, 5.7 GB total RAM, approximately 1.0–1.1 GB free RAM, and 135.9 GB free on C:.
+- `ollama_list`: success; the installed model `qwen2.5:0.5b` was listed.
+- `ollama_running`: success; no Ollama model was loaded during the checks.
+- `run_project_tests`: success; 29/29 tests passed in two separate local runs.
+- `compile_project`: success; 50 Python files compiled in two separate local runs.
+- A separate fixed PowerShell diagnostics task completed successfully in 0.942 seconds.
+
+The local bridge therefore demonstrated the complete request → Lenovo execution → private relay result path for every version 0.1 allowlisted operation. The local test count (29) is distinct from the GitHub Actions matrix count (132) reported for PR #7. The local model was not loaded and no inference benchmark or autonomous model cycle was performed; available free RAM was about 1 GB. No source files, local databases, Ollama models, or pre-existing Windows automation tasks were changed by these diagnostic runs.
+
+The bridge remains deliberately limited to diagnostics and verification. It is not a general remote shell, file editor, installer, desktop controller, or always-on reasoning agent.
