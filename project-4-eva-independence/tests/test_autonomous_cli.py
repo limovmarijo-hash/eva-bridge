@@ -19,6 +19,12 @@ class AutonomousCliTests(unittest.TestCase):
         opener.assert_called_once()
         self.assertIn("/api/tags", opener.call_args.args[0].full_url)
 
+    def test_remote_endpoint_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "loopback"):
+            check_local_model_available(
+                "https://example.com:11434", "qwen2.5:0.5b", opener=Mock()
+            )
+
     def test_missing_model_is_not_downloaded_or_installed(self):
         opener = Mock()
         opener.return_value.__enter__.return_value.read.return_value = (
