@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-BRIDGE_VERSION = "0.1.0"
+BRIDGE_VERSION = "0.2.0"
 TASK_ID_RE = re.compile(r"^[a-f0-9]{32}$")
 ALLOWED_OPERATIONS = {
     "health_check", "powershell_diagnostics", "ollama_list",
@@ -97,6 +97,55 @@ def validate_task(raw: str) -> dict[str, Any]:
     if expires - created > dt.timedelta(hours=24):
         raise BridgeError("task_lifetime_too_long")
     return task
+
+
+def validate_handoff_event(raw: str) -> dict[str, Any]:
+    if not isinstance(raw, str) or len(raw.encode("utf-8")) > 8192:
+        raise BridgeError("handoff_event_too_large")
+    try:
+        event = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise BridgeError("invalid_handoff_json") from exc
+    required = {"schema_version", "event_id", "event_type", "created_at", "expires_at", "task", "source"}
+    if not isinstance(event, dict) or set(event) != required:
+        raise BridgeError("invalid_handoff_schema")
+    if type(event["schema_version"]) is not int or event["schema_version"] != 1:
+        raise BridgeError("unsupported_handoff_schema")
+    event_id = event["event_id"]
+    if not isinstance(event_id, str) or not re.fullmatch(r"[a-f0-9]{32}", event_id):
+        raise BridgeError("invalid_handoff_event_id")
+    if event["event_type"] != "eva.task.completed":
+        raise BridgeError("invalid_handoff_event_type")
+    task = event["task"]
+    if not isinstance(task, dict) or set(task) != {
+        "task_id", "objective", "summary", "status", "completed_steps"
+    }:
+        raise BridgeError("invalid_handoff_task")
+    task_id = task["task_id"]
+    if not isinstance(task_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", task_id):
+        raise BridgeError("invalid_handoff_task_id")
+    expected_id = __import__("hashlib").sha256(
+        ("eva.task.completed:" + task_id).encode("utf-8")
+    ).hexdigest()[:32]
+    if event_id != expected_id:
+        raise BridgeError("handoff_event_id_mismatch")
+    for field in ("objective", "summary"):
+        value = task[field]
+        if not isinstance(value, str) or not value.strip() or len(value) > 500:
+            raise BridgeError("invalid_handoff_" + field)
+        if re.search(r"(?i)(api[_-]?key|access[_-]?token|password|secret)\\s*[:=]\\s*\\S+|gh[pousr]_[A-Za-z0-9]{20,}|(?i:bearer)\\s+[A-Za-z0-9._~+/-]{16,}", value):
+            raise BridgeError("sensitive_handoff_content")
+    if task["status"] != "completed" or type(task["completed_steps"]) is not int or not 0 <= task["completed_steps"] <= 1000:
+        raise BridgeError("invalid_handoff_completion")
+    if event["source"] != {"project": "Project 4", "component": "autonomous_loop"}:
+        raise BridgeError("invalid_handoff_source")
+    created, expires = parse_utc(event["created_at"]), parse_utc(event["expires_at"])
+    now = utc_now()
+    if created > now + dt.timedelta(minutes=5) or expires <= created or expires - created > dt.timedelta(hours=24):
+        raise BridgeError("invalid_handoff_time_order")
+    if expires <= now:
+        raise BridgeError("handoff_expired")
+    return event
 
 
 def _run(
@@ -239,6 +288,54 @@ class Relay:
     def read_task(self, path: str) -> str:
         return git(self.path, "show", f"origin/requests:{path}")
 
+    def publish_handoff_event(self, event: dict[str, Any]) -> None:
+        event_id = event["event_id"]
+        relative = f"events/{event_id}.json"
+        existing = _run(
+            ["git", "-C", str(self.path), "cat-file", "-e",
+             f"origin/results:{relative}"],
+            timeout=20,
+        )
+        if existing.returncode == 0:
+            return
+        events_dir = self.path / "events"
+        events_dir.mkdir(exist_ok=True)
+        target = self.path / relative
+        temporary = target.with_suffix(".tmp")
+        temporary.write_text(
+            json.dumps(event, ensure_ascii=False, sort_keys=True, indent=2) + "\\n",
+            encoding="utf-8",
+        )
+        os.replace(temporary, target)
+        git(self.path, "add", "--", relative)
+        git(self.path, "commit", "-m", f"Publish EVA development handoff {event_id}")
+        try:
+            git(self.path, "push", self.remote, "results")
+        except BridgeError:
+            git(self.path, "pull", "--rebase", self.remote, "results")
+            git(self.path, "push", self.remote, "results")
+
+    def flush_handoff_outbox(self, outbox: Path) -> int:
+        if not outbox.is_dir():
+            return 0
+        published = 0
+        for path in sorted(outbox.glob("*.json"))[:100]:
+            try:
+                raw = path.read_text(encoding="utf-8")
+                event = validate_handoff_event(raw)
+                if path.stem != event["event_id"]:
+                    raise BridgeError("handoff_filename_mismatch")
+                self.publish_handoff_event(event)
+                path.unlink()
+                published += 1
+            except Exception as exc:
+                reason = exc.args[0] if isinstance(exc, BridgeError) and exc.args else "handoff_publish_failed"
+                logging.getLogger("eva_local_bridge").warning(
+                    "handoff_pending file_id=%s reason=%s",
+                    path.stem[:32], str(reason)[:80],
+                )
+        return published
+
     def publish_result(self, task_id: str, value: dict[str, Any]) -> None:
         results_dir = self.path / "results"
         results_dir.mkdir(exist_ok=True)
@@ -294,11 +391,15 @@ def main(argv: list[str] | None = None) -> int:
     lock_path = Path(config["lock_path"]).resolve()
     lock_fd = acquire_lock(lock_path)
     relay = Relay(relay_path, remote)
+    handoff_outbox = Path(config.get("handoff_outbox", Path.home() / ".eva" / "project4-handoff-outbox")).expanduser().resolve()
     logger.info("bridge_started version=%s", BRIDGE_VERSION)
     try:
         while True:
             try:
                 relay.refresh()
+                published_handoffs = relay.flush_handoff_outbox(handoff_outbox)
+                if published_handoffs:
+                    logger.info("handoffs_published count=%s", published_handoffs)
                 for task_path in relay.task_paths():
                     task_id = Path(task_path).stem
                     if relay.result_exists(task_id):
