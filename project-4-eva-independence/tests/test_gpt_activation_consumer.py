@@ -25,7 +25,7 @@ class ActivationConsumerTests(unittest.TestCase):
         self.assertIsNone(EVENT_RE.fullmatch(f"events/{event['event_id']}.txt"))
 
     def test_prompt_contains_event_and_safety_constraints(self):
-        prompt = build_activation_prompt(self.event())
+        prompt = build_activation_prompt(self.event(), "corr-123")
         self.assertIn("activation-test-1", prompt)
         self.assertIn("Ne spajaj PR u main", prompt)
         self.assertIn("free-only", prompt)
@@ -49,12 +49,26 @@ class ActivationConsumerTests(unittest.TestCase):
             consumer._receipt_exists = lambda event_id: False
             consumer._event_paths = lambda: [f"events/{event['event_id']}.json"]
             consumer._read_event = lambda path: event
-            consumer._publish_receipt = lambda receipt: self.assertEqual(
-                receipt["status"], "submitted_attempted"
-            )
-            with patch("gpt_activation_consumer._run", return_value="EVA_GPT_HANDOFF_SUBMITTED"):
-                self.assertEqual(consumer.process_one(), "submitted_attempted")
-            self.assertEqual(state["events"][event["event_id"]]["status"], "submitted_attempted")
+            receipts = []
+            consumer._publish_receipt = receipts.append
+
+            def fake_activation(args, timeout=60):
+                response_path = Path(args[args.index("-ResponseFile") + 1])
+                correlation = args[args.index("-CorrelationId") + 1]
+                response_path.write_text(json.dumps({
+                    "schema_version": 1,
+                    "correlation_id": correlation,
+                    "captured_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+                    "response_text": "Verified test response",
+                }), encoding="utf-8")
+                return "EVA_GPT_HANDOFF_SUBMITTED\\nEVA_GPT_HANDOFF_RESPONSE_RECEIVED"
+
+            with patch("gpt_activation_consumer._run", side_effect=fake_activation):
+                self.assertEqual(consumer.process_one(), "response_received")
+            self.assertEqual(state["events"][event["event_id"]]["status"], "response_received")
+            self.assertEqual(state["events"][event["event_id"]]["response_text"], "Verified test response")
+            self.assertEqual(receipts[0]["status"], "response_received")
+            self.assertEqual(receipts[0]["response_text"], "Verified test response")
             self.assertTrue((root / "prompt.txt").exists())
 
     def test_claimed_event_is_not_replayed_after_uncertain_crash(self):
