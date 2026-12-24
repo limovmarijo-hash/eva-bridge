@@ -28,6 +28,15 @@ The standard-library Python implementation includes:
 
 No arbitrary model-generated shell/Python execution or self-modifying code is implemented. The new autonomous loop is a bounded selector/planner/executor cycle, not an always-running Windows service; the host process must be explicitly started and supervised.
 
+
+Run a bounded local autonomous cycle on the Lenovo (default model: `qwen2.5:0.5b`, local Ollama at `127.0.0.1:11434`):
+
+```powershell
+python autonomous_cli.py --mission "Continue developing Slobodna EVA: improve evidence quality, reliability, and safe autonomy." --max-tasks 10
+```
+
+The runner continues automatically after each completed task. It stops when the model declares the mission complete, the cycle limit is reached, a task fails, or an external/write action needs approval. It does not run as a background service; the command must remain active during the cycle.
+
 ## Croatian model benchmark
 
 A fixed Croatian evaluation set and one-shot runner are included:
