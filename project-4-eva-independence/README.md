@@ -61,13 +61,13 @@ The benchmark has not yet produced a model quality result. The user's local run 
 - Local Python 3.14.10: 20/20 core tests passed after safe synchronization.
 - Local Python 3.14.10: 38/38 combined core, planner, task journal, and benchmark tests passed in isolated staging.
 - GitHub CI previously passed the same 38-test agent milestone across Python 3.10–3.13.
-- The earlier branch run passed 92 tests on Python 3.10–3.14 (commit `698d97effb386784861656033300959c62d1a51b`, run `51633454999`). The newer evidence and task-loop modules have separate CI results; see the latest branch run and PR checks before claiming validation. The suite includes end-to-end supervised research, evidence-grounded source quality reviews with exact-quote validation, and an adapter for existing routed `.chat(messages)` model clients. No live public search or external model inference was invoked by CI. The local Windows Python 3.14.10 installation has not yet been used for a fresh run.
+- Latest GitHub Actions run `51635573661`, commit `895ddee5fa528013cffd581fd7346b697fe422b0`: **109/109 tests passed on Python 3.10, 3.11, 3.12, 3.13, and 3.14**; `python -m py_compile *.py` also passed on all five versions. Tests cover claim/evidence conflicts, exact evidence quotes for dependency metadata, combined source-quality assessment, bounded task chaining, local Ollama preflight, loopback-only routing, and durable task-history recovery. CI uses test doubles; it did not invoke the real local Qwen model or perform live public research. The latest files have not yet been freshly tested on the user's Windows installation.
 - Existing local SQLite database, Ollama installation, model files, and Windows activation automation were not changed.
 - Isolated branch: `eva/project-4-independent-core-2026-12-23`; draft PR #1 remains unmerged. `main` is unchanged.
 
 ## Next milestones
 
-1. Synchronize the verified Project 4 branch to the Lenovo, run the 108-test suite locally, and perform a controlled first autonomous cycle using the local Qwen model.
+1. Synchronize the verified Project 4 branch to the Lenovo, run the 109-test suite locally, and perform a controlled first autonomous cycle using the local Qwen model.
 2. Run a controlled public research query after explicitly approving the research tool; evaluate the initial quality rubric against Croatian expert-labelled examples.
 3. Benchmark the already-installed local model only when it is already loaded and memory headroom is adequate.
 4. Add signed checkpoints and encrypted, versioned backups.
