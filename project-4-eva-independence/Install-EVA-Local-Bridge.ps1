@@ -33,7 +33,7 @@ if (-not $Gh) {
         (Join-Path $env:LOCALAPPDATA "Programs\GitHub CLI\gh.exe")
     )
     $KnownGh = $KnownGhPaths | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
-    if ($KnownGh) { $Gh = Get-Item -LiteralPath $KnownGh }
+    if ($KnownGh) { $Gh = [pscustomobject]@{ Source = $KnownGh } }
 }
 if (-not $Gh) { throw "GitHub CLI (gh) nije pronađen u PATH-u ni na uobičajenim lokacijama." }
 $Git = Get-Command git.exe -ErrorAction SilentlyContinue
