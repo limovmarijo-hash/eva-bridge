@@ -5,28 +5,35 @@ activation automation or the EVA Local Bridge allowlist.
 
 ## Intended cycle
 
-1. EVA completes a bounded task and records it in the Project 4 task journal.
-2. A supervisor writes a local handoff request to the pending queue.
-3. The ChatGPT UI worker claims one request, sends it through a user-authenticated
-   ChatGPT browser tab, and waits for the response.
-4. The response is stored in the local completed queue for EVA to consume.
-5. EVA verifies the response, updates its journal, selects the next task, and repeats.
+1. Start the worker once with a mission and a bounded cycle limit.
+2. The worker creates a local handoff request and submits it through a
+   user-authenticated ChatGPT browser tab.
+3. ChatGPT performs one bounded task and ends its response with the exact
+   control line EVA_CONTINUE or EVA_STOP.
+4. If the response ends in EVA_CONTINUE, the worker automatically queues the
+   next prompt in the same conversation. EVA_STOP, a missing control line,
+   an error, or the configured cycle limit stops continuation.
+5. Every request and response is preserved in the local queue for audit and
+   recovery. A restart can reconstruct the next cycle from completed records.
 
 The queue is local-only; prompts and responses are not uploaded to the GitHub relay.
 Requests have unique markers, atomic file transitions, bounded sizes, retry limits,
-and explicit completed/failed records. Before resending a stale request, the worker
-checks whether its marker is already present in the conversation.
+and explicit completed/failed records. Mission cycles use deterministic request IDs
+to reduce duplicate queue creation after a restart.
 
 ## Current implementation boundary
 
 - chatgpt_handoff.py implements the durable local queue.
-- chatgpt_ui_worker.py is an optional Playwright adapter attached only to a loopback
-  Chrome DevTools endpoint.
+- chatgpt_ui_worker.py attaches only to a loopback Chrome DevTools endpoint and
+  supports bounded automatic continuation using --mission and --max-cycles.
 - The user must launch a dedicated Chrome profile, sign into ChatGPT manually,
   and keep the machine awake and online.
 - This is not yet a verified end-to-end loop. ChatGPT's UI can change, authentication
   can expire, usage limits or CAPTCHAs can interrupt work, and responses can time out.
-  The adapter stops on these conditions; it does not bypass them.
+  Continuation is fail-closed: unless the response ends with EVA_CONTINUE, no next
+  cycle is queued. The adapter does not bypass platform restrictions.
+- This worker is a UI relay, not the local EVA planner. It does not yet import
+  ChatGPT's output into the Project 4 task journal or have the local model verify it.
 
 ## Isolated manual test
 
@@ -45,29 +52,24 @@ New-Item -ItemType Directory -Force -Path $Profile | Out-Null
 Start-Process $Chrome -ArgumentList @('--remote-debugging-port=9222', ('--user-data-dir=' + $Profile), 'https://chatgpt.com/')
 ```
 
-Sign in manually in that profile, then run:
+Sign in manually in that profile, then start a bounded continuation mission:
 
 ```powershell
-python chatgpt_ui_worker.py --once
+python chatgpt_ui_worker.py --mission "Continue Project 4 — improve Slobodna EVA safely and verify each change." --max-cycles 10
 ```
 
-Default queue: %USERPROFILE%\.eva\chatgpt-handoff. Enqueue a request:
-
-```python
-from pathlib import Path
-from chatgpt_handoff import HandoffQueue
-queue = HandoffQueue(Path.home() / ".eva" / "chatgpt-handoff")
-request_id = queue.enqueue("Continue Project 4", "Perform one safe, bounded task and report test evidence.")
-print(request_id)
-```
+The worker polls the local queue and automatically submits the next task only when
+the preceding ChatGPT response ends with EVA_CONTINUE. Increase max-cycles up to 100
+for a longer run. Use Ctrl+C to stop the worker. Default queue:
+%USERPROFILE%\.eva\chatgpt-handoff.
 
 Never put passwords, API keys, private documents, or secrets in handoff prompts.
 
 ## Not yet implemented
 
-- Automatic handoff creation from AutonomousTaskLoop after each task.
-- Automatic consumption of completed ChatGPT responses by EVA's planner.
 - A supervised Windows logon task for Chrome and the worker.
+- Automatic import of ChatGPT results into EVA's Project 4 task journal and
+  verification/approval pipeline.
 - Local end-to-end verification on the Lenovo.
 
 Those are separate integration and verification steps. This PR does not alter the
