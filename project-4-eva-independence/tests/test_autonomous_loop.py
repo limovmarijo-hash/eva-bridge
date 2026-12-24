@@ -112,6 +112,37 @@ class AutonomousTaskLoopTests(unittest.TestCase):
             )
 
 
+
+    def test_completion_handoff_receives_only_compact_metadata(self):
+        supervisor, calls = self.make_supervisor()
+        backlog = iter(["Task one", None])
+        events = []
+        result = AutonomousTaskLoop(
+            supervisor, lambda: next(backlog),
+            on_task_completed=events.append,
+        ).run()
+        self.assertEqual(result.status, "completed")
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["objective"], "Task one")
+        self.assertEqual(events[0]["status"], "completed")
+        self.assertNotIn("results", events[0])
+        self.assertNotIn("arguments", events[0])
+
+    def test_failed_completion_handoff_stops_before_selecting_next_task(self):
+        supervisor, calls = self.make_supervisor()
+        backlog = iter(["Task one", "Task two"])
+        def fail_handoff(event):
+            raise OSError("relay unavailable")
+        result = AutonomousTaskLoop(
+            supervisor, lambda: next(backlog),
+            on_task_completed=fail_handoff,
+        ).run()
+        self.assertEqual(result.status, "handoff_failed")
+        self.assertEqual(result.stop_reason, "completion_handoff_failed")
+        self.assertEqual(len(result.completed_tasks), 1)
+        self.assertEqual(result.blocked_task["error_type"], "OSError")
+        self.assertEqual(calls, ["one"])
+
     def test_mission_entrypoint_runs_bounded_autonomous_cycle(self):
         supervisor, calls = self.make_supervisor()
         selector = Mock()
