@@ -90,7 +90,9 @@ Set-ExecutionPolicy -Scope Process Bypass -Force
 
 The installer requires Git, Python, and GitHub CLI authenticated with gh auth login. It creates or verifies a private relay repository named OWNER/eva-local-bridge, initializes separate requests and results branches, and registers a limited user-logon task. The ChatGPT GitHub connection must separately be granted access to that private repository before this conversation can submit tasks or read results.
 
-See LOCAL_BRIDGE_SECURITY.md and BRIDGE_TASK_PROTOCOL.md. ## Local verification — 24 December 2026
+See LOCAL_BRIDGE_SECURITY.md and BRIDGE_TASK_PROTOCOL.md.
+
+## Local verification — 24 December 2026
 
 The bridge was installed and exercised on the Lenovo. These are observed local results, not CI simulations:
 
