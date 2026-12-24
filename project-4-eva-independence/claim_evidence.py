@@ -15,7 +15,7 @@ from typing import Callable
 _STANCES = {"supporting", "contradicting", "neutral", "insufficient"}
 _REQUIRED = {
     "stance", "quote", "rationale", "author", "publisher", "funder",
-    "underlying_primary_source",
+    "underlying_primary_source", "dependency_quotes",
 }
 
 
@@ -29,6 +29,7 @@ class ClaimEvidence:
     publisher: str | None
     funder: str | None
     underlying_primary_source: str | None
+    dependency_quotes: dict[str, str]
 
 
 @dataclass(frozen=True)
@@ -76,9 +77,12 @@ def build_claim_evidence_prompt(claim: str, source: dict) -> str:
         "neither direction; insufficient means it does not provide usable evidence. "
         "Do not infer missing author, publisher, funder, or upstream source metadata. "
         "For upstream source, identify the original dataset/document/study if explicitly "
-        "stated; otherwise null. Return JSON only with exactly these keys: "
-        "stance, quote, rationale, author, publisher, funder, underlying_primary_source. "
-        "Use null for unknown metadata and an empty quote for neutral/insufficient.\n"
+        "stated; otherwise null. Every non-null author/publisher/funder/upstream field "
+        "must have an exact verbatim supporting excerpt in dependency_quotes keyed by "
+        "that field; each value must contain the stated metadata itself. Use null for "
+        "unknown metadata. Return JSON only with exactly these keys: stance, quote, "
+        "rationale, author, publisher, funder, underlying_primary_source, dependency_quotes. "
+        "Use an empty quote for neutral/insufficient.\n"
         + "CLAIM:\n" + claim.strip() + "\nSOURCE_JSON:\n"
         + json.dumps(payload, ensure_ascii=False)
     )
@@ -103,8 +107,22 @@ def validate_claim_evidence(source: dict, raw: dict) -> ClaimEvidence:
         raise ValueError("Source ID must be non-empty text")
     if not isinstance(raw["stance"], str) or raw["stance"] not in _STANCES:
         raise ValueError("Invalid evidence stance")
-    for field in ("author", "publisher", "funder", "underlying_primary_source"):
-        _optional_text(raw[field], field)
+    metadata_fields = ("author", "publisher", "funder", "underlying_primary_source")
+    normalized_metadata = {
+        field: _optional_text(raw[field], field) for field in metadata_fields
+    }
+    dependency_quotes = raw["dependency_quotes"]
+    expected_quotes = {field for field in metadata_fields if raw[field] is not None}
+    if not isinstance(dependency_quotes, dict) or set(dependency_quotes) != expected_quotes:
+        raise ValueError("Dependency metadata must have matching exact evidence quotes")
+    for field, quote_text in dependency_quotes.items():
+        normalized_quote = _optional_text(quote_text, field + " quote")
+        if (
+            not isinstance(quote_text, str)
+            or quote_text not in content
+            or normalized_metadata[field] not in normalized_quote
+        ):
+            raise ValueError("Dependency metadata requires an exact quote containing the stated value")
     if not isinstance(raw["rationale"], str) or not raw["rationale"].strip():
         raise ValueError("Evidence rationale is required")
     quote = raw["quote"]
@@ -128,6 +146,7 @@ def validate_claim_evidence(source: dict, raw: dict) -> ClaimEvidence:
         publisher=raw["publisher"],
         funder=raw["funder"],
         underlying_primary_source=raw["underlying_primary_source"],
+        dependency_quotes=dict(dependency_quotes),
     )
 
 
