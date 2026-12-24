@@ -92,7 +92,11 @@ class ClaimEvidenceTests(unittest.TestCase):
                 return self.response("supporting", "The measured value increased by 12 percent.")
             if source["source_id"] == "s2":
                 return self.response("contradicting", "The measured value decreased by 4 percent.")
-            return self.response("neutral", "")
+            raw = self.response("neutral", "")
+            raw["author"] = None
+            raw["underlying_primary_source"] = None
+            raw["dependency_quotes"] = {}
+            return raw
 
         def quality_reviewer(prompt):
             source = json.loads(prompt.split("SOURCE_JSON:", 1)[1])
