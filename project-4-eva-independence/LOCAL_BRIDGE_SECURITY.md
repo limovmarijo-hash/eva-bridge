@@ -10,7 +10,7 @@ The bridge is deliberately not a general remote shell.
 
 - The relay repository must be **private**. The installer refuses a public repository.
 - The task queue and result records are visible to people who have access to that private repository.
-- Results contain only allowlisted diagnostic fields and test summaries. Raw terminal output, file contents, environment variables, usernames, serial numbers, tokens, and local absolute paths are not uploaded.
+- Results contain only allowlisted diagnostic fields and aggregate test summaries. Raw terminal output, file contents, environment variables, usernames, serial numbers, tokens, and local absolute paths are not uploaded. The test operation executes the already-installed local Project 4 test suite; only use it when that local code is trusted.
 - Never put passwords, API keys, access tokens, private documents, or personal data into task JSON.
 - ChatGPT's connected GitHub app must be granted access to this private relay repository before it can enqueue tasks or read results. This is a one-time account-side step and cannot be performed by the local installer.
 
