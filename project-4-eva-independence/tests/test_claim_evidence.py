@@ -39,7 +39,7 @@ class ClaimEvidenceTests(unittest.TestCase):
 
     def test_detects_opposing_evidence_and_shared_upstream_dependency(self):
         def reviewer(prompt):
-            source = json.loads(prompt.split("SOURCE_JSON:\\n", 1)[1])
+            source = json.loads(prompt.split("SOURCE_JSON:", 1)[1])
             if source["source_id"] == "s1":
                 return self.response("supporting", "The measured value increased by 12 percent.")
             if source["source_id"] == "s2":
@@ -60,7 +60,7 @@ class ClaimEvidenceTests(unittest.TestCase):
 
     def test_different_domains_alone_are_not_claimed_independent(self):
         def reviewer(prompt):
-            source = json.loads(prompt.split("SOURCE_JSON:\\n", 1)[1])
+            source = json.loads(prompt.split("SOURCE_JSON:", 1)[1])
             if source["source_id"] == "s1":
                 return self.response("supporting", "The measured value increased by 12 percent.", None)
             if source["source_id"] == "s2":
@@ -73,7 +73,7 @@ class ClaimEvidenceTests(unittest.TestCase):
 
     def test_end_to_end_combines_quality_direction_and_conflict(self):
         def evidence_reviewer(prompt):
-            source = json.loads(prompt.split("SOURCE_JSON:\\n", 1)[1])
+            source = json.loads(prompt.split("SOURCE_JSON:", 1)[1])
             if source["source_id"] == "s1":
                 return self.response("supporting", "The measured value increased by 12 percent.")
             if source["source_id"] == "s2":
@@ -81,7 +81,7 @@ class ClaimEvidenceTests(unittest.TestCase):
             return self.response("neutral", "")
 
         def quality_reviewer(prompt):
-            source = json.loads(prompt.split("SOURCE_JSON:\\n", 1)[1])
+            source = json.loads(prompt.split("SOURCE_JSON:", 1)[1])
             quote = source["content"]
             return {
                 "source_type": "primary", "author": "Research team",
