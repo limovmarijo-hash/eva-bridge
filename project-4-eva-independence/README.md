@@ -73,3 +73,21 @@ The benchmark has not yet produced a model quality result. The user's local run 
 4. Add signed checkpoints and encrypted, versioned backups.
 5. Prove cold-start recovery and migration to a clean second host.
 6. Add service supervision and optional multi-host execution.
+
+
+## EVA Local Bridge (initial implementation)
+
+eva_local_bridge.py is a limited outbound-only bridge between ChatGPT and the Lenovo. It polls a separate **private** GitHub relay repository; no inbound network port is opened and no paid API is required.
+
+Initial operations are intentionally narrow: health check, fixed PowerShell diagnostics, Ollama model/process listing, Project 4 unit tests, and Python syntax compilation. The protocol rejects arbitrary shell/PowerShell commands, scripts, file paths, non-empty parameters, and expired tasks. Results are reduced to structured summaries; raw terminal output and local file contents are not uploaded.
+
+Install after syncing this branch to the Lenovo:
+
+\`\`\`powershell
+Set-ExecutionPolicy -Scope Process Bypass -Force
+.\Install-EVA-Local-Bridge.ps1
+\`\`\`
+
+The installer requires Git, Python, and GitHub CLI authenticated with gh auth login. It creates or verifies a private relay repository named OWNER/eva-local-bridge, initializes separate requests and results branches, and registers a limited user-logon task. The ChatGPT GitHub connection must separately be granted access to that private repository before this conversation can submit tasks or read results.
+
+See LOCAL_BRIDGE_SECURITY.md and BRIDGE_TASK_PROTOCOL.md. This initial implementation has passed no local Lenovo execution test yet; the GitHub Actions matrix is the next code-validation step. The bridge does not modify existing Windows automation, Project 4 databases, Ollama models, or application source files.
