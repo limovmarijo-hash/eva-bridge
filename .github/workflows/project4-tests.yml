@@ -7,10 +7,14 @@ on:
       - "eva/local-bridge-2026-12-24"
     paths:
       - "project-4-eva-independence/**"
+      - "Start-Eva-HandoffActivation.ps1"
+      - "Install-EVA-GPT-Activation-Consumer.ps1"
       - ".github/workflows/project4-tests.yml"
   pull_request:
     paths:
       - "project-4-eva-independence/**"
+      - "Start-Eva-HandoffActivation.ps1"
+      - "Install-EVA-GPT-Activation-Consumer.ps1"
       - ".github/workflows/project4-tests.yml"
 
 jobs:
