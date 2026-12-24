@@ -18,6 +18,52 @@ class ProviderRoutingError(RuntimeError):
         self.failures = tuple(failures)
 
 
+def build_routed_model_client(
+    providers: Sequence[ProviderProfile],
+    client_configs: Mapping[str, Mapping[str, Any]],
+    default_request: RouteRequest | None = None,
+    *,
+    client_factory: Any | None = None,
+) -> "RoutedModelClient":
+    """Build configured adapters from explicit endpoint settings.
+
+    Each config requires provider (ollama or openai-compatible) and base_url.
+    The model name comes from the matching ProviderProfile, keeping routing
+    metadata and the actual inference target aligned. API keys remain caller-owned.
+    """
+    if client_factory is None:
+        from eva_core import ModelClient
+        client_factory = ModelClient
+    clients: dict[str, Any] = {}
+    known_ids = {profile.provider_id for profile in providers}
+    unknown = set(client_configs) - known_ids
+    if unknown:
+        raise ValueError("Endpoint config for unknown providers: " + ", ".join(sorted(unknown)))
+    for profile in providers:
+        config = client_configs.get(profile.provider_id)
+        if config is None:
+            continue
+        if not isinstance(config, Mapping):
+            raise TypeError("Provider endpoint config must be a mapping")
+        provider = config.get("provider")
+        base_url = config.get("base_url")
+        if provider not in {"ollama", "openai-compatible"}:
+            raise ValueError("Unsupported model adapter for " + profile.provider_id)
+        if not isinstance(base_url, str) or not base_url.strip():
+            raise ValueError("A base_url is required for " + profile.provider_id)
+        timeout = config.get("timeout", 120)
+        if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or timeout <= 0:
+            raise ValueError("Provider timeout must be a positive number")
+        clients[profile.provider_id] = client_factory(
+            provider=provider,
+            base_url=base_url,
+            model=profile.model,
+            api_key=config.get("api_key"),
+            timeout=timeout,
+        )
+    return RoutedModelClient(providers, clients, default_request)
+
+
 class RoutedModelClient:
     """Drop-in .chat(messages) client that routes each call independently.
 
