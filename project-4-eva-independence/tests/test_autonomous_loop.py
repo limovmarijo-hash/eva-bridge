@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from autonomous_loop import AutonomousTaskLoop
+from autonomous_loop import AutonomousTaskLoop, ModelObjectiveBacklog
 from eva_agent import TaskSupervisor, ToolRegistry, ToolSpec
 
 
