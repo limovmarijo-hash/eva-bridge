@@ -35,7 +35,18 @@ Do not merge these project scopes.
 - Opened draft PR #1 against main. It is not merged.
 - The earlier workflow run supplied by the user (run 51434263234) was inspected: all four Python matrix jobs (3.10, 3.11, 3.12, 3.13) completed successfully, including unit tests and syntax check.
 - Follow-up work on 2026-12-24 adds a SHA-256 chained event ledger for memory/message creation, ledger verification, JSON export/import with checksum and empty-database import guard, plus tests for tamper detection, migration, checksum rejection, non-empty DB refusal, and both model adapters.
-- Latest commits after that successful run have not yet produced a workflow run visible through the GitHub connector. The new tests are therefore committed but not yet CI-verified.
+- Added cross-checks in `verify_ledger()` so the hash-chained memory/message events must match the actual SQLite memory and message tables.
+- Added tests for direct memory-row tampering and missing message events.
+- GitHub Actions run #17 (51549095841), commit d85db17b531d5340fce8f71ecaabed0ac6a0c08d, completed successfully on Python 3.10, 3.11, 3.12, and 3.13. Both unit tests and syntax checks passed in all four jobs.
+- Added HOST_AND_MODEL_EVALUATION.md with a free-first OCI Ampere A1 plan and a provisional Qwen3 1.7B Q4_K_M pilot candidate; 0.6B and 4B are comparison candidates. No model or server has been provisioned or benchmarked.
+
+## Research update on 2026-12-24
+- Prior discussion established the working name **Slobodna Eva** and a free-first hosting assumption.
+- Oracle OCI Always Free currently documents Ampere A1 ARM compute up to 2 OCPUs / 12 GB RAM and 200 GB Always Free block storage; the home-region and capacity constraints apply.
+- Ollama documents an ARM64 Linux package and systemd service.
+- Qwen3 1.7B Q4_K_M (about 1.4 GB in Ollama's catalogue) is the provisional first model candidate; Qwen3 0.6B (about 523 MB) and 4B (about 2.5 GB) are comparison candidates. Model weights are Apache 2.0 according to vendor listings and Qwen's published model information.
+- Qwen's multilingual claims do not establish Croatian quality. A fixed Croatian acceptance benchmark is required before selecting a model.
+- Full rationale and sources: HOST_AND_MODEL_EVALUATION.md.
 
 ## Current blockers
 1. No GitHub Actions run is visible for the branch. Possible causes include Actions disabled, workflow permissions/settings, or run not yet created; not yet diagnosed.
