@@ -118,16 +118,15 @@ class ActivationConsumer:
 
     def _receipt_exists(self, event_id: str) -> bool:
         result = subprocess.run(
-            ["git", "-C", str(self.relay_repo), "cat-file", "-e",
-             f"origin/results:activations/{event_id}.json"],
+            ["git", "-C", str(self.relay_repo), "ls-tree", "origin/results", "--",
+             f"activations/{event_id}.json"],
+            text=True, encoding="utf-8", errors="replace",
             capture_output=True, timeout=20, check=False,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
-        if result.returncode == 0:
-            return True
-        if result.returncode == 1:
-            return False
-        raise BridgeError("activation_receipt_lookup_failed")
+        if result.returncode != 0:
+            raise BridgeError("activation_receipt_lookup_failed")
+        return bool(result.stdout.strip())
 
     def _read_event(self, path: str) -> dict[str, Any]:
         raw = _run(["git", "-C", str(self.relay_repo), "show", f"origin/results:{path}"])
