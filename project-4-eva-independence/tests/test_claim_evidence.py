@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from claim_evidence import review_claim_evidence
+from claim_evidence import assess_research_report, review_claim_evidence
 
 
 class ClaimEvidenceTests(unittest.TestCase):
