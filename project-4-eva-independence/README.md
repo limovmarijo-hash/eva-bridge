@@ -73,3 +73,14 @@ Example migration:
 5. Keep the original database and export as a rollback copy until the destination is validated.
 
 **Security limitation:** a hash chain and unkeyed export checksum detect accidental corruption and unsophisticated edits; they do not prove who created the data and cannot stop an attacker who can rewrite the entire database and recompute hashes. A future release needs signed checkpoints (private signing key kept outside the repository), encrypted backups, access controls, and independent backup copies. Do not treat this prototype as an immutable or tamper-proof archive.
+
+
+## Supervised planning and durable task recovery
+
+`eva_agent.py` adds a first supervised orchestration layer:
+- `ModelTaskPlanner` asks the configured model for a constrained JSON plan.
+- `ToolRegistry` exposes only explicitly registered tools with strict argument allowlists.
+- `TaskSupervisor` executes read-only steps and pauses before write, external, or system actions until the supervising interface supplies an `ApprovalGrant`.
+- `TaskJournal` stores plans, step states, approval evidence, results, and audit events in a separate SQLite file. A process can reload a task and resume unfinished steps after restart.
+
+This task journal is separate from the existing memory database. It is not yet a signed or tamper-evident audit archive, and this milestone is supervised execution rather than a continuously running agent. Model output never becomes shell or Python code.
