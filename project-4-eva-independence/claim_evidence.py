@@ -105,6 +105,9 @@ def validate_claim_evidence(source: dict, raw: dict) -> ClaimEvidence:
         raise ValueError("Reviewer response must contain exactly the required evidence fields")
     if not isinstance(source["source_id"], str) or not source["source_id"].strip():
         raise ValueError("Source ID must be non-empty text")
+    content = source["content"]
+    if not isinstance(content, str):
+        raise ValueError("Source content must be text")
     if not isinstance(raw["stance"], str) or raw["stance"] not in _STANCES:
         raise ValueError("Invalid evidence stance")
     metadata_fields = ("author", "publisher", "funder", "underlying_primary_source")
@@ -128,9 +131,6 @@ def validate_claim_evidence(source: dict, raw: dict) -> ClaimEvidence:
     quote = raw["quote"]
     if not isinstance(quote, str):
         raise ValueError("Evidence quote must be text")
-    content = source["content"]
-    if not isinstance(content, str):
-        raise ValueError("Source content must be text")
     if raw["stance"] in {"supporting", "contradicting"}:
         if not quote.strip() or quote not in content:
             raise ValueError("Directional evidence requires an exact quote in source content")
