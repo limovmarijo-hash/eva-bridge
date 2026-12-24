@@ -1,12 +1,14 @@
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from eva_agent import (
-    ModelTaskPlanner, TaskSupervisor, ToolRegistry, ToolSpec, register_memory_tools,
+    ApprovalGrant, ModelTaskPlanner, TaskJournal, TaskSupervisor,
+    ToolRegistry, ToolSpec,
 )
 
 
@@ -68,7 +70,7 @@ class ToolRegistryTests(unittest.TestCase):
 
     def test_duplicate_tool_registration_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "already registered"):
-            self.registry.register(self.registry._tools["test.read"])
+            self.registry.register(self.registry.get("test.read"))
 
 
 class PlannerAndSupervisorTests(unittest.TestCase):
@@ -118,7 +120,9 @@ class PlannerAndSupervisorTests(unittest.TestCase):
 
     def test_approved_write_step_can_be_executed_explicitly(self):
         plan = self.supervisor.plan("Find and save a conclusion")
-        result = self.supervisor.execute_step(plan, 1, approved=True)
+        result = self.supervisor.execute_step(
+            plan, 1, approval=ApprovalGrant("user", "approved this test action")
+        )
         self.assertEqual(result["status"], "ok")
         self.assertEqual(self.calls[0][0], "write")
 
@@ -182,6 +186,84 @@ class PlannerAndSupervisorTests(unittest.TestCase):
         self.assertEqual(result["status"], "error")
         self.assertEqual(len(self.calls), 1)
         self.assertEqual(result["next_step"], 1)
+
+
+class TaskJournalTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.path = Path(self.temp.name) / "tasks.sqlite3"
+        self.registry = ToolRegistry()
+        self.calls = []
+        self.registry.register(ToolSpec(
+            name="memory.lookup",
+            description="Read a test memory.",
+            handler=lambda args: self.calls.append(("read", args)) or ["found"],
+            required_arguments=frozenset({"query"}),
+            allowed_arguments=frozenset({"query"}),
+            permission="read",
+        ))
+        self.registry.register(ToolSpec(
+            name="memory.save",
+            description="Write a test memory.",
+            handler=lambda args: self.calls.append(("write", args)) or {"saved": True},
+            required_arguments=frozenset({"content"}),
+            allowed_arguments=frozenset({"content"}),
+            permission="write",
+        ))
+        self.model = Mock()
+        self.model.chat.return_value = json.dumps({
+            "summary": "Find then save.",
+            "steps": [
+                {"tool": "memory.lookup", "arguments": {"query": "EVA"}, "reason": "Read."},
+                {"tool": "memory.save", "arguments": {"content": "result"}, "reason": "Save."},
+            ],
+        })
+        self.planner = ModelTaskPlanner(self.model, self.registry)
+
+    def test_plan_and_step_state_survive_new_journal_instance(self):
+        journal = TaskJournal(self.path)
+        supervisor = TaskSupervisor(self.planner, self.registry, journal)
+        plan = supervisor.plan("Find and save")
+        result = supervisor.run_read_only(plan)
+        self.assertEqual(result["status"], "approval_required")
+
+        restarted_journal = TaskJournal(self.path)
+        restarted_supervisor = TaskSupervisor(self.planner, self.registry, restarted_journal)
+        restored_plan = restarted_journal.load_plan(plan.task_id)
+        self.assertEqual(restored_plan, plan)
+        state = restarted_journal.get_state(plan.task_id)
+        self.assertEqual(state["status"], "awaiting_approval")
+        self.assertEqual([s["status"] for s in state["steps"]], ["ok", "approval_required"])
+        self.assertEqual(len(restarted_journal.audit_events(plan.task_id)), 3)
+
+    def test_approval_is_audited_and_task_resumes_after_restart(self):
+        journal = TaskJournal(self.path)
+        supervisor = TaskSupervisor(self.planner, self.registry, journal)
+        plan = supervisor.plan("Find and save")
+        supervisor.run_read_only(plan)
+
+        restarted_journal = TaskJournal(self.path)
+        restarted_supervisor = TaskSupervisor(self.planner, self.registry, restarted_journal)
+        restored_plan = restarted_journal.load_plan(plan.task_id)
+        approved = restarted_supervisor.execute_step(
+            restored_plan, 1,
+            approval=ApprovalGrant("user", "explicitly approved memory write"),
+        )
+        self.assertEqual(approved["status"], "ok")
+
+        resumed = restarted_supervisor.resume(plan.task_id)
+        self.assertEqual(resumed["status"], "completed")
+        state = restarted_journal.get_state(plan.task_id)
+        self.assertEqual(state["status"], "completed")
+        events = restarted_journal.audit_events(plan.task_id)
+        self.assertEqual(events[-1]["payload"]["approval"]["approved_by"], "user")
+        self.assertEqual([s["status"] for s in state["steps"]], ["ok", "ok"])
+
+    def test_unknown_task_is_rejected(self):
+        journal = TaskJournal(self.path)
+        with self.assertRaisesRegex(KeyError, "Unknown task"):
+            journal.load_plan("missing")
 
 
 if __name__ == "__main__":
