@@ -13,12 +13,12 @@ class ClaimEvidenceTests(unittest.TestCase):
         self.report = SimpleNamespace(sources=[
             SimpleNamespace(
                 source_id="s1", url="https://alpha.example/a", title="A",
-                content="The measured value increased by 12 percent.",
+                content="The measured value increased by 12 percent. Author: Research team. Original source: Shared national dataset 2025.",
                 domain="alpha.example",
             ),
             SimpleNamespace(
                 source_id="s2", url="https://beta.example/b", title="B",
-                content="The measured value decreased by 4 percent.",
+                content="The measured value decreased by 4 percent. Author: Research team. Original source: Shared national dataset 2025.",
                 domain="beta.example",
             ),
             SimpleNamespace(
@@ -35,6 +35,11 @@ class ClaimEvidenceTests(unittest.TestCase):
             "rationale": "Classification follows the quoted passage.",
             "author": "Research team", "publisher": None, "funder": None,
             "underlying_primary_source": upstream,
+            "dependency_quotes": {
+                "author": "Author: Research team.",
+                **({"underlying_primary_source": "Original source: Shared national dataset 2025."}
+                   if upstream is not None else {}),
+            },
         }
 
     def test_detects_opposing_evidence_and_shared_upstream_dependency(self):
@@ -44,7 +49,11 @@ class ClaimEvidenceTests(unittest.TestCase):
                 return self.response("supporting", "The measured value increased by 12 percent.")
             if source["source_id"] == "s2":
                 return self.response("contradicting", "The measured value decreased by 4 percent.")
-            return self.response("neutral", "")
+            raw = self.response("neutral", "")
+            raw["author"] = None
+            raw["underlying_primary_source"] = None
+            raw["dependency_quotes"] = {}
+            return raw
         result = review_claim_evidence(self.report, "The value increased.", reviewer)
         self.assertEqual(result.provisional_verdict, "mixed")
         self.assertEqual(len(result.conflicts), 1)
@@ -63,6 +72,7 @@ class ClaimEvidenceTests(unittest.TestCase):
             source = json.loads(prompt.split("SOURCE_JSON:", 1)[1])
             raw = self.response("insufficient", "", None)
             raw["author"] = None
+            raw["dependency_quotes"] = {}
             if source["source_id"] == "s1":
                 raw["stance"] = "supporting"
                 raw["quote"] = "The measured value increased by 12 percent."
