@@ -1,16 +1,17 @@
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from autonomous_loop import AutonomousTaskLoop, ModelObjectiveBacklog
-from eva_agent import TaskSupervisor, ToolRegistry, ToolSpec
+from eva_agent import ModelTaskPlanner, TaskJournal, TaskSupervisor, ToolRegistry, ToolSpec
 
 
 class AutonomousTaskLoopTests(unittest.TestCase):
-    def make_supervisor(self, permission="read"):
+    def make_supervisor(self, permission="read", journal=None):
         registry = ToolRegistry()
         calls = []
         registry.register(ToolSpec(
@@ -30,7 +31,7 @@ class AutonomousTaskLoopTests(unittest.TestCase):
                 {"tool": "work.run", "arguments": {"item": "two"}, "reason": "second"}
             ]}),
         ]
-        return TaskSupervisor(__import__("eva_agent").ModelTaskPlanner(model, registry), registry), calls
+        return TaskSupervisor(ModelTaskPlanner(model, registry), registry, journal), calls
 
     def test_starts_next_task_immediately_after_completion(self):
         supervisor, calls = self.make_supervisor()
@@ -66,6 +67,49 @@ class AutonomousTaskLoopTests(unittest.TestCase):
         result = AutonomousTaskLoop(supervisor, lambda: next(backlog)).run()
         self.assertEqual(result.stop_reason, "repeated_objective")
         self.assertEqual(len(result.completed_tasks), 1)
+
+    def test_model_selects_next_objective_from_completed_task_history(self):
+        supervisor, calls = self.make_supervisor()
+        selector_model = Mock()
+        selector_model.chat.side_effect = [
+            json.dumps({"objective": "Task one"}),
+            json.dumps({"objective": "Task two"}),
+            json.dumps({"objective": None}),
+        ]
+        backlog = ModelObjectiveBacklog(
+            selector_model, "Improve EVA's research and self-verification."
+        )
+        result = AutonomousTaskLoop(supervisor, backlog).run()
+        self.assertEqual(result.status, "completed")
+        self.assertEqual(calls, ["one", "two"])
+        self.assertEqual(len(backlog.completed), 2)
+        second_payload = json.loads(
+            selector_model.chat.call_args_list[1].args[0][1]["content"]
+        )
+        self.assertEqual(second_payload["completed_tasks"][0]["objective"], "Task one")
+        self.assertNotIn("results", second_payload["completed_tasks"][0])
+
+    def test_model_backlog_rejects_malformed_or_unsafe_shape(self):
+        model = Mock()
+        model.chat.return_value = json.dumps({"objective": " ", "shell": "whoami"})
+        backlog = ModelObjectiveBacklog(model, "A mission")
+        with self.assertRaisesRegex(ValueError, "exactly the objective"):
+            backlog()
+
+    def test_completed_task_history_survives_backlog_recreation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            journal = TaskJournal(Path(temp) / "tasks.sqlite3")
+            supervisor, calls = self.make_supervisor(journal=journal)
+            plan = supervisor.plan("Persist this completed task")
+            result = supervisor.run_read_only(plan)
+            self.assertEqual(result["status"], "completed")
+            selector = ModelObjectiveBacklog(
+                Mock(), "Continue the mission", journal=journal
+            )
+            self.assertEqual(len(selector.completed), 1)
+            self.assertEqual(
+                selector.completed[0]["objective"], "Persist this completed task"
+            )
 
 
 if __name__ == "__main__":
