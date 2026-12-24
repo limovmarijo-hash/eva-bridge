@@ -5,7 +5,8 @@ from pathlib import Path
 from unittest.mock import MagicMock, Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from autonomous_cli import build_local_supervisor, check_local_model_available
+from autonomous_cli import approve_and_resume_task, build_local_supervisor, check_local_model_available
+from eva_agent import ModelTaskPlanner, TaskJournal, TaskSupervisor, ToolRegistry, ToolSpec
 
 
 class AutonomousCliTests(unittest.TestCase):
@@ -52,6 +53,40 @@ class AutonomousCliTests(unittest.TestCase):
             self.assertIs(supervisor.journal, journal)
             self.assertTrue(callable(routed.chat))
 
+
+
+    def test_explicit_approval_resumes_one_pending_step(self):
+        with tempfile.TemporaryDirectory() as temp:
+            journal = TaskJournal(Path(temp) / "tasks.sqlite3")
+            registry = ToolRegistry()
+            calls = []
+            registry.register(ToolSpec(
+                name="public.fetch", description="Fetch an approved public resource.",
+                handler=lambda args: calls.append(args["url"]) or {"fetched": True},
+                required_arguments=frozenset({"url"}),
+                allowed_arguments=frozenset({"url"}),
+                permission="external",
+                approval_required=True,
+            ))
+            model = Mock()
+            model.chat.return_value = (
+                '{"summary":"Fetch one source","steps":[{"tool":"public.fetch",'
+                '"arguments":{"url":"https://example.org/public"},"reason":"approved test"}]}'
+            )
+            supervisor = TaskSupervisor(ModelTaskPlanner(model, registry), registry, journal)
+            plan = supervisor.plan("Fetch a public source")
+            blocked = supervisor.run_read_only(plan)
+            self.assertEqual(blocked["status"], "approval_required")
+            resumed = approve_and_resume_task(
+                supervisor, journal, plan.task_id, 0,
+                "User approved this specific public fetch.",
+            )
+            self.assertEqual(resumed["resumed_task"]["status"], "completed")
+            self.assertEqual(calls, ["https://example.org/public"])
+            self.assertEqual(
+                journal.audit_events(plan.task_id)[-1]["payload"]["approval"]["approved_by"],
+                "user",
+            )
 
 if __name__ == "__main__":
     unittest.main()
