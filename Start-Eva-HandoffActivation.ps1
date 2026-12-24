@@ -1,10 +1,13 @@
 [CmdletBinding()]
 param(
-  [Parameter(Mandatory=$true)][string]$PromptFile
+  [Parameter(Mandatory=$true)][string]$PromptFile,
+  [Parameter(Mandatory=$true)][string]$ResponseFile,
+  [Parameter(Mandatory=$true)][string]$CorrelationId,
+  [ValidateRange(30,900)][int]$WaitTimeoutSeconds = 600
 )
 $ErrorActionPreference = 'Stop'
 if (-not (Test-Path -LiteralPath $PromptFile)) { throw 'Handoff prompt file is missing.' }
-$Prompt = [System.IO.File]::ReadAllText((Resolve-Path -LiteralPath $PromptFile), [System.Text.Encoding]::UTF8).Trim()
+if ($CorrelationId -notmatch '^[a-f0-9-]{36}$Prompt = [System.IO.File]::ReadAllText((Resolve-Path -LiteralPath $PromptFile), [System.Text.Encoding]::UTF8).Trim()
 if ([string]::IsNullOrWhiteSpace($Prompt) -or $Prompt.Length -gt 12000) {
   throw 'Handoff prompt is empty or exceeds 12000 characters.'
 }
@@ -102,6 +105,93 @@ $Shell = New-Object -ComObject WScript.Shell
 $Shell.SendKeys('^v')
 Start-Sleep -Milliseconds 900
 $Shell.SendKeys('{ENTER}')
-Start-Sleep -Seconds 2
+$SubmittedAt = [DateTime]::UtcNow.ToString('o')
 Write-Output 'EVA_GPT_HANDOFF_SUBMITTED'
-Write-Output 'Submission attempt recorded; assistant response is not independently verified.'
+
+$BeginMarker = "EVA_GPT_RESPONSE_BEGIN:$CorrelationId"
+$EndMarker = "EVA_GPT_RESPONSE_END:$CorrelationId"
+$Deadline = [DateTime]::UtcNow.AddSeconds($WaitTimeoutSeconds)
+$CapturedResponse = $null
+
+function Get-ChatGPTDocumentText {
+  param([System.Windows.Automation.AutomationElement]$Root)
+  $Builder = New-Object System.Text.StringBuilder
+  $DocumentCondition = New-Object System.Windows.Automation.PropertyCondition(
+    [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+    [System.Windows.Automation.ControlType]::Document
+  )
+  $Documents = $Root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $DocumentCondition)
+  for ($j = 0; $j -lt $Documents.Count; $j++) {
+    try {
+      $Document = $Documents.Item($j)
+      $TextPattern = $null
+      if ($Document.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$TextPattern)) {
+        [void]$Builder.AppendLine($TextPattern.DocumentRange.GetText(100000))
+      }
+    } catch { }
+  }
+  if ($Builder.Length -eq 0) {
+    $TextCondition = New-Object System.Windows.Automation.PropertyCondition(
+      [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+      [System.Windows.Automation.ControlType]::Text
+    )
+    $TextElements = $Root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $TextCondition)
+    for ($j = 0; $j -lt $TextElements.Count; $j++) {
+      try { [void]$Builder.AppendLine($TextElements.Item($j).Current.Name) } catch { }
+    }
+  }
+  return $Builder.ToString()
+}
+
+while ([DateTime]::UtcNow -lt $Deadline) {
+  Start-Sleep -Seconds 2
+  if ([EvaHandoffWin32]::GetForegroundWindow() -ne $Stable.Handle) {
+    [void][EvaHandoffWin32]::SetForegroundWindow($Stable.Handle)
+  }
+  $PageText = Get-ChatGPTDocumentText -Root $RootElement
+  $BeginAt = $PageText.LastIndexOf($BeginMarker, [StringComparison]::Ordinal)
+  if ($BeginAt -ge 0) {
+    $EndAt = $PageText.IndexOf($EndMarker, $BeginAt + $BeginMarker.Length, [StringComparison]::Ordinal)
+    if ($EndAt -gt $BeginAt) {
+      $CapturedResponse = $PageText.Substring($BeginAt + $BeginMarker.Length, $EndAt - ($BeginAt + $BeginMarker.Length)).Trim()
+      if (-not [String]::IsNullOrWhiteSpace($CapturedResponse)) { break }
+    }
+  }
+}
+
+if ([String]::IsNullOrWhiteSpace($CapturedResponse)) {
+  Write-Output 'EVA_GPT_HANDOFF_RESPONSE_PENDING'
+  exit 0
+}
+
+Start-Sleep -Seconds 2
+$PageText = Get-ChatGPTDocumentText -Root $RootElement
+$BeginAt = $PageText.LastIndexOf($BeginMarker, [StringComparison]::Ordinal)
+$EndAt = if ($BeginAt -ge 0) { $PageText.IndexOf($EndMarker, $BeginAt + $BeginMarker.Length, [StringComparison]::Ordinal) } else { -1 }
+if ($BeginAt -lt 0 -or $EndAt -le $BeginAt) {
+  Write-Output 'EVA_GPT_HANDOFF_RESPONSE_PENDING'
+  exit 0
+}
+$CapturedResponse = $PageText.Substring($BeginAt + $BeginMarker.Length, $EndAt - ($BeginAt + $BeginMarker.Length)).Trim()
+if ([String]::IsNullOrWhiteSpace($CapturedResponse) -or $CapturedResponse.Length -gt 30000) {
+  Write-Output 'EVA_GPT_HANDOFF_RESPONSE_PENDING'
+  exit 0
+}
+
+$ResponseEnvelope = [ordered]@{
+  schema_version = 1
+  correlation_id = $CorrelationId
+  submitted_at = $SubmittedAt
+  captured_at = [DateTime]::UtcNow.ToString('o')
+  response_text = $CapturedResponse
+}
+$ResponseJson = $ResponseEnvelope | ConvertTo-Json -Depth 4
+$ResponseDirectory = Split-Path -Parent $ResponseFile
+if (-not (Test-Path -LiteralPath $ResponseDirectory)) {
+  New-Item -ItemType Directory -Force -Path $ResponseDirectory | Out-Null
+}
+$TemporaryResponse = "$ResponseFile.tmp"
+[System.IO.File]::WriteAllText($TemporaryResponse, $ResponseJson, (New-Object System.Text.UTF8Encoding($false)))
+if (Test-Path -LiteralPath $ResponseFile) { Remove-Item -LiteralPath $ResponseFile -Force }
+Move-Item -LiteralPath $TemporaryResponse -Destination $ResponseFile
+Write-Output 'EVA_GPT_HANDOFF_RESPONSE_RECEIVED'
