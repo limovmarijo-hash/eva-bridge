@@ -224,6 +224,7 @@ def run_autonomous_mission(
     *,
     max_tasks_per_cycle: int = 5,
     journal: Any | None = None,
+    on_task_completed: Callable[[dict], None] | None = None,
 ) -> AutonomousCycleResult:
     """Convenience entrypoint for one bounded model-directed mission cycle.
 
@@ -234,5 +235,6 @@ def run_autonomous_mission(
     active_journal = journal if journal is not None else supervisor.journal
     backlog = ModelObjectiveBacklog(model_client, mission, journal=active_journal)
     return AutonomousTaskLoop(
-        supervisor, backlog, max_tasks_per_cycle=max_tasks_per_cycle
+        supervisor, backlog, max_tasks_per_cycle=max_tasks_per_cycle,
+        on_task_completed=on_task_completed,
     ).run()
