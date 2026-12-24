@@ -57,6 +57,8 @@ class AutonomousTaskLoop:
         for _ in range(self.max_tasks_per_cycle):
             try:
                 objective = self.next_objective()
+            except StopIteration:
+                objective = None
             except Exception as exc:
                 return AutonomousCycleResult(
                     "error", tuple(completed), None, False,
@@ -203,7 +205,8 @@ def run_autonomous_mission(
     and optionally its durable TaskJournal. No provider or permission policy is
     bypassed or created here.
     """
-    backlog = ModelObjectiveBacklog(model_client, mission, journal=journal)
+    active_journal = journal if journal is not None else supervisor.journal
+    backlog = ModelObjectiveBacklog(model_client, mission, journal=active_journal)
     return AutonomousTaskLoop(
         supervisor, backlog, max_tasks_per_cycle=max_tasks_per_cycle
     ).run()
