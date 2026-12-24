@@ -26,16 +26,20 @@ class HandoffQueue:
         for state in _STATES:
             (self.root / state).mkdir(parents=True, exist_ok=True)
 
-    def enqueue(self, objective: str, prompt: str, *, task_id: str | None = None) -> str:
+    def enqueue(self, objective: str, prompt: str, *, task_id: str | None = None, mission: str | None = None, cycle: int = 0) -> str:
         if not isinstance(objective, str) or not objective.strip() or len(objective) > 1000:
             raise ValueError("objective must contain 1..1000 characters")
         if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 50000:
             raise ValueError("prompt must contain 1..50000 characters")
+        if type(cycle) is not int or cycle < 0 or cycle > 100:
+            raise ValueError("cycle must be between 0 and 100")
+        if mission is not None and (not isinstance(mission, str) or not mission.strip() or len(mission) > 2000):
+            raise ValueError("mission must contain 1..2000 characters")
         identifier = task_id or uuid.uuid4().hex
         self._validate_id(identifier)
         marker = "EVA-HANDOFF-" + identifier
         record = {"schema_version": 1, "request_id": identifier, "task_id": identifier,
-                  "created_at": time.time(), "objective": objective.strip(), "marker": marker,
+                  "created_at": time.time(), "objective": objective.strip(), "mission": mission, "cycle": cycle, "marker": marker,
                   "prompt": prompt.strip() + "\n\nReference marker: " + marker, "attempt": 0}
         target = self.root / "pending" / (identifier + ".json")
         if any((self.root / state / target.name).exists() for state in _STATES):
