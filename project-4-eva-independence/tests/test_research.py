@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from eva_agent import ToolRegistry
-from research import ResearchEngine, SearchHit, assess_claim, register_research_tool
+from research import ResearchEngine, SearchHit, assess_claim, create_free_public_research_engine, register_research_tool
 
 
 class FakeSearch:
@@ -33,6 +33,12 @@ class FakeFetcher:
 class ResearchTests(unittest.TestCase):
     def setUp(self):
         self.clock = lambda: datetime(2026, 12, 24, tzinfo=timezone.utc)
+
+    def test_default_free_engine_uses_builtin_public_adapters(self):
+        engine = create_free_public_research_engine()
+        self.assertIsInstance(engine, ResearchEngine)
+        self.assertEqual(type(engine.search_provider).__name__, "DuckDuckGoHTMLSearchProvider")
+        self.assertEqual(type(engine.source_fetcher).__name__, "SafePublicSourceFetcher")
 
     def test_records_url_timestamp_and_content_hash_for_each_source(self):
         hits = [
