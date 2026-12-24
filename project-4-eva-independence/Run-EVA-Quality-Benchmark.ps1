@@ -30,7 +30,7 @@ if ($LASTEXITCODE -ne 0) { throw "Ne mogu procitati lokalni Ollama katalog." }
 $InstalledModels = @(
     $InstalledOutput |
         Select-Object -Skip 1 |
-        ForEach-Object { ($_ -split '\\s+')[0] } |
+        ForEach-Object { ($_ -split '\s+')[0] } |
         Where-Object { $_ }
 )
 
