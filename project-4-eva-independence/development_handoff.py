@@ -71,7 +71,15 @@ def enqueue_handoff(task: dict[str, Any], outbox: Path, *, now: dt.datetime | No
     target = outbox / (event["event_id"] + ".json")
     payload = json.dumps(event, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
     if target.exists():
-        if target.read_text(encoding="utf-8") != payload:
+        try:
+            existing = json.loads(target.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise HandoffError("existing_event_invalid") from exc
+        if (
+            not isinstance(existing, dict)
+            or existing.get("event_id") != event["event_id"]
+            or existing.get("task") != event["task"]
+        ):
             raise HandoffError("event_id_collision")
         return event["event_id"]
     fd, temporary_name = tempfile.mkstemp(prefix=".handoff-", suffix=".tmp", dir=outbox)
@@ -83,7 +91,15 @@ def enqueue_handoff(task: dict[str, Any], outbox: Path, *, now: dt.datetime | No
         try:
             os.link(temporary_name, target)
         except FileExistsError:
-            if target.read_text(encoding="utf-8") != payload:
+            try:
+                existing = json.loads(target.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise HandoffError("existing_event_invalid") from exc
+            if (
+                not isinstance(existing, dict)
+                or existing.get("event_id") != event["event_id"]
+                or existing.get("task") != event["task"]
+            ):
                 raise HandoffError("event_id_collision")
         return event["event_id"]
     finally:
