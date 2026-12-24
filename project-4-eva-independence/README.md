@@ -42,3 +42,20 @@ Milestones:
 6. Design a hardware abstraction layer for sensors, speech, mobility, and robot safety.
 
 Model output is untrusted. No model-generated command execution is implemented. Future tools must be allowlisted, permission-scoped, logged, and independently tested.
+
+
+## Memory integrity and migration (prototype v2)
+
+The core now records memory/message creation events in a SHA-256 hash chain and supports:
+- `python eva_core.py verify` — verify the local event chain.
+- `python eva_core.py export ./eva-backup.json` — export memories, conversation records, and event history with a canonical SHA-256 checksum.
+- `python eva_core.py import ./eva-backup.json` — validate and import into an empty database. Import deliberately refuses to merge into or overwrite a non-empty database.
+
+Example migration:
+1. Stop the EVA process before copying the live SQLite database, or use the JSON export command.
+2. Transfer the export securely to the destination host.
+3. Create a fresh database and import the export.
+4. Run `verify` and compare record counts.
+5. Keep the original database and export as a rollback copy until the destination is validated.
+
+**Security limitation:** a hash chain and unkeyed export checksum detect accidental corruption and unsophisticated edits; they do not prove who created the data and cannot stop an attacker who can rewrite the entire database and recompute hashes. A future release needs signed checkpoints (private signing key kept outside the repository), encrypted backups, access controls, and independent backup copies. Do not treat this prototype as an immutable or tamper-proof archive.
