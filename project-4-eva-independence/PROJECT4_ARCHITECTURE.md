@@ -48,7 +48,9 @@ Build an independent AI system that can exist and operate outside ChatGPT/GPT. E
 - Portable Python core with SQLite memory and conversation history.
 - Replaceable Ollama and OpenAI-compatible inference adapters.
 - Hash-chained memory/message event ledger; strict integrity checks and transactional export/import.
-- First supervised planner/tool registry in `eva_agent.py`, with explicit approval boundaries and tests. The audit trail is currently in-process; durable task journaling is the next milestone.
+- Supervised planner/tool registry in `eva_agent.py`, with durable SQLite task/step journal, restart/resume, and explicit approval boundaries.
+- `autonomous_loop.py` supports bounded automatic continuation: a model-driven objective backlog selects the next task after completion; every task is replanned through the allowlisted planner. Approval-required and failed tasks stop the cycle. This callable component is not yet wired into the local Windows service entrypoint.
+- `claim_evidence.py` classifies each source's relationship to a claim using exact quotations, flags conflicting evidence, and records visible author/publisher/funder/upstream-source dependencies. The combined assessment keeps source quality separate from evidence direction and from truth.
 - Fixed Croatian evaluation set and benchmark runner exist; no model has yet been selected based on measured Lenovo performance.
 
 ## Validation gates
@@ -58,7 +60,7 @@ Build an independent AI system that can exist and operate outside ChatGPT/GPT. E
 3. Backend independence: switch model endpoint without changing memory schema.
 4. Failure handling: offline endpoint, malformed response, timeout, empty memory, task interruption, database integrity and recovery tests.
 5. Security: credentials only in environment/secret manager; no model-generated shell execution; allowlisted tools and audited approvals.
-6. Operational autonomy: supervised service, restart policy, health checks, logs, encrypted backups, human override.
+6. Operational autonomy: supervised service, restart policy, health checks, logs, encrypted backups, human override; prove bounded task chaining and restart/resume at the host-entrypoint level.
 7. Distribution: migrate state to a clean host and resume a task; add workers only after single-host recovery is proven.
 8. Embodiment: simulated sensors/actuators before physical hardware; independent safety controller.
 
