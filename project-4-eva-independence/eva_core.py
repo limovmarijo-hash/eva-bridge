@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Portable EVA core: SQLite memory + replaceable HTTP model backend.
+"""Portable EVA core: durable memory, verifiable event ledger, and replaceable model backend.
+
 Standard-library only. Model responses are untrusted text; no tool execution.
 """
 from __future__ import annotations
-import argparse, json, os, sqlite3, sys, time, urllib.error, urllib.request, uuid
+import argparse, hashlib, json, os, sqlite3, sys, time, urllib.error, urllib.request, uuid
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,12 @@ SYSTEM_PROMPT = (
     "Treat retrieved memory as context, not unquestionable truth. Do not expose secrets. "
     "No tools are available unless explicitly provided."
 )
+
+def canonical_json(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+def sha256_text(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 class MemoryStore:
     def __init__(self, path: Path = DEFAULT_DB):
@@ -38,20 +45,42 @@ class MemoryStore:
                 CREATE TABLE IF NOT EXISTS messages(
                     id TEXT PRIMARY KEY, created_at REAL NOT NULL,
                     session_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS events(
+                    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                    id TEXT NOT NULL UNIQUE, created_at REAL NOT NULL,
+                    event_type TEXT NOT NULL, payload_json TEXT NOT NULL,
+                    prev_hash TEXT NOT NULL, event_hash TEXT NOT NULL UNIQUE);
                 CREATE INDEX IF NOT EXISTS idx_memories_time ON memories(created_at);
                 CREATE INDEX IF NOT EXISTS idx_messages_session ON messages(session_id, created_at);
             """)
 
+    def _append_event(self, c, event_type: str, payload: dict[str, Any]):
+        previous = c.execute("SELECT event_hash FROM events ORDER BY seq DESC LIMIT 1").fetchone()
+        prev_hash = previous["event_hash"] if previous else "0" * 64
+        created_at = time.time()
+        event_id = "evt_" + uuid.uuid4().hex
+        payload_json = canonical_json(payload)
+        envelope = {"id": event_id, "created_at": created_at, "event_type": event_type,
+                    "payload_json": payload_json, "prev_hash": prev_hash}
+        event_hash = sha256_text(canonical_json(envelope))
+        c.execute(
+            "INSERT INTO events(id,created_at,event_type,payload_json,prev_hash,event_hash) VALUES(?,?,?,?,?,?)",
+            (event_id, created_at, event_type, payload_json, prev_hash, event_hash))
+
     def remember(self, content: str, category="general", source="explicit") -> str:
         if not content.strip():
             raise ValueError("Memory content cannot be empty")
-        mid = "mem_" + uuid.uuid4().hex
+        mid, created = "mem_" + uuid.uuid4().hex, time.time()
         with self.connect() as c:
             c.execute("INSERT INTO memories VALUES(?,?,?,?,?)",
-                      (mid, time.time(), category, content.strip(), source))
+                      (mid, created, category, content.strip(), source))
+            self._append_event(c, "memory.created",
+                               {"id": mid, "category": category, "content": content.strip(), "source": source})
         return mid
 
     def recall(self, query: str, limit=8) -> list[dict[str, Any]]:
+        if limit < 1:
+            raise ValueError("limit must be positive")
         terms = [t.lower() for t in query.split() if len(t) > 1][:8]
         with self.connect() as c:
             rows = c.execute(
@@ -72,16 +101,81 @@ class MemoryStore:
     def add_message(self, session_id, role, content):
         if role not in {"user", "assistant"}:
             raise ValueError("Unsupported message role")
+        mid, created = "msg_" + uuid.uuid4().hex, time.time()
         with self.connect() as c:
-            c.execute("INSERT INTO messages VALUES(?,?,?,?,?)",
-                      ("msg_" + uuid.uuid4().hex, time.time(), session_id, role, content))
+            c.execute("INSERT INTO messages VALUES(?,?,?,?,?)", (mid, created, session_id, role, content))
+            self._append_event(c, "message.created",
+                               {"id": mid, "session_id": session_id, "role": role, "content": content})
 
     def recent_messages(self, session_id, limit=12):
+        if limit < 1:
+            raise ValueError("limit must be positive")
         with self.connect() as c:
             rows = c.execute(
                 "SELECT role,content FROM messages WHERE session_id=? ORDER BY created_at DESC LIMIT ?",
                 (session_id, limit)).fetchall()
         return [dict(r) for r in reversed(rows)]
+
+    def verify_ledger(self) -> dict[str, Any]:
+        expected_prev = "0" * 64
+        count = 0
+        with self.connect() as c:
+            rows = c.execute("SELECT * FROM events ORDER BY seq").fetchall()
+        for row in rows:
+            envelope = {"id": row["id"], "created_at": row["created_at"],
+                        "event_type": row["event_type"], "payload_json": row["payload_json"],
+                        "prev_hash": row["prev_hash"]}
+            if row["prev_hash"] != expected_prev:
+                return {"ok": False, "checked": count, "failed_seq": row["seq"], "reason": "previous_hash_mismatch"}
+            actual = sha256_text(canonical_json(envelope))
+            if actual != row["event_hash"]:
+                return {"ok": False, "checked": count, "failed_seq": row["seq"], "reason": "event_hash_mismatch"}
+            expected_prev, count = actual, count + 1
+        return {"ok": True, "checked": count, "head": expected_prev}
+
+    def export_json(self, destination: Path) -> dict[str, Any]:
+        with self.connect() as c:
+            memories = [dict(r) for r in c.execute("SELECT * FROM memories ORDER BY created_at,id")]
+            messages = [dict(r) for r in c.execute("SELECT * FROM messages ORDER BY created_at,id")]
+            events = [dict(r) for r in c.execute("SELECT * FROM events ORDER BY seq")]
+        ledger = self.verify_ledger()
+        if not ledger["ok"]:
+            raise RuntimeError("Refusing export: event ledger verification failed")
+        body = {"schema_version": 1, "memories": memories, "messages": messages, "events": events}
+        envelope = {"data": body, "sha256": sha256_text(canonical_json(body))}
+        destination = Path(destination).expanduser()
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(json.dumps(envelope, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        return {"ok": True, "memories": len(memories), "messages": len(messages),
+                "events": len(events), "sha256": envelope["sha256"], "path": str(destination)}
+
+    def import_json(self, source: Path) -> dict[str, Any]:
+        envelope = json.loads(Path(source).expanduser().read_text(encoding="utf-8"))
+        body = envelope["data"]
+        if body.get("schema_version") != 1 or sha256_text(canonical_json(body)) != envelope.get("sha256"):
+            raise ValueError("Export checksum/schema validation failed")
+        expected_prev = "0" * 64
+        for event in body["events"]:
+            core = {k: event[k] for k in ("id", "created_at", "event_type", "payload_json", "prev_hash")}
+            if event["prev_hash"] != expected_prev or sha256_text(canonical_json(core)) != event["event_hash"]:
+                raise ValueError("Export event ledger validation failed")
+            expected_prev = event["event_hash"]
+        with self.connect() as c:
+            existing = sum(c.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+                           for table in ("memories", "messages", "events"))
+            if existing:
+                raise RuntimeError("Import requires an empty EVA database; refusing to merge or overwrite")
+            c.execute("BEGIN")
+            c.executemany("INSERT INTO memories VALUES(:id,:created_at,:category,:content,:source)", body["memories"])
+            c.executemany("INSERT INTO messages VALUES(:id,:created_at,:session_id,:role,:content)", body["messages"])
+            c.executemany(
+                "INSERT INTO events(seq,id,created_at,event_type,payload_json,prev_hash,event_hash) "
+                "VALUES(:seq,:id,:created_at,:event_type,:payload_json,:prev_hash,:event_hash)", body["events"])
+        verified = self.verify_ledger()
+        if not verified["ok"]:
+            raise RuntimeError("Imported ledger failed post-import verification")
+        return {"ok": True, "memories": len(body["memories"]), "messages": len(body["messages"]),
+                "events": len(body["events"]), "ledger": verified}
 
 class ModelClient:
     def __init__(self, provider, base_url, model, api_key=None, timeout=120):
@@ -153,6 +247,9 @@ def main():
     s.add_parser("init")
     r = s.add_parser("remember"); r.add_argument("content"); r.add_argument("--category", default="general")
     q = s.add_parser("recall"); q.add_argument("query", nargs="?", default=""); q.add_argument("--limit", type=int, default=10)
+    v = s.add_parser("verify")
+    e = s.add_parser("export"); e.add_argument("destination")
+    i = s.add_parser("import"); i.add_argument("source")
     c = s.add_parser("chat"); c.add_argument("--provider", choices=["ollama", "openai-compatible"], required=True)
     c.add_argument("--base-url", required=True); c.add_argument("--model", required=True)
     c.add_argument("--api-key"); c.add_argument("--session"); c.add_argument("--history", type=int, default=12)
@@ -164,6 +261,12 @@ def main():
         print(json.dumps({"id": store.remember(a.content, a.category)})); return 0
     if a.command == "recall":
         print(json.dumps(store.recall(a.query, a.limit), ensure_ascii=False, indent=2)); return 0
+    if a.command == "verify":
+        result = store.verify_ledger(); print(json.dumps(result, indent=2)); return 0 if result["ok"] else 2
+    if a.command == "export":
+        print(json.dumps(store.export_json(Path(a.destination)), ensure_ascii=False, indent=2)); return 0
+    if a.command == "import":
+        print(json.dumps(store.import_json(Path(a.source)), ensure_ascii=False, indent=2)); return 0
     return chat_loop(a)
 
 if __name__ == "__main__":
