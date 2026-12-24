@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - "eva/project-4-independent-core-2026-12-23"
+      - "eva/local-bridge-2026-12-24"
     paths:
       - "project-4-eva-independence/**"
       - ".github/workflows/project4-tests.yml"
