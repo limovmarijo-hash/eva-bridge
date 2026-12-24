@@ -18,10 +18,10 @@ if ($StartConsumer -and -not $RegisterScheduledTask) {
     if (-not $ExistingTask) { throw 'Za -StartConsumer najprije mora postojati zaseban consumer task.' }
 }
 if ($RegisterScheduledTask -and (Get-ScheduledTask -TaskName 'EVA - GPT Handoff Consumer' -ErrorAction SilentlyContinue)) {
-    throw "Zadatak 'EVA - GPT Handoff Consumer' već postoji; neću ga prepisati."
+    throw "Zadatak 'EVA - GPT Handoff Consumer' vec postoji; necu ga prepisati."
 }
 if ($RestartLocalBridge -and -not (Get-ScheduledTask -TaskName 'EVA Local Bridge' -ErrorAction SilentlyContinue)) {
-    throw "Postojeći zadatak 'EVA Local Bridge' nije pronađen; ne mogu ga sigurno ponovno pokrenuti."
+    throw "Postojeci zadatak 'EVA Local Bridge' nije pronaden; ne mogu ga sigurno ponovno pokrenuti."
 }
 $Project4Root = (Resolve-Path -LiteralPath $Project4Root).Path
 $AutomationRoot = (Resolve-Path -LiteralPath $AutomationRoot).Path
@@ -35,7 +35,7 @@ $BridgeInstallRoot = Join-Path $env:LOCALAPPDATA 'EVA\LocalBridge'
 $InstalledBridge = Join-Path $BridgeInstallRoot 'eva_local_bridge.py'
 $BridgeConfig = Join-Path $BridgeInstallRoot 'bridge-config.json'
 if (-not (Test-Path $BridgeConfig -PathType Leaf) -or -not (Test-Path $InstalledBridge -PathType Leaf)) {
-    throw 'Postojeća EVA Local Bridge instalacija nije pronađena; ništa nije promijenjeno.'
+    throw 'Postojeca EVA Local Bridge instalacija nije pronadena; nista nije promijenjeno.'
 }
 
 $Files = @(
@@ -62,7 +62,7 @@ $ParseErrors = $null
 [System.Management.Automation.Language.Parser]::ParseFile(
     $ActivationSource, [ref]$Tokens, [ref]$ParseErrors
 ) | Out-Null
-if ($ParseErrors.Count -gt 0) { throw "PowerShell aktivator nije sintaktički valjan: $($ParseErrors[0].Message)" }
+if ($ParseErrors.Count -gt 0) { throw "PowerShell aktivator nije sintakticki valjan: $($ParseErrors[0].Message)" }
 foreach ($Name in $Files) {
     & $Python -c "import ast,pathlib,sys; ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8'), filename=sys.argv[1])" (Join-Path $SourceRoot $Name)
     if ($LASTEXITCODE -ne 0) { throw "Python sintaksa nije valjana: $Name" }
@@ -85,7 +85,7 @@ if (-not (Test-Path (Join-Path $RelayClone '.git'))) {
 } else {
     $ExistingRemote = (& $Git -C $RelayClone remote get-url origin).Trim()
     if ($LASTEXITCODE -ne 0 -or $ExistingRemote -ne $RelayRepositoryUrl) {
-        throw 'Postojeći consumer relay clone ima drugi origin; ne mijenjam ga.'
+        throw 'Postojeci consumer relay clone ima drugi origin; ne mijenjam ga.'
     }
     $Dirty = & $Git -C $RelayClone status --porcelain
     if ($LASTEXITCODE -ne 0 -or $Dirty) { throw 'Consumer relay clone ima lokalne promjene; ne diram ih.' }
@@ -97,7 +97,7 @@ if (-not (Test-Path (Join-Path $RelayClone '.git'))) {
         if ($LASTEXITCODE -ne 0) { throw 'Ne mogu otvoriti lokalnu results granu.' }
     }
     & $Git -C $RelayClone pull --ff-only origin results
-    if ($LASTEXITCODE -ne 0) { throw 'Relay se ne može sigurno fast-forward sinkronizirati.' }
+    if ($LASTEXITCODE -ne 0) { throw 'Relay se ne moze sigurno fast-forward sinkronizirati.' }
 }
 
 # Back up every file that will be replaced; databases and existing task definitions are untouched.
@@ -118,9 +118,9 @@ $Targets += [pscustomobject]@{
 }
 foreach ($Target in $Targets) {
     if (Test-Path $Target.Destination -PathType Leaf) {
-        $RelativeName = [IO.Path]::GetFileName($Target.Destination)
-        $Backup = Join-Path $BackupRoot $RelativeName
-        if (Test-Path $Backup) { throw "Sukob sigurnosne kopije: $Backup" }
+        $SafeName = ($Target.Destination -replace '[:\\/]', '_')
+        $Backup = Join-Path $BackupRoot $SafeName
+        if (Test-Path $Backup) { throw "Backup collision: $Backup" }
         Copy-Item -LiteralPath $Target.Destination -Destination $Backup
     }
 }
