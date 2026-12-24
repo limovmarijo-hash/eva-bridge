@@ -123,37 +123,74 @@ class MemoryStore:
                 (session_id, limit)).fetchall()
         return [dict(r) for r in reversed(rows)]
 
-    def verify_ledger(self) -> dict[str, Any]:
+    def _verify_ledger_connection(self, c) -> dict[str, Any]:
+        """Verify the event chain and its one-to-one correspondence with stored rows."""
         expected_prev = "0" * 64
         count = 0
         memory_events: dict[str, dict[str, Any]] = {}
         message_events: dict[str, dict[str, Any]] = {}
-        with self.connect() as c:
-            rows = c.execute("SELECT * FROM events ORDER BY seq").fetchall()
-            memories = c.execute("SELECT id,category,content,source FROM memories").fetchall()
-            messages = c.execute("SELECT id,session_id,role,content FROM messages").fetchall()
+        rows = c.execute("SELECT * FROM events ORDER BY seq").fetchall()
+        memories = c.execute("SELECT id,category,content,source FROM memories").fetchall()
+        messages = c.execute("SELECT id,session_id,role,content FROM messages").fetchall()
+
         for row in rows:
+            if not isinstance(row["seq"], int) or row["seq"] < 1:
+                return {"ok": False, "checked": count, "failed_seq": row["seq"],
+                        "reason": "invalid_event_sequence"}
             envelope = {"id": row["id"], "created_at": row["created_at"],
                         "event_type": row["event_type"], "payload_json": row["payload_json"],
                         "prev_hash": row["prev_hash"]}
             if row["prev_hash"] != expected_prev:
-                return {"ok": False, "checked": count, "failed_seq": row["seq"], "reason": "previous_hash_mismatch"}
+                return {"ok": False, "checked": count, "failed_seq": row["seq"],
+                        "reason": "previous_hash_mismatch"}
             actual = sha256_text(canonical_json(envelope))
             if actual != row["event_hash"]:
-                return {"ok": False, "checked": count, "failed_seq": row["seq"], "reason": "event_hash_mismatch"}
+                return {"ok": False, "checked": count, "failed_seq": row["seq"],
+                        "reason": "event_hash_mismatch"}
             try:
                 payload = json.loads(row["payload_json"])
             except (TypeError, json.JSONDecodeError):
-                return {"ok": False, "checked": count, "failed_seq": row["seq"], "reason": "invalid_event_payload"}
-            if row["event_type"] == "memory.created":
-                memory_events[payload.get("id")] = {
-                    "id": payload.get("id"), "category": payload.get("category"),
-                    "content": payload.get("content"), "source": payload.get("source")}
-            elif row["event_type"] == "message.created":
-                message_events[payload.get("id")] = {
-                    "id": payload.get("id"), "session_id": payload.get("session_id"),
-                    "role": payload.get("role"), "content": payload.get("content")}
+                return {"ok": False, "checked": count, "failed_seq": row["seq"],
+                        "reason": "invalid_event_payload"}
+            if not isinstance(payload, dict):
+                return {"ok": False, "checked": count, "failed_seq": row["seq"],
+                        "reason": "invalid_event_payload"}
+
+            event_type = row["event_type"]
+            if event_type == "memory.created":
+                required = {"id", "category", "content", "source"}
+                if set(payload) != required or not all(isinstance(payload[k], str) for k in required):
+                    return {"ok": False, "checked": count, "failed_seq": row["seq"],
+                            "reason": "invalid_memory_event"}
+                if not payload["id"] or not payload["content"].strip():
+                    return {"ok": False, "checked": count, "failed_seq": row["seq"],
+                            "reason": "invalid_memory_event"}
+                if payload["id"] in memory_events:
+                    return {"ok": False, "checked": count, "failed_seq": row["seq"],
+                            "reason": "duplicate_memory_event"}
+                memory_events[payload["id"]] = {
+                    "id": payload["id"], "category": payload["category"],
+                    "content": payload["content"], "source": payload["source"]}
+            elif event_type == "message.created":
+                required = {"id", "session_id", "role", "content"}
+                if set(payload) != required or not all(isinstance(payload[k], str) for k in required):
+                    return {"ok": False, "checked": count, "failed_seq": row["seq"],
+                            "reason": "invalid_message_event"}
+                if not payload["id"] or payload["role"] not in {"user", "assistant"}:
+                    return {"ok": False, "checked": count, "failed_seq": row["seq"],
+                            "reason": "invalid_message_event"}
+                if payload["id"] in message_events:
+                    return {"ok": False, "checked": count, "failed_seq": row["seq"],
+                            "reason": "duplicate_message_event"}
+                message_events[payload["id"]] = {
+                    "id": payload["id"], "session_id": payload["session_id"],
+                    "role": payload["role"], "content": payload["content"]}
+            else:
+                return {"ok": False, "checked": count, "failed_seq": row["seq"],
+                        "reason": "unknown_event_type"}
+
             expected_prev, count = actual, count + 1
+
         actual_memories = {r["id"]: dict(r) for r in memories}
         actual_messages = {r["id"]: dict(r) for r in messages}
         if memory_events != actual_memories:
@@ -162,49 +199,130 @@ class MemoryStore:
             return {"ok": False, "checked": count, "reason": "message_event_mismatch"}
         return {"ok": True, "checked": count, "head": expected_prev}
 
-    def export_json(self, destination: Path) -> dict[str, Any]:
+    def verify_ledger(self) -> dict[str, Any]:
         with self.connect() as c:
+            c.execute("BEGIN")
+            return self._verify_ledger_connection(c)
+
+    def export_json(self, destination: Path) -> dict[str, Any]:
+        # Pin one SQLite read snapshot for all exported tables and the integrity check.
+        with self.connect() as c:
+            c.execute("BEGIN")
             memories = [dict(r) for r in c.execute("SELECT * FROM memories ORDER BY created_at,id")]
             messages = [dict(r) for r in c.execute("SELECT * FROM messages ORDER BY created_at,id")]
             events = [dict(r) for r in c.execute("SELECT * FROM events ORDER BY seq")]
-        ledger = self.verify_ledger()
-        if not ledger["ok"]:
-            raise RuntimeError("Refusing export: event ledger verification failed")
-        body = {"schema_version": 1, "memories": memories, "messages": messages, "events": events}
-        envelope = {"data": body, "sha256": sha256_text(canonical_json(body))}
+            ledger = self._verify_ledger_connection(c)
+            if not ledger["ok"]:
+                raise RuntimeError("Refusing export: event ledger verification failed")
+            body = {"schema_version": 1, "memories": memories,
+                    "messages": messages, "events": events}
+            envelope = {"data": body, "sha256": sha256_text(canonical_json(body))}
+
         destination = Path(destination).expanduser()
         destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_text(json.dumps(envelope, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        temporary = destination.with_name(destination.name + ".tmp-" + uuid.uuid4().hex)
+        try:
+            temporary.write_text(
+                json.dumps(envelope, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8")
+            os.replace(temporary, destination)
+        finally:
+            if temporary.exists():
+                temporary.unlink()
         return {"ok": True, "memories": len(memories), "messages": len(messages),
                 "events": len(events), "sha256": envelope["sha256"], "path": str(destination)}
 
-    def import_json(self, source: Path) -> dict[str, Any]:
-        envelope = json.loads(Path(source).expanduser().read_text(encoding="utf-8"))
+    def _validate_import_envelope(self, envelope: Any) -> dict[str, Any]:
+        if not isinstance(envelope, dict) or set(envelope) != {"data", "sha256"}:
+            raise ValueError("Invalid export envelope")
         body = envelope["data"]
-        if body.get("schema_version") != 1 or sha256_text(canonical_json(body)) != envelope.get("sha256"):
+        if not isinstance(body, dict) or set(body) != {
+            "schema_version", "memories", "messages", "events"
+        }:
+            raise ValueError("Invalid export data structure")
+        if body["schema_version"] != 1:
+            raise ValueError("Unsupported export schema")
+        if not isinstance(envelope["sha256"], str) or sha256_text(canonical_json(body)) != envelope["sha256"]:
             raise ValueError("Export checksum/schema validation failed")
-        expected_prev = "0" * 64
-        for event in body["events"]:
-            core = {k: event[k] for k in ("id", "created_at", "event_type", "payload_json", "prev_hash")}
-            if event["prev_hash"] != expected_prev or sha256_text(canonical_json(core)) != event["event_hash"]:
-                raise ValueError("Export event ledger validation failed")
-            expected_prev = event["event_hash"]
+        for key in ("memories", "messages", "events"):
+            if not isinstance(body[key], list):
+                raise ValueError("Invalid export collection: " + key)
+
+        # Validate all rows, event types, hash links, and cross-table relationships
+        # in a disposable in-memory database before touching the destination database.
+        probe = sqlite3.connect(":memory:")
+        probe.row_factory = sqlite3.Row
+        try:
+            probe.executescript("""
+                CREATE TABLE memories(
+                    id TEXT PRIMARY KEY, created_at REAL NOT NULL,
+                    category TEXT NOT NULL, content TEXT NOT NULL,
+                    source TEXT NOT NULL DEFAULT 'explicit');
+                CREATE TABLE messages(
+                    id TEXT PRIMARY KEY, created_at REAL NOT NULL,
+                    session_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL);
+                CREATE TABLE events(
+                    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                    id TEXT NOT NULL UNIQUE, created_at REAL NOT NULL,
+                    event_type TEXT NOT NULL, payload_json TEXT NOT NULL,
+                    prev_hash TEXT NOT NULL, event_hash TEXT NOT NULL UNIQUE);
+            """)
+            with probe:
+                probe.executemany(
+                    "INSERT INTO memories(id,created_at,category,content,source) "
+                    "VALUES(:id,:created_at,:category,:content,:source)", body["memories"])
+                probe.executemany(
+                    "INSERT INTO messages(id,created_at,session_id,role,content) "
+                    "VALUES(:id,:created_at,:session_id,:role,:content)", body["messages"])
+                probe.executemany(
+                    "INSERT INTO events(seq,id,created_at,event_type,payload_json,prev_hash,event_hash) "
+                    "VALUES(:seq,:id,:created_at,:event_type,:payload_json,:prev_hash,:event_hash)",
+                    body["events"])
+            result = self._verify_ledger_connection(probe)
+            if not result["ok"]:
+                raise ValueError("Export integrity validation failed: " + result["reason"])
+        except (KeyError, TypeError, sqlite3.Error) as exc:
+            raise ValueError("Invalid export record structure") from exc
+        finally:
+            probe.close()
+        return body
+
+    def import_json(self, source: Path) -> dict[str, Any]:
+        try:
+            envelope = json.loads(Path(source).expanduser().read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            raise ValueError("Cannot read valid JSON export") from exc
+        body = self._validate_import_envelope(envelope)
+
+        # BEGIN IMMEDIATE serializes competing writers. The connection context commits
+        # only after the post-insert integrity check; every exception rolls back all rows.
         with self.connect() as c:
-            existing = sum(c.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
-                           for table in ("memories", "messages", "events"))
+            c.execute("BEGIN IMMEDIATE")
+            existing = sum(
+                c.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+                for table in ("memories", "messages", "events")
+            )
             if existing:
-                raise RuntimeError("Import requires an empty EVA database; refusing to merge or overwrite")
-            c.execute("BEGIN")
-            c.executemany("INSERT INTO memories VALUES(:id,:created_at,:category,:content,:source)", body["memories"])
-            c.executemany("INSERT INTO messages VALUES(:id,:created_at,:session_id,:role,:content)", body["messages"])
+                raise RuntimeError(
+                    "Import requires an empty EVA database; refusing to merge or overwrite")
+            c.executemany(
+                "INSERT INTO memories(id,created_at,category,content,source) "
+                "VALUES(:id,:created_at,:category,:content,:source)", body["memories"])
+            c.executemany(
+                "INSERT INTO messages(id,created_at,session_id,role,content) "
+                "VALUES(:id,:created_at,:session_id,:role,:content)", body["messages"])
             c.executemany(
                 "INSERT INTO events(seq,id,created_at,event_type,payload_json,prev_hash,event_hash) "
-                "VALUES(:seq,:id,:created_at,:event_type,:payload_json,:prev_hash,:event_hash)", body["events"])
-        verified = self.verify_ledger()
-        if not verified["ok"]:
-            raise RuntimeError("Imported ledger failed post-import verification")
-        return {"ok": True, "memories": len(body["memories"]), "messages": len(body["messages"]),
-                "events": len(body["events"]), "ledger": verified}
+                "VALUES(:seq,:id,:created_at,:event_type,:payload_json,:prev_hash,:event_hash)",
+                body["events"])
+            verified = self._verify_ledger_connection(c)
+            if not verified["ok"]:
+                raise RuntimeError(
+                    "Imported ledger failed post-import verification: " + verified["reason"])
+
+        return {"ok": True, "memories": len(body["memories"]),
+                "messages": len(body["messages"]), "events": len(body["events"]),
+                "ledger": verified}
 
 class ModelClient:
     def __init__(self, provider, base_url, model, api_key=None, timeout=120):
