@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-  [Parameter(Mandatory=$true)][string]$RelayRepositoryUrl,
+  [string]$RelayRepositoryUrl = "https://github.com/limovmarijo-hash/eva-local-bridge.git",
   [string]$Project4Root = "$env:USERPROFILE\EVA-Automation\Project4-SlobodnaEva",
   [string]$AutomationRoot = "$env:USERPROFILE\EVA-Automation",
   [ValidateRange(15,300)][int]$PollSeconds = 30
