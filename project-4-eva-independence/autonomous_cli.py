@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 from typing import Any, Callable
 
 from autonomous_loop import run_autonomous_mission
+from development_handoff import enqueue_handoff
 from eva_agent import (
     ApprovalGrant, ModelTaskPlanner, TaskJournal, TaskSupervisor, ToolRegistry,
     register_memory_tools,
@@ -155,6 +156,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--base-url", default=DEFAULT_BASE_URL)
     parser.add_argument("--max-tasks", type=int, default=10)
+    parser.add_argument(
+        "--handoff-outbox", type=Path,
+        default=Path.home() / ".eva" / "project4-handoff-outbox",
+        help="Local durable outbox for privacy-filtered completed-task handoffs",
+    )
     parser.add_argument("--approve-task-id")
     parser.add_argument("--approve-step", type=int)
     parser.add_argument("--approval-reason")
@@ -199,8 +205,10 @@ def main(argv: list[str] | None = None) -> int:
             supervisor, routed, args.mission,
             max_tasks_per_cycle=args.max_tasks,
             journal=journal,
+            on_task_completed=lambda event: enqueue_handoff(event, args.handoff_outbox),
         )
         output = result.to_dict()
+        output["handoff_outbox"] = str(args.handoff_outbox.expanduser())
         if any(value is not None for value in approval_args):
             output["approved_and_resumed_task"] = approval_result
         print(json.dumps(output, ensure_ascii=False, indent=2))
