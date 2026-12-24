@@ -31,7 +31,7 @@ Run PowerShell in the Project 4 directory:
 
 \`\`\`powershell
 Set-ExecutionPolicy -Scope Process Bypass -Force
-.\Install-EVA-Local-Bridge.ps1
+.\Install-EVA-Local-Bridge.ps1 -ProjectRoot "$HOME\EVA-Automation\Project4-SlobodnaEva"
 \`\`\`
 
 Prerequisites:
