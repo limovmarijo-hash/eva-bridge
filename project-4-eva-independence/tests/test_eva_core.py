@@ -44,6 +44,22 @@ class MemoryStoreTests(unittest.TestCase):
             c.execute("UPDATE events SET payload_json='{}' WHERE seq=1")
         self.assertFalse(self.store.verify_ledger()["ok"])
 
+    def test_ledger_detects_memory_table_tampering(self):
+        self.store.remember("original memory content", "project")
+        with self.store.connect() as c:
+            c.execute("UPDATE memories SET content='silently changed' ")
+        result = self.store.verify_ledger()
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["reason"], "memory_event_mismatch")
+
+    def test_ledger_detects_missing_event_for_message(self):
+        self.store.add_message("session-a", "user", "important message")
+        with self.store.connect() as c:
+            c.execute("DELETE FROM events WHERE event_type='message.created'")
+        result = self.store.verify_ledger()
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["reason"], "message_event_mismatch")
+
     def test_export_import_round_trip(self):
         self.store.remember("portable memory", "project")
         self.store.add_message("session-a", "user", "hello")
