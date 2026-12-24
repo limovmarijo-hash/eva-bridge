@@ -1,4 +1,8 @@
-# Project 4 architecture — independent EVA
+# Project 4 architecture — Slobodna EVA
+
+## Mission
+
+Build an independent AI system that can exist and operate outside ChatGPT/GPT. EVA owns its identity, operating constitution, project registry, knowledge/memory, planning, permissions, execution supervision, audit, recovery, and provider selection. It begins with replaceable open-weight models; the architecture must not confuse a model with the whole agent and must leave room for a future independently developed foundation model.
 
 ## Target architecture
 
@@ -7,41 +11,63 @@
     Interface layer (CLI, API, speech, robot bridge)
               |
     EVA orchestration core
-      identity/config | task planner | permissions | audit
-      durable memory  | retrieval   | event history
+      identity/config | project registry | task planner
+      permissions     | supervisor      | audit/event journal
+      durable memory  | retrieval       | provenance
               |
-    Model adapter interface
-      local model | compatible remote inference
+    Capability/provider router
+      local model | free compatible inference | search | specialist tools
               |
-    Host runtime (PC / VPS / dedicated server)
+    Host runtime (Lenovo PC -> portable server -> optional worker pool)
               |
     Optional hardware adapters (camera, microphone, motors; safety-gated)
 
-## Boundaries
-- EVA application identity: versioned operating constitution, project definitions, preferences, and provenance-aware memory. These are portable data, not model weights.
-- Inference engine: replaceable component. A model is not the whole agent; prompts, memory, orchestration, tools, and interfaces are separate.
-- Execution host: GitHub stores source and history but does not keep a Python process alive. A PC, VPS, or other compute host is required.
-- Embodiment: later hardware integration needs a narrow command API, simulation first, emergency stop, motion limits, and an independent safety controller.
+## Independence and portability boundaries
+
+- EVA application identity: versioned operating constitution, project definitions, preferences, knowledge, and provenance-aware memory. These are portable data, not model weights.
+- Project transfer: available knowledge and continuity records from Projects 1–3 may be imported as contextual knowledge, while their objectives, code, permissions, and execution remain separate.
+- Inference engine: replaceable component. ChatGPT/OpenAI and other external models are optional tools, not EVA's foundation. Begin with free/open models and keep the system operable without a paid provider.
+- Execution host: initial host is the Lenovo 81V5 (Ryzen 5 3500U, 8 GB RAM, Vega 8, Windows 10 Home). Keep orchestration lightweight and benchmark local models before selection.
+- Hosting: free-only; do not assume card-required cloud accounts or paid compute.
+- Source code: GitHub stores source and history but does not keep a Python process alive. Work remains on the isolated Project 4 branch; PR #1 stays draft and unmerged.
+- Distributed execution: design portable task envelopes and backend-independent memory so later workers can be added without making one host or vendor mandatory.
+- Embodiment: hardware integration comes later through a narrow command API, simulation first, emergency stop, motion limits, and an independent safety controller.
+
+## Safety and execution model
+
+1. The model proposes structured plans; a proposal is not authorization.
+2. Only explicitly registered tools may execute.
+3. Tool arguments are schema-checked; arbitrary shell/Python execution from model output is prohibited.
+4. Read-only operations may run under supervision. Write, external, and system actions require explicit approval.
+5. Results carry provenance and are independently verified when important.
+6. Errors stop the affected plan; task state must eventually survive restart.
+7. Secrets remain in environment variables or an OS credential store, never in Git.
+
+## Current implementation
+
+- Portable Python core with SQLite memory and conversation history.
+- Replaceable Ollama and OpenAI-compatible inference adapters.
+- Hash-chained memory/message event ledger; strict integrity checks and transactional export/import.
+- First supervised planner/tool registry in `eva_agent.py`, with explicit approval boundaries and tests. The audit trail is currently in-process; durable task journaling is the next milestone.
+- Fixed Croatian evaluation set and benchmark runner exist; no model has yet been selected based on measured Lenovo performance.
 
 ## Validation gates
-1. Portability: clean clone + supported Python + no ChatGPT dependency.
-2. Persistence: restart process; verify memories and conversations remain.
-3. Backend independence: switch model endpoint without changing memory schema.
-4. Failure handling: offline endpoint, malformed response, timeout, empty memory, and database integrity tests.
-5. Security: credentials only in environment/secret manager; no model-generated shell execution; allowlisted tools and audit log before actions.
-6. Operational autonomy: supervised service, restart policy, health checks, logs, backups, and human override.
-7. Embodiment: simulated sensors/actuators before physical hardware; safety controller independent of language model.
 
-## Current blockers / decisions
-- No user-controlled compute host has been provisioned or connected in this work session.
-- Hardware, budget, power/network availability, and preferred deployment location are not specified.
-- No model has been selected or benchmarked against actual hardware.
-- The prototype has not been executed in a real Python runtime in this GitHub-only session; tests are not claimed as passed.
-- API credentials must never be embedded in the repository.
+1. Portability: clean clone + supported Python + no ChatGPT dependency.
+2. Persistence: restart process; verify memories, conversations, plans, and task state remain.
+3. Backend independence: switch model endpoint without changing memory schema.
+4. Failure handling: offline endpoint, malformed response, timeout, empty memory, task interruption, database integrity and recovery tests.
+5. Security: credentials only in environment/secret manager; no model-generated shell execution; allowlisted tools and audited approvals.
+6. Operational autonomy: supervised service, restart policy, health checks, logs, encrypted backups, human override.
+7. Distribution: migrate state to a clean host and resume a task; add workers only after single-host recovery is proven.
+8. Embodiment: simulated sensors/actuators before physical hardware; independent safety controller.
 
 ## Next technical sequence
-A. Run tests on a clean machine and add CI on this Project 4 branch only.
-B. Benchmark candidate open-weight models against available hardware: license, RAM/VRAM, latency, Croatian quality, context length, tool reliability.
-C. Implement signed/versioned memory export/import and a hash-chained append-only event ledger.
-D. Add permissioned tools and a task supervisor with explicit approval boundaries.
-E. Deploy to a controlled host and prove cold-start recovery without ChatGPT.
+
+A. Confirm CI and local compatibility of the supervised planner/tool registry.
+B. Persist task plans, step state, approval decisions, and audit events; prove restart/resume.
+C. Add free-first provider capability/cost/privacy routing and constrained search with provenance.
+D. Benchmark candidate open models on the Lenovo and select only from actual measurements.
+E. Implement encrypted, versioned backups and clean-host migration.
+F. Deploy supervised runtime and optional distributed workers.
+G. Develop simulation-first perception, speech, and robotics interfaces.
