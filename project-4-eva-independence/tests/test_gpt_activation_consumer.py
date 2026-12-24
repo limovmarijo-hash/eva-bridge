@@ -22,7 +22,7 @@ class ActivationConsumerTests(unittest.TestCase):
     def test_prompt_contains_event_and_safety_constraints(self):
         prompt = build_activation_prompt(self.event())
         self.assertIn("activation-test-1", prompt)
-        self.assertIn("ne spajaj PR u main", prompt)
+        self.assertIn("Ne spajaj PR u main", prompt)
         self.assertIn("free-only", prompt)
 
     def test_consumer_records_claim_before_activation_and_receipt_after(self):
