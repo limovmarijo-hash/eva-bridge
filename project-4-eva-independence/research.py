@@ -123,6 +123,16 @@ def _registrable_domain(host: str) -> str:
     return ".".join(labels[-2:])
 
 
+def create_free_public_research_engine() -> "ResearchEngine":
+    """Create the built-in free DuckDuckGo + DNS-pinned HTTPS research stack."""
+    from safe_web import DuckDuckGoHTMLSearchProvider, SafePublicSourceFetcher
+
+    return ResearchEngine(
+        DuckDuckGoHTMLSearchProvider(),
+        SafePublicSourceFetcher(),
+    )
+
+
 class ResearchEngine:
     def __init__(
         self,
