@@ -61,11 +61,15 @@ class ClaimEvidenceTests(unittest.TestCase):
     def test_different_domains_alone_are_not_claimed_independent(self):
         def reviewer(prompt):
             source = json.loads(prompt.split("SOURCE_JSON:", 1)[1])
+            raw = self.response("insufficient", "", None)
+            raw["author"] = None
             if source["source_id"] == "s1":
-                return self.response("supporting", "The measured value increased by 12 percent.", None)
-            if source["source_id"] == "s2":
-                return self.response("supporting", "The measured value decreased by 4 percent.", None)
-            return self.response("insufficient", "", None)
+                raw["stance"] = "supporting"
+                raw["quote"] = "The measured value increased by 12 percent."
+            elif source["source_id"] == "s2":
+                raw["stance"] = "supporting"
+                raw["quote"] = "The measured value decreased by 4 percent."
+            return raw
         result = review_claim_evidence(self.report, "Claim", reviewer)
         self.assertEqual(result.provisional_verdict, "supporting_evidence_found")
         self.assertEqual(result.dependency_groups, ())
