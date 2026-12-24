@@ -187,3 +187,23 @@ class ModelObjectiveBacklog:
         ):
             raise ValueError("Next objective must be null or 1..1000 characters")
         return objective.strip() if isinstance(objective, str) else None
+
+
+def run_autonomous_mission(
+    supervisor: TaskSupervisor,
+    model_client: Any,
+    mission: str,
+    *,
+    max_tasks_per_cycle: int = 5,
+    journal: Any | None = None,
+) -> AutonomousCycleResult:
+    """Convenience entrypoint for one bounded model-directed mission cycle.
+
+    The caller supplies the already-configured routed model client, supervisor,
+    and optionally its durable TaskJournal. No provider or permission policy is
+    bypassed or created here.
+    """
+    backlog = ModelObjectiveBacklog(model_client, mission, journal=journal)
+    return AutonomousTaskLoop(
+        supervisor, backlog, max_tasks_per_cycle=max_tasks_per_cycle
+    ).run()
