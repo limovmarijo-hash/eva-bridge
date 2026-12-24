@@ -54,7 +54,7 @@ The benchmark has not yet produced a model quality result. The user's local run 
 
 ## Next milestones
 
-1. Test provider routing and add constrained research/search tools with source provenance and independent verification.
+1. Run a controlled, approved public research query through the built-in adapter; improve claim-level evidence comparison and source-quality scoring.
 2. Benchmark the already-installed local model only when it is already loaded and memory headroom is adequate.
 3. Add signed checkpoints and encrypted, versioned backups.
 4. Prove cold-start recovery and migration to a clean second host.
