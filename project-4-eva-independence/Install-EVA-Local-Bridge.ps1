@@ -67,6 +67,13 @@ if (-not $Git) {
 }
 if (-not $Git) { throw "Git nije pronađen. Potreban je Git for Windows; instalacija je zaustavljena prije promjena." }
 
+# gh auth setup-git resolves git.exe through PATH. Keep this change process-local;
+# do not modify the user's persistent Windows PATH.
+$GitDirectory = Split-Path -Parent $Git.Source
+if (($env:PATH -split ';') -notcontains $GitDirectory) {
+    $env:PATH = "$GitDirectory;$env:PATH"
+}
+
 & $Gh.Source auth status
 if ($LASTEXITCODE -ne 0) { throw "GitHub CLI nije prijavljen. Pokreni gh auth login pa ponovi instalaciju." }
 & $Gh.Source auth setup-git
