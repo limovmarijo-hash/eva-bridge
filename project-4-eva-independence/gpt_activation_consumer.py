@@ -11,7 +11,6 @@ import json
 import logging
 import os
 import re
-import shutil
 import subprocess
 import tempfile
 import time
@@ -21,8 +20,7 @@ from typing import Any
 
 from eva_local_bridge import BridgeError, validate_handoff_event
 
-EVENT_RE = re.compile(r"^events/([a-f0-9]{32})\\.json$")
-RECEIPT_RE = re.compile(r"^activations/([a-f0-9]{32})\\.json$")
+EVENT_RE = re.compile(r"^events/([a-f0-9]{32})\.json$")
 
 
 def _run(args: list[str], *, timeout: int = 60) -> str:
@@ -108,6 +106,11 @@ class ActivationConsumer:
     def _refresh(self) -> None:
         _run(["git", "-C", str(self.relay_repo), "fetch", "--no-tags", self.remote,
               "+refs/heads/results:refs/remotes/origin/results"])
+        try:
+            _run(["git", "-C", str(self.relay_repo), "switch", "results"])
+        except RuntimeError:
+            _run(["git", "-C", str(self.relay_repo), "switch", "-c", "results", "--track", "origin/results"])
+        _run(["git", "-C", str(self.relay_repo), "pull", "--ff-only", self.remote, "results"])
 
     def _event_paths(self) -> list[str]:
         listing = _run(["git", "-C", str(self.relay_repo), "ls-tree", "-r", "--name-only", "origin/results"])
@@ -202,9 +205,15 @@ class ActivationConsumer:
                 return "failed"
 
             if "EVA_GPT_HANDOFF_SUBMITTED" not in output:
-                claim.update({"status": "failed", "updated_at": dt.datetime.now(dt.timezone.utc).isoformat()})
+                failed_at = dt.datetime.now(dt.timezone.utc).isoformat()
+                claim.update({"status": "failed", "updated_at": failed_at})
                 state["events"][event_id] = claim
                 _atomic_json(self.state_file, state)
+                self._publish_receipt({
+                    "schema_version": 1, "event_id": event_id,
+                    "correlation_id": correlation_id, "status": "failed",
+                    "recorded_at": failed_at,
+                })
                 return "failed"
 
             recorded = dt.datetime.now(dt.timezone.utc).isoformat()
