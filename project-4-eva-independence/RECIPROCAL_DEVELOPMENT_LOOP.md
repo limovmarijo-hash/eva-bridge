@@ -1,6 +1,6 @@
 # Reciprocal GPT–EVA development loop
 
-Status: completion callback, local durable outbox, and private-relay event publisher implemented; ChatGPT activation consumer and Lenovo end-to-end verification remain outstanding.
+Status: completion callback, local durable outbox, private-relay event publisher, and a separate GPT activation consumer/UI launcher are implemented on this branch. Lenovo installation and end-to-end activation verification remain outstanding.
 
 ## Goal
 
@@ -27,10 +27,10 @@ Raw tool results, tool arguments, private memory, file contents, and secrets are
 1. EVA completes one bounded task and records it in the local Project 4 task journal.
 2. The completion callback emits a compact, uniquely identified development-handoff event.
 3. A future relay adapter durably publishes that event to the private relay repository. It must use immutable event IDs, bounded payloads, expiry, retry-safe writes, and no secret-bearing content.
-4. A separate activation consumer checks for pending handoffs and starts a new authorized GPT development interaction using the existing ChatGPT account/UI workflow.
+4. A separate activation consumer validates pending events, claims each event locally, builds a bounded Project 4 prompt, and invokes a separate PowerShell UI launcher to start a new ChatGPT window using the existing signed-in browser session.
 5. GPT reads the latest confirmed project state, reviews the handoff, performs development work in a separate branch, adds tests, and reports evidence.
 6. EVA or the user reviews and synchronizes the proposed changes; local tests run before any merge or deployment.
-7. The consumer acknowledges the handoff only after the new development interaction has been successfully initiated and its correlation ID recorded.
+7. The consumer publishes an activation receipt with the event ID and correlation ID only after the UI launcher reports that the prompt submission was attempted. This is not proof that GPT responded.
 
 ## Event envelope proposal
 
@@ -80,3 +80,13 @@ The event schema is implemented in `development_handoff.py` and independently va
 7. Demonstrate at least two consecutive EVA task completions followed by two distinct GPT development activations, with audit records for each transition.
 
 Until these checks pass, the correct status is **completion event reaches the private relay when the Local Bridge is running; automatic ChatGPT activation is not yet operational**.
+
+
+## Implemented activation consumer (branch only)
+
+- `gpt_activation_consumer.py` polls the private relay's `results` branch, independently validates event schema/expiry, and creates a short prompt containing only the approved event metadata and Project 4 continuation instructions.
+- `Start-Eva-HandoffActivation.ps1` is a separate UI launcher. It opens a new ChatGPT window, confirms that the new window is identifiable and foregrounded, then pastes/submits the handoff prompt. It does not modify or invoke the existing scheduled activation task.
+- A local durable state file records `claimed`, `submitted_attempted`, `failed`, or `expired`. A crash after `claimed` is deliberately not auto-replayed: the outcome may be uncertain, so duplicate GPT submissions are prevented at the cost of manual recovery.
+- After the UI launcher reports its submission marker, the consumer publishes `activations/<event_id>.json` with a correlation ID to the private relay. The receipt means only that the UI submission was attempted; the assistant response is not independently verified.
+- The consumer uses a separate relay clone so it does not contend with the Local Bridge's working tree. Its config must provide `relay_repo`, `state_file`, `prompt_file`, `activation_script`, and optionally `remote`, `lock_file`, and `poll_seconds`.
+- The activation consumer has not yet been installed or exercised on the Lenovo. A real end-to-end test still needs one harmless test event, confirmation of the newly opened ChatGPT window, and inspection of the resulting relay receipt. Do not call the reciprocal loop operational until that test succeeds.
