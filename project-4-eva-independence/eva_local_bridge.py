@@ -298,6 +298,12 @@ class Relay:
             timeout=20,
         )
         if existing.returncode == 0:
+            try:
+                remote_event = json.loads(git(self.path, "show", f"origin/results:{relative}"))
+            except (BridgeError, json.JSONDecodeError):
+                raise BridgeError("existing_handoff_invalid") from None
+            if remote_event != event:
+                raise BridgeError("handoff_event_collision")
             return
         events_dir = self.path / "events"
         events_dir.mkdir(exist_ok=True)
