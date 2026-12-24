@@ -146,9 +146,6 @@ function Get-ChatGPTDocumentText {
 
 while ([DateTime]::UtcNow -lt $Deadline) {
   Start-Sleep -Seconds 2
-  if ([EvaHandoffWin32]::GetForegroundWindow() -ne $Stable.Handle) {
-    [void][EvaHandoffWin32]::SetForegroundWindow($Stable.Handle)
-  }
   $PageText = Get-ChatGPTDocumentText -Root $RootElement
   $BeginAt = $PageText.LastIndexOf($BeginMarker, [StringComparison]::Ordinal)
   if ($BeginAt -ge 0) {
