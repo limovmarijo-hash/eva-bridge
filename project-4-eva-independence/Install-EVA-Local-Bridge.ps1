@@ -54,14 +54,16 @@ if ($RelayRepository -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') {
 }
 
 $RepoCreatedByInstaller = $false
-$RepoJson = & $Gh.Source repo view $RelayRepository --json name,visibility 2>$null
-if ($LASTEXITCODE -ne 0) {
+$RepoJson = @(& $Gh.Source repo view $RelayRepository --json name,visibility 2>&1)
+$RepoViewExitCode = $LASTEXITCODE
+if ($RepoViewExitCode -ne 0) {
     & $Gh.Source repo create $RelayRepository --private --description "Private task relay for Slobodna EVA local bridge" --add-readme
     if ($LASTEXITCODE -ne 0) { throw "Ne mogu stvoriti privatni relay repozitorij." }
     $RepoCreatedByInstaller = $true
-    $RepoJson = & $Gh.Source repo view $RelayRepository --json name,visibility
+    $RepoJson = @(& $Gh.Source repo view $RelayRepository --json name,visibility 2>&1)
+    if ($LASTEXITCODE -ne 0) { throw "Privatni relay repozitorij je stvoren, ali ga ne mogu ponovno provjeriti: $($RepoJson -join ' ')" }
 }
-$RepoInfo = $RepoJson | ConvertFrom-Json
+$RepoInfo = ($RepoJson -join "`n") | ConvertFrom-Json
 if ($RepoInfo.visibility -ne "private") {
     throw "Sigurnosno zaustavljanje: relay repozitorij mora biti PRIVATE. Nijedan zadatak nije poslan."
 }
