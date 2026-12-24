@@ -47,6 +47,9 @@ Do not merge these project scopes.
 - Qwen3 1.7B Q4_K_M (about 1.4 GB in Ollama's catalogue) is the provisional first model candidate; Qwen3 0.6B (about 523 MB) and 4B (about 2.5 GB) are comparison candidates. Model weights are Apache 2.0 according to vendor listings and Qwen's published model information.
 - Qwen's multilingual claims do not establish Croatian quality. A fixed Croatian acceptance benchmark is required before selecting a model.
 - Full rationale and sources: HOST_AND_MODEL_EVALUATION.md.
+- Added a fixed 12-prompt Croatian evaluation set at `benchmarks/croatian_eval.json` and `benchmark_model.py`, which sends independent one-shot requests and records raw outputs, latency, runtime/host metadata, and a prompt-set hash for manual scoring.
+- Added benchmark usage to README. The runner has not yet been executed against a real model endpoint.
+- CI run #25 (51549382709), commit 473d03d824b870bcf0e448e7fe3c2fd4c4374e60, passed on all four Python versions; this includes the new benchmark-runner unit test and syntax check.
 
 ## Current blockers
 1. No GitHub Actions run is visible for the branch. Possible causes include Actions disabled, workflow permissions/settings, or run not yet created; not yet diagnosed.
