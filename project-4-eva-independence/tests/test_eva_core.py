@@ -8,7 +8,7 @@ from unittest.mock import patch
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from eva_core import MemoryStore, ModelClient
+from eva_core import MemoryStore, ModelClient, canonical_json, sha256_text
 
 class MemoryStoreTests(unittest.TestCase):
     def setUp(self):
@@ -116,6 +116,85 @@ class MemoryStoreTests(unittest.TestCase):
                 "SELECT COUNT(*) FROM memories WHERE id='mem_rollback_test'"
             ).fetchone()[0]
         self.assertEqual(count, 0)
+
+    def test_export_uses_one_consistent_database_snapshot(self):
+        self.store.remember("snapshot before concurrent write")
+        archive = self.root / "snapshot.json"
+        original_verify = self.store._verify_ledger_connection
+        injected = False
+
+        def verify_after_concurrent_write(connection):
+            nonlocal injected
+            if not injected:
+                injected = True
+                self.store.remember("concurrent write after export snapshot")
+            return original_verify(connection)
+
+        with patch.object(
+            self.store, "_verify_ledger_connection",
+            side_effect=verify_after_concurrent_write
+        ):
+            result = self.store.export_json(archive)
+
+        data = json.loads(archive.read_text(encoding="utf-8"))["data"]
+        self.assertEqual(result["memories"], 1)
+        self.assertEqual(result["events"], 1)
+        self.assertEqual(len(data["memories"]), 1)
+        self.assertEqual(len(data["events"]), 1)
+        self.assertEqual(self.store.verify_ledger()["checked"], 2)
+
+    def test_import_rolls_back_all_rows_after_mid_import_failure(self):
+        source_store = MemoryStore(self.root / "source.sqlite3")
+        source_store.remember("memory to import")
+        source_store.add_message("session-a", "user", "message to import")
+        archive = self.root / "valid-export.json"
+        source_store.export_json(archive)
+
+        with self.store.connect() as c:
+            c.execute("""
+                CREATE TRIGGER reject_message_insert
+                BEFORE INSERT ON messages
+                BEGIN
+                    SELECT RAISE(ABORT, 'forced import failure');
+                END
+            """)
+
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.store.import_json(archive)
+
+        with self.store.connect() as c:
+            counts = [
+                c.execute("SELECT COUNT(*) FROM memories").fetchone()[0],
+                c.execute("SELECT COUNT(*) FROM messages").fetchone()[0],
+                c.execute("SELECT COUNT(*) FROM events").fetchone()[0],
+            ]
+        self.assertEqual(counts, [0, 0, 0])
+
+    def test_import_rejects_unknown_event_type_before_writing(self):
+        source_store = MemoryStore(self.root / "source-unknown.sqlite3")
+        source_store.remember("memory with unknown event")
+        archive = self.root / "unknown-event.json"
+        source_store.export_json(archive)
+        envelope = json.loads(archive.read_text(encoding="utf-8"))
+        body = envelope["data"]
+        event = body["events"][0]
+        event["event_type"] = "memory.deleted"
+        event_core = {
+            "id": event["id"],
+            "created_at": event["created_at"],
+            "event_type": event["event_type"],
+            "payload_json": event["payload_json"],
+            "prev_hash": event["prev_hash"],
+        }
+        event["event_hash"] = sha256_text(canonical_json(event_core))
+        envelope["sha256"] = sha256_text(canonical_json(body))
+        archive.write_text(json.dumps(envelope), encoding="utf-8")
+
+        with self.assertRaisesRegex(ValueError, "unknown_event_type"):
+            self.store.import_json(archive)
+        with self.store.connect() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM memories").fetchone()[0], 0)
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM events").fetchone()[0], 0)
 
 class ModelClientTests(unittest.TestCase):
     def test_ollama_response_adapter(self):
