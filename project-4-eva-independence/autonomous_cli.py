@@ -16,7 +16,7 @@ from typing import Any, Callable
 
 from autonomous_loop import run_autonomous_mission
 from eva_agent import (
-    ModelTaskPlanner, TaskJournal, TaskSupervisor, ToolRegistry,
+    ApprovalGrant, ModelTaskPlanner, TaskJournal, TaskSupervisor, ToolRegistry,
     register_memory_tools,
 )
 from eva_core import MemoryStore, ModelClient
@@ -118,6 +118,35 @@ def build_local_supervisor(
     return TaskSupervisor(planner, registry, journal), routed, journal
 
 
+
+def approve_and_resume_task(
+    supervisor: TaskSupervisor,
+    journal: TaskJournal,
+    task_id: str,
+    step_index: int,
+    reason: str,
+) -> dict:
+    """Approve exactly one pending step, then resume the same durable task."""
+    if not isinstance(reason, str) or not reason.strip():
+        raise ValueError("An explicit approval reason is required")
+    plan = journal.load_plan(task_id)
+    state = journal.get_state(task_id)
+    if type(step_index) is not int or step_index < 0 or step_index >= len(plan.steps):
+        raise ValueError("Approval step index is outside the task plan")
+    step_state = state["steps"][step_index]
+    if step_state["status"] != "approval_required":
+        raise ValueError("The selected step is not waiting for approval")
+    step = plan.steps[step_index]
+    result = supervisor.execute_step(
+        plan,
+        step_index,
+        approval=ApprovalGrant("user", reason.strip()),
+    )
+    if result["status"] != "ok":
+        return {"approved_step": result, "resumed_task": None}
+    resumed = supervisor.resume(task_id)
+    return {"approved_step": result, "resumed_task": resumed}
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Run one bounded, model-directed EVA task-continuation cycle."
@@ -126,6 +155,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--base-url", default=DEFAULT_BASE_URL)
     parser.add_argument("--max-tasks", type=int, default=10)
+    parser.add_argument("--approve-task-id")
+    parser.add_argument("--approve-step", type=int)
+    parser.add_argument("--approval-reason")
     parser.add_argument(
         "--memory-db",
         type=Path,
@@ -147,12 +179,31 @@ def main(argv: list[str] | None = None) -> int:
             model=args.model,
             base_url=args.base_url,
         )
+        approval_args = (
+            args.approve_task_id, args.approve_step, args.approval_reason
+        )
+        if any(value is not None for value in approval_args):
+            if any(value is None for value in approval_args):
+                raise ValueError(
+                    "--approve-task-id, --approve-step, and --approval-reason must be supplied together"
+                )
+            approval_result = approve_and_resume_task(
+                supervisor, journal, args.approve_task_id,
+                args.approve_step, args.approval_reason,
+            )
+            resumed = approval_result["resumed_task"]
+            if resumed is None or resumed["status"] != "completed":
+                print(json.dumps(approval_result, ensure_ascii=False, indent=2))
+                return 2
         result = run_autonomous_mission(
             supervisor, routed, args.mission,
             max_tasks_per_cycle=args.max_tasks,
             journal=journal,
         )
-        print(json.dumps(result.to_dict(), ensure_ascii=False, indent=2))
+        output = result.to_dict()
+        if any(value is not None for value in approval_args):
+            output["approved_and_resumed_task"] = approval_result
+        print(json.dumps(output, ensure_ascii=False, indent=2))
         return 0 if result.status in {"completed", "idle", "cycle_limit_reached"} else 2
     except Exception as exc:
         print(
