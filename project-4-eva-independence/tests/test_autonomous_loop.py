@@ -89,6 +89,23 @@ class AutonomousTaskLoopTests(unittest.TestCase):
         self.assertEqual(second_payload["completed_tasks"][0]["objective"], "Task one")
         self.assertNotIn("results", second_payload["completed_tasks"][0])
 
+    def test_gpt_response_guidance_is_used_once_then_acknowledged(self):
+        model = Mock()
+        model.chat.return_value = json.dumps({"objective": "Continue from verified GPT feedback"})
+        consumed = []
+        event_id = "e" * 32
+        backlog = ModelObjectiveBacklog(
+            model,
+            "Continue EVA development",
+            gpt_responses=[{"event_id": event_id, "response_text": "The return path is verified."}],
+            on_gpt_responses_consumed=lambda: consumed.append(True),
+        )
+        self.assertEqual(backlog(), "Continue from verified GPT feedback")
+        payload = json.loads(model.chat.call_args.args[0][1]["content"])
+        self.assertEqual(payload["gpt_responses"][0]["event_id"], event_id)
+        self.assertEqual(consumed, [True])
+        self.assertEqual(backlog.gpt_responses, [])
+
     def test_model_backlog_rejects_malformed_or_unsafe_shape(self):
         model = Mock()
         model.chat.return_value = json.dumps({"objective": " ", "shell": "whoami"})
