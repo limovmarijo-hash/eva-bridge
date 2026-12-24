@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import json
 import logging
 import os
@@ -124,7 +125,7 @@ def validate_handoff_event(raw: str) -> dict[str, Any]:
     task_id = task["task_id"]
     if not isinstance(task_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", task_id):
         raise BridgeError("invalid_handoff_task_id")
-    expected_id = __import__("hashlib").sha256(
+    expected_id = hashlib.sha256(
         ("eva.task.completed:" + task_id).encode("utf-8")
     ).hexdigest()[:32]
     if event_id != expected_id:
@@ -301,14 +302,19 @@ class Relay:
         events_dir = self.path / "events"
         events_dir.mkdir(exist_ok=True)
         target = self.path / relative
-        temporary = target.with_suffix(".tmp")
-        temporary.write_text(
-            json.dumps(event, ensure_ascii=False, sort_keys=True, indent=2) + "\\n",
-            encoding="utf-8",
-        )
-        os.replace(temporary, target)
+        payload = json.dumps(event, ensure_ascii=False, sort_keys=True, indent=2) + "\\n"
+        if target.exists() and target.read_text(encoding="utf-8") != payload:
+            raise BridgeError("handoff_event_collision")
+        if not target.exists():
+            temporary = target.with_suffix(".tmp")
+            temporary.write_text(payload, encoding="utf-8")
+            os.replace(temporary, target)
         git(self.path, "add", "--", relative)
-        git(self.path, "commit", "-m", f"Publish EVA development handoff {event_id}")
+        staged = _run(["git", "-C", str(self.path), "diff", "--cached", "--quiet"], timeout=20)
+        if staged.returncode not in (0, 1):
+            raise BridgeError("handoff_stage_check_failed")
+        if staged.returncode == 1:
+            git(self.path, "commit", "-m", f"Publish EVA development handoff {event_id}")
         try:
             git(self.path, "push", self.remote, "results")
         except BridgeError:
