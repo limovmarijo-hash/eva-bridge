@@ -2,38 +2,49 @@
 
 Updated: 2026-12-24
 
-## Why this milestone exists
+## Purpose
 
-Project 4 is not a memory database or a chatbot wrapper. Its objective is an independently hosted, portable AI system with its own identity, durable knowledge, planning, controlled action, recovery, replaceable model backends, and a later path to distributed compute and safe physical embodiment.
+Project 4 builds Slobodna EVA as an independently hosted AI system, not a memory database or a chatbot wrapper. EVA must own its identity, knowledge, planning, controlled action, recovery, replaceable model backends, and later distributed compute and safe physical embodiment.
 
-The initial implementation uses an available open model behind an adapter. This is a replaceable starting point, not a permanent dependency or a claim that EVA already has a proprietary foundation model.
+The initial model is a replaceable open-model component. ChatGPT/GPT is not a required foundation.
 
-## Implemented in this milestone
+## Implemented
 
-`eva_agent.py` introduces the first explicit orchestration boundary:
+`eva_agent.py` now provides:
 
-- A model proposes a JSON task plan; it does not execute actions.
-- The planner accepts only known tool names and exact declared argument sets.
-- The tool registry is an allowlist. There is no generic shell, Python, or arbitrary-code execution tool.
-- Read-only tools may run under the supervisor.
-- Write, external, and system capabilities always pause for explicit approval.
-- The supervisor records a timestamped in-process audit trail and stops after an error or an approval boundary.
-- Narrow memory recall and memory write adapters demonstrate how EVA's persistent store becomes a capability; memory writes require approval.
+- Model-proposed JSON task plans; planning never executes actions.
+- Exact allowlisted tool names and argument validation.
+- No generic shell, Python, or arbitrary-code execution tool.
+- Read-only tools can execute under supervision.
+- Write, external, and system capabilities always require an explicit `ApprovalGrant`.
+- A separate SQLite `TaskJournal` persists task objectives, plans, step states, approval evidence, results, and audit events.
+- Tasks can be loaded after process restart and resumed from the first unfinished step.
+- Memory recall is read-only; memory writes are approval-gated.
+- Errors stop the affected plan and are recorded in the task journal.
 
-## What this does not claim
+The task journal is separate from the existing EVA memory database. It does not alter the user's live memory store.
 
-This is a supervised planning/execution foundation, not yet an always-on autonomous agent. The audit trail is currently in-process, not yet durable. There is no background service, unrestricted internet access, self-modifying code, remote host, distributed scheduler, or robot control in this milestone. Those capabilities must be added behind the same permission and audit boundaries.
+## Verified
 
-## Next development priorities
+- GitHub Actions run #59 for commit `61b4c2681c09f2d8b5b1d144041cfc9c4466b5b5`: all four Python matrix jobs (3.10, 3.11, 3.12, 3.13) passed.
+- The Python 3.12 job log records 38 passing tests.
+- The preceding run on the intermediate commit failed because a test still used the old approval argument. The test was corrected to use the explicit `ApprovalGrant` object; the subsequent full run passed.
+- The user's local Python 3.14.10 has passed the 20 core tests, but the new planner/journal tests have not yet been run locally.
 
-1. Persist task plans, step states, approvals, and audit events in a versioned task journal.
-2. Add provider capability/cost/privacy scoring and failover without requiring any paid provider.
-3. Add a constrained research/search adapter and evidence/provenance records.
-4. Benchmark the candidate open models on the actual Lenovo host using the fixed Croatian evaluation set; select only from measured results.
-5. Prove restart recovery and portable migration on a second clean host.
-6. Add a supervised service and only later multi-host scheduling.
-7. Design sensor/speech/robot interfaces with simulation, independent safety controller, limits, and emergency stop before physical actuation.
+## Current limitations
+
+This is a supervised autonomy foundation, not yet a continuously operating autonomous agent. Approval is represented as an object supplied by the supervising interface; a real user-facing approval UI and durable identity/authentication for approvers are still needed. Task journal audit events are durable but not yet cryptographically chained or signed. There is no always-on service, unconstrained internet access, self-modifying code, remote host, distributed scheduler, or robot control.
+
+## Next priorities
+
+1. Integrate provider capability/cost/privacy scoring and safe free-first fallbacks.
+2. Add constrained research/search tools with source provenance and independent verification.
+3. Benchmark the already-installed local model on the Lenovo using the fixed Croatian evaluation set; do not install larger models until memory headroom is measured.
+4. Add signed checkpoints and encrypted, versioned backups.
+5. Prove cold-start recovery and migration to a clean second host.
+6. Add service supervision and only then optional multi-host scheduling.
+7. Design simulation-first perception, speech, and robotics with independent safety controller, limits, and emergency stop.
 
 ## Safety rule
 
-Model output is untrusted input. Planning is not authorization. Every tool is explicitly registered, arguments are schema-checked, and mutating/external/system actions require a separate approval signal from the supervising application.
+Model output is untrusted input. Planning is not authorization. Every tool is explicitly registered and schema-checked. Mutating, external, and system actions require a separate approval signal from the supervising application.
