@@ -1,0 +1,76 @@
+import json
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from claim_evidence import review_claim_evidence
+
+
+class ClaimEvidenceTests(unittest.TestCase):
+    def setUp(self):
+        self.report = SimpleNamespace(sources=[
+            SimpleNamespace(
+                source_id="s1", url="https://alpha.example/a", title="A",
+                content="The measured value increased by 12 percent.",
+                domain="alpha.example",
+            ),
+            SimpleNamespace(
+                source_id="s2", url="https://beta.example/b", title="B",
+                content="The measured value decreased by 4 percent.",
+                domain="beta.example",
+            ),
+            SimpleNamespace(
+                source_id="s3", url="https://gamma.example/c", title="C",
+                content="The report describes the measurement process.",
+                domain="gamma.example",
+            ),
+        ])
+
+    @staticmethod
+    def response(stance, quote, upstream="Shared national dataset 2025"):
+        return {
+            "stance": stance, "quote": quote,
+            "rationale": "Classification follows the quoted passage.",
+            "author": "Research team", "publisher": None, "funder": None,
+            "underlying_primary_source": upstream,
+        }
+
+    def test_detects_opposing_evidence_and_shared_upstream_dependency(self):
+        def reviewer(prompt):
+            source = json.loads(prompt.split("SOURCE_JSON:\\n", 1)[1])
+            if source["source_id"] == "s1":
+                return self.response("supporting", "The measured value increased by 12 percent.")
+            if source["source_id"] == "s2":
+                return self.response("contradicting", "The measured value decreased by 4 percent.")
+            return self.response("neutral", "")
+        result = review_claim_evidence(self.report, "The value increased.", reviewer)
+        self.assertEqual(result.provisional_verdict, "mixed")
+        self.assertEqual(len(result.conflicts), 1)
+        self.assertIn("upstream:shared national dataset 2025", result.conflicts[0].shared_dependencies)
+        self.assertEqual(len(result.evidence), 3)
+        self.assertTrue(result.dependency_groups)
+
+    def test_rejects_model_invented_quote(self):
+        def reviewer(prompt):
+            return self.response("supporting", "This sentence is not in the source.")
+        with self.assertRaisesRegex(ValueError, "exact quote"):
+            review_claim_evidence(self.report, "Claim", reviewer)
+
+    def test_different_domains_alone_are_not_claimed_independent(self):
+        def reviewer(prompt):
+            source = json.loads(prompt.split("SOURCE_JSON:\\n", 1)[1])
+            if source["source_id"] == "s1":
+                return self.response("supporting", "The measured value increased by 12 percent.", None)
+            if source["source_id"] == "s2":
+                return self.response("supporting", "The measured value decreased by 4 percent.", None)
+            return self.response("insufficient", "", None)
+        result = review_claim_evidence(self.report, "Claim", reviewer)
+        self.assertEqual(result.provisional_verdict, "supporting_evidence_found")
+        self.assertEqual(result.dependency_groups, ())
+        self.assertIn("do not prove", result.limitation)
+
+
+if __name__ == "__main__":
+    unittest.main()
