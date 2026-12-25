@@ -370,12 +370,12 @@ class Relay:
         relative = f"events/{event_id}.json"
         existing = _run(
             ["git", "-C", str(self.path), "cat-file", "-e",
-             ff"origin/{self.events_branch}:{relative}"],
+             f"origin/{self.events_branch}:{relative}"],
             timeout=20,
         )
         if existing.returncode == 0:
             try:
-                remote_event = json.loads(git(self.path, "show", ff"origin/{self.events_branch}:{relative}"))
+                remote_event = json.loads(git(self.path, "show", f"origin/{self.events_branch}:{relative}"))
             except (BridgeError, json.JSONDecodeError):
                 raise BridgeError("existing_handoff_invalid") from None
             if remote_event != event:
@@ -392,7 +392,7 @@ class Relay:
             temporary.write_text(payload, encoding="utf-8")
             os.replace(temporary, target)
         git(self.path, "add", "--", relative)
-        staged = _run(["git", "-C", str(self.path), "diff", "--cached", "--quiet"], timeout=20)
+        staged = _run(["git", "-C", str(self.path), "dif", "--cached", "--quiet"], timeout=20)
         if staged.returncode not in (0, 1):
             raise BridgeError("handoff_stage_check_failed")
         if staged.returncode == 1:
@@ -401,7 +401,7 @@ class Relay:
             git(self.path, "push", self.remote, self.events_branch)
         except BridgeError:
             git(self.path, "pull", "--rebase", self.remote, self.events_branch)
-            git(self.path, "push", self.remote, "results")
+            git(self.path, "push", self.remote, self.events_branch)
 
     def flush_handoff_outbox(self, outbox: Path) -> int:
         if not outbox.is_dir():
@@ -441,7 +441,7 @@ class Relay:
             if target.exists() or (inbox / "processed" / target.name).exists():
                 continue
             try:
-                receipt = json.loads(git(self.path, "show", ff"origin/{self.events_branch}:{relative}"))
+                receipt = json.loads(git(self.path, "show", f"origin/{self.events_branch}:{relative}"))
                 required = {
                     "schema_version", "event_id", "correlation_id", "status",
                     "recorded_at", "response_received_at", "response_sha256", "response_text",
@@ -506,7 +506,7 @@ class Relay:
             os.replace(temporary, target)
             relative = f"results/{task_id}.json"
             git(self.path, "add", "--", relative)
-            staged = _run(["git", "-C", str(self.path), "diff", "--cached", "--quiet", "--", relative], timeout=20)
+            staged = _run(["git", "-C", str(self.path), "dif", "--cached", "--quiet", "--", relative], timeout=20)
             if staged.returncode == 1:
                 git(self.path, "-c", "user.name=EVA Local Bridge",
                     "-c", "user.email=eva-local-bridge@users.noreply.github.com",
