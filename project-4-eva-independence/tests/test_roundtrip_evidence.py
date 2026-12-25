@@ -18,12 +18,8 @@ class RoundtripEvidenceTests(unittest.TestCase):
             "expires_at": "2026-12-25T10:36:00Z",
             "task": {"status": "completed"},
         }
-        self.response = (
-            "EVA_GPT_RESPONSE_BEGIN:" + self.CORRELATION_ID + "\n"
-            + "EVA_ROUNDTRIP_OK_" + self.EVENT_ID + "\n"
-            + "Captured assistant response.\n"
-            + "EVA_GPT_RESPONSE_END:" + self.CORRELATION_ID
-        )
+        # UI begin/end markers are validated and stripped by the PowerShell adapter.
+        self.response = "EVA_ROUNDTRIP_OK_" + self.EVENT_ID + "\nCaptured assistant response."
         self.receipt = {
             "schema_version": 1,
             "event_id": self.EVENT_ID,
@@ -79,13 +75,6 @@ class RoundtripEvidenceTests(unittest.TestCase):
 
     def test_missing_event_marker_is_rejected(self):
         response = self.response.replace("EVA_ROUNDTRIP_OK_" + self.EVENT_ID, "marker removed")
-        receipt = dict(self.receipt, response_text=response,
-                       response_sha256=hashlib.sha256(response.encode()).hexdigest())
-        self.assertEqual(self.assess(receipt=receipt, response=response),
-                         (False, "correlation_marker_missing"))
-
-    def test_missing_response_correlation_marker_is_rejected(self):
-        response = self.response.replace("EVA_GPT_RESPONSE_END:", "END:")
         receipt = dict(self.receipt, response_text=response,
                        response_sha256=hashlib.sha256(response.encode()).hexdigest())
         self.assertEqual(self.assess(receipt=receipt, response=response),
