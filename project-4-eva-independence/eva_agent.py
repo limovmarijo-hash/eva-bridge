@@ -393,7 +393,15 @@ class ModelTaskPlanner:
             {"role": "system", "content": self.SYSTEM_PROMPT},
             {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
         ]
-        if self.route_request is None:
+        json_chat = getattr(type(self.model_client), "chat_json", None)
+        if callable(json_chat):
+            if self.route_request is None:
+                raw = self.model_client.chat_json(messages)
+            else:
+                raw = self.model_client.chat_json(
+                    messages, route_request=self.route_request
+                )
+        elif self.route_request is None:
             raw = self.model_client.chat(messages)
         else:
             raw = self.model_client.chat(messages, route_request=self.route_request)
