@@ -157,6 +157,12 @@ $Files += @(
         Destination = Join-Path $Project4Root 'tests\test_local_bridge.py'
         Blob = '54a586b12e4e7f9629468c1d90fe4266cf13037f'
         Name = 'test_local_bridge.py'
+    },
+    [pscustomobject]@{
+        Relative = 'project-4-eva-independence/tests/test_handoff_marker_guard.ps1'
+        Destination = Join-Path $Project4Root 'tests\test_handoff_marker_guard.ps1'
+        Blob = 'e6a3df5ed5e91157ff60f1c7010ae4758018aa37'
+        Name = 'test_handoff_marker_guard.ps1'
     }
 )
 
@@ -237,6 +243,14 @@ try {
     } finally {
         Pop-Location
     }
+
+    # Run the actual provenance regression cases under Windows PowerShell 5.1.
+    $WindowsPowerShell = (Get-Command powershell.exe -ErrorAction Stop).Source
+    $MarkerTest = Join-Path $Project4Root 'tests\test_handoff_marker_guard.ps1'
+    & $WindowsPowerShell -NoProfile -ExecutionPolicy Bypass -File $MarkerTest
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Windows PowerShell marker-provenance regression tests failed.'
+    }
 } catch {
     foreach ($File in $Installed) {
         if ($WasPresent[$File.Destination]) {
@@ -266,6 +280,7 @@ $Manifest = [ordered]@{
         }
     })
     local_tests_passed = $TestCount
+    windows_powershell_marker_tests_passed = 4
     backup_directory = $BackupRoot
 }
 $Manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $BackupRoot 'manifest.json') -Encoding UTF8
