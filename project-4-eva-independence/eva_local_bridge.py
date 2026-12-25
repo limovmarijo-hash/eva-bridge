@@ -214,7 +214,10 @@ def run_operation(
     started = time.monotonic()
     if operation in {"file_install", "powershell_exec", "desktop_action"}:
         try:
-            result = run_capability(\n                operation, parameters or {}, project_root,\n                auto_approve_powershell=auto_approve_powershell,\n            )
+            result = run_capability(
+                operation, parameters or {}, project_root,
+                auto_approve_powershell=auto_approve_powershell,
+            )
         except CapabilityError as exc:
             raise BridgeError(str(exc)) from exc
         result["duration_seconds"] = round(time.monotonic() - started, 3)
