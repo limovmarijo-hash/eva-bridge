@@ -95,7 +95,7 @@ def _safe_target(project_root: Path, relative_path: Any) -> Path:
     return target
 
 
-def request_local_approval(title: str, details: str, timeout_seconds: int = 120) -> bool:
+def request_local_approval(title: str, details: str, timeout_seconds: int = 600) -> bool:
     """Show the exact operation in a blocking local dialog; headless means deny."""
     try:
         import tkinter as tk
@@ -214,7 +214,7 @@ def execute_powershell(parameters: dict[str, Any], *, auto_approve: bool = False
     except UnicodeDecodeError as exc:
         raise CapabilityError("script_must_be_utf8") from exc
     timeout = parameters["timeout_seconds"]
-    if type(timeout) is not int or not 1 <= timeout <= 120:
+    if type(timeout) is not int or not 1 <= timeout <= 600:
         raise CapabilityError("invalid_timeout")
     if not script.strip():
         raise CapabilityError("empty_script")
