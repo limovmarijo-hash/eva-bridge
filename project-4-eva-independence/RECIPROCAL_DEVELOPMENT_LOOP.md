@@ -96,13 +96,13 @@ Until these checks pass, the correct status is **completion event reaches the pr
 
 ## Independent response receipt assessment
 
-A pure evidence gate is being added on the isolated draft PR #11. It must consume the producer's exact receipt schema and require all of the following before classifying a round trip as verified:
+The pure evidence gate is implemented and integrated into the activation consumer on isolated draft PR #11. It must consume the producer's exact receipt schema and require all of the following before classifying a round trip as verified:
 
 1. A valid completed event with a bounded validity window.
 2. A receipt with the exact version-1 `response_received` schema (not `submitted_attempted` or `failed`).
 3. Matching event ID and the exact canonical activation UUID supplied independently from the trusted local claim (never copied from the receipt).
 4. Valid timezone-aware receipt timestamps ordered within the event validity window.
-5. The event-specific marker and both activation begin/end correlation markers in the captured response.
+5. The PowerShell UI adapter confirms the activation begin/end correlation markers; the captured response body retains the event-specific marker.
 6. Exact equality between the supplied response and receipt response text, a 30,000-character upper bound, and a matching SHA-256 digest.
 
 The digest is an integrity check, not an authenticity mechanism. A caller must obtain the receipt from the authenticated private relay / trusted consumer path; this validator does not protect against a compromised relay account or host and does not verify a digital signature.
