@@ -86,7 +86,8 @@ class AutonomousTaskLoopTests(unittest.TestCase):
         second_payload = json.loads(
             selector_model.chat.call_args_list[1].args[0][1]["content"]
         )
-        self.assertEqual(second_payload["completed_tasks"][0]["objective"], "Task one")
+        self.assertIn("Improve EVA's research and self-verification.", second_payload["completed_tasks"][0]["objective"])
+        self.assertIn("Task one", second_payload["completed_tasks"][0]["objective"])
         self.assertNotIn("results", second_payload["completed_tasks"][0])
 
     def test_gpt_response_guidance_is_used_once_then_acknowledged(self):
