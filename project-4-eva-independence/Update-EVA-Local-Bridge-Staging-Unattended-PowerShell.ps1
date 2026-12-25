@@ -35,7 +35,7 @@ $Backup = Join-Path $Base "backups\unattended-powershell-$Stamp"
 $Download = Join-Path $env:TEMP "eva-bridge-update-$Stamp"
 New-Item -ItemType Directory -Force -Path $Backup,$Download | Out-Null
 
-$WasRunning = $Task.State -eq "Running"
+$WasRunning = $Task.State -in @("Running", "Queued")
 try {
     if ($WasRunning) {
         Stop-ScheduledTask -TaskName $TaskName
@@ -43,8 +43,8 @@ try {
         do {
             Start-Sleep -Milliseconds 250
             $Task = Get-ScheduledTask -TaskName $TaskName
-        } while ($Task.State -eq "Running" -and (Get-Date) -lt $Deadline)
-        if ($Task.State -eq "Running") { throw "Staging Bridge se nije zaustavio na vrijeme." }
+        } while ($Task.State -in @("Running", "Queued") -and (Get-Date) -lt $Deadline)
+        if ($Task.State -in @("Running", "Queued")) { throw "Staging Bridge se nije zaustavio na vrijeme." }
     }
 
     foreach ($File in $Files) {
