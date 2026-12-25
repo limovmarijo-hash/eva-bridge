@@ -66,7 +66,7 @@ The service requires Windows to be awake, signed in, and connected to the intern
 
 The new version-2 task protocol adds:
 - File installation only inside the configured Project 4 root, with UTF-8-only payloads, a 128 KiB limit, SHA-256 verification, traversal/symlink/protected-path rejection, backup, and atomic replacement.
-- PowerShell script execution with a 32 KiB limit, 1–120 second timeout, SHA-256 verification, full-script local approval dialog, bounded output, and common-secret redaction.
+- PowerShell script execution with a 32 KiB limit, 1–600 second timeout, SHA-256 verification, full-script local approval dialog, bounded output, and common-secret redaction.
 - Limited desktop operations: active-window title inspection, click, an allowlisted key press, and text entry. Every mutation requires a local approval dialog.
 
 The local dialog is fail-closed: no Tk UI, timeout, close, or denial means no action. The script runs as the logged-in Bridge user and does not request elevation by default. This is not a security sandbox; arbitrary PowerShell has the current user's permissions. Review the full script before approving. Redaction is best-effort only.
