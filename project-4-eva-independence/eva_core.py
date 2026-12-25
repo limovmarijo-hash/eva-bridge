@@ -412,13 +412,19 @@ class ModelClient:
         self.provider, self.base_url, self.model = provider, base_url.rstrip("/"), model
         self.api_key, self.timeout = api_key, timeout
 
-    def chat(self, messages):
+    def chat(self, messages, *, response_format=None):
+        if response_format not in (None, "json"):
+            raise ValueError("Unsupported model response format")
         if self.provider == "ollama":
             url = self.base_url + "/api/chat"
             payload = {"model": self.model, "messages": messages, "stream": False}
+            if response_format == "json":
+                payload["format"] = "json"
         elif self.provider == "openai-compatible":
             url = self.base_url + "/chat/completions"
             payload = {"model": self.model, "messages": messages, "stream": False}
+            if response_format == "json":
+                payload["response_format"] = {"type": "json_object"}
         else:
             raise ValueError("Provider must be ollama or openai-compatible")
         headers = {"Content-Type": "application/json"}
@@ -437,6 +443,10 @@ class ModelClient:
             return str(data["choices"][0]["message"]["content"])
         except (KeyError, IndexError, TypeError) as exc:
             raise RuntimeError("Unexpected response format from model endpoint") from exc
+
+    def chat_json(self, messages):
+        """Request a JSON-constrained model response where the provider supports it."""
+        return self.chat(messages, response_format="json")
 
 def chat_loop(args):
     store = MemoryStore(Path(args.db))
