@@ -36,9 +36,30 @@ class LocalBridgeValidationTests(unittest.TestCase):
         with self.assertRaisesRegex(BridgeError, "operation_not_allowed"):
             validate_task(self.make_task(operation="shell"))
 
-    def test_rejects_any_remote_parameters(self):
+    def test_rejects_any_remote_parameters_for_fixed_operations(self):
         with self.assertRaisesRegex(BridgeError, "parameters_not_supported"):
             validate_task(self.make_task(parameters={"command": "whoami"}))
+
+    def test_accepts_bounded_powershell_script_task(self):
+        task = validate_task(self.make_task(
+            operation="powershell_exec", parameters={"script": "Get-Date"}
+        ))
+        self.assertEqual(task["parameters"]["script"], "Get-Date")
+
+    def test_rejects_oversized_powershell_script(self):
+        from eva_local_bridge import POWERSHELL_MAX_SCRIPT_BYTES
+        with self.assertRaisesRegex(BridgeError, "powershell_script_too_large"):
+            validate_task(self.make_task(
+                operation="powershell_exec",
+                parameters={"script": "x" * (POWERSHELL_MAX_SCRIPT_BYTES + 1)},
+            ))
+
+    def test_rejects_extra_powershell_parameters(self):
+        with self.assertRaisesRegex(BridgeError, "invalid_powershell_parameters"):
+            validate_task(self.make_task(
+                operation="powershell_exec",
+                parameters={"script": "Get-Date", "timeout": 999999},
+            ))
 
     def test_rejects_extra_schema_fields(self):
         with self.assertRaisesRegex(BridgeError, "invalid_task_schema"):
@@ -110,7 +131,7 @@ class LocalBridgeValidationTests(unittest.TestCase):
             ALLOWED_OPERATIONS,
             {
                 "health_check", "powershell_diagnostics", "ollama_list",
-                "ollama_running", "run_project_tests", "compile_project",
+                "ollama_running", "run_project_tests", "compile_project", "powershell_exec",
             },
         )
 
@@ -184,6 +205,40 @@ class LocalBridgeResponseImportTests(unittest.TestCase):
 
 
 class LocalBridgeOperationTests(unittest.TestCase):
+    def test_remote_powershell_is_disabled_without_local_opt_in(self):
+        with self.assertRaisesRegex(BridgeError, "remote_powershell_disabled"):
+            run_operation("powershell_exec", Path("."), {"script": "Get-Date"})
+
+    def test_remote_powershell_runs_bounded_script_when_enabled(self):
+        from subprocess import CompletedProcess
+        from unittest.mock import patch
+        with patch("eva_local_bridge._powershell_executable", return_value="powershell.exe"), patch(
+            "eva_local_bridge._run", return_value=CompletedProcess([], 0, "safe output", "")
+        ) as mocked_run:
+            result = run_operation(
+                "powershell_exec", Path("."), {"script": "Write-Output safe"},
+                allow_remote_powershell=True,
+            )
+        self.assertEqual(result["exit_code"], 0)
+        self.assertEqual(result["output"], "safe output")
+        self.assertFalse(result["timed_out"])
+        self.assertEqual(mocked_run.call_args.kwargs["timeout"], 120)
+        self.assertIn("-File", mocked_run.call_args.args[0])
+
+    def test_remote_powershell_output_is_capped(self):
+        from subprocess import CompletedProcess
+        from unittest.mock import patch
+        from eva_local_bridge import POWERSHELL_MAX_OUTPUT_CHARS
+        with patch("eva_local_bridge._powershell_executable", return_value="powershell.exe"), patch(
+            "eva_local_bridge._run", return_value=CompletedProcess([], 0, "x" * (POWERSHELL_MAX_OUTPUT_CHARS + 100), "")
+        ):
+            result = run_operation(
+                "powershell_exec", Path("."), {"script": "Write-Output x"},
+                allow_remote_powershell=True,
+            )
+        self.assertLessEqual(len(result["output"]), POWERSHELL_MAX_OUTPUT_CHARS + len("\\n[output truncated]"))
+        self.assertTrue(result["output"].endswith("[output truncated]"))
+
     def test_health_check_returns_only_non_sensitive_summary(self):
         with tempfile.TemporaryDirectory() as temp:
             result = run_operation("health_check", Path(temp))
