@@ -79,3 +79,8 @@ PowerShell executes as the logged-in Bridge user without requesting elevation by
 Desktop control currently supports active-window title inspection, mouse click, a small key allowlist, and Unicode text entry. It does not capture or upload screenshots.
 
 The file installer can modify files only within the configured Project 4 directory. It does not update \`%LOCALAPPDATA%\\EVA\\LocalBridge\`, replace the installed Bridge agent, change scheduled tasks, or modify other EVA automation. A separate staged upgrade path is required for those changes.
+
+
+## Isolated staging relay queues
+
+The v0.4.0 agent accepts optional request_branch and result_branch settings in its local config. Defaults remain requests and results for backward compatibility. The staging installer configures requests-v2 and results-v2; the stable v0.3.0 agent never polls those branches. Create version-2 tasks only on requests-v2 and read their matching results from results-v2.
