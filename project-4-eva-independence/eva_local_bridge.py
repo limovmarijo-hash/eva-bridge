@@ -80,7 +80,7 @@ def validate_task(raw: str) -> dict[str, Any]:
     }
     if not isinstance(task, dict) or set(task) != required:
         raise BridgeError("invalid_task_schema")
-    if type(task["schema_version"]) is not int or task["schema_version"] != 1:
+    if type(task["schema_version"]) is not int or task["schema_version"] not in {1, 2}:
         raise BridgeError("unsupported_schema_version")
     task_id = task["task_id"]
     if not isinstance(task_id, str) or not TASK_ID_RE.fullmatch(task_id):
@@ -88,6 +88,8 @@ def validate_task(raw: str) -> dict[str, Any]:
     operation = task["operation"]
     if not isinstance(operation, str) or operation not in ALLOWED_OPERATIONS:
         raise BridgeError("operation_not_allowed")
+    if operation in {"file_install", "powershell_exec", "desktop_action"} and task["schema_version"] != 2:
+        raise BridgeError("capability_requires_schema_v2")
     parameters = task["parameters"]
     if not isinstance(parameters, dict):
         raise BridgeError("parameters_not_supported")
