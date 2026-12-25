@@ -297,22 +297,32 @@ def run_operation(
 
 
 class Relay:
-    def __init__(self, path: Path, remote: str):
+    def __init__(
+        self, path: Path, remote: str,
+        request_branch: str = "requests", result_branch: str = "results",
+    ):
         self.path = path
         self.remote = remote
+        branch_re = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,100}$")
+        if not branch_re.fullmatch(request_branch) or not branch_re.fullmatch(result_branch):
+            raise BridgeError("invalid_relay_branch")
+        if ".." in request_branch or ".." in result_branch:
+            raise BridgeError("invalid_relay_branch")
+        self.request_branch = request_branch
+        self.result_branch = result_branch
         if not (path / ".git").is_dir():
             raise BridgeError("relay_repository_not_initialized")
 
     def refresh(self) -> None:
         git(self.path, "fetch", "--no-tags", self.remote,
-            "+refs/heads/requests:refs/remotes/origin/requests")
+            f"+refs/heads/{self.request_branch}:refs/remotes/origin/{self.request_branch}")
         git(self.path, "fetch", "--no-tags", self.remote,
-            "+refs/heads/results:refs/remotes/origin/results")
-        git(self.path, "switch", "results")
-        git(self.path, "pull", "--ff-only", self.remote, "results")
+            f"+refs/heads/{self.result_branch}:refs/remotes/origin/{self.result_branch}")
+        git(self.path, "switch", self.result_branch)
+        git(self.path, "pull", "--ff-only", self.remote, self.result_branch)
 
     def task_paths(self) -> list[str]:
-        listing = git(self.path, "ls-tree", "-r", "--name-only", "origin/requests")
+        listing = git(self.path, "ls-tree", "-r", "--name-only", "origin/{self.request_branch}")
         return sorted(
             item for item in listing.splitlines()
             if re.fullmatch(r"tasks/[a-f0-9]{32}\.json", item)
@@ -321,25 +331,25 @@ class Relay:
     def result_exists(self, task_id: str) -> bool:
         completed = _run(
             ["git", "-C", str(self.path), "cat-file", "-e",
-             f"origin/results:results/{task_id}.json"],
+             f"origin/{self.result_branch}:results/{task_id}.json"],
             timeout=20,
         )
         return completed.returncode == 0
 
     def read_task(self, path: str) -> str:
-        return git(self.path, "show", f"origin/requests:{path}")
+        return git(self.path, "show", f"origin/{self.request_branch}:{path}")
 
     def publish_handoff_event(self, event: dict[str, Any]) -> None:
         event_id = event["event_id"]
         relative = f"events/{event_id}.json"
         existing = _run(
             ["git", "-C", str(self.path), "cat-file", "-e",
-             f"origin/results:{relative}"],
+             f"origin/{self.result_branch}:{relative}"],
             timeout=20,
         )
         if existing.returncode == 0:
             try:
-                remote_event = json.loads(git(self.path, "show", f"origin/results:{relative}"))
+                remote_event = json.loads(git(self.path, "show", f"origin/{self.result_branch}:{relative}"))
             except (BridgeError, json.JSONDecodeError):
                 raise BridgeError("existing_handoff_invalid") from None
             if remote_event != event:
@@ -362,10 +372,10 @@ class Relay:
         if staged.returncode == 1:
             git(self.path, "commit", "-m", f"Publish EVA development handoff {event_id}")
         try:
-            git(self.path, "push", self.remote, "results")
+            git(self.path, "push", self.remote, self.result_branch)
         except BridgeError:
-            git(self.path, "pull", "--rebase", self.remote, "results")
-            git(self.path, "push", self.remote, "results")
+            git(self.path, "pull", "--rebase", self.remote, self.result_branch)
+            git(self.path, "push", self.remote, self.result_branch)
 
     def flush_handoff_outbox(self, outbox: Path) -> int:
         if not outbox.is_dir():
@@ -390,7 +400,7 @@ class Relay:
 
     def import_gpt_responses(self, inbox: Path) -> int:
         """Import only correlated, hash-verified GPT responses into EVA's local inbox."""
-        listing = git(self.path, "ls-tree", "-r", "--name-only", "origin/results")
+        listing = git(self.path, "ls-tree", "-r", "--name-only", "origin/{self.result_branch}")
         names = set(listing.splitlines())
         response_paths = sorted(
             name for name in names
@@ -405,7 +415,7 @@ class Relay:
             if target.exists() or (inbox / "processed" / target.name).exists():
                 continue
             try:
-                receipt = json.loads(git(self.path, "show", f"origin/results:{relative}"))
+                receipt = json.loads(git(self.path, "show", f"origin/{self.result_branch}:{relative}"))
                 required = {
                     "schema_version", "event_id", "correlation_id", "status",
                     "recorded_at", "response_received_at", "response_sha256", "response_text",
@@ -467,10 +477,10 @@ class Relay:
         git(self.path, "add", "--", f"results/{task_id}.json")
         git(self.path, "commit", "-m", f"Record local bridge result {task_id}")
         try:
-            git(self.path, "push", self.remote, "results")
+            git(self.path, "push", self.remote, self.result_branch)
         except BridgeError:
-            git(self.path, "pull", "--rebase", self.remote, "results")
-            git(self.path, "push", self.remote, "results")
+            git(self.path, "pull", "--rebase", self.remote, self.result_branch)
+            git(self.path, "push", self.remote, self.result_branch)
 
 
 def acquire_lock(path: Path):
@@ -511,7 +521,11 @@ def main(argv: list[str] | None = None) -> int:
     logger = logging.getLogger("eva_local_bridge")
     lock_path = Path(config["lock_path"]).resolve()
     lock_fd = acquire_lock(lock_path)
-    relay = Relay(relay_path, remote)
+    relay = Relay(
+        relay_path, remote,
+        config.get("request_branch", "requests"),
+        config.get("result_branch", "results"),
+    )
     handoff_outbox = Path(config.get("handoff_outbox", Path.home() / ".eva" / "project4-handoff-outbox")).expanduser().resolve()
     gpt_response_inbox = Path(config.get("gpt_response_inbox", Path.home() / ".eva" / "project4-gpt-response-inbox")).expanduser().resolve()
     logger.info("bridge_started version=%s", BRIDGE_VERSION)
