@@ -100,7 +100,7 @@ A pure evidence gate is being added on the isolated draft PR #11. It must consum
 
 1. A valid completed event with a bounded validity window.
 2. A receipt with the exact version-1 `response_received` schema (not `submitted_attempted` or `failed`).
-3. Matching event ID and the exact expected canonical activation UUID.
+3. Matching event ID and the exact canonical activation UUID supplied independently from the trusted local claim (never copied from the receipt).
 4. Valid timezone-aware receipt timestamps ordered within the event validity window.
 5. The event-specific marker and both activation begin/end correlation markers in the captured response.
 6. Exact equality between the supplied response and receipt response text, a 30,000-character upper bound, and a matching SHA-256 digest.
