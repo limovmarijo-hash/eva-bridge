@@ -252,7 +252,7 @@ class MemoryStoreTests(unittest.TestCase):
 
 class ModelClientTests(unittest.TestCase):
     def test_ollama_response_adapter(self):
-        payload = {"message": {"content": "Pozdrav iz lokalnog modela"}}
+        payload = {"message": {"content": '{"objective": null}'}}
         response = io.BytesIO(json.dumps(payload).encode("utf-8"))
         with patch("eva_core.urllib.request.urlopen", return_value=response):
             client = ModelClient("ollama", "http://localhost:11434", "test-model")
@@ -261,7 +261,7 @@ class ModelClientTests(unittest.TestCase):
 
     def test_ollama_json_mode_requests_constrained_json(self):
         captured = {}
-        payload = {"message": {"content": "{\\"objective\\": null}"}}
+        payload = {"message": {"content": '{"objective": null}'}}
         def fake_urlopen(request, timeout):
             captured["payload"] = json.loads(request.data.decode("utf-8"))
             return io.BytesIO(json.dumps(payload).encode("utf-8"))
