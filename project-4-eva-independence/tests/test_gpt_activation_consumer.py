@@ -11,14 +11,44 @@ from gpt_activation_consumer import ActivationConsumer, EVENT_RE, build_activati
 
 class ActivationConsumerTests(unittest.TestCase):
     def test_configure_logging_persists_consumer_status(self):
+        import logging
+
         with tempfile.TemporaryDirectory() as temp:
             log_file = configure_logging(Path(temp) / "consumer.log")
-            import logging
-            logging.getLogger("gpt_activation_consumer").info("activation_consumer status=response_received")
-            for handler in logging.getLogger().handlers:
-                handler.flush()
-            self.assertTrue(log_file.is_file())
-            self.assertIn("activation_consumer status=response_received", log_file.read_text(encoding="utf-8"))
+            root_logger = logging.getLogger()
+            try:
+                logging.getLogger("gpt_activation_consumer").info(
+                    "activation_consumer status=response_received"
+                )
+                file_handlers = [
+                    handler for handler in root_logger.handlers
+                    if isinstance(handler, logging.FileHandler)
+                    and Path(handler.baseFilename) == log_file
+                ]
+                self.assertEqual(len(file_handlers), 1)
+                for handler in file_handlers:
+                    handler.flush()
+                self.assertTrue(log_file.is_file())
+                self.assertIn(
+                    "activation_consumer status=response_received",
+                    log_file.read_text(encoding="utf-8"),
+                )
+            finally:
+                # The consumer keeps this handler open for its process lifetime.
+                # The test owns the temporary file, so it must close the handler
+                # before TemporaryDirectory attempts to remove the directory.
+                for handler in tuple(root_logger.handlers):
+                    if (
+                        isinstance(handler, logging.FileHandler)
+                        and Path(handler.baseFilename) == log_file
+                    ):
+                        root_logger.removeHandler(handler)
+                        handler.flush()
+                        handler.close()
+
+            # Explicitly prove that Windows can delete the log after cleanup.
+            log_file.unlink()
+            self.assertFalse(log_file.exists())
 
     def event(self):
         return build_handoff_event({
