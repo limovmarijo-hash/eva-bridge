@@ -111,6 +111,7 @@ Write-Output 'EVA_GPT_HANDOFF_SUBMITTED'
 
 $BeginMarker = "EVA_GPT_RESPONSE_BEGIN:$CorrelationId"
 $EndMarker = "EVA_GPT_RESPONSE_END:$CorrelationId"
+$PromptSentinel = "EVA_GPT_PROMPT_SENTINEL:$CorrelationId"
 $Deadline = [DateTime]::UtcNow.AddSeconds($WaitTimeoutSeconds)
 $CapturedResponse = $null
 
@@ -146,13 +147,20 @@ function Get-ChatGPTDocumentText {
 
 function Get-CorrelatedAssistantResponse {
   param([string]$PageText)
-  # The first marker pair is present in the submitted user prompt itself.
-  # Only accept a second begin marker, which must belong to the assistant reply.
-  $PromptBeginAt = $PageText.IndexOf($BeginMarker, [StringComparison]::Ordinal)
-  if ($PromptBeginAt -lt 0) { return $null }
-  $AssistantBeginAt = $PageText.IndexOf(
-    $BeginMarker, $PromptBeginAt + $BeginMarker.Length, [StringComparison]::Ordinal
-  )
+  # If UI Automation exposes the submitted prompt, skip its marker pair.
+  # If it does not, the first visible begin marker belongs to the assistant.
+  $PromptSentinelAt = $PageText.IndexOf($PromptSentinel, [StringComparison]::Ordinal)
+  if ($PromptSentinelAt -ge 0) {
+    $PromptBeginAt = $PageText.IndexOf(
+      $BeginMarker, $PromptSentinelAt + $PromptSentinel.Length, [StringComparison]::Ordinal
+    )
+    if ($PromptBeginAt -lt 0) { return $null }
+    $AssistantBeginAt = $PageText.IndexOf(
+      $BeginMarker, $PromptBeginAt + $BeginMarker.Length, [StringComparison]::Ordinal
+    )
+  } else {
+    $AssistantBeginAt = $PageText.IndexOf($BeginMarker, [StringComparison]::Ordinal)
+  }
   if ($AssistantBeginAt -lt 0) { return $null }
   $AssistantEndAt = $PageText.IndexOf(
     $EndMarker, $AssistantBeginAt + $BeginMarker.Length, [StringComparison]::Ordinal
