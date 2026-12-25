@@ -6,7 +6,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$SourceCommit = '90c6e793750121ea389e138fa69056d0d93e532e'
+$SourceCommit = '740ed5010790c42c829f586c2ab3cad93b5514d3'
 $Repo = 'limovmarijo-hash/eva-bridge'
 $RawBase = "https://raw.githubusercontent.com/$Repo/$SourceCommit"
 $TaskName = 'EVA - GPT Handoff Consumer'
@@ -102,7 +102,7 @@ $Files = @(
     [pscustomobject]@{
         Relative = 'project-4-eva-independence/tests/test_gpt_activation_consumer.py'
         Destination = Join-Path $Project4Root 'tests\test_gpt_activation_consumer.py'
-        Blob = '0a3c54fa6cc8d6659a5e4581043404f7ee95bbba'
+        Blob = 'de56d07a7890f308157f3f9c924212d2be4dd756'
         Name = 'test_gpt_activation_consumer.py'
     },
     [pscustomobject]@{
