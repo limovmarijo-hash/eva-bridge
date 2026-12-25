@@ -106,6 +106,21 @@ class AutonomousTaskLoopTests(unittest.TestCase):
         self.assertEqual(consumed, [True])
         self.assertEqual(backlog.gpt_responses, [])
 
+    def test_model_backlog_accepts_bare_json_null(self):
+        model = Mock()
+        model.chat.return_value = "null"
+        backlog = ModelObjectiveBacklog(model, "A mission")
+        self.assertIsNone(backlog())
+
+    def test_model_backlog_prefers_json_constrained_chat(self):
+        class JsonModel:
+            def chat(self, messages):
+                raise AssertionError("plain chat should not be used for JSON selection")
+            def chat_json(self, messages):
+                return json.dumps({"objective": "Run a bounded validation"})
+        backlog = ModelObjectiveBacklog(JsonModel(), "A mission")
+        self.assertEqual(backlog(), "Run a bounded validation")
+
     def test_model_backlog_rejects_malformed_or_unsafe_shape(self):
         model = Mock()
         model.chat.return_value = json.dumps({"objective": " ", "shell": "whoami"})
