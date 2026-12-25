@@ -20,7 +20,7 @@ class CapabilityPathTests(unittest.TestCase):
     def test_rejects_traversal_and_absolute_paths(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            for value in ("../outside.txt", "src/../../outside.txt", "C:/Windows/win.ini", "/tmp/file"):
+            for value in ("../outside.txt", "src/../../outside.txt", "C:/Windows/win.ini", "/tmp/file", "src:evil.py"):
                 with self.subTest(value=value), self.assertRaises(CapabilityError):
                     _safe_target(root, value)
 
@@ -100,6 +100,33 @@ class CapabilityApprovalTests(unittest.TestCase):
         with patch("bridge_capabilities.request_local_approval", return_value=False):
             with self.assertRaisesRegex(CapabilityError, "local_approval_denied"):
                 execute_powershell(params)
+
+
+    def test_powershell_rejects_secret_bearing_script_before_prompt(self):
+        script = b"Write-Output 'password=example-secret'"
+        params = {
+            "script_base64": base64.b64encode(script).decode(),
+            "sha256": hashlib.sha256(script).hexdigest(),
+            "timeout_seconds": 10,
+        }
+        with patch("bridge_capabilities.request_local_approval") as approval:
+            with self.assertRaisesRegex(CapabilityError, "sensitive_script_content"):
+                execute_powershell(params)
+            approval.assert_not_called()
+
+    def test_file_install_rejects_secret_bearing_content(self):
+        data = b"api_key=example-secret\n"
+        params = {
+            "relative_path": "src/config.py",
+            "content_base64": base64.b64encode(data).decode(),
+            "sha256": hashlib.sha256(data).hexdigest(),
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            with patch("bridge_capabilities.request_local_approval") as approval:
+                with self.assertRaisesRegex(CapabilityError, "sensitive_file_content"):
+                    install_file(params, Path(temp))
+                approval.assert_not_called()
+            self.assertFalse((Path(temp) / "src" / "config.py").exists())
 
     def test_desktop_action_rejects_unknown_action(self):
         with self.assertRaisesRegex(CapabilityError, "desktop_action_not_allowed"):
