@@ -62,7 +62,7 @@ class StagingInstallerIntegrityTests(unittest.TestCase):
         )
         self.assertIsNotNone(match)
         data = (repo_root / "Start-Eva-HandoffActivation.ps1").read_bytes()
-        blob = b"blob " + str(len(data)).encode("ascii") + b"\\0" + data
+        blob = b"blob " + str(len(data)).encode("ascii") + b"\0" + data
         self.assertEqual(hashlib.sha1(blob).hexdigest(), match.group(1))
         launcher = data.decode("utf-8")
         self.assertIn("Get-CorrelatedResponseText", launcher)
