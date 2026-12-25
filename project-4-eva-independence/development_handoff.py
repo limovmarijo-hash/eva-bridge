@@ -65,7 +65,13 @@ def build_handoff_event(task: dict[str, Any], *, now: dt.datetime | None = None)
 
 
 def enqueue_handoff(task: dict[str, Any], outbox: Path, *, now: dt.datetime | None = None) -> str:
-    event = build_handoff_event(task, now=now)
+    if not isinstance(task, dict):
+        raise HandoffError("invalid_task_metadata")
+    # The autonomous loop supplies tool results and other runtime fields.
+    # Copy only the approved metadata so private tool output never crosses
+    # the handoff boundary; build_handoff_event remains strict.
+    metadata = {field: task[field] for field in ALLOWED_TASK_FIELDS if field in task}
+    event = build_handoff_event(metadata, now=now)
     outbox = Path(outbox).expanduser()
     outbox.mkdir(parents=True, exist_ok=True)
     target = outbox / (event["event_id"] + ".json")
