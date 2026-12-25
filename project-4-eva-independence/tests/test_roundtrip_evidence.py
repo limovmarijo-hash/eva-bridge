@@ -10,8 +10,10 @@ class RoundtripEvidenceTests(unittest.TestCase):
 
     def setUp(self):
         self.event = {
+            "schema_version": 1,
             "event_id": self.EVENT_ID,
             "event_type": "eva.task.completed",
+            "source": {"project": "Project 4", "component": "autonomous_loop"},
             "created_at": "2026-12-25T08:36:00Z",
             "expires_at": "2026-12-25T10:36:00Z",
             "task": {"status": "completed"},
@@ -46,6 +48,26 @@ class RoundtripEvidenceTests(unittest.TestCase):
 
     def test_completed_event_without_receipt_is_not_proof(self):
         self.assertEqual(self.assess(receipt=None), (False, "receipt_missing"))
+
+    def test_event_schema_version_is_strict(self):
+        event = dict(self.event, schema_version=True)
+        self.assertEqual(self.assess(event=event), (False, "invalid_event_schema"))
+
+    def test_event_must_belong_to_project_four(self):
+        event = dict(self.event, source={"project": "Project 2", "component": "autonomous_loop"})
+        self.assertEqual(self.assess(event=event), (False, "wrong_event_source"))
+
+    def test_missing_response_text_is_rejected(self):
+        self.assertEqual(
+            assess_roundtrip_evidence(self.event, self.receipt, None, self.CORRELATION_ID),
+            (False, "response_missing"),
+        )
+
+    def test_noncanonical_expected_uuid_is_rejected(self):
+        self.assertEqual(
+            self.assess(correlation=self.CORRELATION_ID.upper()),
+            (False, "invalid_expected_correlation_id"),
+        )
 
     def test_submitted_attempt_is_not_response_received(self):
         receipt = dict(self.receipt, status="submitted_attempted")
