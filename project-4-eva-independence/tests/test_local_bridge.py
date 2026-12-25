@@ -203,8 +203,14 @@ class RelayGitIdentityTests(unittest.TestCase):
             with patch("eva_local_bridge.git") as mocked_git:
                 with patch("eva_local_bridge.git_commit") as mocked_commit:
                     relay.publish_result("a" * 32, {"status": "success"})
-            mocked_git.assert_called_once_with(
-                root, "add", "--", f"results/{'a' * 32}.json"
+            self.assertEqual(len(mocked_git.call_args_list), 2)
+            self.assertEqual(
+                mocked_git.call_args_list[0].args,
+                (root, "add", "--", f"results/{'a' * 32}.json"),
+            )
+            self.assertEqual(
+                mocked_git.call_args_list[1].args,
+                (root, "push", "origin", "results-v2"),
             )
             mocked_commit.assert_called_once_with(
                 root, f"Record local bridge result {'a' * 32}"
