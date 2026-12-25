@@ -199,6 +199,17 @@ def git(repo: Path, *args: str, timeout: int = 90) -> str:
     return completed.stdout.strip()
 
 
+def git_commit(repo: Path, message: str, *, timeout: int = 90) -> str:
+    """Commit without depending on machine-wide Git identity settings."""
+    return git(
+        repo,
+        "-c", "user.name=EVA Local Bridge",
+        "-c", "user.email=eva-local-bridge@localhost",
+        "commit", "-m", message,
+        timeout=timeout,
+    )
+
+
 def _powershell_executable() -> str:
     for candidate in ("pwsh.exe", "powershell.exe", "pwsh", "powershell"):
         found = shutil.which(candidate)
@@ -370,7 +381,7 @@ class Relay:
         if staged.returncode not in (0, 1):
             raise BridgeError("handoff_stage_check_failed")
         if staged.returncode == 1:
-            git(self.path, "commit", "-m", f"Publish EVA development handoff {event_id}")
+            git_commit(self.path, f"Publish EVA development handoff {event_id}")
         try:
             git(self.path, "push", self.remote, self.result_branch)
         except BridgeError:
@@ -475,7 +486,7 @@ class Relay:
         temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         os.replace(temporary, target)
         git(self.path, "add", "--", f"results/{task_id}.json")
-        git(self.path, "commit", "-m", f"Record local bridge result {task_id}")
+        git_commit(self.path, f"Record local bridge result {task_id}")
         try:
             git(self.path, "push", self.remote, self.result_branch)
         except BridgeError:

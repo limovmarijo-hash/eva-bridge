@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$ProjectRoot = "",
-    [string]$RelayRepository = "",
+    [string]$RelayRepository = "limovmarijo-hash/eva-local-bridge",
     [int]$PollSeconds = 20,
     [switch]$NoAutostart
 )
@@ -25,32 +25,53 @@ if (-not (Test-Path -LiteralPath (Join-Path $ProjectRoot "tests") -PathType Cont
 
 $PythonCommand = Get-Command python.exe -ErrorAction SilentlyContinue
 $GitCommand = Get-Command git.exe -ErrorAction SilentlyContinue
-$GhCommand = Get-Command gh.exe -ErrorAction SilentlyContinue
-if (-not $PythonCommand -or -not $GitCommand -or -not $GhCommand) {
-    throw "Potrebni su python.exe, git.exe i gh.exe. Stabilni Bridge nije promijenjen."
+if (-not $PythonCommand -or -not $GitCommand) {
+    throw "Potrebni su python.exe i git.exe. Stabilni Bridge nije promijenjen."
 }
 $Python = $PythonCommand.Source
 $Git = $GitCommand.Source
-$Gh = $GhCommand.Source
 
-& $Gh auth status
-if ($LASTEXITCODE -ne 0) { throw "GitHub CLI nije autentificiran. Stabilni Bridge nije promijenjen." }
-
-if ([string]::IsNullOrWhiteSpace($RelayRepository)) {
-    $Owner = (& $Gh api user --jq .login).Trim()
-    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($Owner)) {
-        throw "Ne mogu odrediti GitHub korisnika."
-    }
-    $RelayRepository = "$Owner/eva-local-bridge"
-}
 if ($RelayRepository -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') {
     throw "RelayRepository mora biti u obliku vlasnik/naziv."
 }
-$RepoJson = & $Gh repo view $RelayRepository --json name,visibility
-if ($LASTEXITCODE -ne 0) { throw "Ne mogu provjeriti privatni relay repozitorij." }
-$RepoInfo = $RepoJson | ConvertFrom-Json
-if ($RepoInfo.visibility -ne "private") {
-    throw "Sigurnosno zaustavljanje: relay repozitorij mora biti PRIVATE."
+
+# Verify the authenticated Git credential against GitHub's repository API.
+# The token remains in memory and is never written to disk or printed.
+$CredentialInput = @"
+protocol=https
+host=github.com
+
+"@
+$CredentialLines = $CredentialInput | & $Git credential fill
+if ($LASTEXITCODE -ne 0) {
+    throw "Git credential helper nije vratio GitHub vjerodajnicu. Stabilni Bridge nije promijenjen."
+}
+$TokenLine = $CredentialLines | Where-Object { $_ -like "password=*" } | Select-Object -First 1
+if (-not $TokenLine) {
+    throw "GitHub vjerodajnica nema password/token polje. Stabilni Bridge nije promijenjen."
+}
+$GitHubToken = $TokenLine.Substring(9)
+$CredentialLines = $null
+$TokenLine = $null
+if ([string]::IsNullOrWhiteSpace($GitHubToken)) {
+    throw "GitHub token je prazan. Stabilni Bridge nije promijenjen."
+}
+$Headers = @{
+    Authorization = "Bearer $GitHubToken"
+    Accept = "application/vnd.github+json"
+    "X-GitHub-Api-Version" = "2022-11-28"
+}
+try {
+    $RepoInfo = Invoke-RestMethod -Method Get -Uri "https://api.github.com/repos/$RelayRepository" -Headers $Headers
+} catch {
+    $GitHubToken = $null
+    $Headers = $null
+    throw "GitHub API nije potvrdio pristup relay repozitoriju. Provjeri git credential helper; stabilni Bridge nije promijenjen."
+}
+$GitHubToken = $null
+$Headers = $null
+if ($RepoInfo.private -ne $true -or $RepoInfo.full_name -ine $RelayRepository) {
+    throw "Sigurnosno zaustavljanje: relay repozitorij nije potvrden kao privatni."
 }
 
 $Base = Join-Path $env:LOCALAPPDATA "EVA\LocalBridge-Staging"
@@ -59,7 +80,7 @@ if (Test-Path -LiteralPath $Base) {
 }
 $TaskName = "EVA Local Bridge (Staging)"
 if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
-    throw "Zakazani zadatak '$TaskName' već postoji. Skripta ga neće mijenjati."
+    throw ("Zakazani zadatak '{0}' već postoji. Skripta ga neće mijenjati." -f $TaskName)
 }
 
 $CreatedBase = $false
@@ -72,9 +93,9 @@ try {
     New-Item -ItemType Directory -Force -Path $Logs | Out-Null
 
 # Download the two reviewed source files from an immutable development commit.
-$SourceCommit = "b842ab6ebd0198bb6248140f1aa5995807d12b43"
+$SourceCommit = "9160cb1d76b75e63551024471b8ea0c9417b7d10"
 $SourceFiles = @(
-    @{ Name = "eva_local_bridge.py"; BlobSha = "b6e632aafd609aa989e437d2486be93bb1e19ac8" },
+    @{ Name = "eva_local_bridge.py"; BlobSha = "70351d93d730579558b41592bb8cc3b3d5787dcc" },
     @{ Name = "bridge_capabilities.py"; BlobSha = "694ef275c784488c0b8e801e409a7de510352f30" }
 )
 foreach ($item in $SourceFiles) {
@@ -152,7 +173,7 @@ $Config | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $ConfigPath -Encodi
     $Pythonw = Join-Path (Split-Path $Python -Parent) "pythonw.exe"
 if (-not (Test-Path -LiteralPath $Pythonw)) { $Pythonw = $Python }
 $AgentPath = Join-Path $Base "eva_local_bridge.py"
-$Arguments = '"' + $AgentPath + '" --config "' + $ConfigPath + '"'
+$Arguments = '"{0}" --config "{1}"' -f $AgentPath, $ConfigPath
 $Action = New-ScheduledTaskAction -Execute $Pythonw -Argument $Arguments
 $Trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
 $Principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
