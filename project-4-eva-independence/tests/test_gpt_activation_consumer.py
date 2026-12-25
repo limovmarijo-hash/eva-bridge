@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from development_handoff import build_handoff_event
+from eva_local_bridge import BridgeError
 from gpt_activation_consumer import ActivationConsumer, EVENT_RE, build_activation_prompt, configure_logging
 
 
@@ -100,7 +101,7 @@ class ActivationConsumerTests(unittest.TestCase):
             script.write_text("# test double", encoding="utf-8")
             for value in ("-bad", "../results", "results..v2", "results.lock", "bad//name"):
                 with self.subTest(branch=value):
-                    with self.assertRaises(Exception):
+                    with self.assertRaises(BridgeError):
                         ActivationConsumer(
                             relay_repo=relay, state_file=root / "state.json",
                             prompt_file=root / "prompt.txt", activation_script=script,
