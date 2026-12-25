@@ -53,5 +53,14 @@ class StagingInstallerIntegrityTests(unittest.TestCase):
                 self.assertEqual(hashlib.sha1(blob).hexdigest(), match.group(1))
 
 
+    def test_bridge_staging_installer_uses_git_credentials_without_gh_cli(self):
+        installer = (Path(__file__).resolve().parents[1] / "Install-EVA-Local-Bridge-Staging.ps1").read_text(encoding="utf-8")
+        self.assertIn('git credential fill', installer)
+        self.assertIn('$RepoInfo.private -ne $true', installer)
+        self.assertIn('limovmarijo-hash/eva-local-bridge', installer)
+        self.assertNotIn('gh.exe', installer)
+        self.assertNotIn('$GhCommand', installer)
+
+
 if __name__ == "__main__":
     unittest.main()
