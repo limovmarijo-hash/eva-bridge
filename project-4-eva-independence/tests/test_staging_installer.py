@@ -49,7 +49,7 @@ class StagingInstallerIntegrityTests(unittest.TestCase):
                 )
                 self.assertIsNotNone(match)
                 data = (repo_root / "project-4-eva-independence" / filename).read_bytes()
-                blob = b"blob " + str(len(data)).encode("ascii") + b"\\0" + data
+                blob = b"blob " + str(len(data)).encode("ascii") + b"\0" + data
                 self.assertEqual(hashlib.sha1(blob).hexdigest(), match.group(1))
 
 
