@@ -95,7 +95,7 @@ try {
 # Download the two reviewed source files from an immutable development commit.
 $SourceCommit = "b842ab6ebd0198bb6248140f1aa5995807d12b43"
 $SourceFiles = @(
-    @{ Name = "eva_local_bridge.py"; BlobSha = "b6e632aafd609aa989e437d2486be93bb1e19ac8" },
+    @{ Name = "eva_local_bridge.py"; BlobSha = "70351d93d730579558b41592bb8cc3b3d5787dcc" },
     @{ Name = "bridge_capabilities.py"; BlobSha = "694ef275c784488c0b8e801e409a7de510352f30" }
 )
 foreach ($item in $SourceFiles) {
