@@ -71,16 +71,16 @@ class ActivationConsumerTests(unittest.TestCase):
                     "schema_version": 1,
                     "correlation_id": correlation,
                     "captured_at": dt.datetime.now(dt.timezone.utc).isoformat(),
-                    "response_text": "Verified test response",
+                    "response_text": "EVA_ROUNDTRIP_OK_" + event["event_id"] + "\nVerified test response",
                 }), encoding="utf-8")
                 return "EVA_GPT_HANDOFF_SUBMITTED\\nEVA_GPT_HANDOFF_RESPONSE_RECEIVED"
 
             with patch("gpt_activation_consumer._run", side_effect=fake_activation):
                 self.assertEqual(consumer.process_one(), "response_received")
             self.assertEqual(state["events"][event["event_id"]]["status"], "response_received")
-            self.assertEqual(state["events"][event["event_id"]]["response_text"], "Verified test response")
+            self.assertEqual(state["events"][event["event_id"]]["response_text"], "EVA_ROUNDTRIP_OK_" + event["event_id"] + "\nVerified test response")
             self.assertEqual(receipts[0]["status"], "response_received")
-            self.assertEqual(receipts[0]["response_text"], "Verified test response")
+            self.assertEqual(receipts[0]["response_text"], "EVA_ROUNDTRIP_OK_" + event["event_id"] + "\nVerified test response")
             self.assertTrue((root / "prompt.txt").exists())
 
     def test_response_with_wrong_correlation_is_not_accepted(self):
