@@ -118,6 +118,6 @@ The bridge remains deliberately limited to diagnostics and verification. It is n
 
 ## Independent GPT response evidence gate
 
-The isolated draft PR #11 adds a pure validator for the existing activation receipt schema. It requires a completed event, an exact `response_received` receipt, the expected activation UUID, event and activation markers, bounded response text, valid timestamps, exact response-text equality, and a matching SHA-256 digest. Its adversarial tests use synthetic identifiers only.
+The isolated draft PR #11 adds a pure validator for the existing activation receipt schema. It requires a completed event, an exact `response_received` receipt, an activation UUID supplied independently from the trusted local claim, event and activation markers, bounded response text, valid timestamps, exact response-text equality, and a matching SHA-256 digest. Its adversarial tests use synthetic identifiers only.
 
 SHA-256 detects content mismatch but does not authenticate receipt origin. The caller must obtain receipts through the authenticated private relay / trusted consumer path. The validator is not a signature verifier and does not by itself make the reciprocal loop operational. The end-to-end Lenovo activation and receipt import remain separately unverified.
