@@ -71,6 +71,9 @@ def enqueue_handoff(task: dict[str, Any], outbox: Path, *, now: dt.datetime | No
     # Copy only the approved metadata so private tool output never crosses
     # the handoff boundary; build_handoff_event remains strict.
     metadata = {field: task[field] for field in ALLOWED_TASK_FIELDS if field in task}
+    objective = metadata.get("objective")
+    if isinstance(objective, str) and len(objective) > 500:
+        metadata["objective"] = objective[:497].rstrip() + "..."
     event = build_handoff_event(metadata, now=now)
     outbox = Path(outbox).expanduser()
     outbox.mkdir(parents=True, exist_ok=True)
