@@ -268,5 +268,63 @@ class ActivationConsumerTests(unittest.TestCase):
             self.assertEqual(state["events"][event["event_id"]]["status"], "expired")
 
 
+    def test_configured_result_branch_is_used_for_fetch_and_event_listing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            relay.mkdir()
+            (relay / ".git").mkdir()
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+                result_branch="results-v2",
+            )
+            calls = []
+            with patch("gpt_activation_consumer._run", side_effect=lambda args, timeout=60: calls.append(args) or ""):
+                consumer._refresh()
+                consumer._event_paths()
+            flattened = [" ".join(args) for args in calls]
+            self.assertTrue(any("refs/heads/results-v2:refs/remotes/origin/results-v2" in item for item in flattened))
+            self.assertTrue(any("switch results-v2" in item for item in flattened))
+            self.assertTrue(any("pull --ff-only origin results-v2" in item for item in flattened))
+            self.assertTrue(any("ls-tree -r --name-only origin/results-v2" in item for item in flattened))
+
+    def test_configured_result_branch_is_used_for_receipt_lookup_and_push(self):
+        event = self.event()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            relay.mkdir()
+            (relay / ".git").mkdir()
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+                result_branch="results-v2",
+            )
+            import subprocess
+            run_calls = []
+            completed = [
+                subprocess.CompletedProcess(["git"], 0, "", ""),
+                subprocess.CompletedProcess(["git"], 1, "", ""),
+            ]
+            with patch("gpt_activation_consumer.subprocess.run", side_effect=completed) as run_mock:
+                with patch("gpt_activation_consumer._run", side_effect=lambda args, timeout=60: run_calls.append(args) or ""):
+                    self.assertFalse(consumer._receipt_exists(event["event_id"]))
+                    consumer._publish_receipt({
+                        "schema_version": 1,
+                        "event_id": event["event_id"],
+                        "correlation_id": "00000000-0000-4000-8000-000000000001",
+                        "status": "failed",
+                        "recorded_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+                    })
+            self.assertIn("origin/results-v2", run_mock.call_args_list[0].args[0])
+            flattened = [" ".join(args) for args in run_calls]
+            self.assertTrue(any("HEAD:results-v2" in item for item in flattened))
+
+
 if __name__ == "__main__":
     unittest.main()
