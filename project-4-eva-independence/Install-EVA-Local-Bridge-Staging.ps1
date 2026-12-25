@@ -110,7 +110,15 @@ Initialize-StagingBranch "requests-v2"
 Initialize-StagingBranch "results-v2"
 & $Git -C $RelayPath fetch origin
 if ($LASTEXITCODE -ne 0) { throw "Ne mogu osvježiti staging relay." }
-& $Git -C $RelayPath switch --track -c results-v2 origin/results-v2
+$LocalResultBranch = & $Git -C $RelayPath branch --list results-v2
+if ([string]::IsNullOrWhiteSpace(($LocalResultBranch -join ""))) {
+    & $Git -C $RelayPath switch --track -c results-v2 origin/results-v2
+} else {
+    & $Git -C $RelayPath switch results-v2
+    if ($LASTEXITCODE -eq 0) {
+        & $Git -C $RelayPath branch --set-upstream-to=origin/results-v2 results-v2
+    }
+}
 if ($LASTEXITCODE -ne 0) { throw "Ne mogu otvoriti lokalnu granu results-v2." }
 
 & $Python -m py_compile (Join-Path $Base "eva_local_bridge.py") (Join-Path $Base "bridge_capabilities.py")
