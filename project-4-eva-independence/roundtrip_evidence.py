@@ -11,7 +11,7 @@ import uuid
 from typing import Any
 
 
-_EVENT_ID = re.compile(r"[0-9a-f]{32}\\Z")
+_EVENT_ID = re.compile(r"[0-9a-f]{32}\Z")
 
 
 def assess_roundtrip_evidence(
