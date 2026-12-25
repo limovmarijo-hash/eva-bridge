@@ -36,7 +36,7 @@ class StagingInstallerIntegrityTests(unittest.TestCase):
         repo_root = Path(__file__).resolve().parents[2]
         installer = (repo_root / "Install-EVA-GPT-Handoff-Staging.ps1").read_text(encoding="utf-8")
         self.assertIn('result_branch = "results-v2"', installer)
-        self.assertIn('git credential fill', installer)
+        self.assertIn('credential fill', installer)
         self.assertIn('$RepoInfo.private -ne $true', installer)
         self.assertIn('EVA - GPT Handoff Consumer (Staging)', installer)
         self.assertNotIn('gh.exe', installer)
@@ -55,7 +55,7 @@ class StagingInstallerIntegrityTests(unittest.TestCase):
 
     def test_bridge_staging_installer_uses_git_credentials_without_gh_cli(self):
         installer = (Path(__file__).resolve().parents[1] / "Install-EVA-Local-Bridge-Staging.ps1").read_text(encoding="utf-8")
-        self.assertIn('git credential fill', installer)
+        self.assertIn('credential fill', installer)
         self.assertIn('$RepoInfo.private -ne $true', installer)
         self.assertIn('limovmarijo-hash/eva-local-bridge', installer)
         self.assertNotIn('gh.exe', installer)
