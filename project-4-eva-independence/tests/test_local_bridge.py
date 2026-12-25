@@ -154,6 +154,27 @@ class LocalBridgeValidationTests(unittest.TestCase):
         )
 
 
+
+class RelayBranchConfigurationTests(unittest.TestCase):
+    def test_refresh_uses_separate_configured_queue_branches(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            with patch("eva_local_bridge.git") as fake_git:
+                relay.refresh()
+            calls = [call.args[1:] for call in fake_git.call_args_list]
+            self.assertTrue(any("refs/heads/requests-v2:refs/remotes/origin/requests-v2" in args for args in calls))
+            self.assertTrue(any("refs/heads/results-v2:refs/remotes/origin/results-v2" in args for args in calls))
+            self.assertTrue(any(args[-1] == "results-v2" for args in calls))
+
+    def test_rejects_unsafe_relay_branch_names(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaisesRegex(BridgeError, "invalid_relay_branch"):
+                Relay(Path(temp), "origin", "../requests", "results")
+
+
 class LocalBridgeResponseImportTests(unittest.TestCase):
     def make_receipt(self, event_id):
         import hashlib
