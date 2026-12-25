@@ -101,7 +101,7 @@ def validate_task(raw: str) -> dict[str, Any]:
     return task
 
 
-def validate_handoff_event(raw: str) -> dict[str, Any]:
+def validate_handoff_event(raw: str, *, allow_expired: bool = False) -> dict[str, Any]:
     if not isinstance(raw, str) or len(raw.encode("utf-8")) > 8192:
         raise BridgeError("handoff_event_too_large")
     try:
@@ -145,7 +145,7 @@ def validate_handoff_event(raw: str) -> dict[str, Any]:
     now = utc_now()
     if created > now + dt.timedelta(minutes=5) or expires <= created or expires - created > dt.timedelta(hours=24):
         raise BridgeError("invalid_handoff_time_order")
-    if expires <= now:
+    if expires <= now and not allow_expired:
         raise BridgeError("handoff_expired")
     return event
 
