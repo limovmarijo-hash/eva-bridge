@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from development_handoff import build_handoff_event
 from gpt_activation_consumer import ActivationConsumer, EVENT_RE, build_activation_prompt, configure_logging
+from eva_local_bridge import BridgeError, validate_handoff_event
 
 
 class ActivationConsumerTests(unittest.TestCase):
@@ -198,6 +199,16 @@ class ActivationConsumerTests(unittest.TestCase):
                 self.assertEqual(consumer.process_one(), "idle")
                 read_event.assert_not_called()
             self.assertFalse((root / "prompt.txt").exists())
+
+    def test_expired_event_is_validated_then_recorded_as_expired(self):
+        event = self.event()
+        event["expires_at"] = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=1)).isoformat()
+        raw = json.dumps(event)
+        with self.assertRaises(BridgeError) as rejected:
+            validate_handoff_event(raw)
+        self.assertEqual(str(rejected.exception), "handoff_expired")
+        validated = validate_handoff_event(raw, allow_expired=True)
+        self.assertEqual(validated["event_id"], event["event_id"])
 
     def test_expired_event_is_not_activated(self):
         event = self.event()
