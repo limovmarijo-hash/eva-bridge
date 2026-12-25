@@ -8,6 +8,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $PSNativeCommandUseErrorActionPreference = $false
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 if ([string]::IsNullOrWhiteSpace($ProjectRoot)) {
     $DefaultProjectRoot = Join-Path $HOME "EVA-Automation\Project4-SlobodnaEva"
