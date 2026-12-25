@@ -92,7 +92,7 @@ $Editors = $RootElement.FindAll([System.Windows.Automation.TreeScope]::Descendan
 $Composer = $null
 for ($i = 0; $i -lt $Editors.Count; $i++) {
   $Candidate = $Editors.Item($i)
-  if ($Candidate.Current.Name -match '(?i)message|ask anything|send a message') {
+  if ($Candidate.Current.Name -match '(?i)message|ask anything|send a message|pitajte\s+chatgpt') {
     $Composer = $Candidate
     break
   }
