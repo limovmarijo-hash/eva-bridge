@@ -322,7 +322,7 @@ class Relay:
         git(self.path, "pull", "--ff-only", self.remote, self.result_branch)
 
     def task_paths(self) -> list[str]:
-        listing = git(self.path, "ls-tree", "-r", "--name-only", "origin/{self.request_branch}")
+        listing = git(self.path, "ls-tree", "-r", "--name-only", f"origin/{self.request_branch}")
         return sorted(
             item for item in listing.splitlines()
             if re.fullmatch(r"tasks/[a-f0-9]{32}\.json", item)
@@ -400,7 +400,7 @@ class Relay:
 
     def import_gpt_responses(self, inbox: Path) -> int:
         """Import only correlated, hash-verified GPT responses into EVA's local inbox."""
-        listing = git(self.path, "ls-tree", "-r", "--name-only", "origin/{self.result_branch}")
+        listing = git(self.path, "ls-tree", "-r", "--name-only", f"origin/{self.result_branch}")
         names = set(listing.splitlines())
         response_paths = sorted(
             name for name in names
