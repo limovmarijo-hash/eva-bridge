@@ -40,7 +40,7 @@ class RoutedModelClientTests(unittest.TestCase):
         ))
         registry.register(ToolSpec(
             "memory.remember", "Write stored memory", lambda args: {},
-            frozenset({"content"}), frozenset({"content"}), "memory", True,
+            frozenset({"content"}), frozenset({"content"}), "write", True,
         ))
         registry.register(ToolSpec(
             "research.search", "Search public sources", lambda args: {},
@@ -57,7 +57,7 @@ class RoutedModelClientTests(unittest.TestCase):
         ))
         registry.register(ToolSpec(
             "memory.remember", "Write stored memory", lambda args: {},
-            frozenset({"content"}), frozenset({"content"}), "memory", True,
+            frozenset({"content"}), frozenset({"content"}), "write", True,
         ))
         model = Mock()
         model.chat.return_value = json.dumps({
