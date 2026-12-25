@@ -41,6 +41,7 @@ if (-not (Test-Path $BridgeConfig -PathType Leaf) -or -not (Test-Path $Installed
 $Files = @(
     'autonomous_cli.py',
     'autonomous_loop.py',
+    'eva_agent.py',
     'development_handoff.py',
     'eva_local_bridge.py',
     'gpt_activation_consumer.py',
