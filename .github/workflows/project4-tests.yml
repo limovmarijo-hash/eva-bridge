@@ -64,52 +64,7 @@ jobs:
             $testCount = 0
             $hasTestSummary = $testText -match '(?m)^Ran\s+(\d+)\s+tests?\s+in\s+'
             if ($hasTestSummary) { $testCount = [int]$Matches[1] }
-            $hasSuccessfulSummary = $testText -match '(?m)^OK(?:[ \t]*\([^\r\n)]+\))?[ \t]*        shell: pwsh
-        run: |
-          $scripts = @(
-            "Start-Eva-HandoffActivation.ps1",
-            "Install-EVA-GPT-Activation-Consumer.ps1",
-            "Install-EVA-GPT-Handoff-Hotfix.ps1"
-          )
-          foreach ($script in $scripts) {
-            $tokens = $null
-            $errors = $null
-            [System.Management.Automation.Language.Parser]::ParseFile(
-              $script,
-              [ref]$tokens,
-              [ref]$errors
-            ) | Out-Null
-            if ($errors.Count -gt 0) {
-              $errors | ForEach-Object { Write-Error ("Line {0}, column {1}: {2}" -f $_.Extent.StartLineNumber, $_.Extent.StartColumnNumber, $_.Message) }
-              exit 1
-            }
-          }
-          Write-Host "PowerShell syntax passed"
-          ./project-4-eva-independence/tests/test_handoff_marker_guard.ps1
-      - name: Parse handoff scripts with Windows PowerShell 5.1
-        shell: powershell
-        run: |
-          $scripts = @(
-            "Start-Eva-HandoffActivation.ps1",
-            "Install-EVA-GPT-Activation-Consumer.ps1",
-            "Install-EVA-GPT-Handoff-Hotfix.ps1"
-          )
-          foreach ($script in $scripts) {
-            $tokens = $null
-            $errors = $null
-            [System.Management.Automation.Language.Parser]::ParseFile(
-              $script,
-              [ref]$tokens,
-              [ref]$errors
-            ) | Out-Null
-            if ($errors.Count -gt 0) {
-              $errors | ForEach-Object { Write-Error $_.Message }
-              exit 1
-            }
-          }
-          Write-Host "Windows PowerShell 5.1 syntax passed"
-          ./project-4-eva-independence/tests/test_handoff_marker_guard.ps1
-
+            $hasSuccessfulSummary = $testText -match '(?m)^OK(?:[ \t]*\([^\r\n)]+\))?[ \t]*$'
             if ($process.ExitCode -ne 0 -or -not $hasTestSummary -or $testCount -lt 1 -or -not $hasSuccessfulSummary) {
               Write-Host $testText
               throw "Windows Project 4 tests failed (exit=$($process.ExitCode), tests=$testCount)"
