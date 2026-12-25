@@ -53,6 +53,21 @@ class StagingInstallerIntegrityTests(unittest.TestCase):
                 self.assertEqual(hashlib.sha1(blob).hexdigest(), match.group(1))
 
 
+    def test_staging_consumer_pins_marker_guard_launcher(self):
+        repo_root = Path(__file__).resolve().parents[2]
+        installer = (repo_root / "Install-EVA-GPT-Handoff-Staging.ps1").read_text(encoding="utf-8")
+        match = re.search(
+            r'Name = "Start-Eva-HandoffActivation.ps1"; BlobSha = "([a-f0-9]{40})"',
+            installer,
+        )
+        self.assertIsNotNone(match)
+        data = (repo_root / "Start-Eva-HandoffActivation.ps1").read_bytes()
+        blob = b"blob " + str(len(data)).encode("ascii") + b"\\0" + data
+        self.assertEqual(hashlib.sha1(blob).hexdigest(), match.group(1))
+        launcher = data.decode("utf-8")
+        self.assertIn("Get-CorrelatedResponseText", launcher)
+        self.assertIn("$ResponseBeginAt", launcher)
+
     def test_bridge_staging_installer_uses_git_credentials_without_gh_cli(self):
         installer = (Path(__file__).resolve().parents[1] / "Install-EVA-Local-Bridge-Staging.ps1").read_text(encoding="utf-8")
         self.assertIn('credential fill', installer)
