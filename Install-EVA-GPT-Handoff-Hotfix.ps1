@@ -145,7 +145,7 @@ $Files += @(
 # required by the consumer. This is NOT the separately installed Local Bridge agent.
 Push-Location $Project4Root
 try {
-    & $Python -c 'from eva_local_bridge import BridgeError, validate_handoff_event; assert callable(validate_handoff_event)'
+    & $Python -c 'from eva_local_bridge import BridgeError, validate_handoff_event, Relay; assert callable(validate_handoff_event); assert callable(getattr(Relay, "import_gpt_responses", None))'
     $HelperNeedsUpdate = ($LASTEXITCODE -ne 0)
 } finally {
     Pop-Location
@@ -240,11 +240,13 @@ try {
     try {
         & $Python -c 'from eva_local_bridge import BridgeError, validate_handoff_event; from gpt_activation_consumer import ActivationConsumer; assert callable(validate_handoff_event)'
         if ($LASTEXITCODE -ne 0) { throw 'Consumer import/preflight nije prošao.' }
-        $TestOutput = & $Python -m unittest discover -s tests -p 'test_*.py' 2>&1
+        $TestOutput = & $Python -m unittest discover -s tests -p 'test_*.py' -v 2>&1
         $TestExitCode = $LASTEXITCODE
-        $TestText = ($TestOutput | Out-String)
+        $TestText = ($TestOutput | Out-String).Trim()
         if ($TestExitCode -ne 0 -or $TestText -notmatch 'OK') {
-            throw "Project 4 testovi nisu prošli. $($TestText.Trim())"
+            $TestLog = Join-Path $BackupRoot 'python-test-output.txt'
+            [System.IO.File]::WriteAllText($TestLog, $TestText, (New-Object System.Text.UTF8Encoding($false)))
+            throw "Project 4 testovi nisu prošli. Potpuni izlaz: $TestLog`n$TestText"
         }
         $TestCount = 0
         if ($TestText -match 'Ran\s+(\d+)\s+tests?') { $TestCount = [int]$Matches[1] }
