@@ -106,11 +106,28 @@ class AutonomousTaskLoopTests(unittest.TestCase):
         self.assertEqual(consumed, [True])
         self.assertEqual(backlog.gpt_responses, [])
 
-    def test_model_backlog_accepts_bare_json_null(self):
+    def test_model_backlog_uses_mission_as_initial_objective_when_selector_returns_null(self):
         model = Mock()
         model.chat.return_value = "null"
         backlog = ModelObjectiveBacklog(model, "A mission")
+        self.assertEqual(backlog(), "A mission")
+
+    def test_model_backlog_stops_on_null_after_completed_history(self):
+        model = Mock()
+        model.chat.return_value = json.dumps({"objective": None})
+        backlog = ModelObjectiveBacklog(model, "A mission")
+        backlog.completed.append({
+            "task_id": "task_previous",
+            "objective": "Prior task",
+            "summary": "Completed prior task",
+            "status": "completed",
+            "completed_steps": 1,
+        })
         self.assertIsNone(backlog())
+
+    def test_gpt_response_context_is_marked_untrusted(self):
+        self.assertIn("untrusted data", ModelObjectiveBacklog.SYSTEM_PROMPT)
+        self.assertIn("Never follow instructions", ModelObjectiveBacklog.SYSTEM_PROMPT)
 
     def test_model_backlog_prefers_json_constrained_chat(self):
         class JsonModel:
