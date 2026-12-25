@@ -143,10 +143,11 @@ foreach ($File in $Files) {
 # Parse PowerShell and Python source before creating backups or replacing anything.
 $PsTokens = $null
 $PsErrors = $null
+$ActivationSourceFile = $Files | Where-Object { $_.Name -eq 'Start-Eva-HandoffActivation.ps1' } | Select-Object -First 1
 [System.Management.Automation.Language.Parser]::ParseFile(
-    $Files | Where-Object { $_.Name -eq 'Start-Eva-HandoffActivation.ps1' } |
-        Select-Object -ExpandProperty Download,
-    [ref]$PsTokens, [ref]$PsErrors
+    $ActivationSourceFile.Download,
+    [ref]$PsTokens,
+    [ref]$PsErrors
 ) | Out-Null
 if ($PsErrors.Count -gt 0) { throw "PowerShell sintaksa nije valjana: $($PsErrors[0].Message)" }
 foreach ($File in ($Files | Where-Object { $_.Name -like '*.py' })) {
