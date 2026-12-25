@@ -32,6 +32,17 @@ class RoutedModelClientTests(unittest.TestCase):
         local.chat.assert_called_once()
         remote.chat.assert_not_called()
 
+    def test_chat_json_uses_provider_json_adapter(self):
+        class JsonClient:
+            def chat(self, messages):
+                raise AssertionError("plain chat should not be used for JSON planning")
+            def chat_json(self, messages):
+                return json.dumps({"summary": "structured", "steps": []})
+        client = JsonClient()
+        routed = RoutedModelClient([self.profile("local")], {"local": client})
+        planner = ModelTaskPlanner(routed, ToolRegistry())
+        self.assertEqual(planner.plan("Plan a safe task").summary, "structured")
+
     def test_capability_and_priority_are_applied_per_request(self):
         basic = Mock()
         specialist = Mock()
