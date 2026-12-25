@@ -99,13 +99,17 @@ def build_activation_prompt(event: dict[str, Any], correlation_id: str) -> str:
 class ActivationConsumer:
     def __init__(
         self, *, relay_repo: Path, state_file: Path, prompt_file: Path,
-        activation_script: Path, remote: str = "origin",
+        activation_script: Path, remote: str = "origin", result_branch: str = "results",
     ):
         self.relay_repo = relay_repo.resolve()
         self.state_file = state_file.resolve()
         self.prompt_file = prompt_file.resolve()
         self.activation_script = activation_script.resolve()
         self.remote = remote
+        branch_re = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,100}$")
+        if not branch_re.fullmatch(result_branch) or ".." in result_branch:
+            raise BridgeError("invalid_activation_result_branch")
+        self.result_branch = result_branch
         if not (self.relay_repo / ".git").is_dir():
             raise BridgeError("activation_relay_not_initialized")
         if not self.activation_script.is_file():
@@ -121,20 +125,20 @@ class ActivationConsumer:
 
     def _refresh(self) -> None:
         _run(["git", "-C", str(self.relay_repo), "fetch", "--no-tags", self.remote,
-              "+refs/heads/results:refs/remotes/origin/results"])
+              f"+refs/heads/{self.result_branch}:refs/remotes/origin/{self.result_branch}"])
         try:
-            _run(["git", "-C", str(self.relay_repo), "switch", "results"])
+            _run(["git", "-C", str(self.relay_repo), "switch", self.result_branch])
         except RuntimeError:
-            _run(["git", "-C", str(self.relay_repo), "switch", "-c", "results", "--track", "origin/results"])
-        _run(["git", "-C", str(self.relay_repo), "pull", "--ff-only", self.remote, "results"])
+            _run(["git", "-C", str(self.relay_repo), "switch", "-c", self.result_branch, "--track", f"origin/{self.result_branch}"])
+        _run(["git", "-C", str(self.relay_repo), "pull", "--ff-only", self.remote, self.result_branch])
 
     def _event_paths(self) -> list[str]:
-        listing = _run(["git", "-C", str(self.relay_repo), "ls-tree", "-r", "--name-only", "origin/results"])
+        listing = _run(["git", "-C", str(self.relay_repo), "ls-tree", "-r", "--name-only", f"origin/{self.result_branch}"])
         return sorted(line for line in listing.splitlines() if EVENT_RE.fullmatch(line))
 
     def _receipt_exists(self, event_id: str) -> bool:
         result = subprocess.run(
-            ["git", "-C", str(self.relay_repo), "ls-tree", "origin/results", "--",
+            ["git", "-C", str(self.relay_repo), "ls-tree", f"origin/{self.result_branch}", "--",
              f"activations/{event_id}.json"],
             text=True, encoding="utf-8", errors="replace",
             capture_output=True, timeout=20, check=False,
@@ -145,7 +149,7 @@ class ActivationConsumer:
         return bool(result.stdout.strip())
 
     def _read_event(self, path: str) -> dict[str, Any]:
-        raw = _run(["git", "-C", str(self.relay_repo), "show", f"origin/results:{path}"])
+        raw = _run(["git", "-C", str(self.relay_repo), "show", f"origin/{self.result_branch}:{path}"])
         event = validate_handoff_event(raw)
         if path != f"events/{event['event_id']}.json":
             raise BridgeError("handoff_path_mismatch")
@@ -159,7 +163,7 @@ class ActivationConsumer:
         # Git versions and fail when a local receipt is not yet on origin/results.
         existing = subprocess.run(
             ["git", "-C", str(self.relay_repo), "ls-tree", "-r", "--name-only",
-             "origin/results", "--", relative],
+             f"origin/{self.result_branch}", "--", relative],
             text=True, encoding="utf-8", errors="replace",
             capture_output=True, timeout=20, check=False,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
@@ -167,7 +171,7 @@ class ActivationConsumer:
         if existing.returncode != 0:
             raise BridgeError("activation_receipt_lookup_failed")
         if relative in existing.stdout.splitlines():
-            current = json.loads(_run(["git", "-C", str(self.relay_repo), "show", f"origin/results:{relative}"]))
+            current = json.loads(_run(["git", "-C", str(self.relay_repo), "show", f"origin/{self.result_branch}:{relative}"]))
             if (
                 current.get("event_id") != event_id
                 or current.get("status") != receipt["status"]
@@ -190,10 +194,10 @@ class ActivationConsumer:
         elif staged.returncode != 0:
             raise BridgeError("activation_receipt_stage_failed")
         try:
-            _run(["git", "-C", str(self.relay_repo), "push", self.remote, "HEAD:results"])
+            _run(["git", "-C", str(self.relay_repo), "push", self.remote, f"HEAD:{self.result_branch}"])
         except RuntimeError:
-            _run(["git", "-C", str(self.relay_repo), "pull", "--rebase", self.remote, "results"])
-            _run(["git", "-C", str(self.relay_repo), "push", self.remote, "HEAD:results"])
+            _run(["git", "-C", str(self.relay_repo), "pull", "--rebase", self.remote, self.result_branch])
+            _run(["git", "-C", str(self.relay_repo), "push", self.remote, f"HEAD:{self.result_branch}"])
 
     def process_one(self) -> str:
         self._refresh()
@@ -374,6 +378,7 @@ def main(argv: list[str] | None = None) -> int:
         prompt_file=Path(config["prompt_file"]),
         activation_script=Path(config["activation_script"]),
         remote=config.get("remote", "origin"),
+        result_branch=config.get("result_branch", "results"),
     )
     lock = Path(config.get("lock_file", Path.home() / ".eva" / "gpt-activation-consumer.lock"))
     lock.parent.mkdir(parents=True, exist_ok=True)
