@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$ProjectRoot = "",
-    [string]$RelayRepository = "",
+    [string]$RelayRepository = "limovmarijo-hash/eva-local-bridge",
     [int]$PollSeconds = 20,
     [switch]$NoAutostart
 )
