@@ -264,7 +264,8 @@ def desktop_action(parameters: dict[str, Any]) -> dict[str, Any]:
     keys = {"ENTER": 0x0D, "ESC": 0x1B, "TAB": 0x09, "SPACE": 0x20, "BACKSPACE": 0x08, "DELETE": 0x2E, "CTRL+L": 0x4C}
     if action == "click":
         x, y = parameters["x"], parameters["y"]
-        if type(x) is not int or type(y) is not int or not (0 <= x <= 32767 and 0 <= y <= 32767):
+        width, height = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+        if type(x) is not int or type(y) is not int or not (0 <= x < width and 0 <= y < height):
             raise CapabilityError("invalid_desktop_coordinates")
     elif action == "press_key" and parameters["key"] not in keys:
         raise CapabilityError("desktop_key_not_allowed")
@@ -295,7 +296,7 @@ def desktop_action(parameters: dict[str, Any]) -> dict[str, Any]:
         class KEYBDINPUT(ctypes.Structure):
             _fields_ = [("wVk", ctypes.c_ushort), ("wScan", ctypes.c_ushort),
                         ("dwFlags", ctypes.c_ulong), ("time", ctypes.c_ulong),
-                        ("dwExtraInfo", ctypes.POINTER(ctypes.c_ulong))]
+                        ("dwExtraInfo", ctypes.c_size_t)]
         class INPUTUNION(ctypes.Union):
             _fields_ = [("ki", KEYBDINPUT)]
         class INPUT(ctypes.Structure):
@@ -306,7 +307,7 @@ def desktop_action(parameters: dict[str, Any]) -> dict[str, Any]:
             for flags in (0x0004, 0x0004 | 0x0002):
                 item = INPUT()
                 item.type = 1
-                item.union.ki = KEYBDINPUT(0, code, flags, 0, None)
+                item.union.ki = KEYBDINPUT(0, code, flags, 0, 0)
                 inputs.append(item)
         if inputs:
             array = (INPUT * len(inputs))(*inputs)
