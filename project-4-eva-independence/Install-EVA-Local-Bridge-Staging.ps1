@@ -10,17 +10,16 @@ $ErrorActionPreference = "Stop"
 $PSNativeCommandUseErrorActionPreference = $false
 
 if ([string]::IsNullOrWhiteSpace($ProjectRoot)) {
-    $ProjectRoot = (Resolve-Path -LiteralPath $PSScriptRoot).Path
+    $DefaultProjectRoot = Join-Path $HOME "EVA-Automation\Project4-SlobodnaEva"
+    if (-not (Test-Path -LiteralPath $DefaultProjectRoot -PathType Container)) {
+        throw "ProjectRoot nije pronađen. Navedi postojeći ProjectRoot; stabilni Bridge nije promijenjen."
+    }
+    $ProjectRoot = (Resolve-Path -LiteralPath $DefaultProjectRoot).Path
 } else {
     $ProjectRoot = (Resolve-Path -LiteralPath $ProjectRoot).Path
 }
 if (-not (Test-Path -LiteralPath (Join-Path $ProjectRoot "tests") -PathType Container)) {
     throw "ProjectRoot nema tests direktorij. Staging instalacija je zaustavljena."
-}
-foreach ($sourceName in @("eva_local_bridge.py", "bridge_capabilities.py")) {
-    if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $sourceName) -PathType Leaf)) {
-        throw "Nedostaje $sourceName. Staging instalacija je zaustavljena."
-    }
 }
 
 $PythonCommand = Get-Command python.exe -ErrorAction SilentlyContinue
@@ -61,6 +60,25 @@ $RelayPath = Join-Path $Base "relay"
 $Logs = Join-Path $Base "logs"
 New-Item -ItemType Directory -Force -Path $Base,$Logs | Out-Null
 
+# Download the two reviewed source files from an immutable development commit.
+$SourceCommit = "3b7587abdd51d6c4da260d981d073b185e365176"
+$SourceFiles = @(
+    @{ Name = "eva_local_bridge.py"; BlobSha = "b6e632aafd609aa989e437d2486be93bb1e19ac8" },
+    @{ Name = "bridge_capabilities.py"; BlobSha = "feb7a174735279f0551bfc02926669863b9ab85c" }
+)
+foreach ($item in $SourceFiles) {
+    $target = Join-Path $Base $item.Name
+    $url = "https://raw.githubusercontent.com/limovmarijo-hash/eva-bridge/$SourceCommit/project-4-eva-independence/$($item.Name)"
+    Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $target
+    if (-not (Test-Path -LiteralPath $target -PathType Leaf)) {
+        throw "Preuzimanje $($item.Name) nije uspjelo."
+    }
+    $actualBlobSha = (& $Git hash-object $target).Trim()
+    if ($LASTEXITCODE -ne 0 -or $actualBlobSha -ne $item.BlobSha) {
+        throw "SHA provjera datoteke $($item.Name) nije prošla."
+    }
+}
+
 & $Git clone "https://github.com/$RelayRepository.git" $RelayPath
 if ($LASTEXITCODE -ne 0) { throw "Kloniranje privatnog relay repozitorija nije uspjelo." }
 
@@ -95,8 +113,6 @@ if ($LASTEXITCODE -ne 0) { throw "Ne mogu osvježiti staging relay." }
 & $Git -C $RelayPath switch --track -c results-v2 origin/results-v2
 if ($LASTEXITCODE -ne 0) { throw "Ne mogu otvoriti lokalnu granu results-v2." }
 
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot "eva_local_bridge.py") -Destination (Join-Path $Base "eva_local_bridge.py")
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot "bridge_capabilities.py") -Destination (Join-Path $Base "bridge_capabilities.py")
 & $Python -m py_compile (Join-Path $Base "eva_local_bridge.py") (Join-Path $Base "bridge_capabilities.py")
 if ($LASTEXITCODE -ne 0) { throw "Provjera sintakse staging Bridgea nije prošla." }
 
