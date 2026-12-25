@@ -57,9 +57,19 @@ $Base = Join-Path $env:LOCALAPPDATA "EVA\LocalBridge-Staging"
 if (Test-Path -LiteralPath $Base) {
     throw "Staging direktorij već postoji: $Base. Skripta ga neće prepisati. Stabilni Bridge nije promijenjen."
 }
-$RelayPath = Join-Path $Base "relay"
-$Logs = Join-Path $Base "logs"
-New-Item -ItemType Directory -Force -Path $Base,$Logs | Out-Null
+$TaskName = "EVA Local Bridge (Staging)"
+if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
+    throw "Zakazani zadatak '$TaskName' već postoji. Skripta ga neće mijenjati."
+}
+
+$CreatedBase = $false
+$TaskRegistered = $false
+try {
+    New-Item -ItemType Directory -Path $Base -ErrorAction Stop | Out-Null
+    $CreatedBase = $true
+    $RelayPath = Join-Path $Base "relay"
+    $Logs = Join-Path $Base "logs"
+    New-Item -ItemType Directory -Force -Path $Logs | Out-Null
 
 # Download the two reviewed source files from an immutable development commit.
 $SourceCommit = "b842ab6ebd0198bb6248140f1aa5995807d12b43"
@@ -139,11 +149,7 @@ $ConfigPath = Join-Path $Base "bridge-config.json"
 $Config | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $ConfigPath -Encoding utf8
 "staging-v0.4.0" | Set-Content -LiteralPath (Join-Path $Base ".eva-staging-marker") -Encoding ascii
 
-$TaskName = "EVA Local Bridge (Staging)"
-if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
-    throw "Zakazani zadatak '$TaskName' već postoji. Skripta ga neće mijenjati."
-}
-$Pythonw = Join-Path (Split-Path $Python -Parent) "pythonw.exe"
+    $Pythonw = Join-Path (Split-Path $Python -Parent) "pythonw.exe"
 if (-not (Test-Path -LiteralPath $Pythonw)) { $Pythonw = $Python }
 $AgentPath = Join-Path $Base "eva_local_bridge.py"
 $Arguments = '"' + $AgentPath + '" --config "' + $ConfigPath + '"'
@@ -151,17 +157,31 @@ $Action = New-ScheduledTaskAction -Execute $Pythonw -Argument $Arguments
 $Trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
 $Principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
 $Settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
-Register-ScheduledTask -TaskName $TaskName -Action $Action -Trigger $Trigger -Principal $Principal -Settings $Settings -Description "Isolated supervised EVA Local Bridge v0.4.0 staging instance" | Out-Null
+    Register-ScheduledTask -TaskName $TaskName -Action $Action -Trigger $Trigger -Principal $Principal -Settings $Settings -Description "Isolated supervised EVA Local Bridge v0.4.0 staging instance" | Out-Null
+    $TaskRegistered = $true
 
-if (-not $NoAutostart) {
-    Start-ScheduledTask -TaskName $TaskName
+    if (-not $NoAutostart) {
+        Start-ScheduledTask -TaskName $TaskName
+    }
+
+    Write-Host ""
+    Write-Host "EVA_LOCAL_BRIDGE_STAGING_INSTALLED" -ForegroundColor Green
+    Write-Host "Version: 0.4.0"
+    Write-Host "Staging path: $Base"
+    Write-Host "Relay queues: requests-v2 / results-v2"
+    Write-Host "Scheduled task: $TaskName (Limited user, separate from stable Bridge)"
+    Write-Host "Stable %LOCALAPPDATA%\EVA\LocalBridge and task 'EVA Local Bridge' were not modified."
+    Write-Host ""
 }
-
-Write-Host ""
-Write-Host "EVA_LOCAL_BRIDGE_STAGING_INSTALLED" -ForegroundColor Green
-Write-Host "Version: 0.4.0"
-Write-Host "Staging path: $Base"
-Write-Host "Relay queues: requests-v2 / results-v2"
-Write-Host "Scheduled task: $TaskName (Limited user, separate from stable Bridge)"
-Write-Host "Stable %LOCALAPPDATA%\EVA\LocalBridge and task 'EVA Local Bridge' were not modified."
-Write-Host ""
+catch {
+    if ($TaskRegistered) {
+        try { Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue } catch {}
+        try { Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue } catch {}
+    }
+    if ($CreatedBase -and (Test-Path -LiteralPath $Base)) {
+        try { Remove-Item -LiteralPath $Base -Recurse -Force -ErrorAction Stop } catch {
+            Write-Warning "Lokalno staging čišćenje nije potpuno; direktorij je ostavljen radi ručnog pregleda."
+        }
+    }
+    throw
+}
