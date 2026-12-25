@@ -106,12 +106,9 @@ def assess_roundtrip_evidence(
     if receipt.get("response_text") != response_text:
         return False, "receipt_response_mismatch"
 
-    required_markers = (
-        "EVA_ROUNDTRIP_OK_" + event_id,
-        "EVA_GPT_RESPONSE_BEGIN:" + correlation_id,
-        "EVA_GPT_RESPONSE_END:" + correlation_id,
-    )
-    if any(marker not in response_text for marker in required_markers):
+    # The PowerShell UI adapter verifies the begin/end markers and strips
+    # them when extracting the response body. The event marker remains in it.
+    if "EVA_ROUNDTRIP_OK_" + event_id not in response_text:
         return False, "correlation_marker_missing"
 
     expected_digest = receipt.get("response_sha256")
