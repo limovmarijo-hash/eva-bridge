@@ -57,6 +57,16 @@ class DevelopmentHandoffTests(unittest.TestCase):
         self.assertNotIn("raw_tool_output", event["task"])
         self.assertNotIn("private memory content", event_text)
 
+    def test_outbox_truncates_long_objective_only_in_handoff_copy(self):
+        task = self.task()
+        task["objective"] = "A" * 550
+        with tempfile.TemporaryDirectory() as temp:
+            event_id = enqueue_handoff(task, Path(temp))
+            event = json.loads((Path(temp) / (event_id + ".json")).read_text(encoding="utf-8"))
+        self.assertEqual(len(event["task"]["objective"]), 500)
+        self.assertTrue(event["task"]["objective"].endswith("..."))
+        self.assertEqual(task["objective"], "A" * 550)
+
     def test_outbox_is_idempotent_for_same_task(self):
         with tempfile.TemporaryDirectory() as temp:
             first = enqueue_handoff(self.task(), Path(temp))
