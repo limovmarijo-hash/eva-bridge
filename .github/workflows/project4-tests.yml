@@ -5,6 +5,7 @@ on:
     branches:
       - "eva/project-4-independent-core-2026-12-23"
       - "eva/local-bridge-2026-12-24"
+      - "eva/local-bridge-capabilities-2026-12-25"
     paths:
       - "project-4-eva-independence/**"
       - "Start-Eva-HandoffActivation.ps1"
