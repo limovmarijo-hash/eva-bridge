@@ -346,7 +346,10 @@ def desktop_action(parameters: dict[str, Any]) -> dict[str, Any]:
     return {"action": action, "active_window_before_action": title_buffer.value, "completed": True}
 
 
-def run_capability(\n    operation: str, parameters: dict[str, Any], project_root: Path, *,\n    auto_approve_powershell: bool = False,\n) -> dict[str, Any]:
+def run_capability(
+    operation: str, parameters: dict[str, Any], project_root: Path, *,
+    auto_approve_powershell: bool = False,
+) -> dict[str, Any]:
     if operation == "file_install":
         return install_file(parameters, project_root)
     if operation == "powershell_exec":
