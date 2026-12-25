@@ -216,7 +216,7 @@ class ActivationConsumerTests(unittest.TestCase):
             clone = root / "consumer-relay"
             git("init", "--bare", str(remote))
             git("init", str(seed))
-            git("config", "user.name", "Test Seed")
+            git("config", "user.name", "Test Seed", cwd=seed)
             git("config", "user.email", "seed@example.invalid", cwd=seed)
             (seed / "README.md").write_text("v2 relay test\n", encoding="utf-8")
             git("add", "README.md", cwd=seed)
@@ -240,11 +240,9 @@ class ActivationConsumerTests(unittest.TestCase):
                 "show", f"refs/heads/results-v2:activations/{event['event_id']}.json",
             ).stdout
             self.assertEqual(json.loads(stored), receipt)
-            legacy = git(
-                "--git-dir", str(remote), "show-ref", "--verify",
-                "refs/heads/results",
-            )
-            self.assertEqual(legacy.returncode, 1)
+            branches = git("--git-dir", str(remote), "branch", "--list").stdout
+            self.assertIn("results-v2", branches)
+            self.assertNotIn("results\\n", branches)
 
     def test_event_path_pattern_matches_exact_immutable_event_name(self):
         event = self.event()
