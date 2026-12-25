@@ -6,10 +6,20 @@ from pathlib import Path
 from unittest.mock import patch
 
 from development_handoff import build_handoff_event
-from gpt_activation_consumer import ActivationConsumer, EVENT_RE, build_activation_prompt
+from gpt_activation_consumer import ActivationConsumer, EVENT_RE, build_activation_prompt, configure_logging
 
 
 class ActivationConsumerTests(unittest.TestCase):
+    def test_configure_logging_persists_consumer_status(self):
+        with tempfile.TemporaryDirectory() as temp:
+            log_file = configure_logging(Path(temp) / "consumer.log")
+            import logging
+            logging.getLogger("gpt_activation_consumer").info("activation_consumer status=response_received")
+            for handler in logging.getLogger().handlers:
+                handler.flush()
+            self.assertTrue(log_file.is_file())
+            self.assertIn("activation_consumer status=response_received", log_file.read_text(encoding="utf-8"))
+
     def event(self):
         return build_handoff_event({
             "task_id": "activation-test-1",
