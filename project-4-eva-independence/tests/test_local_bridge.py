@@ -105,12 +105,40 @@ class LocalBridgeValidationTests(unittest.TestCase):
         with self.assertRaisesRegex(BridgeError, "handoff_expired"):
             validate_handoff_event(json.dumps(event))
 
+
+    def test_accepts_strict_file_install_task_shape(self):
+        params = {
+            "relative_path": "src/example.py",
+            "content_base64": "cHJpbnQoJ29rJyk=",
+            "sha256": "a" * 64,
+        }
+        task = validate_task(self.make_task(operation="file_install", parameters=params))
+        self.assertEqual(task["operation"], "file_install")
+
+    def test_rejects_extra_powershell_task_parameters(self):
+        params = {
+            "script_base64": "V3JpdGUtT3V0cHV0ICdvayc=",
+            "sha256": "a" * 64,
+            "timeout_seconds": 10,
+            "run_as_admin": True,
+        }
+        with self.assertRaisesRegex(BridgeError, "invalid_powershell_schema"):
+            validate_task(self.make_task(operation="powershell_exec", parameters=params))
+
+    def test_rejects_unlisted_desktop_actions(self):
+        with self.assertRaisesRegex(BridgeError, "desktop_action_not_allowed"):
+            validate_task(self.make_task(
+                operation="desktop_action",
+                parameters={"action": "screenshot_and_upload"},
+            ))
+
     def test_allowlist_is_finite(self):
         self.assertEqual(
             ALLOWED_OPERATIONS,
             {
                 "health_check", "powershell_diagnostics", "ollama_list",
                 "ollama_running", "run_project_tests", "compile_project",
+                "file_install", "powershell_exec", "desktop_action",
             },
         )
 
