@@ -21,5 +21,16 @@ class StagingInstallerIntegrityTests(unittest.TestCase):
                 self.assertEqual(actual, match.group(1))
 
 
+    def test_partial_installation_is_cleaned_up_for_safe_retry(self):
+        installer = (Path(__file__).resolve().parents[1] / "Install-EVA-Local-Bridge-Staging.ps1").read_text(encoding="utf-8")
+        self.assertIn("$CreatedBase = $false", installer)
+        self.assertIn("$TaskRegistered = $false", installer)
+        self.assertIn("$CreatedBase = $true", installer)
+        self.assertIn("if ($TaskRegistered)", installer)
+        self.assertIn("Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false", installer)
+        self.assertIn("Remove-Item -LiteralPath $Base -Recurse -Force", installer)
+        self.assertLess(installer.index("if (Get-ScheduledTask -TaskName $TaskName"), installer.index("New-Item -ItemType Directory -Path $Base"))
+
+
 if __name__ == "__main__":
     unittest.main()
