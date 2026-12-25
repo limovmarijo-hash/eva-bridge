@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Safe outbound-only task bridge for Slobodna EVA.
+"""Outbound-only task bridge for Slobodna EVA.
 
-The bridge polls a PRIVATE GitHub relay repository over Git. It accepts only
-fixed, read-only diagnostics and project verification operations. It never
-executes command text supplied by a remote task.
+The bridge polls a PRIVATE GitHub relay repository over Git. It accepts fixed
+verification operations and an optional, locally enabled PowerShell operation.
+Remote PowerShell is disabled unless local configuration explicitly opts in.
 """
 from __future__ import annotations
 
@@ -24,12 +24,15 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-BRIDGE_VERSION = "0.2.0"
+BRIDGE_VERSION = "0.3.0"
 TASK_ID_RE = re.compile(r"^[a-f0-9]{32}$")
 ALLOWED_OPERATIONS = {
     "health_check", "powershell_diagnostics", "ollama_list",
-    "ollama_running", "run_project_tests", "compile_project",
+    "ollama_running", "run_project_tests", "compile_project", "powershell_exec",
 }
+POWERSHELL_MAX_SCRIPT_BYTES = 16_384
+POWERSHELL_MAX_OUTPUT_CHARS = 12_000
+POWERSHELL_TIMEOUT_SECONDS = 120
 EXCLUDED_DIRS = {".git", ".venv", "venv", "__pycache__", "node_modules", ".pytest_cache"}
 POWERSHELL_DIAGNOSTIC = r"""
 $os = Get-CimInstance Win32_OperatingSystem
@@ -65,7 +68,7 @@ def parse_utc(value: str) -> dt.datetime:
 
 
 def validate_task(raw: str) -> dict[str, Any]:
-    if len(raw.encode("utf-8")) > 16_384:
+    if len(raw.encode("utf-8")) > 32_768:
         raise BridgeError("task_too_large")
     try:
         task = json.loads(raw)
@@ -85,7 +88,18 @@ def validate_task(raw: str) -> dict[str, Any]:
     operation = task["operation"]
     if not isinstance(operation, str) or operation not in ALLOWED_OPERATIONS:
         raise BridgeError("operation_not_allowed")
-    if not isinstance(task["parameters"], dict) or task["parameters"]:
+    parameters = task["parameters"]
+    if not isinstance(parameters, dict):
+        raise BridgeError("parameters_not_supported")
+    if operation == "powershell_exec":
+        if set(parameters) != {"script"}:
+            raise BridgeError("invalid_powershell_parameters")
+        script = parameters["script"]
+        if not isinstance(script, str) or not script.strip() or "\x00" in script:
+            raise BridgeError("invalid_powershell_script")
+        if len(script.encode("utf-8")) > POWERSHELL_MAX_SCRIPT_BYTES:
+            raise BridgeError("powershell_script_too_large")
+    elif parameters:
         raise BridgeError("parameters_not_supported")
     created = parse_utc(task["created_at"])
     expires = parse_utc(task["expires_at"])
@@ -177,7 +191,10 @@ def _powershell_executable() -> str:
     raise BridgeError("powershell_not_found")
 
 
-def run_operation(operation: str, project_root: Path) -> dict[str, Any]:
+def run_operation(
+    operation: str, project_root: Path, parameters: dict[str, Any] | None = None,
+    *, allow_remote_powershell: bool = False,
+) -> dict[str, Any]:
     started = time.monotonic()
     if operation == "health_check":
         result = {
@@ -235,6 +252,47 @@ def run_operation(operation: str, project_root: Path) -> dict[str, Any]:
             "passed": completed.returncode == 0 and "OK" in output,
             "failure_present": completed.returncode != 0,
         }
+    elif operation == "powershell_exec":
+        if not allow_remote_powershell:
+            raise BridgeError("remote_powershell_disabled")
+        script = (parameters or {}).get("script")
+        if not isinstance(script, str) or not script.strip() or len(script.encode("utf-8")) > POWERSHELL_MAX_SCRIPT_BYTES:
+            raise BridgeError("invalid_powershell_script")
+        executable = _powershell_executable()
+        temporary_name = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w", encoding="utf-8-sig", suffix=".ps1",
+                prefix="eva-remote-", delete=False, newline="\n",
+            ) as handle:
+                handle.write(script)
+                temporary_name = handle.name
+            try:
+                completed = _run(
+                    [executable, "-NoLogo", "-NoProfile", "-NonInteractive",
+                     "-ExecutionPolicy", "Bypass", "-File", temporary_name],
+                    timeout=POWERSHELL_TIMEOUT_SECONDS,
+                )
+            except subprocess.TimeoutExpired as exc:
+                raise BridgeError("powershell_execution_timeout") from exc
+            output = (completed.stdout or "")
+            error_output = (completed.stderr or "")
+            combined = output
+            if error_output:
+                combined += ("\n" if combined else "") + "[stderr]\n" + error_output
+            if len(combined) > POWERSHELL_MAX_OUTPUT_CHARS:
+                combined = combined[:POWERSHELL_MAX_OUTPUT_CHARS] + "\n[output truncated]"
+            result = {
+                "exit_code": int(completed.returncode),
+                "output": combined,
+                "timed_out": False,
+            }
+        finally:
+            if temporary_name:
+                try:
+                    Path(temporary_name).unlink(missing_ok=True)
+                except OSError:
+                    pass
     elif operation == "compile_project":
         import py_compile
         compiled = 0
@@ -495,7 +553,10 @@ def main(argv: list[str] | None = None) -> int:
                         if task["task_id"] != task_id:
                             raise BridgeError("task_id_path_mismatch")
                         operation = task["operation"]
-                        outcome = run_operation(operation, project_root)
+                        outcome = run_operation(
+                            operation, project_root, task["parameters"],
+                            allow_remote_powershell=config.get("allow_remote_powershell") is True,
+                        )
                         result = {
                             "schema_version": 1, "task_id": task_id,
                             "operation": operation, "status": "success",
