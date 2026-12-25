@@ -75,7 +75,8 @@ def build_activation_prompt(event: dict[str, Any], correlation_id: str) -> str:
     }
     encoded = json.dumps(handoff, ensure_ascii=False, indent=2)
     return (
-        "EVA / PROJECT 4 — AUTOMATSKI RAZVOJNI HANDOFF\n\n"
+        "EVA / PROJECT 4 — AUTOMATSKI RAZVOJNI HANDOFF\n"
+        + f"UI sentinel (nemoj ga ponavljati): EVA_GPT_PROMPT_SENTINEL:{correlation_id}\n\n"
         "Ovaj novi razgovor pokrenut je zbog završenog zadatka Slobodne Eve. "
         "Najprije pročitaj aktualni Project 4 kontekst iz repozitorija "
         "limovmarijo-hash/eva-bridge, grana eva/local-bridge-2026-12-24, "
