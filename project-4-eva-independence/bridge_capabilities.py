@@ -291,7 +291,7 @@ def desktop_action(parameters: dict[str, Any]) -> dict[str, Any]:
         # Require explicit local approval before publishing the title to the relay.
         if not request_local_approval(
             "Slanje naslova aktivnog prozora",
-            "Sljedeći naslov prozora bit će poslan u privatni EVA relay kao rezultat:\\n"
+            "Sljedeći naslov prozora bit će poslan u privatni EVA relay kao rezultat:\n"
             + (title_buffer.value or "[prazan naslov]"),
         ):
             raise CapabilityError("local_approval_denied_or_unavailable")
