@@ -139,6 +139,7 @@ class CapabilityApprovalTests(unittest.TestCase):
 
 
     def test_active_window_title_export_requires_local_approval(self):
+        import ctypes
         from types import SimpleNamespace
 
         class FakeUser32:
@@ -159,6 +160,7 @@ class CapabilityApprovalTests(unittest.TestCase):
                     self.assertIn("Private-contract.docx", approval.call_args.args[1])
 
     def test_active_window_title_is_returned_only_after_approval(self):
+        import ctypes
         from types import SimpleNamespace
 
         class FakeUser32:
