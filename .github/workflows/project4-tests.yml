@@ -16,6 +16,7 @@ on:
       - "project-4-eva-independence/**"
       - "Start-Eva-HandoffActivation.ps1"
       - "Install-EVA-GPT-Activation-Consumer.ps1"
+      - "Install-EVA-GPT-Handoff-Hotfix.ps1"
       - ".github/workflows/project4-tests.yml"
 
 jobs:
@@ -67,7 +68,8 @@ jobs:
         run: |
           $scripts = @(
             "Start-Eva-HandoffActivation.ps1",
-            "Install-EVA-GPT-Activation-Consumer.ps1"
+            "Install-EVA-GPT-Activation-Consumer.ps1",
+            "Install-EVA-GPT-Handoff-Hotfix.ps1"
           )
           foreach ($script in $scripts) {
             $tokens = $null
