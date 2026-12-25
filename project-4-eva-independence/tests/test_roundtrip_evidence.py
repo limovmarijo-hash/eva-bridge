@@ -1,4 +1,3 @@
-import datetime as dt
 import hashlib
 import unittest
 
@@ -18,9 +17,9 @@ class RoundtripEvidenceTests(unittest.TestCase):
             "task": {"status": "completed"},
         }
         self.response = (
-            "EVA_GPT_RESPONSE_BEGIN:" + self.CORRELATION_ID + "\\n"
-            + "EVA_ROUNDTRIP_OK_" + self.EVENT_ID + "\\n"
-            + "Captured assistant response.\\n"
+            "EVA_GPT_RESPONSE_BEGIN:" + self.CORRELATION_ID + "\n"
+            + "EVA_ROUNDTRIP_OK_" + self.EVENT_ID + "\n"
+            + "Captured assistant response.\n"
             + "EVA_GPT_RESPONSE_END:" + self.CORRELATION_ID
         )
         self.receipt = {
@@ -34,10 +33,10 @@ class RoundtripEvidenceTests(unittest.TestCase):
             "response_text": self.response,
         }
 
-    def assess(self, event=None, receipt=None, response=None, correlation=None):
+    def assess(self, event=None, receipt="DEFAULT", response=None, correlation=None):
         return assess_roundtrip_evidence(
             self.event if event is None else event,
-            self.receipt if receipt is None else receipt,
+            self.receipt if receipt == "DEFAULT" else receipt,
             self.response if response is None else response,
             self.CORRELATION_ID if correlation is None else correlation,
         )
@@ -63,20 +62,16 @@ class RoundtripEvidenceTests(unittest.TestCase):
         self.assertEqual(self.assess(receipt=receipt, response=response),
                          (False, "correlation_marker_missing"))
 
-    def test_missing_begin_or_end_correlation_marker_is_rejected(self):
+    def test_missing_response_correlation_marker_is_rejected(self):
         response = self.response.replace("EVA_GPT_RESPONSE_END:", "END:")
         receipt = dict(self.receipt, response_text=response,
                        response_sha256=hashlib.sha256(response.encode()).hexdigest())
         self.assertEqual(self.assess(receipt=receipt, response=response),
                          (False, "correlation_marker_missing"))
 
-    def test_tampered_response_is_rejected_by_digest(self):
+    def test_tampered_response_is_rejected(self):
         self.assertEqual(self.assess(response=self.response + "tampered"),
                          (False, "receipt_response_mismatch"))
-
-    def test_response_must_match_receipt_text(self):
-        response = self.response + "x"
-        self.assertEqual(self.assess(response=response), (False, "receipt_response_mismatch"))
 
     def test_invalid_correlation_id_is_rejected(self):
         receipt = dict(self.receipt, correlation_id="not-a-uuid")
