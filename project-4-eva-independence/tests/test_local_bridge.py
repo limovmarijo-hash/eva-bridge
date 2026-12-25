@@ -183,6 +183,57 @@ class LocalBridgeResponseImportTests(unittest.TestCase):
             self.assertFalse((root / "inbox" / f"{event_id}.json").exists())
 
 
+class RelayV2QueueTests(unittest.TestCase):
+    def make_relay(self, root):
+        (root / ".git").mkdir(exist_ok=True)
+        return Relay(root, "origin")
+
+    def test_task_paths_read_requests_v2(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            relay = self.make_relay(Path(temp))
+            with patch("eva_local_bridge.git", return_value="tasks/" + "a" * 32 + ".json") as mocked:
+                self.assertEqual(relay.task_paths(), ["tasks/" + "a" * 32 + ".json"])
+            self.assertIn("origin/requests-v2", mocked.call_args.args)
+
+    def test_result_exists_checks_results_v2(self):
+        from unittest.mock import Mock, patch
+        with tempfile.TemporaryDirectory() as temp:
+            relay = self.make_relay(Path(temp))
+            with patch("eva_local_bridge._run", return_value=Mock(returncode=0)) as mocked:
+                self.assertTrue(relay.result_exists("a" * 32))
+            self.assertIn("origin/results-v2:results/" + "a" * 32 + ".json", mocked.call_args.args[0])
+
+    def test_read_task_uses_requests_v2(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            relay = self.make_relay(Path(temp))
+            with patch("eva_local_bridge.git", return_value='{"operation":"health_check"}') as mocked:
+                relay.read_task("tasks/" + "a" * 32 + ".json")
+            self.assertIn("origin/requests-v2:tasks/" + "a" * 32 + ".json", mocked.call_args.args)
+
+    def test_publish_result_uses_results_v2_and_explicit_git_identity(self):
+        from unittest.mock import Mock, patch
+        with tempfile.TemporaryDirectory() as temp:
+            relay = self.make_relay(Path(temp))
+            with patch.object(relay, "_switch_and_update") as switch, \\
+                 patch("eva_local_bridge.git") as mocked_git, \\
+                 patch("eva_local_bridge._run", return_value=Mock(returncode=1)):
+                relay.publish_result("a" * 32, {"status": "success"})
+            self.assertEqual(switch.call_args_list[0].args, ("results-v2",))
+            self.assertEqual(switch.call_args_list[1].args, ("results",))
+            calls = [call.args for call in mocked_git.call_args_list]
+            self.assertTrue(any("user.name=EVA Local Bridge" in call for call in calls))
+            self.assertIn(("push", "origin", "results-v2"), calls)
+            self.assertIn(("switch", "results"), calls)
+
+    def test_rejects_unsafe_branch_name(self):
+        with tempfile.TemporaryDirectory() as temp:
+            (Path(temp) / ".git").mkdir()
+            with self.assertRaisesRegex(BridgeError, "invalid_relay_branch"):
+                Relay(Path(temp), "origin", requests_branch="../other")
+
+
 class LocalBridgeOperationTests(unittest.TestCase):
     def test_health_check_returns_only_non_sensitive_summary(self):
         with tempfile.TemporaryDirectory() as temp:
