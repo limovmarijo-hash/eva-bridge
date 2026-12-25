@@ -133,7 +133,7 @@ $Files = @(
     [pscustomobject]@{
         Relative = 'Start-Eva-HandoffActivation.ps1'
         Destination = Join-Path $AutomationRoot 'Start-Eva-HandoffActivation.ps1'
-        Blob = '10c5719b6bf7180c0970bec9bc3d51aec4470b39'
+        Blob = '6f1e05a2aba8ba44878cb6bffc20b599ce007a5a'
         Name = 'Start-Eva-HandoffActivation.ps1'
     }
 )
