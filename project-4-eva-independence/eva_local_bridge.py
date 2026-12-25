@@ -290,7 +290,7 @@ class Relay:
         self._switch_and_update(self.events_branch)
 
     def task_paths(self) -> list[str]:
-        listing = git(self.path, "ls-tree", "-r", "--name-only", "origin/requests")
+        listing = git(self.path, "ls-tree", "-r", "--name-only", f"origin/{self.requests_branch}")
         return sorted(
             item for item in listing.splitlines()
             if re.fullmatch(r"tasks/[a-f0-9]{32}\.json", item)
@@ -342,8 +342,8 @@ class Relay:
         try:
             git(self.path, "push", self.remote, self.events_branch)
         except BridgeError:
-            git(self.path, "pull", "--rebase", self.remote, "results")
-            git(self.path, "push", self.remote, "results")
+            git(self.path, "pull", "--rebase", self.remote, self.events_branch)
+            git(self.path, "push", self.remote, self.events_branch)
 
     def flush_handoff_outbox(self, outbox: Path) -> int:
         if not outbox.is_dir():
