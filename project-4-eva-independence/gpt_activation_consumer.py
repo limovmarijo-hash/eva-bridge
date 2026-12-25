@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from eva_local_bridge import BridgeError, validate_handoff_event
+from roundtrip_evidence import assess_roundtrip_evidence
 
 EVENT_RE = re.compile(r"^events/([a-f0-9]{32})\.json$")
 
@@ -308,17 +309,7 @@ class ActivationConsumer:
             response_text = response_text.strip()
             response_hash = hashlib.sha256(response_text.encode("utf-8")).hexdigest()
             recorded = dt.datetime.now(dt.timezone.utc).isoformat()
-            claim.update({
-                "status": "response_received",
-                "submitted_at": payload.get("submitted_at", recorded),
-                "response_received_at": payload.get("captured_at", recorded),
-                "response_verified": True,
-                "response_sha256": response_hash,
-                "response_text": response_text,
-            })
-            state["events"][event_id] = claim
-            _atomic_json(self.state_file, state)
-            self._publish_receipt({
+            receipt = {
                 "schema_version": 1,
                 "event_id": event_id,
                 "correlation_id": correlation_id,
@@ -327,7 +318,37 @@ class ActivationConsumer:
                 "response_received_at": payload.get("captured_at", recorded),
                 "response_sha256": response_hash,
                 "response_text": response_text,
+            }
+            verified, reason = assess_roundtrip_evidence(
+                event, receipt, response_text, correlation_id
+            )
+            if not verified:
+                claim.update({
+                    "status": "submitted_attempted",
+                    "submitted_at": payload.get("submitted_at", recorded),
+                    "response_verified": False,
+                    "note": f"UI response was captured but failed the independent evidence gate: {reason}.",
+                })
+                state["events"][event_id] = claim
+                _atomic_json(self.state_file, state)
+                self._publish_receipt({
+                    "schema_version": 1, "event_id": event_id,
+                    "correlation_id": correlation_id,
+                    "status": "submitted_attempted", "recorded_at": recorded,
+                })
+                return "submitted_attempted"
+
+            claim.update({
+                "status": "response_received",
+                "submitted_at": payload.get("submitted_at", recorded),
+                "response_received_at": receipt["response_received_at"],
+                "response_verified": True,
+                "response_sha256": response_hash,
+                "response_text": response_text,
             })
+            state["events"][event_id] = claim
+            _atomic_json(self.state_file, state)
+            self._publish_receipt(receipt)
             return "response_received"
         return "idle"
 
