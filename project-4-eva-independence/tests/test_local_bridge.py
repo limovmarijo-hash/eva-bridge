@@ -157,6 +157,15 @@ class LocalBridgeResponseImportTests(unittest.TestCase):
             stored = json.loads((root / "inbox" / f"{event_id}.json").read_text(encoding="utf-8"))
             self.assertEqual(stored, receipt)
 
+            # Verify the exact imported envelope is consumable by EVA's next-run inbox.
+            from gpt_response_inbox import load_pending_responses
+            responses, response_paths = load_pending_responses(root / "inbox")
+            self.assertEqual(responses, [{
+                "event_id": event_id,
+                "response_text": receipt["response_text"],
+            }])
+            self.assertEqual(response_paths, [root / "inbox" / f"{event_id}.json"])
+
     def test_rejects_response_with_wrong_hash(self):
         import json
         from unittest.mock import patch
