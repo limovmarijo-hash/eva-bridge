@@ -287,6 +287,14 @@ def desktop_action(parameters: dict[str, Any]) -> dict[str, Any]:
     title_buffer = ctypes.create_unicode_buffer(512)
     user32.GetWindowTextW(hwnd, title_buffer, len(title_buffer))
     if action == "inspect_active_window":
+        # Window titles can contain document names or other private metadata.
+        # Require explicit local approval before publishing the title to the relay.
+        if not request_local_approval(
+            "Slanje naslova aktivnog prozora",
+            "Sljedeći naslov prozora bit će poslan u privatni EVA relay kao rezultat:\n"
+            + (title_buffer.value or "[prazan naslov]"),
+        ):
+            raise CapabilityError("local_approval_denied_or_unavailable")
         return {"active_window": title_buffer.value}
     keys = {"ENTER": 0x0D, "ESC": 0x1B, "TAB": 0x09, "SPACE": 0x20, "BACKSPACE": 0x08, "DELETE": 0x2E, "CTRL+L": 0x4C}
     if action == "click":
