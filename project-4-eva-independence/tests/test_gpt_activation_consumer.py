@@ -59,6 +59,125 @@ class ActivationConsumerTests(unittest.TestCase):
             "completed_steps": 2,
         })
 
+    def test_consumer_defaults_to_v2_results_branch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            relay.mkdir()
+            (relay / ".git").mkdir()
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+            )
+            self.assertEqual(consumer.results_branch, "results-v2")
+            self.assertEqual(consumer.remote_tracking_ref, "refs/remotes/origin/results-v2")
+
+    def test_consumer_can_use_an_explicit_results_branch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            relay.mkdir()
+            (relay / ".git").mkdir()
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+                remote="upstream", results_branch="staging/results",
+            )
+            self.assertEqual(consumer.results_branch, "staging/results")
+            self.assertEqual(consumer.remote_tracking_ref, "refs/remotes/upstream/staging/results")
+
+    def test_consumer_rejects_unsafe_results_branch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            relay.mkdir()
+            (relay / ".git").mkdir()
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            for value in ("-bad", "../results", "results..v2", "results.lock", "bad//name"):
+                with self.subTest(branch=value):
+                    with self.assertRaises(Exception):
+                        ActivationConsumer(
+                            relay_repo=relay, state_file=root / "state.json",
+                            prompt_file=root / "prompt.txt", activation_script=script,
+                            results_branch=value,
+                        )
+
+    def test_refresh_fetches_and_checks_out_the_configured_results_branch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            relay.mkdir()
+            (relay / ".git").mkdir()
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+            )
+            calls = []
+            def fake_run(args, timeout=60):
+                calls.append(args)
+                return ""
+            with patch("gpt_activation_consumer._run", side_effect=fake_run):
+                consumer._refresh()
+            self.assertEqual(calls[0][-1], "+refs/heads/results-v2:refs/remotes/origin/results-v2")
+            self.assertEqual(calls[1][-1], "results-v2")
+            self.assertEqual(calls[2][-2:], ["origin", "results-v2"])
+
+    def test_receipt_publish_uses_v2_branch_and_scoped_git_identity(self):
+        import subprocess
+        event = self.event()
+        correlation = "9e8e1f1d-a904-4136-9eb0-70766dfa5595"
+        response_text = "A verified assistant response"
+        import hashlib
+        receipt = {
+            "schema_version": 1,
+            "event_id": event["event_id"],
+            "correlation_id": correlation,
+            "status": "response_received",
+            "recorded_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+            "response_received_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+            "response_sha256": hashlib.sha256(response_text.encode("utf-8")).hexdigest(),
+            "response_text": response_text,
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            relay.mkdir()
+            (relay / ".git").mkdir()
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+            )
+            subprocess_results = [
+                subprocess.CompletedProcess([], 0, stdout="", stderr=""),
+                subprocess.CompletedProcess([], 1, stdout="", stderr=""),
+            ]
+            commands = []
+            def fake_subprocess_run(args, **kwargs):
+                commands.append(args)
+                return subprocess_results.pop(0)
+            run_calls = []
+            def fake_run(args, timeout=60):
+                run_calls.append(args)
+                return ""
+            with patch("gpt_activation_consumer.subprocess.run", side_effect=fake_subprocess_run):
+                with patch("gpt_activation_consumer._run", side_effect=fake_run):
+                    consumer._publish_receipt(receipt)
+            commit = next(args for args in run_calls if "commit" in args)
+            push = next(args for args in run_calls if "push" in args)
+            self.assertIn("user.name=EVA GPT Handoff Consumer", commit)
+            self.assertIn("user.email=eva-gpt-handoff@localhost", commit)
+            self.assertEqual(push[-1], "HEAD:results-v2")
+            self.assertIn("refs/remotes/origin/results-v2", commands[0])
+
     def test_event_path_pattern_matches_exact_immutable_event_name(self):
         event = self.event()
         self.assertIsNotNone(EVENT_RE.fullmatch(f"events/{event['event_id']}.json"))
