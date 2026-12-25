@@ -100,7 +100,9 @@ class AutonomousTaskLoopTests(unittest.TestCase):
             gpt_responses=[{"event_id": event_id, "response_text": "The return path is verified."}],
             on_gpt_responses_consumed=lambda: consumed.append(True),
         )
-        self.assertEqual(backlog(), "Continue from verified GPT feedback")
+        objective = backlog()
+        self.assertIn("Continue EVA development", objective)
+        self.assertIn("Continue from verified GPT feedback", objective)
         payload = json.loads(model.chat.call_args.args[0][1]["content"])
         self.assertEqual(payload["gpt_responses"][0]["event_id"], event_id)
         self.assertEqual(consumed, [True])
@@ -147,7 +149,9 @@ class AutonomousTaskLoopTests(unittest.TestCase):
             def chat_json(self, messages):
                 return json.dumps({"objective": "Run a bounded validation"})
         backlog = ModelObjectiveBacklog(JsonModel(), "A mission")
-        self.assertEqual(backlog(), "Run a bounded validation")
+        objective = backlog()
+        self.assertIn("A mission", objective)
+        self.assertIn("Run a bounded validation", objective)
 
     def test_model_backlog_rejects_malformed_or_unsafe_shape(self):
         model = Mock()
