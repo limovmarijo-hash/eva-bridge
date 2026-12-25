@@ -309,6 +309,7 @@ class ActivationConsumerTests(unittest.TestCase):
             run_calls = []
             completed = [
                 subprocess.CompletedProcess(["git"], 0, "", ""),
+                subprocess.CompletedProcess(["git"], 0, "", ""),
                 subprocess.CompletedProcess(["git"], 1, "", ""),
             ]
             with patch("gpt_activation_consumer.subprocess.run", side_effect=completed) as run_mock:
