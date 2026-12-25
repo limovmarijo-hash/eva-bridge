@@ -71,7 +71,7 @@ class StagingInstallerIntegrityTests(unittest.TestCase):
     def test_staging_hotfix_updater_is_isolated_and_hash_pinned(self):
         repo_root = Path(__file__).resolve().parents[2]
         updater = (repo_root / "Update-EVA-GPT-Handoff-Staging.ps1").read_text(encoding="utf-8")
-        self.assertIn("EVA\\\\GPT-Handoff-Staging", updater)
+        self.assertIn("EVA\\GPT-Handoff-Staging", updater)
         self.assertIn("EVA - GPT Handoff Consumer (Staging)", updater)
         self.assertIn("result_branch -ne 'results-v2'", updater)
         self.assertIn("Stop-ScheduledTask -TaskName $TaskName", updater)
