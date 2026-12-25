@@ -92,6 +92,7 @@ def build_activation_prompt(event: dict[str, Any], correlation_id: str) -> str:
         + encoded
         + "\n\nZapočni analizom dokaza i nastavi do jednog mjerljivog, testiranog napretka. "
         + f"Na početku odgovora ispiši točno EVA_GPT_RESPONSE_BEGIN:{correlation_id}. "
+        + f"Unutar tijela odgovora, na zasebnom retku, obavezno ispiši točno EVA_ROUNDTRIP_OK_{event['event_id']}; taj marker mora biti između početnog i završnog markera. "
         + f"Na samom kraju, kao zaseban zadnji redak, ispiši EVA_GPT_RESPONSE_END:{correlation_id}. "
         + "Ne stavljaj ništa nakon završnog markera; između markera napiši stvaran izvještaj."
     )
