@@ -49,8 +49,8 @@ try {
     [System.IO.File]::WriteAllText($TemporaryConfig, $Json, (New-Object System.Text.UTF8Encoding($false)))
     Move-Item -LiteralPath $TemporaryConfig -Destination $ConfigPath -Force
 
-    & $Python -m py_compile $Installed
-    if ($LASTEXITCODE -ne 0) { throw 'Instalirana verzija Bridgea nije prosla py_compile.' }
+    & $Python -c "import ast,pathlib,sys; ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8-sig'), filename=sys.argv[1])" $Installed
+    if ($LASTEXITCODE -ne 0) { throw 'Instalirana verzija Bridgea nije prosla provjeru sintakse.' }
 
     if ($RestartLocalBridge) {
         Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
