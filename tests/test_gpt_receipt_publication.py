@@ -35,8 +35,8 @@ class ReceiptPublicationTests(unittest.TestCase):
             }
 
             def fake_run(args, **kwargs):
-                self.assertEqual(args[4], "ls-tree")
-                self.assertEqual(args[7], "origin/results")
+                self.assertEqual(args[3], "ls-tree")
+                self.assertEqual(args[6], "origin/results")
                 self.assertEqual(args[-1], relative)
                 class Result:
                     returncode = 0
