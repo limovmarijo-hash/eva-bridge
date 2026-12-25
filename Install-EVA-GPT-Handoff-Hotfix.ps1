@@ -1,11 +1,12 @@
 ﻿[CmdletBinding()]
 param(
     [string]$Project4Root = "$env:USERPROFILE\EVA-Automation\Project4-SlobodnaEva",
-    [string]$AutomationRoot = "$env:USERPROFILE\EVA-Automation"
+    [string]$AutomationRoot = "$env:USERPROFILE\EVA-Automation",
+    [switch]$StartConsumer
 )
 
 $ErrorActionPreference = 'Stop'
-$SourceCommit = '2e29f843a59d04b2efc6214c803b20581481bea1'
+$SourceCommit = '1ce6314821865353a9654fadad5873093ca8e10e'
 $Repo = 'limovmarijo-hash/eva-bridge'
 $RawBase = "https://raw.githubusercontent.com/$Repo/$SourceCommit"
 $TaskName = 'EVA - GPT Handoff Consumer'
@@ -36,6 +37,16 @@ if (-not (Test-Path -LiteralPath $BridgeAgent -PathType Leaf) -or
 
 # The dedicated consumer must not be processing a claimed event during replacement.
 $ConsumerTask = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+if ($ConsumerTask) {
+    $TaskActionText = (@($ConsumerTask.Actions | ForEach-Object { $_.Execute + ' ' + $_.Arguments }) -join ' ')
+    if ($TaskActionText -notmatch 'Run-GPT-Activation-Consumer\.ps1' -and
+        $TaskActionText -notmatch 'gpt_activation_consumer\.py') {
+        throw 'GPT Consumer task action is not the recognized handoff runner; refusing to stop or restart it.'
+    }
+}
+if ($StartConsumer -and -not $ConsumerTask) {
+    throw "GPT Consumer task does not exist; this hotfix will not create or register scheduled tasks."
+}
 $WasRunning = $false
 if ($ConsumerTask -and $ConsumerTask.State -eq 'Running') {
     $WasRunning = $true
@@ -84,6 +95,23 @@ if (Test-Path -LiteralPath $LockPath -PathType Leaf) {
     Remove-Item -LiteralPath $LockPath -Force -ErrorAction SilentlyContinue
 }
 
+
+# Stop only the verified dedicated GPT consumer before replacing its source files.
+if ($WasRunning -and (Get-ScheduledTask -TaskName $TaskName).State -eq 'Running') {
+    Stop-ScheduledTask -TaskName $TaskName -ErrorAction Stop
+    $StopDeadline = (Get-Date).AddSeconds(20)
+    do {
+        Start-Sleep -Milliseconds 500
+        $CurrentTask = Get-ScheduledTask -TaskName $TaskName
+    } while ($CurrentTask.State -eq 'Running' -and (Get-Date) -lt $StopDeadline)
+    if ($CurrentTask.State -eq 'Running') {
+        throw 'GPT Consumer se nije sigurno zaustavio; nijedna datoteka nije promijenjena.'
+    }
+}
+if (Test-Path -LiteralPath $LockPath -PathType Leaf) {
+    throw 'GPT Consumer lock je i dalje prisutan nakon zaustavljanja; nijedna datoteka nije promijenjena.'
+}
+
 $Timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $BackupRoot = Join-Path $env:LOCALAPPDATA "EVA\InstallBackups\GPT-Handoff-Hotfix-$Timestamp"
 $TempRoot = Join-Path $env:TEMP "EVA-GPT-Handoff-Hotfix-$Timestamp"
@@ -107,6 +135,28 @@ $Files = @(
         Destination = Join-Path $AutomationRoot 'Start-Eva-HandoffActivation.ps1'
         Blob = '10c5719b6bf7180c0970bec9bc3d51aec4470b39'
         Name = 'Start-Eva-HandoffActivation.ps1'
+    }
+)
+
+
+$Files += @(
+    [pscustomobject]@{
+        Relative = 'project-4-eva-independence/gpt_response_inbox.py'
+        Destination = Join-Path $Project4Root 'gpt_response_inbox.py'
+        Blob = '366d4ef3aa1da5d219abe3effb486da6c2ffc85c'
+        Name = 'gpt_response_inbox.py'
+    },
+    [pscustomobject]@{
+        Relative = 'project-4-eva-independence/tests/test_gpt_response_inbox.py'
+        Destination = Join-Path $Project4Root 'tests\test_gpt_response_inbox.py'
+        Blob = '1b18403c658bbc96ac61111b77081e417ee6ac7d'
+        Name = 'test_gpt_response_inbox.py'
+    },
+    [pscustomobject]@{
+        Relative = 'project-4-eva-independence/tests/test_local_bridge.py'
+        Destination = Join-Path $Project4Root 'tests\test_local_bridge.py'
+        Blob = '54a586b12e4e7f9629468c1d90fe4266cf13037f'
+        Name = 'test_local_bridge.py'
     }
 )
 
@@ -220,7 +270,7 @@ $Manifest = [ordered]@{
 }
 $Manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $BackupRoot 'manifest.json') -Encoding UTF8
 
-if ($WasRunning -and $ConsumerTask) {
+if (($WasRunning -or $StartConsumer) -and $ConsumerTask) {
     Start-ScheduledTask -TaskName $TaskName -ErrorAction Stop
 }
 Remove-Item -LiteralPath $TempRoot -Recurse -Force -ErrorAction SilentlyContinue
@@ -231,5 +281,6 @@ Write-Host "Project 4 tests passed: $TestCount"
 Write-Host "Backup: $BackupRoot"
 Write-Host "Consumer task existed: $([bool]$ConsumerTask)"
 Write-Host "Consumer task was running before update: $WasRunning"
+Write-Host "Consumer task start requested: $StartConsumer"
 Write-Host 'Existing EVA activation task, Local Bridge task definition, databases, models, and credentials were not changed.'
 Write-Host 'The installer did not create or register any scheduled task.'
