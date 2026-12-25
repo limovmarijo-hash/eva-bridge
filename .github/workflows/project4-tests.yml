@@ -13,6 +13,7 @@ on:
       - "Install-EVA-GPT-Activation-Consumer.ps1"
       - "Install-EVA-GPT-Handoff-Hotfix.ps1"
       - "Install-EVA-GPT-Handoff-Staging.ps1"
+      - "Update-EVA-GPT-Handoff-Staging.ps1"
       - "project-4-eva-independence/Install-EVA-Local-Bridge-Staging.ps1"
       - ".github/workflows/project4-tests.yml"
   pull_request:
@@ -54,6 +55,7 @@ jobs:
             "Install-EVA-GPT-Activation-Consumer.ps1",
             "Install-EVA-GPT-Handoff-Hotfix.ps1",
             "Install-EVA-GPT-Handoff-Staging.ps1",
+            "Update-EVA-GPT-Handoff-Staging.ps1",
             "project-4-eva-independence/Install-EVA-Local-Bridge-Staging.ps1"
           )
           foreach ($script in $scripts) {
