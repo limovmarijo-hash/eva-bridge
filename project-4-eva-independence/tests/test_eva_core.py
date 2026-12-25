@@ -268,7 +268,7 @@ class ModelClientTests(unittest.TestCase):
         with patch("eva_core.urllib.request.urlopen", side_effect=fake_urlopen):
             client = ModelClient("ollama", "http://localhost:11434", "test-model")
             result = client.chat_json([{"role": "user", "content": "Return JSON"}])
-        self.assertEqual(result, "{\\"objective\\": null}")
+        self.assertEqual(result, '{"objective": null}')
         self.assertEqual(captured["payload"]["format"], "json")
 
     def test_openai_compatible_response_adapter(self):
