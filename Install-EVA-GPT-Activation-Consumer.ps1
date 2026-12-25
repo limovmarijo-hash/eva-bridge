@@ -142,6 +142,7 @@ $config = @{
     prompt_file = (Join-Path $EvaHome 'gpt-handoff-prompt.txt')
     activation_script = (Join-Path $AutomationRoot 'Start-Eva-HandoffActivation.ps1')
     lock_file = (Join-Path $EvaHome 'gpt-activation-consumer.lock')
+    log_file = (Join-Path $EvaHome 'gpt-activation-consumer.log')
     poll_seconds = $PollSeconds
 }
 $ConfigJson = $config | ConvertTo-Json -Depth 5
