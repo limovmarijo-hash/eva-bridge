@@ -179,6 +179,73 @@ class ActivationConsumerTests(unittest.TestCase):
             self.assertEqual(push[-1], "HEAD:results-v2")
             self.assertIn("refs/remotes/origin/results-v2", commands[0])
 
+    def test_git_roundtrip_publishes_receipt_to_v2_branch_without_global_identity(self):
+        import hashlib
+        import shutil
+        import subprocess
+
+        git_executable = shutil.which("git")
+        if not git_executable:
+            self.skipTest("git executable is unavailable")
+
+        event = self.event()
+        correlation = "9e8e1f1d-a904-4136-9eb0-70766dfa5595"
+        response_text = "End-to-end Git receipt publication test"
+        now = dt.datetime.now(dt.timezone.utc).isoformat()
+        receipt = {
+            "schema_version": 1,
+            "event_id": event["event_id"],
+            "correlation_id": correlation,
+            "status": "response_received",
+            "recorded_at": now,
+            "response_received_at": now,
+            "response_sha256": hashlib.sha256(response_text.encode("utf-8")).hexdigest(),
+            "response_text": response_text,
+        }
+
+        def git(*args, cwd=None):
+            return subprocess.run(
+                [git_executable, *args], cwd=cwd, check=True,
+                text=True, encoding="utf-8", capture_output=True,
+            )
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            remote = root / "relay.git"
+            seed = root / "seed"
+            clone = root / "consumer-relay"
+            git("init", "--bare", str(remote))
+            git("init", str(seed))
+            git("config", "user.name", "Test Seed")
+            git("config", "user.email", "seed@example.invalid", cwd=seed)
+            (seed / "README.md").write_text("v2 relay test\n", encoding="utf-8")
+            git("add", "README.md", cwd=seed)
+            git("commit", "-m", "Seed results-v2", cwd=seed)
+            git("branch", "-M", "results-v2", cwd=seed)
+            git("remote", "add", "origin", str(remote), cwd=seed)
+            git("push", "-u", "origin", "results-v2", cwd=seed)
+            git("clone", "--branch", "results-v2", "--single-branch", str(remote), str(clone))
+
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            consumer = ActivationConsumer(
+                relay_repo=clone, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+            )
+            consumer._refresh()
+            consumer._publish_receipt(receipt)
+
+            stored = git(
+                "--git-dir", str(remote),
+                "show", f"refs/heads/results-v2:activations/{event['event_id']}.json",
+            ).stdout
+            self.assertEqual(json.loads(stored), receipt)
+            legacy = git(
+                "--git-dir", str(remote), "show-ref", "--verify",
+                "refs/heads/results",
+            )
+            self.assertEqual(legacy.returncode, 1)
+
     def test_event_path_pattern_matches_exact_immutable_event_name(self):
         event = self.event()
         self.assertIsNotNone(EVENT_RE.fullmatch(f"events/{event['event_id']}.json"))
