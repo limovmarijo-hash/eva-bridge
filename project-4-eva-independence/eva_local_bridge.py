@@ -68,7 +68,7 @@ def parse_utc(value: str) -> dt.datetime:
 
 
 def validate_task(raw: str) -> dict[str, Any]:
-    if len(raw.encode("utf-8")) > 16_384:
+    if len(raw.encode("utf-8")) > 32_768:
         raise BridgeError("task_too_large")
     try:
         task = json.loads(raw)
