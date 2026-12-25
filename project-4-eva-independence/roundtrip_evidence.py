@@ -50,8 +50,13 @@ def assess_roundtrip_evidence(
     event_id = event.get("event_id")
     if not isinstance(event_id, str) or not _EVENT_ID.fullmatch(event_id):
         return False, "invalid_event_id"
+    if type(event.get("schema_version")) is not int or event["schema_version"] != 1:
+        return False, "invalid_event_schema"
     if event.get("event_type") != "eva.task.completed":
         return False, "wrong_event_type"
+    source = event.get("source")
+    if not isinstance(source, dict) or source.get("project") != "Project 4":
+        return False, "wrong_event_source"
     task = event.get("task")
     if not isinstance(task, dict) or task.get("status") != "completed":
         return False, "task_not_completed"
@@ -81,6 +86,8 @@ def assess_roundtrip_evidence(
     try:
         expected = uuid.UUID(expected_correlation_id)
     except (ValueError, TypeError, AttributeError):
+        return False, "invalid_expected_correlation_id"
+    if str(expected) != expected_correlation_id:
         return False, "invalid_expected_correlation_id"
     if str(expected) != correlation_id:
         return False, "correlation_id_mismatch"
