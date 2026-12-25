@@ -222,7 +222,7 @@ try {
         Remove-Item -LiteralPath $LockPath -Force
     }
 
-    foreach ($File in $Files)) {
+    foreach ($File in $Files) {
         $Parent = Split-Path -Parent $File.Destination
         New-Item -ItemType Directory -Force -Path $Parent | Out-Null
         $WasPresent[$File.Destination] = Test-Path -LiteralPath $File.Destination -PathType Leaf
