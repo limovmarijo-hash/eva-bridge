@@ -54,6 +54,30 @@ class DevelopmentHandoffTests(unittest.TestCase):
         with self.assertRaisesRegex(HandoffError, "timestamp_must_be_timezone_aware"):
             build_handoff_event(self.task(), now=dt.datetime(2026, 12, 24, 12))
 
+    def test_rejects_boolean_and_out_of_range_completed_steps(self):
+        for value in (True, False, -1, 1001, 1.5):
+            with self.subTest(completed_steps=value):
+                task = self.task()
+                task["completed_steps"] = value
+                with self.assertRaisesRegex(HandoffError, "invalid_completed_steps"):
+                    build_handoff_event(task)
+
+    def test_normalizes_offset_clock_to_utc_before_expiry(self):
+        now = dt.datetime.fromisoformat("2026-12-24T14:00:00+02:00")
+        event = build_handoff_event(self.task(), now=now)
+        self.assertEqual(event["created_at"], "2026-12-24T12:00:00+00:00")
+        self.assertEqual(event["expires_at"], "2026-12-25T12:00:00+00:00")
+
+    def test_same_task_id_with_changed_payload_is_rejected_as_collision(self):
+        with tempfile.TemporaryDirectory() as temp:
+            outbox = Path(temp)
+            enqueue_handoff(self.task(), outbox)
+            changed = self.task()
+            changed["summary"] = "Different completion summary"
+            with self.assertRaisesRegex(HandoffError, "event_id_collision"):
+                enqueue_handoff(changed, outbox)
+            self.assertEqual(len(list(outbox.glob("*.json"))), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
