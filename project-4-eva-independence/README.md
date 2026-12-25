@@ -114,3 +114,10 @@ The bridge was installed and exercised on the Lenovo. These are observed local r
 The local bridge therefore demonstrated the complete request → Lenovo execution → private relay result path for every version 0.1 allowlisted operation. The local test count (29) is distinct from the GitHub Actions matrix count (132) reported for PR #7. The local model was not loaded and no inference benchmark or autonomous model cycle was performed; available free RAM was about 1 GB. No source files, local databases, Ollama models, or pre-existing Windows automation tasks were changed by these diagnostic runs.
 
 The bridge remains deliberately limited to diagnostics and verification. It is not a general remote shell, file editor, installer, desktop controller, or always-on reasoning agent.
+
+
+## Independent GPT response evidence gate
+
+The isolated draft PR #11 adds a pure validator for the existing activation receipt schema. It requires a completed event, an exact `response_received` receipt, the expected activation UUID, event and activation markers, bounded response text, valid timestamps, exact response-text equality, and a matching SHA-256 digest. Its adversarial tests use synthetic identifiers only.
+
+SHA-256 detects content mismatch but does not authenticate receipt origin. The caller must obtain receipts through the authenticated private relay / trusted consumer path. The validator is not a signature verifier and does not by itself make the reciprocal loop operational. The end-to-end Lenovo activation and receipt import remain separately unverified.
