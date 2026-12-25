@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Safe outbound-only task bridge for Slobodna EVA.
+"""Supervised outbound-only task bridge for Slobodna EVA.
 
-The bridge polls a PRIVATE GitHub relay repository over Git. It accepts only
-fixed, read-only diagnostics and project verification operations. It never
-executes command text supplied by a remote task.
+The bridge polls a PRIVATE GitHub relay repository over Git. Diagnostic tasks
+remain fixed and read-only. Mutating file, PowerShell, and desktop operations
+use strict schemas and require a local interactive approval prompt.
 """
 from __future__ import annotations
 
@@ -24,11 +24,14 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-BRIDGE_VERSION = "0.2.0"
+from bridge_capabilities import CapabilityError, run_capability
+
+BRIDGE_VERSION = "0.4.0"
 TASK_ID_RE = re.compile(r"^[a-f0-9]{32}$")
 ALLOWED_OPERATIONS = {
     "health_check", "powershell_diagnostics", "ollama_list",
     "ollama_running", "run_project_tests", "compile_project",
+    "file_install", "powershell_exec", "desktop_action",
 }
 EXCLUDED_DIRS = {".git", ".venv", "venv", "__pycache__", "node_modules", ".pytest_cache"}
 POWERSHELL_DIAGNOSTIC = r"""
@@ -65,7 +68,7 @@ def parse_utc(value: str) -> dt.datetime:
 
 
 def validate_task(raw: str) -> dict[str, Any]:
-    if len(raw.encode("utf-8")) > 16_384:
+    if len(raw.encode("utf-8")) > 3_000_000:
         raise BridgeError("task_too_large")
     try:
         task = json.loads(raw)
@@ -85,8 +88,33 @@ def validate_task(raw: str) -> dict[str, Any]:
     operation = task["operation"]
     if not isinstance(operation, str) or operation not in ALLOWED_OPERATIONS:
         raise BridgeError("operation_not_allowed")
-    if not isinstance(task["parameters"], dict) or task["parameters"]:
+    parameters = task["parameters"]
+    if not isinstance(parameters, dict):
         raise BridgeError("parameters_not_supported")
+    if operation in {
+        "health_check", "powershell_diagnostics", "ollama_list",
+        "ollama_running", "run_project_tests", "compile_project",
+    }:
+        if parameters:
+            raise BridgeError("parameters_not_supported")
+    elif operation == "file_install":
+        if set(parameters) != {"relative_path", "content_base64", "sha256"}:
+            raise BridgeError("invalid_file_install_schema")
+    elif operation == "powershell_exec":
+        if set(parameters) != {"script_base64", "sha256", "timeout_seconds"}:
+            raise BridgeError("invalid_powershell_schema")
+        if type(parameters["timeout_seconds"]) is not int or not 1 <= parameters["timeout_seconds"] <= 120:
+            raise BridgeError("invalid_timeout")
+    elif operation == "desktop_action":
+        action = parameters.get("action")
+        shapes = {
+            "inspect_active_window": {"action"},
+            "click": {"action", "x", "y"},
+            "press_key": {"action", "key"},
+            "type_text": {"action", "text"},
+        }
+        if action not in shapes or set(parameters) != shapes[action]:
+            raise BridgeError("desktop_action_not_allowed")
     created = parse_utc(task["created_at"])
     expires = parse_utc(task["expires_at"])
     now = utc_now()
@@ -177,8 +205,17 @@ def _powershell_executable() -> str:
     raise BridgeError("powershell_not_found")
 
 
-def run_operation(operation: str, project_root: Path) -> dict[str, Any]:
+def run_operation(
+    operation: str, project_root: Path, parameters: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     started = time.monotonic()
+    if operation in {"file_install", "powershell_exec", "desktop_action"}:
+        try:
+            result = run_capability(operation, parameters or {}, project_root)
+        except CapabilityError as exc:
+            raise BridgeError(str(exc)) from exc
+        result["duration_seconds"] = round(time.monotonic() - started, 3)
+        return result
     if operation == "health_check":
         result = {
             "bridge_version": BRIDGE_VERSION,
@@ -495,7 +532,7 @@ def main(argv: list[str] | None = None) -> int:
                         if task["task_id"] != task_id:
                             raise BridgeError("task_id_path_mismatch")
                         operation = task["operation"]
-                        outcome = run_operation(operation, project_root)
+                        outcome = run_operation(operation, project_root, task["parameters"])
                         result = {
                             "schema_version": 1, "task_id": task_id,
                             "operation": operation, "status": "success",
@@ -510,7 +547,7 @@ def main(argv: list[str] | None = None) -> int:
                             "error_code": str(reason)[:80],
                         }
                     relay.publish_result(task_id, result)
-                    logger.info("task_finished id=%s status=%s", task_id, result["status"])
+                    logger.info("task_finished id=%s operation=%s status=%s", task_id, operation if "operation" in locals() else "invalid", result["status"])
             except Exception as exc:
                 logger.warning("poll_failed type=%s", type(exc).__name__)
             if args.once:
