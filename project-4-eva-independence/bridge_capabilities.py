@@ -232,7 +232,7 @@ def execute_powershell(parameters: dict[str, Any]) -> dict[str, Any]:
             with stdout_path.open("wb") as stdout_file, stderr_path.open("wb") as stderr_file:
                 process = subprocess.Popen(
                     [executable, "-NoLogo", "-NoProfile", "-NonInteractive", "-File", str(script_path)],
-                    stdout=stdout_file, stderr=stderr_file,
+                    stdin=subprocess.DEVNULL, stdout=stdout_file, stderr=stderr_file,
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 )
                 try:
@@ -245,9 +245,11 @@ def execute_powershell(parameters: dict[str, Any]) -> dict[str, Any]:
             raise CapabilityError("powershell_start_failed") from exc
         stdout_size = stdout_path.stat().st_size if stdout_path.exists() else 0
         stderr_size = stderr_path.stat().st_size if stderr_path.exists() else 0
-        stdout_text = stdout_path.read_bytes()[:MAX_OUTPUT_CHARS].decode("utf-8", errors="replace")
-        remaining = max(0, MAX_OUTPUT_CHARS - len(stdout_text))
-        stderr_text = stderr_path.read_bytes()[:remaining].decode("utf-8", errors="replace")
+        stdout_bytes = stdout_path.read_bytes()[:MAX_OUTPUT_CHARS]
+        stderr_budget = max(0, MAX_OUTPUT_CHARS - len(stdout_bytes))
+        stderr_bytes = stderr_path.read_bytes()[:stderr_budget]
+        stdout_text = stdout_bytes.decode("utf-8", errors="replace")
+        stderr_text = stderr_bytes.decode("utf-8", errors="replace")
         combined = stdout_text + (("\n" + stderr_text) if stderr_text else "")
     return {
         "exit_code": exit_code,
