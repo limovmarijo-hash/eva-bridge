@@ -78,7 +78,7 @@ class ActivationConsumerTests(unittest.TestCase):
             with patch("gpt_activation_consumer._run", side_effect=fake_activation):
                 self.assertEqual(consumer.process_one(), "response_received")
             self.assertEqual(state["events"][event["event_id"]]["status"], "response_received")
-            self.assertEqual(state["events"][event["event_id"]]["response_text"], "Verified test response")
+            self.assertEqual(state["events"][event["event_id"]]["response_text"], "Verified test response. " + ("x" * 220))
             self.assertEqual(receipts[0]["status"], "response_received")
             self.assertEqual(receipts[0]["response_text"], "Verified test response")
             self.assertTrue((root / "prompt.txt").exists())
