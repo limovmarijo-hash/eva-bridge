@@ -100,12 +100,26 @@ class ActivationConsumer:
     def __init__(
         self, *, relay_repo: Path, state_file: Path, prompt_file: Path,
         activation_script: Path, remote: str = "origin",
+        results_branch: str = "results-v2",
     ):
         self.relay_repo = relay_repo.resolve()
         self.state_file = state_file.resolve()
         self.prompt_file = prompt_file.resolve()
         self.activation_script = activation_script.resolve()
         self.remote = remote
+        if (
+            not isinstance(results_branch, str)
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,99}", results_branch)
+            or ".." in results_branch
+            or "//" in results_branch
+            or results_branch.endswith(("/", "."))
+            or results_branch.endswith(".lock")
+            or "@{" in results_branch
+        ):
+            raise BridgeError("activation_results_branch_invalid")
+        self.results_branch = results_branch
+        self.remote_ref = f"{self.remote}/{self.results_branch}"
+        self.remote_tracking_ref = f"refs/remotes/{self.remote}/{self.results_branch}"
         if not (self.relay_repo / ".git").is_dir():
             raise BridgeError("activation_relay_not_initialized")
         if not self.activation_script.is_file():
@@ -121,20 +135,29 @@ class ActivationConsumer:
 
     def _refresh(self) -> None:
         _run(["git", "-C", str(self.relay_repo), "fetch", "--no-tags", self.remote,
-              "+refs/heads/results:refs/remotes/origin/results"])
+              f"+refs/heads/{self.results_branch}:{self.remote_tracking_ref}"])
         try:
-            _run(["git", "-C", str(self.relay_repo), "switch", "results"])
+            _run(["git", "-C", str(self.relay_repo), "switch", self.results_branch])
         except RuntimeError:
-            _run(["git", "-C", str(self.relay_repo), "switch", "-c", "results", "--track", "origin/results"])
-        _run(["git", "-C", str(self.relay_repo), "pull", "--ff-only", self.remote, "results"])
+            _run([
+                "git", "-C", str(self.relay_repo), "switch", "-c",
+                self.results_branch, "--track", self.remote_ref,
+            ])
+        _run([
+            "git", "-C", str(self.relay_repo), "pull", "--ff-only",
+            self.remote, self.results_branch,
+        ])
 
     def _event_paths(self) -> list[str]:
-        listing = _run(["git", "-C", str(self.relay_repo), "ls-tree", "-r", "--name-only", "origin/results"])
+        listing = _run([
+            "git", "-C", str(self.relay_repo), "ls-tree", "-r",
+            "--name-only", self.remote_tracking_ref,
+        ])
         return sorted(line for line in listing.splitlines() if EVENT_RE.fullmatch(line))
 
     def _receipt_exists(self, event_id: str) -> bool:
         result = subprocess.run(
-            ["git", "-C", str(self.relay_repo), "ls-tree", "origin/results", "--",
+            ["git", "-C", str(self.relay_repo), "ls-tree", self.remote_tracking_ref, "--",
              f"activations/{event_id}.json"],
             text=True, encoding="utf-8", errors="replace",
             capture_output=True, timeout=20, check=False,
@@ -145,7 +168,10 @@ class ActivationConsumer:
         return bool(result.stdout.strip())
 
     def _read_event(self, path: str) -> dict[str, Any]:
-        raw = _run(["git", "-C", str(self.relay_repo), "show", f"origin/results:{path}"])
+        raw = _run([
+            "git", "-C", str(self.relay_repo), "show",
+            f"{self.remote_tracking_ref}:{path}",
+        ])
         event = validate_handoff_event(raw)
         if path != f"events/{event['event_id']}.json":
             raise BridgeError("handoff_path_mismatch")
@@ -159,7 +185,7 @@ class ActivationConsumer:
         # Git versions and fail when a local receipt is not yet on origin/results.
         existing = subprocess.run(
             ["git", "-C", str(self.relay_repo), "ls-tree", "-r", "--name-only",
-             "origin/results", "--", relative],
+             self.remote_tracking_ref, "--", relative],
             text=True, encoding="utf-8", errors="replace",
             capture_output=True, timeout=20, check=False,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
@@ -167,7 +193,10 @@ class ActivationConsumer:
         if existing.returncode != 0:
             raise BridgeError("activation_receipt_lookup_failed")
         if relative in existing.stdout.splitlines():
-            current = json.loads(_run(["git", "-C", str(self.relay_repo), "show", f"origin/results:{relative}"]))
+            current = json.loads(_run([
+                "git", "-C", str(self.relay_repo), "show",
+                f"{self.remote_tracking_ref}:{relative}",
+            ]))
             if (
                 current.get("event_id") != event_id
                 or current.get("status") != receipt["status"]
@@ -186,14 +215,28 @@ class ActivationConsumer:
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         if staged.returncode == 1:
-            _run(["git", "-C", str(self.relay_repo), "commit", "-m", f"Record GPT activation handoff {event_id}"])
+            _run([
+                "git", "-C", str(self.relay_repo),
+                "-c", "user.name=EVA GPT Handoff Consumer",
+                "-c", "user.email=eva-gpt-handoff@localhost",
+                "commit", "-m", f"Record GPT activation handoff {event_id}",
+            ])
         elif staged.returncode != 0:
             raise BridgeError("activation_receipt_stage_failed")
         try:
-            _run(["git", "-C", str(self.relay_repo), "push", self.remote, "HEAD:results"])
+            _run([
+                "git", "-C", str(self.relay_repo), "push",
+                self.remote, f"HEAD:{self.results_branch}",
+            ])
         except RuntimeError:
-            _run(["git", "-C", str(self.relay_repo), "pull", "--rebase", self.remote, "results"])
-            _run(["git", "-C", str(self.relay_repo), "push", self.remote, "HEAD:results"])
+            _run([
+                "git", "-C", str(self.relay_repo), "pull", "--rebase",
+                self.remote, self.results_branch,
+            ])
+            _run([
+                "git", "-C", str(self.relay_repo), "push",
+                self.remote, f"HEAD:{self.results_branch}",
+            ])
 
     def process_one(self) -> str:
         self._refresh()
@@ -374,6 +417,7 @@ def main(argv: list[str] | None = None) -> int:
         prompt_file=Path(config["prompt_file"]),
         activation_script=Path(config["activation_script"]),
         remote=config.get("remote", "origin"),
+        results_branch=config.get("results_branch", "results-v2"),
     )
     lock = Path(config.get("lock_file", Path.home() / ".eva" / "gpt-activation-consumer.lock"))
     lock.parent.mkdir(parents=True, exist_ok=True)
