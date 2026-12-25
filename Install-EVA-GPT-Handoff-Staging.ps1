@@ -67,7 +67,7 @@ if (Test-Path -LiteralPath $Base) {
     throw "Staging consumer direktorij vec postoji: $Base. Nista nije prepisano."
 }
 if ($RegisterScheduledTask -and (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue)) {
-    throw "Zakazani zadatak '${TaskName}' vec postoji. Ne mijenjam postojeci zadatak."
+    throw ("Zakazani zadatak '{0}' vec postoji. Ne mijenjam postojeci zadatak." -f $TaskName)
 }
 if ($StartConsumer -and -not $RegisterScheduledTask -and
     -not (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue)) {
