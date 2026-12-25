@@ -24,7 +24,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-BRIDGE_VERSION = "0.3.0"
+BRIDGE_VERSION = "0.3.1"
 TASK_ID_RE = re.compile(r"^[a-f0-9]{32}$")
 ALLOWED_OPERATIONS = {
     "health_check", "powershell_diagnostics", "ollama_list",
@@ -513,7 +513,13 @@ class Relay:
                     "commit", "-m", f"Record local bridge result {task_id}")
             elif staged.returncode != 0:
                 raise BridgeError("result_stage_check_failed")
-            git(self.path, "push", self.remote, self.task_results_branch)
+            try:
+                git(self.path, "push", self.remote, self.task_results_branch)
+            except BridgeError:
+                # A concurrent publisher may advance results-v2 after refresh.
+                # Rebase the already-created local receipt, then retry once.
+                git(self.path, "pull", "--rebase", self.remote, self.task_results_branch)
+                git(self.path, "push", self.remote, self.task_results_branch)
         finally:
             git(self.path, "switch", self.events_branch)
 
