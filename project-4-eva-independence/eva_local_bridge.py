@@ -545,7 +545,8 @@ def main(argv: list[str] | None = None) -> int:
                     relay.publish_result(task_id, result)
                     logger.info("task_finished id=%s status=%s", task_id, result["status"])
             except Exception as exc:
-                logger.warning("poll_failed type=%s", type(exc).__name__)
+                reason = exc.args[0] if isinstance(exc, BridgeError) and exc.args else "unexpected_error"
+                logger.warning("poll_failed type=%s reason=%s", type(exc).__name__, str(reason)[:80])
             if args.once:
                 return 0
             time.sleep(poll_seconds)
