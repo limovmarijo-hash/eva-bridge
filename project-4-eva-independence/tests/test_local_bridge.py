@@ -206,7 +206,7 @@ class LocalBridgeResponseImportTests(unittest.TestCase):
             root = Path(temp)
             (root / ".git").mkdir()
             relay = Relay(root, "origin")
-            listing = f"events/{event_id}.json\\nactivations/{event_id}.json"
+            listing = f"events/{event_id}.json\nactivations/{event_id}.json"
             def fake_git(repo, *args, timeout=90):
                 if args[:3] == ("ls-tree", "-r", "--name-only"):
                     return listing
