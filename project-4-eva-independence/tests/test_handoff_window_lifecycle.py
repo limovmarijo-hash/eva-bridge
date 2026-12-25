@@ -55,6 +55,18 @@ class HandoffWindowLifecycleTests(unittest.TestCase):
         )
         self.assertLess(pending, state_write)
 
+    def test_window_cleanup_is_opt_in_and_best_effort(self):
+        marker = self.source.index("# Managed-window cleanup is opt-in")
+        try_at = self.source.index("try {", marker)
+        gate_at = self.source.index("if ($env:EVA_ENABLE_MANAGED_WINDOW_CLOSE -eq '1')", marker)
+        catch_at = self.source.index("} catch {", gate_at)
+        success_at = self.source.index("Write-Output 'EVA_GPT_HANDOFF_RESPONSE_RECEIVED'")
+        self.assertLess(marker, try_at)
+        self.assertLess(try_at, gate_at)
+        self.assertLess(gate_at, catch_at)
+        self.assertLess(catch_at, success_at)
+        self.assertIn("preserving successful handoff", self.source[catch_at:success_at])
+
 
 if __name__ == "__main__":
     unittest.main()
