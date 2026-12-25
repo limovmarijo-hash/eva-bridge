@@ -1,16 +1,35 @@
 """Validated local inbox for correlated GPT responses returned through the relay."""
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import json
 import os
 import re
+import uuid
 from pathlib import Path
 from typing import Any
 
+_RECEIPT_FIELDS = {
+    "schema_version", "event_id", "correlation_id", "status",
+    "recorded_at", "response_received_at", "response_sha256", "response_text",
+}
+
+
+def _parse_aware_timestamp(value: Any) -> dt.datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return None
+    return parsed.astimezone(dt.timezone.utc)
+
 
 def load_pending_responses(inbox: Path) -> tuple[list[dict[str, str]], list[Path]]:
-    """Load only response_received envelopes whose event ID and SHA-256 match."""
+    """Load only exact-schema, correlated response_received envelopes with valid time order and SHA-256."""
     inbox = Path(inbox).expanduser()
     if not inbox.is_dir():
         return [], []
@@ -19,12 +38,13 @@ def load_pending_responses(inbox: Path) -> tuple[list[dict[str, str]], list[Path
     for path in sorted(inbox.glob("*.json")):
         try:
             value: Any = json.loads(path.read_text(encoding="utf-8"))
-            if not isinstance(value, dict):
+            if not isinstance(value, dict) or set(value) != _RECEIPT_FIELDS:
                 continue
             event_id = value.get("event_id")
             response_text = value.get("response_text")
             if (
-                value.get("schema_version") != 1
+                type(value.get("schema_version")) is not int
+                or value["schema_version"] != 1
                 or value.get("status") != "response_received"
                 or not isinstance(event_id, str)
                 or not re.fullmatch(r"[a-f0-9]{32}", event_id)
@@ -33,6 +53,17 @@ def load_pending_responses(inbox: Path) -> tuple[list[dict[str, str]], list[Path
                 or not response_text.strip()
                 or len(response_text) > 30_000
             ):
+                continue
+            correlation_id = value.get("correlation_id")
+            try:
+                parsed_correlation = uuid.UUID(correlation_id) if isinstance(correlation_id, str) else None
+            except (ValueError, AttributeError):
+                parsed_correlation = None
+            if parsed_correlation is None or str(parsed_correlation) != correlation_id:
+                continue
+            recorded = _parse_aware_timestamp(value.get("recorded_at"))
+            received = _parse_aware_timestamp(value.get("response_received_at"))
+            if recorded is None or received is None or recorded < received:
                 continue
             digest = hashlib.sha256(response_text.encode("utf-8")).hexdigest()
             if value.get("response_sha256") != digest:
