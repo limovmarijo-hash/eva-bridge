@@ -32,6 +32,36 @@ class LocalBridgeValidationTests(unittest.TestCase):
         task = validate_task(self.make_task())
         self.assertEqual(task["operation"], "health_check")
 
+    def test_accepts_v2_powershell_envelope_with_verified_script_hash(self):
+        import base64
+        import hashlib
+        task = json.loads(self.make_task(
+            schema_version=2,
+            operation="powershell_exec",
+            parameters={
+                "script_base64": base64.b64encode(b"Get-Date").decode("ascii"),
+                "sha256": hashlib.sha256(b"Get-Date").hexdigest(),
+                "timeout_seconds": 60,
+            },
+        ))
+        parsed = validate_task(json.dumps(task))
+        self.assertEqual(parsed["parameters"]["script"], "Get-Date")
+        self.assertEqual(parsed["parameters"]["timeout_seconds"], 60)
+
+    def test_rejects_v2_powershell_envelope_with_wrong_hash(self):
+        import base64
+        task = json.loads(self.make_task(
+            schema_version=2,
+            operation="powershell_exec",
+            parameters={
+                "script_base64": base64.b64encode(b"Get-Date").decode("ascii"),
+                "sha256": "0" * 64,
+                "timeout_seconds": 60,
+            },
+        ))
+        with self.assertRaisesRegex(BridgeError, "powershell_script_hash_mismatch"):
+            validate_task(json.dumps(task))
+
     def test_rejects_arbitrary_shell_operation(self):
         with self.assertRaisesRegex(BridgeError, "operation_not_allowed"):
             validate_task(self.make_task(operation="shell"))
