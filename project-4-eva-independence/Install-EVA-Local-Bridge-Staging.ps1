@@ -134,6 +134,9 @@ $Config = [ordered]@{
     lock_path = (Join-Path $Base "bridge.lock")
     request_branch = "requests-v2"
     result_branch = "results-v2"
+    # Marijo explicitly authorized unattended PowerShell for the isolated staging Bridge.
+    # This executes scripts as the logged-in user without elevation; stable Bridge is untouched.
+    auto_approve_powershell = $true
 }
 $ConfigPath = Join-Path $Base "bridge-config.json"
 $Config | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $ConfigPath -Encoding utf8
