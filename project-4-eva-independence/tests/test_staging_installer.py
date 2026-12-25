@@ -91,7 +91,7 @@ class StagingInstallerIntegrityTests(unittest.TestCase):
                 )
                 self.assertIsNotNone(match)
                 data = (repo_root / relative).read_bytes()
-                blob = b"blob " + str(len(data)).encode("ascii") + b"\\0" + data
+                blob = b"blob " + str(len(data)).encode("ascii") + b"\0" + data
                 self.assertEqual(hashlib.sha1(blob).hexdigest(), match.group(1))
 
     def test_bridge_staging_installer_uses_git_credentials_without_gh_cli(self):
