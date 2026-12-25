@@ -4,12 +4,19 @@ on:
   push:
     branches:
       - "eva/project-4-independent-core-2026-12-23"
+      - "eva/local-bridge-2026-12-24"
     paths:
       - "project-4-eva-independence/**"
+      - "Start-Eva-HandoffActivation.ps1"
+      - "Install-EVA-GPT-Activation-Consumer.ps1"
+      - "Install-EVA-GPT-Handoff-Hotfix.ps1"
       - ".github/workflows/project4-tests.yml"
   pull_request:
     paths:
       - "project-4-eva-independence/**"
+      - "Start-Eva-HandoffActivation.ps1"
+      - "Install-EVA-GPT-Activation-Consumer.ps1"
+      - "Install-EVA-GPT-Handoff-Hotfix.ps1"
       - ".github/workflows/project4-tests.yml"
 
 jobs:
@@ -29,3 +36,52 @@ jobs:
       - name: Check CLI syntax
         working-directory: project-4-eva-independence
         run: python -m py_compile *.py
+
+  powershell-syntax:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse handoff PowerShell scripts
+        shell: pwsh
+        run: |
+          $scripts = @(
+            "Start-Eva-HandoffActivation.ps1",
+            "Install-EVA-GPT-Activation-Consumer.ps1",
+            "Install-EVA-GPT-Handoff-Hotfix.ps1"
+          )
+          foreach ($script in $scripts) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              $script,
+              [ref]$tokens,
+              [ref]$errors
+            ) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error ("Line {0}, column {1}: {2}" -f $_.Extent.StartLineNumber, $_.Extent.StartColumnNumber, $_.Message) }
+              exit 1
+            }
+          }
+          Write-Host "PowerShell syntax passed"
+      - name: Parse handoff scripts with Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $scripts = @(
+            "Start-Eva-HandoffActivation.ps1",
+            "Install-EVA-GPT-Activation-Consumer.ps1",
+            "Install-EVA-GPT-Handoff-Hotfix.ps1"
+          )
+          foreach ($script in $scripts) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              $script,
+              [ref]$tokens,
+              [ref]$errors
+            ) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error $_.Message }
+              exit 1
+            }
+          }
+          Write-Host "Windows PowerShell 5.1 syntax passed"

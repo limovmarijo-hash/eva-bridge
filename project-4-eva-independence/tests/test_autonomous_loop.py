@@ -89,6 +89,23 @@ class AutonomousTaskLoopTests(unittest.TestCase):
         self.assertEqual(second_payload["completed_tasks"][0]["objective"], "Task one")
         self.assertNotIn("results", second_payload["completed_tasks"][0])
 
+    def test_gpt_response_guidance_is_used_once_then_acknowledged(self):
+        model = Mock()
+        model.chat.return_value = json.dumps({"objective": "Continue from verified GPT feedback"})
+        consumed = []
+        event_id = "e" * 32
+        backlog = ModelObjectiveBacklog(
+            model,
+            "Continue EVA development",
+            gpt_responses=[{"event_id": event_id, "response_text": "The return path is verified."}],
+            on_gpt_responses_consumed=lambda: consumed.append(True),
+        )
+        self.assertEqual(backlog(), "Continue from verified GPT feedback")
+        payload = json.loads(model.chat.call_args.args[0][1]["content"])
+        self.assertEqual(payload["gpt_responses"][0]["event_id"], event_id)
+        self.assertEqual(consumed, [True])
+        self.assertEqual(backlog.gpt_responses, [])
+
     def test_model_backlog_rejects_malformed_or_unsafe_shape(self):
         model = Mock()
         model.chat.return_value = json.dumps({"objective": " ", "shell": "whoami"})
@@ -111,6 +128,37 @@ class AutonomousTaskLoopTests(unittest.TestCase):
                 selector.completed[0]["objective"], "Persist this completed task"
             )
 
+
+
+    def test_completion_handoff_receives_only_compact_metadata(self):
+        supervisor, calls = self.make_supervisor()
+        backlog = iter(["Task one", None])
+        events = []
+        result = AutonomousTaskLoop(
+            supervisor, lambda: next(backlog),
+            on_task_completed=events.append,
+        ).run()
+        self.assertEqual(result.status, "completed")
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["objective"], "Task one")
+        self.assertEqual(events[0]["status"], "completed")
+        self.assertNotIn("results", events[0])
+        self.assertNotIn("arguments", events[0])
+
+    def test_failed_completion_handoff_stops_before_selecting_next_task(self):
+        supervisor, calls = self.make_supervisor()
+        backlog = iter(["Task one", "Task two"])
+        def fail_handoff(event):
+            raise OSError("relay unavailable")
+        result = AutonomousTaskLoop(
+            supervisor, lambda: next(backlog),
+            on_task_completed=fail_handoff,
+        ).run()
+        self.assertEqual(result.status, "handoff_failed")
+        self.assertEqual(result.stop_reason, "completion_handoff_failed")
+        self.assertEqual(len(result.completed_tasks), 1)
+        self.assertEqual(result.blocked_task["error_type"], "OSError")
+        self.assertEqual(calls, ["one"])
 
     def test_mission_entrypoint_runs_bounded_autonomous_cycle(self):
         supervisor, calls = self.make_supervisor()
