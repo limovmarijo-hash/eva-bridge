@@ -80,7 +80,7 @@ New-Item -ItemType Directory -Force -Path $EvaHome,$BackupRoot | Out-Null
 # Prepare relay without changing an existing remote or discarding local work.
 if (-not (Test-Path (Join-Path $RelayClone '.git'))) {
     if (Test-Path $RelayClone) { throw "Relay putanja postoji, ali nije Git repozitorij: $RelayClone" }
-    & $Git clone --branch results --single-branch $RelayRepositoryUrl $RelayClone
+    & $Git clone --branch results-v2 --single-branch $RelayRepositoryUrl $RelayClone
     if ($LASTEXITCODE -ne 0) { throw 'Kloniranje privatnog relay repozitorija nije uspjelo.' }
 } else {
     $ExistingRemote = (& $Git -C $RelayClone remote get-url origin).Trim()
@@ -89,14 +89,14 @@ if (-not (Test-Path (Join-Path $RelayClone '.git'))) {
     }
     $Dirty = & $Git -C $RelayClone status --porcelain
     if ($LASTEXITCODE -ne 0 -or $Dirty) { throw 'Consumer relay clone ima lokalne promjene; ne diram ih.' }
-    & $Git -C $RelayClone fetch --no-tags origin results
+    & $Git -C $RelayClone fetch --no-tags origin results-v2
     if ($LASTEXITCODE -ne 0) { throw 'Dohvat relay results grane nije uspio.' }
-    & $Git -C $RelayClone switch results 2>$null
+    & $Git -C $RelayClone switch results-v2 2>$null
     if ($LASTEXITCODE -ne 0) {
-        & $Git -C $RelayClone switch -c results --track origin/results
-        if ($LASTEXITCODE -ne 0) { throw 'Ne mogu otvoriti lokalnu results granu.' }
+        & $Git -C $RelayClone switch -c results-v2 --track origin/results-v2
+        if ($LASTEXITCODE -ne 0) { throw 'Ne mogu otvoriti lokalnu results-v2 granu.' }
     }
-    & $Git -C $RelayClone pull --ff-only origin results
+    & $Git -C $RelayClone pull --ff-only origin results-v2
     if ($LASTEXITCODE -ne 0) { throw 'Relay se ne moze sigurno fast-forward sinkronizirati.' }
 }
 
@@ -138,6 +138,7 @@ if (Test-Path $ConfigPath -PathType Leaf) {
 $config = @{
     relay_repo = $RelayClone
     remote = 'origin'
+    results_branch = 'results-v2'
     state_file = (Join-Path $EvaHome 'gpt-activation-state.json')
     prompt_file = (Join-Path $EvaHome 'gpt-handoff-prompt.txt')
     activation_script = (Join-Path $AutomationRoot 'Start-Eva-HandoffActivation.ps1')
