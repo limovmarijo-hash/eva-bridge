@@ -49,5 +49,32 @@ class GPTResponseInboxTests(unittest.TestCase):
             self.assertEqual(load_pending_responses(inbox), ([], []))
 
 
+    def test_rejects_noncanonical_correlation_id(self):
+        with tempfile.TemporaryDirectory() as temp:
+            inbox = Path(temp)
+            event_id = "e" * 32
+            receipt = self.make_receipt(event_id)
+            receipt["correlation_id"] = "not-a-uuid"
+            (inbox / f"{event_id}.json").write_text(json.dumps(receipt), encoding="utf-8")
+            self.assertEqual(load_pending_responses(inbox), ([], []))
+
+    def test_rejects_naive_receipt_timestamp(self):
+        with tempfile.TemporaryDirectory() as temp:
+            inbox = Path(temp)
+            event_id = "f" * 32
+            receipt = self.make_receipt(event_id)
+            receipt["recorded_at"] = "2026-12-25T17:35:40"
+            (inbox / f"{event_id}.json").write_text(json.dumps(receipt), encoding="utf-8")
+            self.assertEqual(load_pending_responses(inbox), ([], []))
+
+    def test_rejects_unknown_receipt_fields(self):
+        with tempfile.TemporaryDirectory() as temp:
+            inbox = Path(temp)
+            event_id = "a" * 32
+            receipt = self.make_receipt(event_id)
+            receipt["unreviewed_metadata"] = "must not pass"
+            (inbox / f"{event_id}.json").write_text(json.dumps(receipt), encoding="utf-8")
+            self.assertEqual(load_pending_responses(inbox), ([], []))
+
 if __name__ == "__main__":
     unittest.main()
