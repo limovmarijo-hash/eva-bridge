@@ -114,3 +114,8 @@ The bridge was installed and exercised on the Lenovo. These are observed local r
 The local bridge therefore demonstrated the complete request → Lenovo execution → private relay result path for every version 0.1 allowlisted operation. The local test count (29) is distinct from the GitHub Actions matrix count (132) reported for PR #7. The local model was not loaded and no inference benchmark or autonomous model cycle was performed; available free RAM was about 1 GB. No source files, local databases, Ollama models, or pre-existing Windows automation tasks were changed by these diagnostic runs.
 
 The bridge remains deliberately limited to diagnostics and verification. It is not a general remote shell, file editor, installer, desktop controller, or always-on reasoning agent.
+
+
+## Optional remote PowerShell capability
+
+The Local Bridge now has a separate `powershell_exec` operation. It is disabled by default and is enabled only by the explicit local upgrade script `Install-EVA-Remote-PowerShell.ps1`. When enabled, ChatGPT can submit a bounded PowerShell script through the private relay; it runs as the existing limited user, with a 16 KiB script limit, 120-second timeout, and 12,000-character output cap. The installer backs up the current Bridge and config and preserves the existing scheduled-task definition. This is genuine user-level PowerShell, not a sandbox: scripts can modify or delete user-accessible data and use the network. Never submit secrets or commands that disclose them. See `LOCAL_BRIDGE_SECURITY.md` and `BRIDGE_TASK_PROTOCOL.md`.
