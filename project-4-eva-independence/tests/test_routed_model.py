@@ -49,7 +49,7 @@ class RoutedModelClientTests(unittest.TestCase):
         view = registry.read_only_view()
         self.assertEqual([tool["name"] for tool in view.describe()], ["memory.recall"])
 
-    def test_planner_rejects_tool_outside_read_only_view(self):
+    def test_planner_recovers_to_sole_allowed_read_only_query_tool(self):
         registry = ToolRegistry()
         registry.register(ToolSpec(
             "memory.recall", "Read stored memory", lambda args: {},
@@ -69,8 +69,12 @@ class RoutedModelClientTests(unittest.TestCase):
             }],
         })
         planner = ModelTaskPlanner(model, registry.read_only_view())
-        with self.assertRaisesRegex(ValueError, "outside the allowlist"):
-            planner.plan("Use only memory.recall")
+        objective = "Use only memory.recall to retrieve Project 4 context."
+        plan = planner.plan(objective)
+        self.assertEqual(len(plan.steps), 1)
+        self.assertEqual(plan.steps[0].tool, "memory.recall")
+        self.assertEqual(plan.steps[0].arguments, {"query": objective})
+        self.assertIn("Read-only fallback", plan.summary)
 
     def test_chat_json_uses_provider_json_adapter(self):
         class JsonClient:
