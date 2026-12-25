@@ -50,11 +50,12 @@ class DevelopmentHandoffTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             event_id = enqueue_handoff(task, Path(temp))
             event_path = Path(temp) / (event_id + ".json")
-            event = json.loads(event_path.read_text(encoding="utf-8"))
+            event_text = event_path.read_text(encoding="utf-8")
+            event = json.loads(event_text)
         self.assertEqual(event["task"]["task_id"], "task-123")
         self.assertNotIn("results", event["task"])
         self.assertNotIn("raw_tool_output", event["task"])
-        self.assertNotIn("private memory content", event_path.read_text(encoding="utf-8"))
+        self.assertNotIn("private memory content", event_text)
 
     def test_outbox_is_idempotent_for_same_task(self):
         with tempfile.TemporaryDirectory() as temp:
