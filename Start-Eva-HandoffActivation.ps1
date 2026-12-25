@@ -147,17 +147,41 @@ function Get-ChatGPTDocumentText {
   return $Builder.ToString()
 }
 
+function Get-CorrelatedResponseText {
+  param(
+    [string]$PageText,
+    [string]$BeginMarker,
+    [string]$EndMarker
+  )
+  if ([String]::IsNullOrEmpty($PageText)) { return $null }
+
+  # The submitted user prompt itself contains both markers. Never accept that
+  # first pair as an assistant response: require a second complete pair after it.
+  $PromptBeginAt = $PageText.IndexOf($BeginMarker, [StringComparison]::Ordinal)
+  if ($PromptBeginAt -lt 0) { return $null }
+  $PromptEndAt = $PageText.IndexOf($EndMarker, $PromptBeginAt + $BeginMarker.Length, [StringComparison]::Ordinal)
+  if ($PromptEndAt -le $PromptBeginAt) { return $null }
+
+  $ResponseBeginAt = $PageText.IndexOf($BeginMarker, $PromptEndAt + $EndMarker.Length, [StringComparison]::Ordinal)
+  if ($ResponseBeginAt -lt 0) { return $null }
+  $ResponseEndAt = $PageText.IndexOf($EndMarker, $ResponseBeginAt + $BeginMarker.Length, [StringComparison]::Ordinal)
+  if ($ResponseEndAt -le $ResponseBeginAt) { return $null }
+
+  $Response = $PageText.Substring(
+    $ResponseBeginAt + $BeginMarker.Length,
+    $ResponseEndAt - ($ResponseBeginAt + $BeginMarker.Length)
+  ).Trim()
+  if ([String]::IsNullOrWhiteSpace($Response) -or $Response.Length -gt 30000) {
+    return $null
+  }
+  return $Response
+}
+
 while ([DateTime]::UtcNow -lt $Deadline) {
   Start-Sleep -Seconds 2
   $PageText = Get-ChatGPTDocumentText -Root $RootElement
-  $BeginAt = $PageText.LastIndexOf($BeginMarker, [StringComparison]::Ordinal)
-  if ($BeginAt -ge 0) {
-    $EndAt = $PageText.IndexOf($EndMarker, $BeginAt + $BeginMarker.Length, [StringComparison]::Ordinal)
-    if ($EndAt -gt $BeginAt) {
-      $CapturedResponse = $PageText.Substring($BeginAt + $BeginMarker.Length, $EndAt - ($BeginAt + $BeginMarker.Length)).Trim()
-      if (-not [String]::IsNullOrWhiteSpace($CapturedResponse)) { break }
-    }
-  }
+  $CapturedResponse = Get-CorrelatedResponseText -PageText $PageText -BeginMarker $BeginMarker -EndMarker $EndMarker
+  if (-not [String]::IsNullOrWhiteSpace($CapturedResponse)) { break }
 }
 
 if ([String]::IsNullOrWhiteSpace($CapturedResponse)) {
@@ -167,14 +191,8 @@ if ([String]::IsNullOrWhiteSpace($CapturedResponse)) {
 
 Start-Sleep -Seconds 2
 $PageText = Get-ChatGPTDocumentText -Root $RootElement
-$BeginAt = $PageText.LastIndexOf($BeginMarker, [StringComparison]::Ordinal)
-$EndAt = if ($BeginAt -ge 0) { $PageText.IndexOf($EndMarker, $BeginAt + $BeginMarker.Length, [StringComparison]::Ordinal) } else { -1 }
-if ($BeginAt -lt 0 -or $EndAt -le $BeginAt) {
-  Write-Output 'EVA_GPT_HANDOFF_RESPONSE_PENDING'
-  exit 0
-}
-$CapturedResponse = $PageText.Substring($BeginAt + $BeginMarker.Length, $EndAt - ($BeginAt + $BeginMarker.Length)).Trim()
-if ([String]::IsNullOrWhiteSpace($CapturedResponse) -or $CapturedResponse.Length -gt 30000) {
+$CapturedResponse = Get-CorrelatedResponseText -PageText $PageText -BeginMarker $BeginMarker -EndMarker $EndMarker
+if ([String]::IsNullOrWhiteSpace($CapturedResponse)) {
   Write-Output 'EVA_GPT_HANDOFF_RESPONSE_PENDING'
   exit 0
 }
