@@ -86,7 +86,7 @@ The benchmark has not yet produced a model quality result. The user's local run 
 
 eva_local_bridge.py is a limited outbound-only bridge between ChatGPT and the Lenovo. It polls a separate **private** GitHub relay repository; no inbound network port is opened and no paid API is required.
 
-Initial operations are intentionally narrow: health check, fixed PowerShell diagnostics, Ollama model/process listing, Project 4 unit tests, and Python syntax compilation. The protocol rejects arbitrary shell/PowerShell commands, scripts, file paths, non-empty parameters, and expired tasks. Results are reduced to structured summaries; raw terminal output and local file contents are not uploaded.
+Bridge v0.4.0 adds supervised capabilities alongside the original six fixed verification operations: UTF-8 file installation inside the Project 4 root (hash verification, path restrictions, backup and atomic replacement), PowerShell script execution (bounded script/time, full local approval prompt), and limited Windows desktop actions (active-window title, click, key allowlist, text entry). File writes, PowerShell scripts, and desktop mutations fail closed unless a local user approves the exact operation. PowerShell is not a sandbox and runs with the logged-in user's existing permissions. The extension does not update the installed LocalBridge agent, scheduled tasks, databases, or stable automation; a side-by-side staged upgrade remains necessary.
 
 Install after syncing this branch to the Lenovo:
 
@@ -97,7 +97,7 @@ Set-ExecutionPolicy -Scope Process Bypass -Force
 
 The installer requires Git, Python, and GitHub CLI authenticated with gh auth login. It creates or verifies a private relay repository named OWNER/eva-local-bridge, initializes separate requests and results branches, and registers a limited user-logon task. The ChatGPT GitHub connection must separately be granted access to that private repository before this conversation can submit tasks or read results.
 
-See LOCAL_BRIDGE_SECURITY.md and BRIDGE_TASK_PROTOCOL.md.
+See LOCAL_BRIDGE_SECURITY.md and BRIDGE_TASK_PROTOCOL.md. Version 1 requests remain supported; version 2 is required for new capability operations.
 
 ## Local verification — 24 December 2026
 
