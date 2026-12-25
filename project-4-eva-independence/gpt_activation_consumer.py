@@ -52,6 +52,18 @@ def _atomic_json(path: Path, value: dict[str, Any]) -> None:
             pass
 
 
+def configure_logging(log_file: Path) -> Path:
+    """Persist consumer diagnostics so scheduled-task failures are observable."""
+    path = Path(log_file).expanduser().resolve()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(
+        filename=str(path), level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(message)s", encoding="utf-8",
+        force=True,
+    )
+    return path
+
+
 def build_activation_prompt(event: dict[str, Any], correlation_id: str) -> str:
     task = event["task"]
     handoff = {
@@ -326,7 +338,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args(argv)
     config = json.loads(args.config.read_text(encoding="utf-8-sig"))
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    log_file = Path(config.get("log_file", Path.home() / ".eva" / "gpt-activation-consumer.log"))
+    configure_logging(log_file)
+    logging.info("activation_consumer_started")
     consumer = ActivationConsumer(
         relay_repo=Path(config["relay_repo"]),
         state_file=Path(config["state_file"]),
