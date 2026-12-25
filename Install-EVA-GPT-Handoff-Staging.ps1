@@ -79,9 +79,9 @@ try {
     $CreatedBase = $true
 
     # These immutable sources include configurable results-v2 support.
-    $SourceCommit = "b085904f4a85a0bb4741ccf8246e4a80d00af9a8"
+    $SourceCommit = "2a3d76683e45faee5eecacb2790f739e6200715f"
     $SourceFiles = @(
-        @{ Name = "gpt_activation_consumer.py"; BlobSha = "bccf22c0f9b8adf4a7dc3316e70fc93cb3274862" },
+        @{ Name = "gpt_activation_consumer.py"; BlobSha = "1aba14a53943be684b0e61944c4311a0fb860a61" },
         @{ Name = "eva_local_bridge.py"; BlobSha = "b6e632aafd609aa989e437d2486be93bb1e19ac8" },
         @{ Name = "bridge_capabilities.py"; BlobSha = "694ef275c784488c0b8e801e409a7de510352f30" },
         @{ Name = "Start-Eva-HandoffActivation.ps1"; BlobSha = "10c5719b6bf7180c0970bec9bc3d51aec4470b39" }
