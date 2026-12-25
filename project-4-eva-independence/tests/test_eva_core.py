@@ -259,6 +259,18 @@ class ModelClientTests(unittest.TestCase):
             self.assertEqual(client.chat([{"role": "user", "content": "Bok"}]),
                              "Pozdrav iz lokalnog modela")
 
+    def test_ollama_json_mode_requests_constrained_json(self):
+        captured = {}
+        payload = {"message": {"content": '{"objective": null}'}}
+        def fake_urlopen(request, timeout):
+            captured["payload"] = json.loads(request.data.decode("utf-8"))
+            return io.BytesIO(json.dumps(payload).encode("utf-8"))
+        with patch("eva_core.urllib.request.urlopen", side_effect=fake_urlopen):
+            client = ModelClient("ollama", "http://localhost:11434", "test-model")
+            result = client.chat_json([{"role": "user", "content": "Return JSON"}])
+        self.assertEqual(result, '{"objective": null}')
+        self.assertEqual(captured["payload"]["format"], "json")
+
     def test_openai_compatible_response_adapter(self):
         payload = {"choices": [{"message": {"content": "Hello from alternate backend"}}]}
         response = io.BytesIO(json.dumps(payload).encode("utf-8"))

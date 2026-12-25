@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from eva_agent import ModelTaskPlanner, ToolRegistry
+from eva_agent import ModelTaskPlanner, ToolRegistry, ToolSpec
 from provider_router import ProviderProfile, RouteRequest
 from routed_model import ProviderRoutingError, RoutedModelClient, build_routed_model_client
 
@@ -31,6 +31,61 @@ class RoutedModelClientTests(unittest.TestCase):
         self.assertEqual(plan.summary, "local")
         local.chat.assert_called_once()
         remote.chat.assert_not_called()
+
+    def test_read_only_view_excludes_write_and_external_tools(self):
+        registry = ToolRegistry()
+        registry.register(ToolSpec(
+            "memory.recall", "Read stored memory", lambda args: {},
+            frozenset({"query"}), frozenset({"query"}), "read", False,
+        ))
+        registry.register(ToolSpec(
+            "memory.remember", "Write stored memory", lambda args: {},
+            frozenset({"content"}), frozenset({"content"}), "write", True,
+        ))
+        registry.register(ToolSpec(
+            "research.search", "Search public sources", lambda args: {},
+            frozenset({"query"}), frozenset({"query"}), "external", True,
+        ))
+        view = registry.read_only_view()
+        self.assertEqual([tool["name"] for tool in view.describe()], ["memory.recall"])
+
+    def test_planner_recovers_to_sole_allowed_read_only_query_tool(self):
+        registry = ToolRegistry()
+        registry.register(ToolSpec(
+            "memory.recall", "Read stored memory", lambda args: {},
+            frozenset({"query"}), frozenset({"query"}), "read", False,
+        ))
+        registry.register(ToolSpec(
+            "memory.remember", "Write stored memory", lambda args: {},
+            frozenset({"content"}), frozenset({"content"}), "write", True,
+        ))
+        model = Mock()
+        model.chat.return_value = json.dumps({
+            "summary": "Attempt write",
+            "steps": [{
+                "tool": "memory.remember",
+                "arguments": {"content": "x"},
+                "reason": "Model selected a write tool",
+            }],
+        })
+        planner = ModelTaskPlanner(model, registry.read_only_view())
+        objective = "Use only memory.recall to retrieve Project 4 context."
+        plan = planner.plan(objective)
+        self.assertEqual(len(plan.steps), 1)
+        self.assertEqual(plan.steps[0].tool, "memory.recall")
+        self.assertEqual(plan.steps[0].arguments, {"query": objective})
+        self.assertIn("Read-only fallback", plan.summary)
+
+    def test_chat_json_uses_provider_json_adapter(self):
+        class JsonClient:
+            def chat(self, messages):
+                raise AssertionError("plain chat should not be used for JSON planning")
+            def chat_json(self, messages):
+                return json.dumps({"summary": "structured", "steps": []})
+        client = JsonClient()
+        routed = RoutedModelClient([self.profile("local")], {"local": client})
+        planner = ModelTaskPlanner(routed, ToolRegistry())
+        self.assertEqual(planner.plan("Plan a safe task").summary, "structured")
 
     def test_capability_and_priority_are_applied_per_request(self):
         basic = Mock()

@@ -116,7 +116,7 @@ def build_local_supervisor(
     registry = ToolRegistry()
     register_memory_tools(registry, memory)
     register_research_tool(registry, create_free_public_research_engine())
-    planner = ModelTaskPlanner(routed, registry)
+    planner = ModelTaskPlanner(routed, registry.read_only_view())
     return TaskSupervisor(planner, registry, journal), routed, journal
 
 

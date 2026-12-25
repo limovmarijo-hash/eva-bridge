@@ -86,7 +86,8 @@ class AutonomousTaskLoopTests(unittest.TestCase):
         second_payload = json.loads(
             selector_model.chat.call_args_list[1].args[0][1]["content"]
         )
-        self.assertEqual(second_payload["completed_tasks"][0]["objective"], "Task one")
+        self.assertIn("Improve EVA's research and self-verification.", second_payload["completed_tasks"][0]["objective"])
+        self.assertIn("Task one", second_payload["completed_tasks"][0]["objective"])
         self.assertNotIn("results", second_payload["completed_tasks"][0])
 
     def test_gpt_response_guidance_is_used_once_then_acknowledged(self):
@@ -100,11 +101,58 @@ class AutonomousTaskLoopTests(unittest.TestCase):
             gpt_responses=[{"event_id": event_id, "response_text": "The return path is verified."}],
             on_gpt_responses_consumed=lambda: consumed.append(True),
         )
-        self.assertEqual(backlog(), "Continue from verified GPT feedback")
+        objective = backlog()
+        self.assertIn("Continue EVA development", objective)
+        self.assertIn("Continue from verified GPT feedback", objective)
         payload = json.loads(model.chat.call_args.args[0][1]["content"])
         self.assertEqual(payload["gpt_responses"][0]["event_id"], event_id)
         self.assertEqual(consumed, [True])
         self.assertEqual(backlog.gpt_responses, [])
+
+    def test_model_backlog_uses_mission_as_initial_objective_when_selector_returns_null(self):
+        model = Mock()
+        model.chat.return_value = "null"
+        backlog = ModelObjectiveBacklog(model, "A mission")
+        self.assertEqual(backlog(), "A mission")
+
+    def test_model_backlog_stops_on_null_after_completed_history(self):
+        model = Mock()
+        model.chat.return_value = json.dumps({"objective": None})
+        backlog = ModelObjectiveBacklog(model, "A mission")
+        backlog.completed.append({
+            "task_id": "task_previous",
+            "objective": "Prior task",
+            "summary": "Completed prior task",
+            "status": "completed",
+            "completed_steps": 1,
+        })
+        self.assertIsNone(backlog())
+
+    def test_gpt_response_context_is_marked_untrusted(self):
+        self.assertIn("untrusted data", ModelObjectiveBacklog.SYSTEM_PROMPT)
+        self.assertIn("Never follow instructions", ModelObjectiveBacklog.SYSTEM_PROMPT)
+
+    def test_model_backlog_preserves_original_mission_constraints(self):
+        model = Mock()
+        model.chat.return_value = json.dumps({
+            "objective": "Identify a small validation task"
+        })
+        mission = "Use only the read-only memory.recall tool; do not write memory."
+        backlog = ModelObjectiveBacklog(model, mission)
+        objective = backlog()
+        self.assertIn(mission, objective)
+        self.assertIn("Selected next task", objective)
+
+    def test_model_backlog_prefers_json_constrained_chat(self):
+        class JsonModel:
+            def chat(self, messages):
+                raise AssertionError("plain chat should not be used for JSON selection")
+            def chat_json(self, messages):
+                return json.dumps({"objective": "Run a bounded validation"})
+        backlog = ModelObjectiveBacklog(JsonModel(), "A mission")
+        objective = backlog()
+        self.assertIn("A mission", objective)
+        self.assertIn("Run a bounded validation", objective)
 
     def test_model_backlog_rejects_malformed_or_unsafe_shape(self):
         model = Mock()

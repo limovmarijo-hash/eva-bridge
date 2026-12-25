@@ -96,7 +96,10 @@ class RoutedModelClient:
         messages: list[dict[str, str]],
         *,
         route_request: RouteRequest | None = None,
+        response_format: str | None = None,
     ) -> str:
+        if response_format not in (None, "json"):
+            raise ValueError("Unsupported routed response format")
         request = route_request or self._default_request
         decision = select_provider(self._providers, request)
         if decision.selected is None:
@@ -109,7 +112,11 @@ class RoutedModelClient:
                 failures.append((profile.provider_id, "client_not_configured"))
                 continue
             try:
-                response = client.chat(messages)
+                json_method = getattr(type(client), "chat_json", None)
+                if response_format == "json" and callable(json_method):
+                    response = client.chat_json(messages)
+                else:
+                    response = client.chat(messages)
                 if not isinstance(response, str):
                     raise TypeError("Provider returned a non-text response")
                 return response
@@ -118,5 +125,16 @@ class RoutedModelClient:
                 failures.append((profile.provider_id, type(exc).__name__))
 
         raise ProviderRoutingError(
-            "All eligible configured providers failed.", failures
+            "All eligible configured providers failed.", failures,
+        )
+
+    def chat_json(
+        self,
+        messages: list[dict[str, str]],
+        *,
+        route_request: RouteRequest | None = None,
+    ) -> str:
+        """Route a request while asking the selected provider for JSON output."""
+        return self.chat(
+            messages, route_request=route_request, response_format="json"
         )
