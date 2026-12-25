@@ -8,6 +8,8 @@ Remote PowerShell is disabled unless local configuration explicitly opts in.
 from __future__ import annotations
 
 import argparse
+import base64
+import binascii
 import datetime as dt
 import hashlib
 import json
@@ -80,7 +82,8 @@ def validate_task(raw: str) -> dict[str, Any]:
     }
     if not isinstance(task, dict) or set(task) != required:
         raise BridgeError("invalid_task_schema")
-    if type(task["schema_version"]) is not int or task["schema_version"] != 1:
+    schema_version = task["schema_version"]
+    if type(schema_version) is not int or schema_version not in (1, 2):
         raise BridgeError("unsupported_schema_version")
     task_id = task["task_id"]
     if not isinstance(task_id, str) or not TASK_ID_RE.fullmatch(task_id):
@@ -92,9 +95,35 @@ def validate_task(raw: str) -> dict[str, Any]:
     if not isinstance(parameters, dict):
         raise BridgeError("parameters_not_supported")
     if operation == "powershell_exec":
-        if set(parameters) != {"script"}:
-            raise BridgeError("invalid_powershell_parameters")
-        script = parameters["script"]
+        if schema_version == 1:
+            if set(parameters) != {"script"}:
+                raise BridgeError("invalid_powershell_parameters")
+            script = parameters["script"]
+            timeout_seconds = POWERSHELL_TIMEOUT_SECONDS
+        else:
+            if set(parameters) != {"script_base64", "sha256", "timeout_seconds"}:
+                raise BridgeError("invalid_powershell_parameters")
+            encoded = parameters["script_base64"]
+            digest = parameters["sha256"]
+            timeout_seconds = parameters["timeout_seconds"]
+            if not isinstance(encoded, str) or len(encoded) > ((POWERSHELL_MAX_SCRIPT_BYTES + 2) // 3) * 4:
+                raise BridgeError("invalid_powershell_script")
+            if not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+                raise BridgeError("invalid_powershell_digest")
+            if type(timeout_seconds) is not int or not 1 <= timeout_seconds <= POWERSHELL_TIMEOUT_SECONDS:
+                raise BridgeError("invalid_powershell_timeout")
+            try:
+                script_bytes = base64.b64decode(encoded, validate=True)
+            except (ValueError, binascii.Error):
+                raise BridgeError("invalid_powershell_script_encoding") from None
+            if hashlib.sha256(script_bytes).hexdigest() != digest:
+                raise BridgeError("powershell_script_hash_mismatch")
+            try:
+                script = script_bytes.decode("utf-8")
+            except UnicodeDecodeError:
+                raise BridgeError("powershell_script_encoding_must_be_utf8") from None
+            parameters.clear()
+            parameters.update({"script": script, "timeout_seconds": timeout_seconds})
         if not isinstance(script, str) or not script.strip() or "\x00" in script:
             raise BridgeError("invalid_powershell_script")
         if len(script.encode("utf-8")) > POWERSHELL_MAX_SCRIPT_BYTES:
@@ -256,8 +285,11 @@ def run_operation(
         if not allow_remote_powershell:
             raise BridgeError("remote_powershell_disabled")
         script = (parameters or {}).get("script")
+        timeout_seconds = (parameters or {}).get("timeout_seconds", POWERSHELL_TIMEOUT_SECONDS)
         if not isinstance(script, str) or not script.strip() or len(script.encode("utf-8")) > POWERSHELL_MAX_SCRIPT_BYTES:
             raise BridgeError("invalid_powershell_script")
+        if type(timeout_seconds) is not int or not 1 <= timeout_seconds <= POWERSHELL_TIMEOUT_SECONDS:
+            raise BridgeError("invalid_powershell_timeout")
         executable = _powershell_executable()
         temporary_name = None
         try:
@@ -271,7 +303,7 @@ def run_operation(
                 completed = _run(
                     [executable, "-NoLogo", "-NoProfile", "-NonInteractive",
                      "-ExecutionPolicy", "Bypass", "-File", temporary_name],
-                    timeout=POWERSHELL_TIMEOUT_SECONDS,
+                    timeout=timeout_seconds,
                 )
             except subprocess.TimeoutExpired as exc:
                 raise BridgeError("powershell_execution_timeout") from exc
