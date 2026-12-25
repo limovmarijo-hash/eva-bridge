@@ -42,6 +42,82 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Run Project 4 unit tests on Windows through isolated native streams
+        shell: powershell
+        run: |
+          $project4 = Join-Path $PWD "project-4-eva-independence"
+          $temp = Join-Path $env:RUNNER_TEMP "eva-project4-windows-tests"
+          New-Item -ItemType Directory -Force -Path $temp | Out-Null
+          $stdout = Join-Path $temp "python-test-stdout.txt"
+          $stderr = Join-Path $temp "python-test-stderr.txt"
+          $python = (Get-Command python.exe -ErrorAction Stop).Source
+          try {
+            $process = Start-Process -FilePath $python -ArgumentList @("-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py", "-v") -WorkingDirectory $project4 -NoNewWindow -Wait -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+            $stdoutText = ""
+            $stderrText = ""
+            if (Test-Path -LiteralPath $stdout) { $stdoutText = [System.IO.File]::ReadAllText($stdout) }
+            if (Test-Path -LiteralPath $stderr) { $stderrText = [System.IO.File]::ReadAllText($stderr) }
+            $testText = @("=== STDOUT ===", $stdoutText.TrimEnd(), "=== STDERR ===", $stderrText.TrimEnd()) -join [Environment]::NewLine
+            $testCount = 0
+            $hasTestSummary = $testText -match '(?m)^Ran\s+(\d+)\s+tests?\s+in\s+'
+            if ($hasTestSummary) { $testCount = [int]$Matches[1] }
+            $hasSuccessfulSummary = $testText -match '(?m)^OK(?:[ \t]*\([^\r\n)]+\))?[ \t]*        shell: pwsh
+        run: |
+          $scripts = @(
+            "Start-Eva-HandoffActivation.ps1",
+            "Install-EVA-GPT-Activation-Consumer.ps1",
+            "Install-EVA-GPT-Handoff-Hotfix.ps1"
+          )
+          foreach ($script in $scripts) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              $script,
+              [ref]$tokens,
+              [ref]$errors
+            ) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error ("Line {0}, column {1}: {2}" -f $_.Extent.StartLineNumber, $_.Extent.StartColumnNumber, $_.Message) }
+              exit 1
+            }
+          }
+          Write-Host "PowerShell syntax passed"
+          ./project-4-eva-independence/tests/test_handoff_marker_guard.ps1
+      - name: Parse handoff scripts with Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $scripts = @(
+            "Start-Eva-HandoffActivation.ps1",
+            "Install-EVA-GPT-Activation-Consumer.ps1",
+            "Install-EVA-GPT-Handoff-Hotfix.ps1"
+          )
+          foreach ($script in $scripts) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              $script,
+              [ref]$tokens,
+              [ref]$errors
+            ) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error $_.Message }
+              exit 1
+            }
+          }
+          Write-Host "Windows PowerShell 5.1 syntax passed"
+          ./project-4-eva-independence/tests/test_handoff_marker_guard.ps1
+
+            if ($process.ExitCode -ne 0 -or -not $hasTestSummary -or $testCount -lt 1 -or -not $hasSuccessfulSummary) {
+              Write-Host $testText
+              throw "Windows Project 4 tests failed (exit=$($process.ExitCode), tests=$testCount)"
+            }
+            Write-Host "Windows Python 3.14 tests passed: $testCount"
+          } finally {
+            Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
+          }
       - name: Parse handoff PowerShell scripts
         shell: pwsh
         run: |
