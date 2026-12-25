@@ -20,7 +20,7 @@ class CapabilityPathTests(unittest.TestCase):
     def test_rejects_traversal_and_absolute_paths(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            for value in ("../outside.txt", "src/../../outside.txt", "C:/Windows/win.ini", "/tmp/file", "src:evil.py"):
+            for value in ("../outside.txt", "src/../../outside.txt", "C:/Windows/win.ini", "/tmp/file", "src:evil.py", "src/CON.txt", "src/trailing."):
                 with self.subTest(value=value), self.assertRaises(CapabilityError):
                     _safe_target(root, value)
 
