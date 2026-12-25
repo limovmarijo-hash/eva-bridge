@@ -145,7 +145,7 @@ $Files += @(
 # required by the consumer. This is NOT the separately installed Local Bridge agent.
 Push-Location $Project4Root
 try {
-    & $Python -c 'from eva_local_bridge import BridgeError, validate_handoff_event, Relay; assert callable(validate_handoff_event); assert callable(getattr(Relay, "import_gpt_responses", None))'
+    & $Python -c 'from eva_local_bridge import BridgeError, validate_handoff_event, Relay; assert callable(validate_handoff_event); assert callable(Relay.import_gpt_responses)'
     $HelperNeedsUpdate = ($LASTEXITCODE -ne 0)
 } finally {
     Pop-Location
@@ -246,7 +246,7 @@ try {
         if ($TestExitCode -ne 0 -or $TestText -notmatch 'OK') {
             $TestLog = Join-Path $BackupRoot 'python-test-output.txt'
             [System.IO.File]::WriteAllText($TestLog, $TestText, (New-Object System.Text.UTF8Encoding($false)))
-            throw "Project 4 testovi nisu prošli. Potpuni izlaz: $TestLog`n$TestText"
+            throw "Project 4 testovi nisu prošli. Potpuni izlaz spremljen je u: $TestLog"
         }
         $TestCount = 0
         if ($TestText -match 'Ran\s+(\d+)\s+tests?') { $TestCount = [int]$Matches[1] }
