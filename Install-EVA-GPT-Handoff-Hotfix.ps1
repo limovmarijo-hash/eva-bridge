@@ -270,7 +270,11 @@ try {
         $TestCount = 0
         $HasTestSummary = $TestText -match '(?m)^Ran\s+(\d+)\s+tests?\s+in\s+'
         if ($HasTestSummary) { $TestCount = [int]$Matches[1] }
-        $HasSuccessfulSummary = $TestText -match '(?m)^OK(?:[ \t]*\([^\r\n)]+\))?[ \t]*    } finally {
+        $HasSuccessfulSummary = $TestText -match '(?m)^OK(?:[ \t]*\([^\r\n)]+\))?[ \t]*$'
+        if ($TestExitCode -ne 0 -or -not $HasTestSummary -or $TestCount -lt 1 -or -not $HasSuccessfulSummary) {
+            throw "Project 4 testovi nisu prošli (exit=$TestExitCode, tests=$TestCount). Potpuni izlaz spremljen je u: $TestLog"
+        }
+    } finally {
         Pop-Location
     }
 
