@@ -37,6 +37,8 @@ if (-not $TokenLine) {
     throw "GitHub vjerodajnica nema password/token polje. Nista nije promijenjeno."
 }
 $GitHubToken = $TokenLine.Substring(9)
+$CredentialLines = $null
+$TokenLine = $null
 if ([string]::IsNullOrWhiteSpace($GitHubToken)) {
     throw "GitHub token je prazan. Nista nije promijenjeno."
 }
@@ -65,7 +67,7 @@ if (Test-Path -LiteralPath $Base) {
     throw "Staging consumer direktorij vec postoji: $Base. Nista nije prepisano."
 }
 if ($RegisterScheduledTask -and (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue)) {
-    throw "Zakazani zadatak '$TaskName' vec postoji. Ne mijenjam postojeci zadatak."
+    throw "Zakazani zadatak '${TaskName}' vec postoji. Ne mijenjam postojeci zadatak."
 }
 if ($StartConsumer -and -not $RegisterScheduledTask -and
     -not (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue)) {
