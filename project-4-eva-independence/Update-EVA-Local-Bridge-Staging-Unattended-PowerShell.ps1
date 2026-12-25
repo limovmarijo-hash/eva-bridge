@@ -37,16 +37,6 @@ New-Item -ItemType Directory -Force -Path $Backup,$Download | Out-Null
 
 $WasRunning = $Task.State -in @("Running", "Queued")
 try {
-    if ($WasRunning) {
-        Stop-ScheduledTask -TaskName $TaskName
-        $Deadline = (Get-Date).AddSeconds(20)
-        do {
-            Start-Sleep -Milliseconds 250
-            $Task = Get-ScheduledTask -TaskName $TaskName
-        } while ($Task.State -in @("Running", "Queued") -and (Get-Date) -lt $Deadline)
-        if ($Task.State -in @("Running", "Queued")) { throw "Staging Bridge se nije zaustavio na vrijeme." }
-    }
-
     foreach ($File in $Files) {
         $Target = Join-Path $Base $File.Name
         if (-not (Test-Path -LiteralPath $Target -PathType Leaf)) {
@@ -77,7 +67,27 @@ try {
     & $Python -m py_compile (Join-Path $Base "eva_local_bridge.py") (Join-Path $Base "bridge_capabilities.py")
     if ($LASTEXITCODE -ne 0) { throw "Python compile provjera nije prošla." }
 
+    if ($WasRunning) {
+        $RestartScript = Join-Path $Base "restart-staging-bridge-once.ps1"
+        @'
+$ErrorActionPreference = "Continue"
+$BridgeTaskName = "EVA Local Bridge (Staging)"
+Stop-ScheduledTask -TaskName $BridgeTaskName -ErrorAction SilentlyContinue
+Start-Sleep -Seconds 3
+Start-ScheduledTask -TaskName $BridgeTaskName
+'@ | Set-Content -LiteralPath $RestartScript -Encoding utf8
+        $PowerShell = (Get-Command powershell.exe -ErrorAction Stop).Source
+        $RestartAction = New-ScheduledTaskAction -Execute $PowerShell -Argument ('-NoProfile -ExecutionPolicy Bypass -File "' + $RestartScript + '"')
+        $RestartTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2)
+        $RestartPrincipal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
+        $RestartSettings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 2)
+        Register-ScheduledTask -TaskName "EVA Local Bridge Staging Restart Once" -Action $RestartAction -Trigger $RestartTrigger -Principal $RestartPrincipal -Settings $RestartSettings -Force | Out-Null
+    }
+
     Write-Host "EVA_STAGING_AUTO_POWERSHELL_ENABLED"
+    Write-Host "PowerShell timeout maximum: 600 seconds"
+    Write-Host "Approval dialog timeout: 600 seconds"
+    if ($WasRunning) { Write-Host "Restart scheduled for approximately two minutes from now." }
     Write-Host "Backup: $Backup"
     Write-Host "Only the isolated staging Bridge was changed."
 }
@@ -95,8 +105,5 @@ catch {
     throw
 }
 finally {
-    if ($WasRunning) {
-        Start-ScheduledTask -TaskName $TaskName
-    }
     Remove-Item -LiteralPath $Download -Recurse -Force -ErrorAction SilentlyContinue
 }
