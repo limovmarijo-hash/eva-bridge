@@ -252,6 +252,13 @@ class ModelObjectiveBacklog:
         # validates the objective and TaskSupervisor still enforces the allowlist.
         if objective is None and not self.completed:
             objective = self.mission
+        elif objective is not None and self.mission.strip() not in objective:
+            objective = (
+                "Original mission and mandatory constraints:\\n"
+                + self.mission.strip()
+                + "\\n\\nSelected next task:\\n"
+                + objective.strip()
+            )
         if objective is not None and (
             not isinstance(objective, str) or not objective.strip() or len(objective) > 1000
         ):
