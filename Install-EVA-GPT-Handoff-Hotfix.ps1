@@ -1,0 +1,234 @@
+[CmdletBinding()]
+param(
+    [string]$Project4Root = "$env:USERPROFILE\EVA-Automation\Project4-SlobodnaEva",
+    [string]$AutomationRoot = "$env:USERPROFILE\EVA-Automation"
+)
+
+$ErrorActionPreference = 'Stop'
+$SourceCommit = '2e29f843a59d04b2efc6214c803b20581481bea1'
+$Repo = 'limovmarijo-hash/eva-bridge'
+$RawBase = "https://raw.githubusercontent.com/$Repo/$SourceCommit"
+$TaskName = 'EVA - GPT Handoff Consumer'
+$EvaHome = Join-Path $env:USERPROFILE '.eva'
+$StatePath = Join-Path $EvaHome 'gpt-activation-state.json'
+$LockPath = Join-Path $EvaHome 'gpt-activation-consumer.lock'
+$BridgeRoot = Join-Path $env:LOCALAPPDATA 'EVA\LocalBridge'
+$BridgeAgent = Join-Path $BridgeRoot 'eva_local_bridge.py'
+$BridgeConfig = Join-Path $BridgeRoot 'bridge-config.json'
+
+$Project4Root = (Resolve-Path -LiteralPath $Project4Root).Path
+$AutomationRoot = (Resolve-Path -LiteralPath $AutomationRoot).Path
+$PythonCommand = Get-Command python.exe -ErrorAction Stop
+$GitCommand = Get-Command git.exe -ErrorAction Stop
+$Python = $PythonCommand.Source
+$Git = $GitCommand.Source
+
+if (-not (Test-Path -LiteralPath (Join-Path $Project4Root 'tests') -PathType Container)) {
+    throw "Project4Root nema tests direktorij: $Project4Root"
+}
+if (-not (Test-Path -LiteralPath (Join-Path $Project4Root 'gpt_response_inbox.py') -PathType Leaf)) {
+    throw 'Nedostaje gpt_response_inbox.py; neću instalirati nepotpun handoff.'
+}
+if (-not (Test-Path -LiteralPath $BridgeAgent -PathType Leaf) -or
+    -not (Test-Path -LiteralPath $BridgeConfig -PathType Leaf)) {
+    throw 'Postojeća EVA Local Bridge instalacija nije pronađena; ništa nije promijenjeno.'
+}
+
+# The dedicated consumer must not be processing a claimed event during replacement.
+$ConsumerTask = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+$WasRunning = $false
+if ($ConsumerTask -and $ConsumerTask.State -eq 'Running') {
+    $WasRunning = $true
+}
+if (Test-Path -LiteralPath $StatePath -PathType Leaf) {
+    try {
+        $State = Get-Content -LiteralPath $StatePath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if (-not ($State.events -is [System.Collections.IDictionary]) -and $null -eq $State.events) {
+            throw 'Invalid consumer state'
+        }
+        foreach ($Entry in $State.events.PSObject.Properties) {
+            if ($Entry.Value.status -eq 'claimed') {
+                throw "Consumer trenutno ima claimed događaj ($($Entry.Name)); nadogradnja je zaustavljena bez promjena."
+            }
+        }
+    } catch {
+        if ($_.Exception.Message -like 'Consumer trenutno ima claimed događaj*') { throw }
+        throw 'Consumer state nije moguće pouzdano provjeriti; nadogradnja je zaustavljena bez promjena.'
+    }
+}
+
+# Check the consumer lock. A live owner is acceptable only when its scheduled task
+# is running and can be stopped after the claimed-event check above.
+if (Test-Path -LiteralPath $LockPath -PathType Leaf) {
+    $OwnerPid = 0
+    if (-not [int]::TryParse((Get-Content -LiteralPath $LockPath -Raw).Trim(), [ref]$OwnerPid)) {
+        throw 'Consumer lock nije valjan; nadogradnja je zaustavljena bez promjena.'
+    }
+    $Owner = Get-CimInstance Win32_Process -Filter "ProcessId=$OwnerPid" -ErrorAction SilentlyContinue
+    if ($Owner) {
+        if (-not $WasRunning -or
+            ($Owner.CommandLine -notmatch 'gpt_activation_consumer\.py' -and
+             $Owner.CommandLine -notmatch 'Run-GPT-Activation-Consumer\.ps1')) {
+            throw 'Consumer lock pripada aktivnom ili neprepoznatom procesu; neću ga prekidati.'
+        }
+        Stop-ScheduledTask -TaskName $TaskName -ErrorAction Stop
+        $Deadline = (Get-Date).AddSeconds(20)
+        do {
+            Start-Sleep -Milliseconds 500
+            $Owner = Get-CimInstance Win32_Process -Filter "ProcessId=$OwnerPid" -ErrorAction SilentlyContinue
+        } while ($Owner -and (Get-Date) -lt $Deadline)
+        if ($Owner) {
+            throw 'GPT Consumer nije se sigurno zaustavio; nijedna datoteka nije promijenjena.'
+        }
+    }
+    Remove-Item -LiteralPath $LockPath -Force -ErrorAction SilentlyContinue
+}
+
+$Timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$BackupRoot = Join-Path $env:LOCALAPPDATA "EVA\InstallBackups\GPT-Handoff-Hotfix-$Timestamp"
+$TempRoot = Join-Path $env:TEMP "EVA-GPT-Handoff-Hotfix-$Timestamp"
+New-Item -ItemType Directory -Force -Path $BackupRoot,$TempRoot | Out-Null
+
+$Files = @(
+    [pscustomobject]@{
+        Relative = 'project-4-eva-independence/gpt_activation_consumer.py'
+        Destination = Join-Path $Project4Root 'gpt_activation_consumer.py'
+        Blob = 'bccf22c0f9b8adf4a7dc3316e70fc93cb3274862'
+        Name = 'gpt_activation_consumer.py'
+    },
+    [pscustomobject]@{
+        Relative = 'project-4-eva-independence/tests/test_gpt_activation_consumer.py'
+        Destination = Join-Path $Project4Root 'tests\test_gpt_activation_consumer.py'
+        Blob = '2e742a2fb5773a9449e6ed33bfa5d66c6c54370d'
+        Name = 'test_gpt_activation_consumer.py'
+    },
+    [pscustomobject]@{
+        Relative = 'Start-Eva-HandoffActivation.ps1'
+        Destination = Join-Path $AutomationRoot 'Start-Eva-HandoffActivation.ps1'
+        Blob = '10c5719b6bf7180c0970bec9bc3d51aec4470b39'
+        Name = 'Start-Eva-HandoffActivation.ps1'
+    }
+)
+
+# Only replace the Project 4 helper if the existing copy lacks the exact API
+# required by the consumer. This is NOT the separately installed Local Bridge agent.
+Push-Location $Project4Root
+try {
+    & $Python -c 'from eva_local_bridge import BridgeError, validate_handoff_event; assert callable(validate_handoff_event)'
+    $HelperNeedsUpdate = ($LASTEXITCODE -ne 0)
+} finally {
+    Pop-Location
+}
+if ($HelperNeedsUpdate) {
+    $Files += [pscustomobject]@{
+        Relative = 'project-4-eva-independence/eva_local_bridge.py'
+        Destination = Join-Path $Project4Root 'eva_local_bridge.py'
+        Blob = '9dc3ab3d6804d42a8817c31ad931fbe1e215a641'
+        Name = 'eva_local_bridge.py'
+    }
+}
+
+# Download immutable commit-pinned sources and verify each Git blob before touching targets.
+foreach ($File in $Files) {
+    $Download = Join-Path $TempRoot $File.Name
+    $Url = "$RawBase/$($File.Relative)"
+    Invoke-WebRequest -Uri $Url -OutFile $Download -UseBasicParsing
+    $ActualBlob = (& $Git hash-object $Download).Trim()
+    if ($LASTEXITCODE -ne 0 -or $ActualBlob -ne $File.Blob) {
+        throw "Provjera izvornog Git blob SHA nije prošla za $($File.Name); ništa nije instalirano."
+    }
+    $File | Add-Member -NotePropertyName Download -NotePropertyValue $Download
+}
+
+# Parse PowerShell and Python source before creating backups or replacing anything.
+$PsTokens = $null
+$PsErrors = $null
+[System.Management.Automation.Language.Parser]::ParseFile(
+    $Files | Where-Object { $_.Name -eq 'Start-Eva-HandoffActivation.ps1' } |
+        Select-Object -ExpandProperty Download,
+    [ref]$PsTokens, [ref]$PsErrors
+) | Out-Null
+if ($PsErrors.Count -gt 0) { throw "PowerShell sintaksa nije valjana: $($PsErrors[0].Message)" }
+foreach ($File in ($Files | Where-Object { $_.Name -like '*.py' })) {
+    & $Python -c "import ast,pathlib,sys; ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8'), filename=sys.argv[1])" $File.Download
+    if ($LASTEXITCODE -ne 0) { throw "Python sintaksa nije valjana: $($File.Name)" }
+}
+
+$Installed = @()
+$WasPresent = @{}
+try {
+    foreach ($File in $Files) {
+        $Parent = Split-Path -Parent $File.Destination
+        New-Item -ItemType Directory -Force -Path $Parent | Out-Null
+        $WasPresent[$File.Destination] = Test-Path -LiteralPath $File.Destination -PathType Leaf
+        if ($WasPresent[$File.Destination]) {
+            $BackupName = ($File.Destination -replace '[:\\/]','_')
+            Copy-Item -LiteralPath $File.Destination -Destination (Join-Path $BackupRoot $BackupName)
+        }
+        $Staged = "$($File.Destination).eva-hotfix-tmp"
+        Copy-Item -LiteralPath $File.Download -Destination $Staged -Force
+        Move-Item -LiteralPath $Staged -Destination $File.Destination -Force
+        $Installed += $File
+    }
+
+    Push-Location $Project4Root
+    try {
+        & $Python -c 'from eva_local_bridge import BridgeError, validate_handoff_event; from gpt_activation_consumer import ActivationConsumer; assert callable(validate_handoff_event)'
+        if ($LASTEXITCODE -ne 0) { throw 'Consumer import/preflight nije prošao.' }
+        $TestOutput = & $Python -m unittest discover -s tests -p 'test_*.py' 2>&1
+        $TestExitCode = $LASTEXITCODE
+        $TestText = ($TestOutput | Out-String)
+        if ($TestExitCode -ne 0 -or $TestText -notmatch 'OK') {
+            throw "Project 4 testovi nisu prošli. $($TestText.Trim())"
+        }
+        $TestCount = 0
+        if ($TestText -match 'Ran\s+(\d+)\s+tests?') { $TestCount = [int]$Matches[1] }
+    } finally {
+        Pop-Location
+    }
+} catch {
+    foreach ($File in $Installed) {
+        if ($WasPresent[$File.Destination]) {
+            $BackupName = ($File.Destination -replace '[:\\/]','_')
+            Copy-Item -LiteralPath (Join-Path $BackupRoot $BackupName) -Destination $File.Destination -Force
+        } else {
+            Remove-Item -LiteralPath $File.Destination -Force -ErrorAction SilentlyContinue
+        }
+    }
+    if ($WasRunning -and $ConsumerTask) {
+        Start-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+    }
+    throw "Nadogradnja nije uspjela; prethodne datoteke su vraćene. Sigurnosne kopije: $BackupRoot. Detalj: $($_.Exception.Message)"
+}
+
+$Manifest = [ordered]@{
+    source_commit = $SourceCommit
+    installed_at = (Get-Date).ToUniversalTime().ToString('o')
+    project4_root = $Project4Root
+    automation_root = $AutomationRoot
+    files = @($Files | ForEach-Object {
+        [ordered]@{
+            name = $_.Name
+            destination = $_.Destination
+            git_blob = $_.Blob
+            sha256 = (Get-FileHash -LiteralPath $_.Destination -Algorithm SHA256).Hash
+        }
+    })
+    local_tests_passed = $TestCount
+    backup_directory = $BackupRoot
+}
+$Manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $BackupRoot 'manifest.json') -Encoding UTF8
+
+if ($WasRunning -and $ConsumerTask) {
+    Start-ScheduledTask -TaskName $TaskName -ErrorAction Stop
+}
+Remove-Item -LiteralPath $TempRoot -Recurse -Force -ErrorAction SilentlyContinue
+
+Write-Host 'EVA_GPT_HANDOFF_HOTFIX_INSTALLED' -ForegroundColor Green
+Write-Host "Source commit: $SourceCommit"
+Write-Host "Project 4 tests passed: $TestCount"
+Write-Host "Backup: $BackupRoot"
+Write-Host "Consumer task existed: $([bool]$ConsumerTask)"
+Write-Host "Consumer task was running before update: $WasRunning"
+Write-Host 'Existing EVA activation task, Local Bridge task definition, databases, models, and credentials were not changed.'
+Write-Host 'The installer did not create or register any scheduled task.'
