@@ -126,7 +126,7 @@ class ActivationConsumerTests(unittest.TestCase):
             self.assertEqual(record["response_text"], "Durably captured despite launcher exit. " + ("y" * 220))
             self.assertTrue(record["response_verified"])
             self.assertEqual(receipts[0]["status"], "response_received")
-            self.assertEqual(receipts[0]["response_text"], "Durably captured despite launcher exit")
+            self.assertEqual(receipts[0]["response_text"], "Durably captured despite launcher exit. " + ("y" * 220))
 
     def test_short_marker_fragment_is_not_accepted_as_response(self):
         event = self.event()
