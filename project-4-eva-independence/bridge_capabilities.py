@@ -63,6 +63,8 @@ def _safe_target(project_root: Path, relative_path: Any) -> Path:
     if not isinstance(relative_path, str) or not relative_path or len(relative_path) > 400:
         raise CapabilityError("invalid_relative_path")
     normalized = relative_path.replace("\\", "/")
+    if re.search(r'[<>:"|?*]', normalized):
+        raise CapabilityError("invalid_path_character")
     parts = normalized.split("/")
     if normalized.startswith("/") or re.match(r"^[A-Za-z]:", normalized):
         raise CapabilityError("absolute_path_rejected")
@@ -147,6 +149,8 @@ def install_file(parameters: dict[str, Any], project_root: Path) -> dict[str, An
         content_preview = data.decode("utf-8", errors="strict")
     except UnicodeDecodeError as exc:
         raise CapabilityError("file_must_be_utf8_text") from exc
+    if SECRET_RE.search(content_preview):
+        raise CapabilityError("sensitive_file_content")
     target = _safe_target(project_root, parameters["relative_path"])
     display = (
         f"Odredište: {target.relative_to(project_root.resolve())}\n"
@@ -208,6 +212,8 @@ def execute_powershell(parameters: dict[str, Any]) -> dict[str, Any]:
         raise CapabilityError("invalid_timeout")
     if not script.strip():
         raise CapabilityError("empty_script")
+    if SECRET_RE.search(script):
+        raise CapabilityError("sensitive_script_content")
     if not request_local_approval(
         "Proizvoljna PowerShell skripta — provjeri prije izvršavanja",
         f"SHA-256: {parameters['sha256']}\nTimeout: {timeout}s\n\n{script}",
@@ -218,23 +224,36 @@ def execute_powershell(parameters: dict[str, Any]) -> dict[str, Any]:
         raise CapabilityError("powershell_not_found")
     with tempfile.TemporaryDirectory(prefix="eva-ps-") as temp_dir:
         script_path = Path(temp_dir) / "approved-task.ps1"
+        stdout_path = Path(temp_dir) / "stdout.txt"
+        stderr_path = Path(temp_dir) / "stderr.txt"
         script_path.write_text(script, encoding="utf-8-sig")
         started = time.monotonic()
         try:
-            completed = subprocess.run(
-                [executable, "-NoLogo", "-NoProfile", "-NonInteractive", "-File", str(script_path)],
-                capture_output=True, text=True, encoding="utf-8", errors="replace",
-                timeout=timeout, check=False,
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            )
-        except subprocess.TimeoutExpired as exc:
-            raise CapabilityError("powershell_timeout") from exc
-    combined = (completed.stdout or "") + (("\n" + completed.stderr) if completed.stderr else "")
+            with stdout_path.open("wb") as stdout_file, stderr_path.open("wb") as stderr_file:
+                process = subprocess.Popen(
+                    [executable, "-NoLogo", "-NoProfile", "-NonInteractive", "-File", str(script_path)],
+                    stdout=stdout_file, stderr=stderr_file,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+                try:
+                    exit_code = process.wait(timeout=timeout)
+                except subprocess.TimeoutExpired as exc:
+                    process.kill()
+                    process.wait()
+                    raise CapabilityError("powershell_timeout") from exc
+        except OSError as exc:
+            raise CapabilityError("powershell_start_failed") from exc
+        stdout_size = stdout_path.stat().st_size if stdout_path.exists() else 0
+        stderr_size = stderr_path.stat().st_size if stderr_path.exists() else 0
+        stdout_text = stdout_path.read_bytes()[:MAX_OUTPUT_CHARS].decode("utf-8", errors="replace")
+        remaining = max(0, MAX_OUTPUT_CHARS - len(stdout_text))
+        stderr_text = stderr_path.read_bytes()[:remaining].decode("utf-8", errors="replace")
+        combined = stdout_text + (("\n" + stderr_text) if stderr_text else "")
     return {
-        "exit_code": completed.returncode,
+        "exit_code": exit_code,
         "duration_seconds": round(time.monotonic() - started, 3),
         "output": _redact_output(combined),
-        "output_truncated": len(combined) > MAX_OUTPUT_CHARS,
+        "output_truncated": stdout_size + stderr_size > MAX_OUTPUT_CHARS,
         "script_sha256": parameters["sha256"],
         "elevated": False,
     }
@@ -273,6 +292,8 @@ def desktop_action(parameters: dict[str, Any]) -> dict[str, Any]:
         value = parameters["text"]
         if not isinstance(value, str) or len(value) > 1000:
             raise CapabilityError("invalid_desktop_text")
+        if SECRET_RE.search(value):
+            raise CapabilityError("sensitive_desktop_text")
     details = json.dumps(parameters, ensure_ascii=False, sort_keys=True)
     if not request_local_approval("Upravljanje Windows radnom površinom", details):
         raise CapabilityError("local_approval_denied_or_unavailable")
