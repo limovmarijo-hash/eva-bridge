@@ -254,9 +254,9 @@ class ModelObjectiveBacklog:
             objective = self.mission
         elif objective is not None and self.mission.strip() not in objective:
             objective = (
-                "Original mission and mandatory constraints:\\n"
+                "Original mission and mandatory constraints:\n"
                 + self.mission.strip()
-                + "\\n\\nSelected next task:\\n"
+                + "\n\nSelected next task:\n"
                 + objective.strip()
             )
         if objective is not None and (
