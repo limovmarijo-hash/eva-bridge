@@ -95,7 +95,7 @@ def validate_task(raw: str) -> dict[str, Any]:
         if set(parameters) != {"script"}:
             raise BridgeError("invalid_powershell_parameters")
         script = parameters["script"]
-        if not isinstance(script, str) or not script.strip() or "\\x00" in script:
+        if not isinstance(script, str) or not script.strip() or "\x00" in script:
             raise BridgeError("invalid_powershell_script")
         if len(script.encode("utf-8")) > POWERSHELL_MAX_SCRIPT_BYTES:
             raise BridgeError("powershell_script_too_large")
@@ -263,7 +263,7 @@ def run_operation(
         try:
             with tempfile.NamedTemporaryFile(
                 mode="w", encoding="utf-8-sig", suffix=".ps1",
-                prefix="eva-remote-", delete=False, newline="\\n",
+                prefix="eva-remote-", delete=False, newline="\n",
             ) as handle:
                 handle.write(script)
                 temporary_name = handle.name
@@ -279,9 +279,9 @@ def run_operation(
             error_output = (completed.stderr or "")
             combined = output
             if error_output:
-                combined += ("\\n" if combined else "") + "[stderr]\\n" + error_output
+                combined += ("\n" if combined else "") + "[stderr]\n" + error_output
             if len(combined) > POWERSHELL_MAX_OUTPUT_CHARS:
-                combined = combined[:POWERSHELL_MAX_OUTPUT_CHARS] + "\\n[output truncated]"
+                combined = combined[:POWERSHELL_MAX_OUTPUT_CHARS] + "\n[output truncated]"
             result = {
                 "exit_code": int(completed.returncode),
                 "output": combined,
