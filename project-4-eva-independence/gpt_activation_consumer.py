@@ -22,6 +22,7 @@ from typing import Any
 from eva_local_bridge import BridgeError, validate_handoff_event
 
 EVENT_RE = re.compile(r"^events/([a-f0-9]{32})\.json$")
+MIN_RESPONSE_TEXT_LENGTH = 200
 
 
 def _run(args: list[str], *, timeout: int = 60) -> str:
@@ -268,7 +269,7 @@ class ActivationConsumer:
                         and recovered.get("correlation_id") == correlation_id
                         and isinstance(recovered_text, str)
                         and bool(recovered_text.strip())
-                        and len(recovered_text) <= 30_000
+                        and MIN_RESPONSE_TEXT_LENGTH <= len(recovered_text.strip()) <= 30_000
                     ):
                         output = "EVA_GPT_HANDOFF_SUBMITTED\\nEVA_GPT_HANDOFF_RESPONSE_RECEIVED"
                         recovered_response = True
@@ -312,7 +313,7 @@ class ActivationConsumer:
                     or payload.get("correlation_id") != correlation_id
                     or not isinstance(response_text, str)
                     or not response_text.strip()
-                    or len(response_text) > 30_000
+                    or not MIN_RESPONSE_TEXT_LENGTH <= len(response_text.strip()) <= 30_000
                 ):
                     raise ValueError("invalid_response_envelope")
             except (OSError, json.JSONDecodeError, ValueError, TypeError, AttributeError):
