@@ -62,10 +62,10 @@ $Logs = Join-Path $Base "logs"
 New-Item -ItemType Directory -Force -Path $Base,$Logs | Out-Null
 
 # Download the two reviewed source files from an immutable development commit.
-$SourceCommit = "70fa4794f75b2905051d6a2eb682d72d0f8d1763"
+$SourceCommit = "a7a1221904a70e01e44950e9444c2973b4ec01fd"
 $SourceFiles = @(
-    @{ Name = "eva_local_bridge.py"; BlobSha = "b6e632aafd609aa989e437d2486be93bb1e19ac8" },
-    @{ Name = "bridge_capabilities.py"; BlobSha = "ad13dccb531cdff87ca71ee0169c54a6e41cccc8" }
+    @{ Name = "eva_local_bridge.py"; BlobSha = "2b5357c4f4986ef2dc4f25f76715c18a0b042ea8" },
+    @{ Name = "bridge_capabilities.py"; BlobSha = "04946f04221c6260ee0e3db8281e10d1b4dd6ee4" }
 )
 foreach ($item in $SourceFiles) {
     $target = Join-Path $Base $item.Name
@@ -134,6 +134,9 @@ $Config = [ordered]@{
     lock_path = (Join-Path $Base "bridge.lock")
     request_branch = "requests-v2"
     result_branch = "results-v2"
+    # Marijo explicitly authorized unattended PowerShell for the isolated staging Bridge.
+    # This executes scripts as the logged-in user without elevation; stable Bridge is untouched.
+    auto_approve_powershell = $true
 }
 $ConfigPath = Join-Path $Base "bridge-config.json"
 $Config | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $ConfigPath -Encoding utf8

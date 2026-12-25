@@ -69,7 +69,7 @@ Version 1 remains valid for the original six fixed operations and requires empty
 Version 2 operations:
 
 - \`file_install\`: exact parameters \`relative_path\`, \`content_base64\`, \`sha256\`. UTF-8 text only, maximum 128 KiB. Destination must remain inside the configured Project 4 root. Absolute paths, traversal, symlinks, credential/database files, and protected directories are rejected. Existing files are backed up before atomic replacement.
-- \`powershell_exec\`: exact parameters \`script_base64\`, \`sha256\`, \`timeout_seconds\`. UTF-8 PowerShell script maximum 32 KiB; timeout 1–120 seconds. The complete script and hash are shown in a local approval dialog before execution.
+- \`powershell_exec\`: exact parameters \`script_base64\`, \`sha256\`, \`timeout_seconds\`. UTF-8 PowerShell script maximum 32 KiB; timeout 1–600 seconds. The complete script and hash are shown in a local approval dialog before execution.
 - \`desktop_action\`: supported shapes are \`{"action":"inspect_active_window"}\`, \`{"action":"click","x":100,"y":100}\`, \`{"action":"press_key","key":"ENTER"}\`, and \`{"action":"type_text","text":"..."}\`. Only the listed key names are accepted. Mutating actions require local approval.
 
 All file writes, PowerShell scripts, and desktop mutations fail closed if the local interactive approval dialog is unavailable, times out, or is denied. This confirmation is separate from ChatGPT-side authorization.

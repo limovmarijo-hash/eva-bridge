@@ -95,7 +95,7 @@ def _safe_target(project_root: Path, relative_path: Any) -> Path:
     return target
 
 
-def request_local_approval(title: str, details: str, timeout_seconds: int = 120) -> bool:
+def request_local_approval(title: str, details: str, timeout_seconds: int = 600) -> bool:
     """Show the exact operation in a blocking local dialog; headless means deny."""
     try:
         import tkinter as tk
@@ -203,7 +203,7 @@ def _redact_output(value: str) -> str:
     return value[:MAX_OUTPUT_CHARS]
 
 
-def execute_powershell(parameters: dict[str, Any]) -> dict[str, Any]:
+def execute_powershell(parameters: dict[str, Any], *, auto_approve: bool = False) -> dict[str, Any]:
     required = {"script_base64", "sha256", "timeout_seconds"}
     if set(parameters) != required:
         raise CapabilityError("invalid_powershell_schema")
@@ -214,13 +214,13 @@ def execute_powershell(parameters: dict[str, Any]) -> dict[str, Any]:
     except UnicodeDecodeError as exc:
         raise CapabilityError("script_must_be_utf8") from exc
     timeout = parameters["timeout_seconds"]
-    if type(timeout) is not int or not 1 <= timeout <= 120:
+    if type(timeout) is not int or not 1 <= timeout <= 600:
         raise CapabilityError("invalid_timeout")
     if not script.strip():
         raise CapabilityError("empty_script")
     if SECRET_RE.search(script):
         raise CapabilityError("sensitive_script_content")
-    if not request_local_approval(
+    if not auto_approve and not request_local_approval(
         "Proizvoljna PowerShell skripta — provjeri prije izvršavanja",
         f"SHA-256: {parameters['sha256']}\nTimeout: {timeout}s\n\n{script}",
     ):
@@ -346,11 +346,14 @@ def desktop_action(parameters: dict[str, Any]) -> dict[str, Any]:
     return {"action": action, "active_window_before_action": title_buffer.value, "completed": True}
 
 
-def run_capability(operation: str, parameters: dict[str, Any], project_root: Path) -> dict[str, Any]:
+def run_capability(
+    operation: str, parameters: dict[str, Any], project_root: Path, *,
+    auto_approve_powershell: bool = False,
+) -> dict[str, Any]:
     if operation == "file_install":
         return install_file(parameters, project_root)
     if operation == "powershell_exec":
-        return execute_powershell(parameters)
+        return execute_powershell(parameters, auto_approve=auto_approve_powershell)
     if operation == "desktop_action":
         return desktop_action(parameters)
     raise CapabilityError("operation_not_allowed")

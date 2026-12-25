@@ -66,7 +66,7 @@ The service requires Windows to be awake, signed in, and connected to the intern
 
 The new version-2 task protocol adds:
 - File installation only inside the configured Project 4 root, with UTF-8-only payloads, a 128 KiB limit, SHA-256 verification, traversal/symlink/protected-path rejection, backup, and atomic replacement.
-- PowerShell script execution with a 32 KiB limit, 1–120 second timeout, SHA-256 verification, full-script local approval dialog, bounded output, and common-secret redaction.
+- PowerShell script execution with a 32 KiB limit, 1–600 second timeout, SHA-256 verification, full-script local approval dialog, bounded output, and common-secret redaction.
 - Limited desktop operations: active-window title inspection, click, an allowlisted key press, and text entry. Every mutation requires a local approval dialog.
 
 The local dialog is fail-closed: no Tk UI, timeout, close, or denial means no action. The script runs as the logged-in Bridge user and does not request elevation by default. This is not a security sandbox; arbitrary PowerShell has the current user's permissions. Review the full script before approving. Redaction is best-effort only.
@@ -79,3 +79,8 @@ No screenshot capture/upload is implemented. No operation writes into the instal
 The v0.4.0 branch includes Install-EVA-Local-Bridge-Staging.ps1. It creates %LOCALAPPDATA%\\EVA\\LocalBridge-Staging, copies only the v0.4.0 agent files there, and registers a separate limited-user task named EVA Local Bridge (Staging). It creates isolated private relay queues named requests-v2 and results-v2. The installed stable agent continues to use only requests and results, so the two versions do not race to consume the same tasks.
 
 The staging installer refuses to overwrite an existing staging directory or scheduled task. It does not update, stop, replace, or reconfigure the stable %LOCALAPPDATA%\\EVA\\LocalBridge directory or EVA Local Bridge task. It requires one local bootstrap execution; the script downloads the reviewed source files from an immutable commit and verifies their Git blob hashes. v0.3.0 cannot perform its own remote upgrade because its allowlist has no file-write or installer operation.
+
+
+## Explicit unattended PowerShell opt-in (staging only)
+
+The staging configuration may set `auto_approve_powershell: true` to skip the interactive approval dialog for `powershell_exec`. This is a deliberate trust decision: any valid script submitted to the private relay can execute as the logged-in Windows user, with that user's existing file and process permissions. It is not elevated, but it is arbitrary code execution and is not sandboxed. Keep the relay private and restrict write access to trusted operators. The setting does not remove approval for file installation or desktop mutations. The default remains `false`; the staging installer sets it to `true` only after the user's explicit authorization. Stable Bridge configuration is not changed.

@@ -102,6 +102,32 @@ class CapabilityApprovalTests(unittest.TestCase):
                 execute_powershell(params)
 
 
+
+    def test_powershell_auto_approval_is_explicit_opt_in(self):
+        script = b"Write-Output 'hello'"
+        params = {
+            "script_base64": base64.b64encode(script).decode(),
+            "sha256": hashlib.sha256(script).hexdigest(),
+            "timeout_seconds": 10,
+        }
+        with patch("bridge_capabilities.request_local_approval") as approval, \
+             patch("bridge_capabilities.shutil.which", return_value=None):
+            with self.assertRaisesRegex(CapabilityError, "powershell_not_found"):
+                execute_powershell(params, auto_approve=True)
+            approval.assert_not_called()
+
+    def test_powershell_still_requires_approval_by_default(self):
+        script = b"Write-Output 'hello'"
+        params = {
+            "script_base64": base64.b64encode(script).decode(),
+            "sha256": hashlib.sha256(script).hexdigest(),
+            "timeout_seconds": 10,
+        }
+        with patch("bridge_capabilities.request_local_approval", return_value=False) as approval:
+            with self.assertRaisesRegex(CapabilityError, "local_approval_denied"):
+                execute_powershell(params)
+            approval.assert_called_once()
+
     def test_powershell_rejects_secret_bearing_script_before_prompt(self):
         script = b"Write-Output 'password=example-secret'"
         params = {
