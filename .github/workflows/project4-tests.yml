@@ -5,6 +5,7 @@ on:
     branches:
       - "eva/project-4-independent-core-2026-12-23"
       - "eva/local-bridge-2026-12-24"
+      - "eva/remote-powershell-bridge-2026-12-25"
     paths:
       - "project-4-eva-independence/**"
       - "Start-Eva-HandoffActivation.ps1"
@@ -66,7 +67,8 @@ jobs:
         run: |
           $scripts = @(
             "Start-Eva-HandoffActivation.ps1",
-            "Install-EVA-GPT-Activation-Consumer.ps1"
+            "Install-EVA-GPT-Activation-Consumer.ps1",
+            "project-4-eva-independence/Install-EVA-Remote-PowerShell.ps1"
           )
           foreach ($script in $scripts) {
             $tokens = $null
