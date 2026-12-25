@@ -80,7 +80,7 @@ class ActivationConsumerTests(unittest.TestCase):
             self.assertEqual(state["events"][event["event_id"]]["status"], "response_received")
             self.assertEqual(state["events"][event["event_id"]]["response_text"], "Verified test response. " + ("x" * 220))
             self.assertEqual(receipts[0]["status"], "response_received")
-            self.assertEqual(receipts[0]["response_text"], "Verified test response")
+            self.assertEqual(receipts[0]["response_text"], "Verified test response. " + ("x" * 220))
             self.assertTrue((root / "prompt.txt").exists())
 
 
