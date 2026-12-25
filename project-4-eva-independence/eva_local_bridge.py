@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Safe outbound-only task bridge for Slobodna EVA.
+"""Outbound-only task bridge for Slobodna EVA.
 
-The bridge polls a PRIVATE GitHub relay repository over Git. It accepts only
-fixed, read-only diagnostics and project verification operations. It never
-executes command text supplied by a remote task.
+The bridge polls a PRIVATE GitHub relay repository over Git. It accepts fixed
+verification operations and an optional, locally enabled PowerShell operation.
+Remote PowerShell is disabled unless local configuration explicitly opts in.
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-BRIDGE_VERSION = "0.2.0"
+BRIDGE_VERSION = "0.3.0"
 TASK_ID_RE = re.compile(r"^[a-f0-9]{32}$")
 ALLOWED_OPERATIONS = {
     "health_check", "powershell_diagnostics", "ollama_list",
