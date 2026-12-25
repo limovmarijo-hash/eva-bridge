@@ -72,3 +72,10 @@ The new version-2 task protocol adds:
 The local dialog is fail-closed: no Tk UI, timeout, close, or denial means no action. The script runs as the logged-in Bridge user and does not request elevation by default. This is not a security sandbox; arbitrary PowerShell has the current user's permissions. Review the full script before approving. Redaction is best-effort only.
 
 No screenshot capture/upload is implemented. No operation writes into the installed \`%LOCALAPPDATA%\\EVA\\LocalBridge\` directory, replaces the stable agent, changes scheduled tasks, or modifies other EVA automation. The current file operation is restricted to the configured Project 4 root.
+
+
+## Side-by-side staging
+
+The v0.4.0 branch includes Install-EVA-Local-Bridge-Staging.ps1. It creates %LOCALAPPDATA%\\EVA\\LocalBridge-Staging, copies only the v0.4.0 agent files there, and registers a separate limited-user task named EVA Local Bridge (Staging). It creates isolated private relay queues named requests-v2 and results-v2. The installed stable agent continues to use only requests and results, so the two versions do not race to consume the same tasks.
+
+The staging installer refuses to overwrite an existing staging directory or scheduled task. It does not update, stop, replace, or reconfigure the stable %LOCALAPPDATA%\\EVA\\LocalBridge directory or EVA Local Bridge task. It requires one local bootstrap execution; v0.3.0 cannot perform its own remote upgrade because its allowlist has no file-write or installer operation.
