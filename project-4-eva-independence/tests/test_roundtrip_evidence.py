@@ -5,8 +5,8 @@ from roundtrip_evidence import assess_roundtrip_evidence
 
 
 class RoundtripEvidenceTests(unittest.TestCase):
-    EVENT_ID = "e423674aa2b597aae9de8b1a08379dfd"
-    CORRELATION_ID = "42314fca-6ab7-49f0-bdda-98da9a13ef3c"
+    EVENT_ID = "0123456789abcdef0123456789abcdef"
+    CORRELATION_ID = "123e4567-e89b-12d3-a456-426614174000"
 
     def setUp(self):
         self.event = {
