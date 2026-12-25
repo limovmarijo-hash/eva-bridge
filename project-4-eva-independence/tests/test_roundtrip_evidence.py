@@ -109,5 +109,25 @@ class RoundtripEvidenceTests(unittest.TestCase):
                          (False, "response_too_large"))
 
 
+    def test_digest_mismatch_is_rejected(self):
+        receipt = dict(self.receipt, response_sha256="0" * 64)
+        self.assertEqual(self.assess(receipt=receipt), (False, "response_digest_mismatch"))
+
+    def test_malformed_digest_is_rejected(self):
+        receipt = dict(self.receipt, response_sha256="not-a-digest")
+        self.assertEqual(self.assess(receipt=receipt), (False, "invalid_response_digest"))
+
+    def test_boolean_schema_version_is_rejected(self):
+        receipt = dict(self.receipt, schema_version=True)
+        self.assertEqual(self.assess(receipt=receipt), (False, "invalid_receipt_schema"))
+
+    def test_invalid_event_window_is_rejected(self):
+        event = dict(self.event, expires_at="2026-12-25T08:35:59Z")
+        self.assertEqual(self.assess(event=event), (False, "invalid_event_window"))
+
+    def test_invalid_expected_correlation_id_is_rejected(self):
+        self.assertEqual(self.assess(correlation="not-a-uuid"),
+                         (False, "invalid_expected_correlation_id"))
+
 if __name__ == "__main__":
     unittest.main()
