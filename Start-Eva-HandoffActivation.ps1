@@ -29,6 +29,9 @@ public static class EvaHandoffWin32 {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int max);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr hWnd, StringBuilder className, int max);
+  [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hWnd);
+  [DllImport("user32.dll", SetLastError=true)] public static extern bool PostMessage(IntPtr hWnd, uint message, IntPtr wParam, IntPtr lParam);
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
   [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hWnd, int command);
   public static WindowInfo[] ChromeWindows(uint[] pids) {
@@ -192,4 +195,78 @@ $TemporaryResponse = "$ResponseFile.tmp"
 [System.IO.File]::WriteAllText($TemporaryResponse, $ResponseJson, (New-Object System.Text.UTF8Encoding($false)))
 if (Test-Path -LiteralPath $ResponseFile) { Remove-Item -LiteralPath $ResponseFile -Force }
 Move-Item -LiteralPath $TemporaryResponse -Destination $ResponseFile
+
+# Managed-window cleanup is opt-in and must never invalidate a captured response.
+try {
+  if ($env:EVA_ENABLE_MANAGED_WINDOW_CLOSE -eq '1') {
+  # Keep one completed EVA-managed ChatGPT window. Only close the exact window
+  # previously recorded by this launcher; never enumerate or close user windows.
+  $StateDirectory = Join-Path $env:LOCALAPPDATA 'EVA'
+  $StatePath = Join-Path $StateDirectory 'GPT-Handoff-OwnedWindow.json'
+  $PreviousWindow = $null
+  if (Test-Path -LiteralPath $StatePath -PathType Leaf) {
+    try {
+      $PreviousWindow = Get-Content -LiteralPath $StatePath -Raw -Encoding UTF8 | ConvertFrom-Json
+      $ParsedCorrelation = [Guid]::Empty
+      $ValidCorrelation = [Guid]::TryParse([string]$PreviousWindow.correlation_id, [ref]$ParsedCorrelation)
+      if ($PreviousWindow.schema_version -ne 1 -or
+          [int64]$PreviousWindow.handle -le 0 -or
+          [uint32]$PreviousWindow.process_id -le 0 -or
+          -not $ValidCorrelation) {
+        $PreviousWindow = $null
+      }
+    } catch {
+      $PreviousWindow = $null
+    }
+  }
+  New-Item -ItemType Directory -Force -Path $StateDirectory | Out-Null
+  $WindowState = [ordered]@{
+    schema_version = 1
+    handle = $Stable.Handle.ToInt64()
+    process_id = [uint32]$Stable.ProcessId
+    correlation_id = $CorrelationId
+    recorded_at = [DateTime]::UtcNow.ToString('o')
+  }
+  $TemporaryState = "$StatePath.tmp"
+  [System.IO.File]::WriteAllText($TemporaryState, ($WindowState | ConvertTo-Json -Depth 3), (New-Object System.Text.UTF8Encoding($false)))
+  Move-Item -LiteralPath $TemporaryState -Destination $StatePath -Force
+  
+  if ($PreviousWindow) {
+    $OldHandle = [IntPtr]([int64]$PreviousWindow.handle)
+    if ($OldHandle -ne $Stable.Handle -and
+        [EvaHandoffWin32]::IsWindow($OldHandle) -and
+        [EvaHandoffWin32]::IsWindowVisible($OldHandle)) {
+      [uint32]$ActualProcessId = 0
+      [void][EvaHandoffWin32]::GetWindowThreadProcessId($OldHandle, [ref]$ActualProcessId)
+      $OldClass = New-Object System.Text.StringBuilder 256
+      [void][EvaHandoffWin32]::GetClassName($OldHandle, $OldClass, $OldClass.Capacity)
+      $OldTitle = New-Object System.Text.StringBuilder 512
+      [void][EvaHandoffWin32]::GetWindowText($OldHandle, $OldTitle, $OldTitle.Capacity)
+      $OldRoot = [System.Windows.Automation.AutomationElement]::FromHandle($OldHandle)
+      $OldPageText = Get-ChatGPTDocumentText -Root $OldRoot
+      $OldBeginMarker = "EVA_GPT_RESPONSE_BEGIN:$($PreviousWindow.correlation_id)"
+      $OldEndMarker = "EVA_GPT_RESPONSE_END:$($PreviousWindow.correlation_id)"
+      $HasCompletedPreviousResponse = (
+        $OldPageText.Contains($OldBeginMarker) -and
+        $OldPageText.Contains($OldEndMarker)
+      )
+      $IsExpectedOldWindow = (
+        $ActualProcessId -eq [uint32]$PreviousWindow.process_id -and
+        $OldClass.ToString() -eq 'Chrome_WidgetWin_1' -and
+        $OldTitle.ToString() -match 'ChatGPT' -and
+        $HasCompletedPreviousResponse
+      )
+      if ($IsExpectedOldWindow) {
+        if ([EvaHandoffWin32]::PostMessage($OldHandle, [uint32]0x0010, [IntPtr]::Zero, [IntPtr]::Zero)) {
+          Write-Output 'EVA_PREVIOUS_MANAGED_WINDOW_CLOSE_REQUESTED'
+        } else {
+          Write-Warning 'Previous EVA-managed ChatGPT window could not be closed gracefully.'
+        }
+      }
+    }
+  }
+  }
+} catch {
+  Write-Warning 'Managed-window lifecycle failed after response capture; preserving successful handoff.'
+}
 Write-Output 'EVA_GPT_HANDOFF_RESPONSE_RECEIVED'

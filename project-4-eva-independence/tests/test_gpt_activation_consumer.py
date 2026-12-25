@@ -83,6 +83,51 @@ class ActivationConsumerTests(unittest.TestCase):
             self.assertEqual(receipts[0]["response_text"], "Verified test response")
             self.assertTrue((root / "prompt.txt").exists())
 
+
+    def test_persisted_correlated_response_survives_launcher_nonzero_exit(self):
+        event = self.event()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            relay.mkdir()
+            (relay / ".git").mkdir()
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+            )
+            state = {"schema_version": 1, "events": {}}
+            consumer._state = lambda: state
+            consumer._refresh = lambda: None
+            consumer._receipt_exists = lambda event_id: False
+            consumer._event_paths = lambda: [f"events/{event['event_id']}.json"]
+            consumer._read_event = lambda path: event
+            receipts = []
+            consumer._publish_receipt = receipts.append
+
+            def failed_after_persisting_response(args, timeout=60):
+                response_path = Path(args[args.index("-ResponseFile") + 1])
+                correlation = args[args.index("-CorrelationId") + 1]
+                now = dt.datetime.now(dt.timezone.utc).isoformat()
+                response_path.write_text(json.dumps({
+                    "schema_version": 1,
+                    "correlation_id": correlation,
+                    "submitted_at": now,
+                    "captured_at": now,
+                    "response_text": "Durably captured despite launcher exit",
+                }), encoding="utf-8")
+                raise RuntimeError("simulated post-capture PowerShell failure")
+
+            with patch("gpt_activation_consumer._run", side_effect=failed_after_persisting_response):
+                self.assertEqual(consumer.process_one(), "response_received")
+            record = state["events"][event["event_id"]]
+            self.assertEqual(record["status"], "response_received")
+            self.assertEqual(record["response_text"], "Durably captured despite launcher exit")
+            self.assertTrue(record["response_verified"])
+            self.assertEqual(receipts[0]["status"], "response_received")
+            self.assertEqual(receipts[0]["response_text"], "Durably captured despite launcher exit")
+
     def test_response_with_wrong_correlation_is_not_accepted(self):
         event = self.event()
         with tempfile.TemporaryDirectory() as temp:

@@ -241,8 +241,10 @@ class ActivationConsumer:
             self.prompt_file.parent.mkdir(parents=True, exist_ok=True)
             self.prompt_file.write_text(prompt, encoding="utf-8")
             response_file = self.prompt_file.with_name(f"gpt-response-{event_id}.json")
+            # Remove any stale response before starting a new activation. If this
+            # cannot be done, do not risk accepting a response from an earlier event.
+            response_file.unlink(missing_ok=True)
             try:
-                response_file.unlink(missing_ok=True)
                 output = _run([
                     "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
                     "-File", str(self.activation_script),
@@ -252,16 +254,41 @@ class ActivationConsumer:
                     "-WaitTimeoutSeconds", "600",
                 ], timeout=720)
             except Exception as exc:
-                failed_at = dt.datetime.now(dt.timezone.utc).isoformat()
-                claim.update({"status": "failed", "error_type": type(exc).__name__, "updated_at": failed_at})
-                state["events"][event_id] = claim
-                _atomic_json(self.state_file, state)
-                self._publish_receipt({
-                    "schema_version": 1, "event_id": event_id,
-                    "correlation_id": correlation_id, "status": "failed",
-                    "recorded_at": failed_at,
-                })
-                return "failed"
+                # The launcher persists the correlated response before optional
+                # post-response cleanup. Recover that durable response even if
+                # the PowerShell process exits nonzero afterward.
+                recovered_response = False
+                try:
+                    recovered = json.loads(response_file.read_text(encoding="utf-8"))
+                    recovered_text = recovered.get("response_text") if isinstance(recovered, dict) else None
+                    if (
+                        isinstance(recovered, dict)
+                        and type(recovered.get("schema_version")) is int
+                        and recovered.get("schema_version") == 1
+                        and recovered.get("correlation_id") == correlation_id
+                        and isinstance(recovered_text, str)
+                        and bool(recovered_text.strip())
+                        and len(recovered_text) <= 30_000
+                    ):
+                        output = "EVA_GPT_HANDOFF_SUBMITTED\\nEVA_GPT_HANDOFF_RESPONSE_RECEIVED"
+                        recovered_response = True
+                        logging.warning(
+                            "launcher_exit_after_correlated_response event=%s recovered=true error_type=%s",
+                            event_id, type(exc).__name__,
+                        )
+                except (OSError, json.JSONDecodeError, ValueError, TypeError, AttributeError):
+                    pass
+                if not recovered_response:
+                    failed_at = dt.datetime.now(dt.timezone.utc).isoformat()
+                    claim.update({"status": "failed", "error_type": type(exc).__name__, "updated_at": failed_at})
+                    state["events"][event_id] = claim
+                    _atomic_json(self.state_file, state)
+                    self._publish_receipt({
+                        "schema_version": 1, "event_id": event_id,
+                        "correlation_id": correlation_id, "status": "failed",
+                        "recorded_at": failed_at,
+                    })
+                    return "failed"
 
             if "EVA_GPT_HANDOFF_SUBMITTED" not in output:
                 failed_at = dt.datetime.now(dt.timezone.utc).isoformat()
