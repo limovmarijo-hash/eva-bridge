@@ -239,10 +239,19 @@ if ($PreviousWindow) {
     [void][EvaHandoffWin32]::GetClassName($OldHandle, $OldClass, $OldClass.Capacity)
     $OldTitle = New-Object System.Text.StringBuilder 512
     [void][EvaHandoffWin32]::GetWindowText($OldHandle, $OldTitle, $OldTitle.Capacity)
+    $OldRoot = [System.Windows.Automation.AutomationElement]::FromHandle($OldHandle)
+    $OldPageText = Get-ChatGPTDocumentText -Root $OldRoot
+    $OldBeginMarker = "EVA_GPT_RESPONSE_BEGIN:$($PreviousWindow.correlation_id)"
+    $OldEndMarker = "EVA_GPT_RESPONSE_END:$($PreviousWindow.correlation_id)"
+    $HasCompletedPreviousResponse = (
+      $OldPageText.Contains($OldBeginMarker) -and
+      $OldPageText.Contains($OldEndMarker)
+    )
     $IsExpectedOldWindow = (
       $ActualProcessId -eq [uint32]$PreviousWindow.process_id -and
       $OldClass.ToString() -eq 'Chrome_WidgetWin_1' -and
-      $OldTitle.ToString() -match 'ChatGPT'
+      $OldTitle.ToString() -match 'ChatGPT' -and
+      $HasCompletedPreviousResponse
     )
     if ($IsExpectedOldWindow) {
       if ([EvaHandoffWin32]::PostMessage($OldHandle, [uint32]0x0010, [IntPtr]::Zero, [IntPtr]::Zero)) {
