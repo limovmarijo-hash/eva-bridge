@@ -39,7 +39,7 @@ if (Test-Path -LiteralPath $Base) {
 }
 $TaskName = "EVA Local Bridge (Staging)"
 if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
-    throw "Zakazani zadatak '$TaskName' već postoji. Skripta ga neće mijenjati."
+    throw "Zakazani zadatak '${TaskName}' već postoji. Skripta ga neće mijenjati."
 }
 
 $CreatedBase = $false
@@ -185,6 +185,8 @@ if (-not $TokenLine) {
     throw "GitHub vjerodajnica nema password/token polje. Stabilni Bridge nije promijenjen."
 }
 $GitHubToken = $TokenLine.Substring(9)
+$CredentialLines = $null
+$TokenLine = $null
 if ([string]::IsNullOrWhiteSpace($GitHubToken)) {
     throw "GitHub token je prazan. Stabilni Bridge nije promijenjen."
 }
