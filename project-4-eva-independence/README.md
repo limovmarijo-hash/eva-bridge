@@ -88,7 +88,7 @@ eva_local_bridge.py is a limited outbound-only bridge between ChatGPT and the Le
 
 Bridge v0.4.0 adds supervised capabilities alongside the original six fixed verification operations: UTF-8 file installation inside the Project 4 root (hash verification, path restrictions, backup and atomic replacement), PowerShell script execution (bounded script/time, full local approval prompt), and limited Windows desktop actions (active-window title, click, key allowlist, text entry). File writes, PowerShell scripts, and desktop mutations fail closed unless a local user approves the exact operation. PowerShell is not a sandbox and runs with the logged-in user's existing permissions. The extension does not update the installed LocalBridge agent, scheduled tasks, databases, or stable automation; a side-by-side staged upgrade remains necessary.
 
-Install the original stable Bridge only when intentionally setting up a new machine. For this capability branch, use the separate staging installer after syncing the branch to the Lenovo:
+Install the original stable Bridge only when intentionally setting up a new machine. For this capability branch, run the standalone staging installer. It downloads the two agent source files from a pinned immutable commit and verifies their Git blob hashes; the whole development branch does not need to be checked out locally:
 
 \`\`\`powershell
 Set-ExecutionPolicy -Scope Process Bypass -Force
