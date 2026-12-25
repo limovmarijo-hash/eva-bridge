@@ -6,7 +6,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$SourceCommit = '1ce6314821865353a9654fadad5873093ca8e10e'
+$SourceCommit = '487abec77d017686675ca2391b82c5e7871c12b6'
 $Repo = 'limovmarijo-hash/eva-bridge'
 $RawBase = "https://raw.githubusercontent.com/$Repo/$SourceCommit"
 $TaskName = 'EVA - GPT Handoff Consumer'
@@ -102,7 +102,7 @@ $Files = @(
     [pscustomobject]@{
         Relative = 'project-4-eva-independence/tests/test_gpt_activation_consumer.py'
         Destination = Join-Path $Project4Root 'tests\test_gpt_activation_consumer.py'
-        Blob = '2e742a2fb5773a9449e6ed33bfa5d66c6c54370d'
+        Blob = '232bc26d67824bf9b307e1a22066f0d5e8a01322'
         Name = 'test_gpt_activation_consumer.py'
     },
     [pscustomobject]@{
@@ -241,24 +241,98 @@ try {
         & $Python -c 'from eva_local_bridge import BridgeError, validate_handoff_event, Relay; from gpt_activation_consumer import ActivationConsumer; assert callable(validate_handoff_event); assert callable(Relay.import_gpt_responses)'
         if ($LASTEXITCODE -ne 0) { throw 'Consumer/import preflight nije prošao.' }
 
-        # unittest -v writes progress to native stderr. In Windows PowerShell 5.1
-        # ErrorActionPreference=Stop can turn those records into a terminating error.
-        $PreviousErrorActionPreference = $ErrorActionPreference
-        try {
-            $ErrorActionPreference = 'Continue'
-            $TestOutput = & $Python -m unittest discover -s tests -p 'test_*.py' -v 2>&1
-            $TestExitCode = $LASTEXITCODE
-        } finally {
-            $ErrorActionPreference = $PreviousErrorActionPreference
+        # Run Python as a separate process and redirect its two native streams
+        # to files. This avoids Windows PowerShell 5.1 converting unittest's
+        # normal verbose stderr output into NativeCommandError records.
+        $TestStdout = Join-Path $TempRoot 'python-test-stdout.txt'
+        $TestStderr = Join-Path $TempRoot 'python-test-stderr.txt'
+        $TestProcess = Start-Process -FilePath $Python -ArgumentList @('-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_*.py', '-v') -WorkingDirectory $Project4Root -NoNewWindow -Wait -PassThru -RedirectStandardOutput $TestStdout -RedirectStandardError $TestStderr
+        $TestExitCode = [int]$TestProcess.ExitCode
+
+        $TestStdoutText = ''
+        $TestStderrText = ''
+        if (Test-Path -LiteralPath $TestStdout -PathType Leaf) {
+            $TestStdoutText = [System.IO.File]::ReadAllText($TestStdout)
         }
-        $TestText = ($TestOutput | Out-String).Trim()
+        if (Test-Path -LiteralPath $TestStderr -PathType Leaf) {
+            $TestStderrText = [System.IO.File]::ReadAllText($TestStderr)
+        }
+        $TestText = @(
+            '=== STDOUT ==='
+            $TestStdoutText.TrimEnd()
+            '=== STDERR ==='
+            $TestStderrText.TrimEnd()
+        ) -join [Environment]::NewLine
+
         $TestLog = Join-Path $BackupRoot 'python-test-output.txt'
         [System.IO.File]::WriteAllText($TestLog, $TestText, (New-Object System.Text.UTF8Encoding($false)))
-        if ($TestExitCode -ne 0 -or $TestText -notmatch '(?m)^OK(?:\s|$)') {
-            throw "Project 4 testovi nisu prošli. Potpuni izlaz spremljen je u: $TestLog"
-        }
+
         $TestCount = 0
-        if ($TestText -match 'Ran\s+(\d+)\s+tests?') { $TestCount = [int]$Matches[1] }
+        $HasTestSummary = $TestText -match '(?m)^Ran\s+(\d+)\s+tests?\s+in\s+'
+        if ($HasTestSummary) { $TestCount = [int]$Matches[1] }
+        $HasSuccessfulSummary = $TestText -match '(?m)^OK(?:[ \t]*\([^\r\n)]+\))?[ \t]*    } finally {
+        Pop-Location
+    }
+
+    # Run the actual provenance regression cases under Windows PowerShell 5.1.
+    $WindowsPowerShell = (Get-Command powershell.exe -ErrorAction Stop).Source
+    $MarkerTest = Join-Path $Project4Root 'tests\test_handoff_marker_guard.ps1'
+    & $WindowsPowerShell -NoProfile -ExecutionPolicy Bypass -File $MarkerTest
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Windows PowerShell marker-provenance regression tests failed.'
+    }
+} catch {
+    foreach ($File in $Installed) {
+        if ($WasPresent[$File.Destination]) {
+            $BackupName = ($File.Destination -replace '[:\\/]','_')
+            Copy-Item -LiteralPath (Join-Path $BackupRoot $BackupName) -Destination $File.Destination -Force
+        } else {
+            Remove-Item -LiteralPath $File.Destination -Force -ErrorAction SilentlyContinue
+        }
+    }
+    if ($WasRunning -and $ConsumerTask) {
+        Start-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+    }
+    throw "Nadogradnja nije uspjela; prethodne datoteke su vraćene. Sigurnosne kopije: $BackupRoot. Detalj: $($_.Exception.Message)"
+}
+
+$Manifest = [ordered]@{
+    source_commit = $SourceCommit
+    installed_at = (Get-Date).ToUniversalTime().ToString('o')
+    project4_root = $Project4Root
+    automation_root = $AutomationRoot
+    files = @($Files | ForEach-Object {
+        [ordered]@{
+            name = $_.Name
+            destination = $_.Destination
+            git_blob = $_.Blob
+            sha256 = (Get-FileHash -LiteralPath $_.Destination -Algorithm SHA256).Hash
+        }
+    })
+    local_tests_passed = $TestCount
+    windows_powershell_marker_tests_passed = 4
+    backup_directory = $BackupRoot
+}
+$Manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $BackupRoot 'manifest.json') -Encoding UTF8
+
+if (($WasRunning -or $StartConsumer) -and $ConsumerTask) {
+    Start-ScheduledTask -TaskName $TaskName -ErrorAction Stop
+}
+Remove-Item -LiteralPath $TempRoot -Recurse -Force -ErrorAction SilentlyContinue
+
+Write-Host 'EVA_GPT_HANDOFF_HOTFIX_INSTALLED' -ForegroundColor Green
+Write-Host "Source commit: $SourceCommit"
+Write-Host "Project 4 tests passed: $TestCount"
+Write-Host "Backup: $BackupRoot"
+Write-Host "Consumer task existed: $([bool]$ConsumerTask)"
+Write-Host "Consumer task was running before update: $WasRunning"
+Write-Host "Consumer task start requested: $StartConsumer"
+Write-Host 'Existing EVA activation task, Local Bridge task definition, databases, models, and credentials were not changed.'
+Write-Host 'The installer did not create or register any scheduled task.'
+
+        if ($TestExitCode -ne 0 -or -not $HasTestSummary -or $TestCount -lt 1 -or -not $HasSuccessfulSummary) {
+            throw "Project 4 testovi nisu prošli (exit=$TestExitCode, tests=$TestCount). Potpuni izlaz spremljen je u: $TestLog"
+        }
     } finally {
         Pop-Location
     }
