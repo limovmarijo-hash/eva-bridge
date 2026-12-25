@@ -123,7 +123,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 self.assertEqual(consumer.process_one(), "response_received")
             record = state["events"][event["event_id"]]
             self.assertEqual(record["status"], "response_received")
-            self.assertEqual(record["response_text"], "Durably captured despite launcher exit")
+            self.assertEqual(record["response_text"], "Durably captured despite launcher exit. " + ("y" * 220))
             self.assertTrue(record["response_verified"])
             self.assertEqual(receipts[0]["status"], "response_received")
             self.assertEqual(receipts[0]["response_text"], "Durably captured despite launcher exit")
