@@ -209,11 +209,12 @@ def _powershell_executable() -> str:
 
 def run_operation(
     operation: str, project_root: Path, parameters: dict[str, Any] | None = None,
+    *, auto_approve_powershell: bool = False,
 ) -> dict[str, Any]:
     started = time.monotonic()
     if operation in {"file_install", "powershell_exec", "desktop_action"}:
         try:
-            result = run_capability(operation, parameters or {}, project_root)
+            result = run_capability(\n                operation, parameters or {}, project_root,\n                auto_approve_powershell=auto_approve_powershell,\n            )
         except CapabilityError as exc:
             raise BridgeError(str(exc)) from exc
         result["duration_seconds"] = round(time.monotonic() - started, 3)
@@ -548,7 +549,7 @@ def main(argv: list[str] | None = None) -> int:
                         if task["task_id"] != task_id:
                             raise BridgeError("task_id_path_mismatch")
                         operation = task["operation"]
-                        outcome = run_operation(operation, project_root, task["parameters"])
+                        outcome = run_operation(\n                            operation, project_root, task["parameters"],\n                            auto_approve_powershell=(\n                                config.get("auto_approve_powershell", False) is True\n                            ),\n                        )
                         result = {
                             "schema_version": 1, "task_id": task_id,
                             "operation": operation, "status": "success",
