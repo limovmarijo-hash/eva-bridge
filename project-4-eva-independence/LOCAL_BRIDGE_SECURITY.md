@@ -2,61 +2,46 @@
 
 ## Purpose
 
-This is an outbound-only bridge between ChatGPT and the user's Lenovo. The local process polls a **private GitHub repository** over HTTPS/Git and returns small, structured result records. It does not open an inbound port, expose the PC to the internet, or require a paid API.
-
-The bridge is deliberately not a general remote shell.
+This is an outbound-only bridge between ChatGPT and the user's Lenovo. The local process polls a **private GitHub repository** over HTTPS/Git and returns structured result records. It does not open an inbound port, expose the PC to the internet, or require a paid API.
 
 ## Privacy boundary
 
-- The relay repository must be **private**. The installer refuses a public repository.
-- The task queue and result records are visible to people who have access to that private repository.
-- Results contain only allowlisted diagnostic fields and aggregate test summaries. Raw terminal output, file contents, environment variables, usernames, serial numbers, tokens, and local absolute paths are not uploaded. The test operation executes the already-installed local Project 4 test suite; only use it when that local code is trusted.
+- The relay repository must be **private**. Task and result records are visible to everyone with access to that private repository; private GitHub storage is not end-to-end encryption.
 - Never put passwords, API keys, access tokens, private documents, or personal data into task JSON.
-- ChatGPT's connected GitHub app must be granted access to this private relay repository before it can enqueue tasks or read results. This is a one-time account-side step and cannot be performed by the local installer.
+- ChatGPT's connected GitHub app must have access to the private relay repository.
+- The existing Bridge runs as the current user with a limited scheduled-task principal, not as an administrator.
 
-## Allowed operations in version 0.1
+## Operations
 
-- \`health_check\`: Python/platform and local tool availability.
-- \`powershell_diagnostics\`: fixed PowerShell query for Windows/PowerShell version, RAM and C: free space.
-- \`ollama_list\`: installed Ollama model names.
-- \`ollama_running\`: currently loaded Ollama model names.
-- \`run_project_tests\`: the Project 4 \`unittest\` suite; only aggregate counts/status are returned.
-- \`compile_project\`: Python syntax compilation of Project 4 source files.
+The default configuration supports:
+- health_check
+- fixed powershell_diagnostics
+- ollama_list and ollama_running
+- run_project_tests (aggregate result only)
+- compile_project (temporary bytecode outside the project)
 
-Remote tasks must use schema version 1, a 32-character lowercase hexadecimal task ID, empty parameters, and a maximum 24-hour lifetime. Unsupported operations and parameters are rejected. There is no \`shell\`, \`command\`, \`script\`, file-read, file-write, delete, install, or administrator operation.
+The optional `powershell_exec` operation accepts one PowerShell script, but is **disabled by default**. It is enabled only by running the separate `Install-EVA-Remote-PowerShell.ps1` upgrade. That script backs up the installed Bridge and configuration, validates the candidate, preserves the existing task definition, and sets the local opt-in flag. Use `-RestartLocalBridge` only when ready to load the updated agent.
 
-## Installation on the Lenovo
+When enabled, arbitrary PowerShell runs as the logged-in standard user, with a 16 KiB script limit, 120-second timeout, and 12,000-character output cap. The temporary script is removed after execution. These are resource limits, not a security sandbox.
 
-Run PowerShell in the Project 4 directory:
+**Arbitrary PowerShell is powerful.** It can access, modify, or delete files and data available to the user account, start programs, and communicate over the network. Only submit commands you intend to authorize. Never use it to retrieve credentials, tokens, private documents, or other secrets. Do not use it for administrator actions, security-control changes, or modifications to the existing EVA Windows activation automation.
 
-\`\`\`powershell
+## Installation and opt-in
+
+From the reviewed source directory, run:
+
+```powershell
 Set-ExecutionPolicy -Scope Process Bypass -Force
-.\Install-EVA-Local-Bridge.ps1 -ProjectRoot "$HOME\EVA-Automation\Project4-SlobodnaEva"
-\`\`\`
+.\Install-EVA-Remote-PowerShell.ps1 -RestartLocalBridge
+```
 
-Prerequisites:
-- Python available as \`python.exe\`;
-- Git for Windows;
-- GitHub CLI (\`gh\`) installed and authenticated with \`gh auth login\`;
-- permission to create a private GitHub repository.
-
-The installer creates \`OWNER/eva-local-bridge\` as a private repository (or uses the supplied \`-RelayRepository OWNER/NAME\`), initializes \`requests\` and \`results\` branches, installs the agent under \`%LOCALAPPDATA%\\EVA\\LocalBridge\`, and registers a logon task running as the current user with limited privileges. It does not request administrator privileges or change existing EVA/Windows automation tasks.
-
-After installation, grant the ChatGPT GitHub connection access to that private relay repository. Until that is done, this chat cannot submit tasks to or read results from the relay.
+Omit `-RestartLocalBridge` to install the files/configuration without restarting the current Bridge process. The script does not change the scheduled task's action, trigger, schedule, principal, or other settings.
 
 ## Operation
 
-- The local task runs at user logon and polls every 20 seconds.
-- \`Start-EVA-Local-Bridge.ps1\` runs it in the foreground for diagnostics.
-- \`Stop-EVA-Local-Bridge.ps1\` stops the scheduled task/process.
-- Logs are local at \`%LOCALAPPDATA%\\EVA\\LocalBridge\\logs\\bridge.log\`.
-- Configuration is local at \`%LOCALAPPDATA%\\EVA\\LocalBridge\\bridge-config.json\`.
-- The relay clone is local at \`%LOCALAPPDATA%\\EVA\\LocalBridge\\relay\`.
+- The local Bridge polls the private relay; no inbound port is opened.
+- Configuration is local at `%LOCALAPPDATA%\EVA\LocalBridge\bridge-config.json`.
+- Logs are local at `%LOCALAPPDATA%\EVA\LocalBridge\logs\bridge.log`.
+- The relay clone is local at `%LOCALAPPDATA%\EVA\LocalBridge\relay`.
 
-## Trust model and limitations
-
-A private repository is a transport queue, not an end-to-end encrypted secret store. Anyone with repository access can read task metadata and results. The bridge trusts commits on its private \`requests\` branch as authorized task submissions; protect repository access and enable two-factor authentication on GitHub.
-
-Version 0.1 supports diagnostics and verification only. It cannot run arbitrary PowerShell, modify source files, install software, or operate the desktop. Those capabilities require separate narrow operations, explicit approvals, and additional tests.
-
-The service requires Windows to be awake, signed in, and connected to the internet. It does not bypass ChatGPT plan/tool limitations or guarantee instant delivery. It is not a continuous-thinking agent; it executes discrete queued tasks.
+The service requires Windows to be awake, signed in, and connected to the internet. This is discrete task execution, not continuous thought.
