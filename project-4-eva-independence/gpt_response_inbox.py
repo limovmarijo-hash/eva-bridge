@@ -1,16 +1,38 @@
 """Validated local inbox for correlated GPT responses returned through the relay."""
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import json
 import os
 import re
+import uuid
 from pathlib import Path
 from typing import Any
 
 
+def _valid_correlation_id(value: Any) -> bool:
+    if not isinstance(value, str):
+        return False
+    try:
+        parsed = uuid.UUID(value)
+    except (ValueError, AttributeError):
+        return False
+    return str(parsed) == value
+
+
+def _valid_aware_timestamp(value: Any) -> bool:
+    if not isinstance(value, str):
+        return False
+    try:
+        parsed = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return parsed.tzinfo is not None and parsed.utcoffset() is not None
+
+
 def load_pending_responses(inbox: Path) -> tuple[list[dict[str, str]], list[Path]]:
-    """Load only response_received envelopes whose event ID and SHA-256 match."""
+    """Load only response_received envelopes whose correlation, time and SHA-256 match."""
     inbox = Path(inbox).expanduser()
     if not inbox.is_dir():
         return [], []
@@ -29,6 +51,8 @@ def load_pending_responses(inbox: Path) -> tuple[list[dict[str, str]], list[Path
                 or not isinstance(event_id, str)
                 or not re.fullmatch(r"[a-f0-9]{32}", event_id)
                 or path.stem != event_id
+                or not _valid_correlation_id(value.get("correlation_id"))
+                or not _valid_aware_timestamp(value.get("response_received_at"))
                 or not isinstance(response_text, str)
                 or not response_text.strip()
                 or len(response_text) > 30_000
