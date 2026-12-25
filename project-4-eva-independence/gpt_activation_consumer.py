@@ -142,12 +142,19 @@ class ActivationConsumer:
     def _publish_receipt(self, receipt: dict[str, Any]) -> None:
         event_id = receipt["event_id"]
         relative = f"activations/{event_id}.json"
+        # Use the remote tree as the sole source of truth. cat-file -e
+        # REV:path can fall back to a same-named working-tree path on some
+        # Git versions and fail when a local receipt is not yet on origin/results.
         existing = subprocess.run(
-            ["git", "-C", str(self.relay_repo), "cat-file", "-e", f"origin/results:{relative}"],
+            ["git", "-C", str(self.relay_repo), "ls-tree", "-r", "--name-only",
+             "origin/results", "--", relative],
+            text=True, encoding="utf-8", errors="replace",
             capture_output=True, timeout=20, check=False,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
-        if existing.returncode == 0:
+        if existing.returncode != 0:
+            raise BridgeError("activation_receipt_lookup_failed")
+        if relative in existing.stdout.splitlines():
             current = json.loads(_run(["git", "-C", str(self.relay_repo), "show", f"origin/results:{relative}"]))
             if (
                 current.get("event_id") != event_id
