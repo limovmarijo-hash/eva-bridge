@@ -92,3 +92,19 @@ Until these checks pass, the correct status is **completion event reaches the pr
 - The Local Bridge imports only `response_received` receipts whose event exists, correlation ID is a UUID, and response SHA-256 matches. It writes the validated envelope to `~/.eva/project4-gpt-response-inbox/<event_id>.json` and does not re-import files already in `processed/`.
 - On the next `autonomous_cli.py` run, `gpt_response_inbox.py` verifies the response hash again and supplies up to five responses as advisory context to `ModelObjectiveBacklog`. The model still selects an objective; the normal planner, tool allowlist, and approval gates remain authoritative. After the selector successfully consumes the context, files move to `processed/` rather than being deleted.
 - The complete bidirectional path still requires installation and a harmless Lenovo end-to-end test: EVA outbox → private relay event → consumer → new ChatGPT window/composer → correlated response extraction → `response_received` relay receipt → Local Bridge inbox import → next EVA objective selection. Do not call the reciprocal loop operational until that test succeeds.
+
+
+## Independent response receipt assessment
+
+A pure evidence gate is being added on the isolated draft PR #11. It must consume the producer's exact receipt schema and require all of the following before classifying a round trip as verified:
+
+1. A valid completed event with a bounded validity window.
+2. A receipt with the exact version-1 `response_received` schema (not `submitted_attempted` or `failed`).
+3. Matching event ID and the exact expected canonical activation UUID.
+4. Valid timezone-aware receipt timestamps ordered within the event validity window.
+5. The event-specific marker and both activation begin/end correlation markers in the captured response.
+6. Exact equality between the supplied response and receipt response text, a 30,000-character upper bound, and a matching SHA-256 digest.
+
+The digest is an integrity check, not an authenticity mechanism. A caller must obtain the receipt from the authenticated private relay / trusted consumer path; this validator does not protect against a compromised relay account or host and does not verify a digital signature.
+
+The validator and adversarial tests are isolated in draft PR #11. They are not yet integrated into the consumer or local inbox import path. The reciprocal loop must remain classified as **not yet end-to-end verified** until an authenticated private-relay receipt is independently read, passes this gate, and is then safely imported by the Local Bridge. CI success alone does not establish that the real Lenovo UI activation occurred.
