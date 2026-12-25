@@ -112,7 +112,7 @@ class LocalBridgeValidationTests(unittest.TestCase):
             "content_base64": "cHJpbnQoJ29rJyk=",
             "sha256": "a" * 64,
         }
-        task = validate_task(self.make_task(operation="file_install", parameters=params))
+        task = validate_task(self.make_task(schema_version=2, operation="file_install", parameters=params))
         self.assertEqual(task["operation"], "file_install")
 
     def test_rejects_extra_powershell_task_parameters(self):
@@ -123,14 +123,25 @@ class LocalBridgeValidationTests(unittest.TestCase):
             "run_as_admin": True,
         }
         with self.assertRaisesRegex(BridgeError, "invalid_powershell_schema"):
-            validate_task(self.make_task(operation="powershell_exec", parameters=params))
+            validate_task(self.make_task(schema_version=2, operation="powershell_exec", parameters=params))
 
     def test_rejects_unlisted_desktop_actions(self):
         with self.assertRaisesRegex(BridgeError, "desktop_action_not_allowed"):
             validate_task(self.make_task(
+                schema_version=2,
                 operation="desktop_action",
                 parameters={"action": "screenshot_and_upload"},
             ))
+
+
+    def test_rejects_new_capability_under_protocol_v1(self):
+        params = {
+            "relative_path": "src/example.py",
+            "content_base64": "cHJpbnQoJ29rJyk=",
+            "sha256": "a" * 64,
+        }
+        with self.assertRaisesRegex(BridgeError, "capability_requires_schema_v2"):
+            validate_task(self.make_task(operation="file_install", parameters=params))
 
     def test_allowlist_is_finite(self):
         self.assertEqual(
