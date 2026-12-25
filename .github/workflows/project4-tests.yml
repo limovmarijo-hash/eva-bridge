@@ -5,6 +5,7 @@ on:
     branches:
       - "eva/project-4-independent-core-2026-12-23"
       - "eva/local-bridge-2026-12-24"
+      - "eva/project4-handoff-marker-provenance-2026-12-25"
     paths:
       - "project-4-eva-independence/**"
       - "Start-Eva-HandoffActivation.ps1"
@@ -63,6 +64,7 @@ jobs:
             }
           }
           Write-Host "PowerShell syntax passed"
+          ./project-4-eva-independence/tests/test_handoff_marker_guard.ps1
       - name: Parse handoff scripts with Windows PowerShell 5.1
         shell: powershell
         run: |
@@ -85,3 +87,4 @@ jobs:
             }
           }
           Write-Host "Windows PowerShell 5.1 syntax passed"
+          ./project-4-eva-independence/tests/test_handoff_marker_guard.ps1
