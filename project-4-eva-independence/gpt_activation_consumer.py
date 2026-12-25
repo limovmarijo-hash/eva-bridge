@@ -160,7 +160,7 @@ class ActivationConsumer:
         relative = f"activations/{event_id}.json"
         # Use the remote tree as the sole source of truth. cat-file -e
         # REV:path can fall back to a same-named working-tree path on some
-        # Git versions and fail when a local receipt is not yet on origin/results.
+        # Git versions and fail when a local receipt is not yet on the configured remote result branch.
         existing = subprocess.run(
             ["git", "-C", str(self.relay_repo), "ls-tree", "-r", "--name-only",
              f"origin/{self.result_branch}", "--", relative],
