@@ -506,7 +506,7 @@ class Relay:
             os.replace(temporary, target)
             relative = f"results/{task_id}.json"
             git(self.path, "add", "--", relative)
-            staged = _run(["git", "-C", str(self.path), "dif", "--cached", "--quiet", "--", relative], timeout=20)
+            staged = _run(["git", "-C", str(self.path), "diff", "--cached", "--quiet", "--", relative], timeout=20)
             if staged.returncode == 1:
                 git(self.path, "-c", "user.name=EVA Local Bridge",
                     "-c", "user.email=eva-local-bridge@users.noreply.github.com",
