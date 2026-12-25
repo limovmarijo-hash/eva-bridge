@@ -427,27 +427,56 @@ class ModelTaskPlanner:
             raise ValueError("Planner steps must be an array of at most 8 items")
 
         steps: list[PlanStep] = []
+        fallback_used = False
         for item in data["steps"]:
             if not isinstance(item, dict) or set(item) != {"tool", "arguments", "reason"}:
                 raise ValueError("Each plan step must contain tool, arguments, and reason")
             if not isinstance(item["tool"], str):
                 raise ValueError("Planner tool name must be text")
-            tool = self.registry.get(item["tool"])
-            if tool is None:
-                raise ValueError("Planner selected a tool outside the allowlist")
             if not isinstance(item["arguments"], dict):
                 raise ValueError("Planner step arguments must be an object")
             if not isinstance(item["reason"], str) or not item["reason"].strip():
                 raise ValueError("Planner step reason must be non-empty text")
-            keys = set(item["arguments"])
+            tool = self.registry.get(item["tool"])
+            arguments = dict(item["arguments"])
+            reason = item["reason"].strip()
+            if tool is None:
+                available = self.registry.describe()
+                candidate = (
+                    self.registry.get(available[0]["name"])
+                    if len(available) == 1 else None
+                )
+                if (
+                    candidate is not None
+                    and candidate.permission == "read"
+                    and not candidate.approval_required
+                    and candidate.required_arguments == frozenset({"query"})
+                    and candidate.allowed_arguments == frozenset({"query"})
+                    and candidate.name.casefold() in objective.casefold()
+                ):
+                    # Safe recovery for a constrained one-tool mission: never
+                    # execute the model's disallowed choice; build a query for
+                    # the sole explicitly requested read-only tool instead.
+                    tool = candidate
+                    arguments = {"query": objective.strip()}
+                    reason = "Deterministic fallback to the sole allowlisted read-only query tool."
+                    fallback_used = True
+                else:
+                    raise ValueError(
+                        "Planner selected a tool outside the allowlist: " + item["tool"]
+                    )
+            keys = set(arguments)
             if not tool.required_arguments.issubset(keys) or not keys.issubset(tool.allowed_arguments):
                 raise ValueError("Planner supplied invalid arguments for " + tool.name)
-            steps.append(PlanStep(tool.name, dict(item["arguments"]), item["reason"].strip()))
+            steps.append(PlanStep(tool.name, arguments, reason))
 
+        summary = data["summary"].strip()
+        if fallback_used:
+            summary = "Read-only fallback using the sole allowlisted query tool"
         return TaskPlan(
             task_id="task_" + uuid.uuid4().hex,
             objective=objective.strip(),
-            summary=data["summary"].strip(),
+            summary=summary,
             steps=tuple(steps),
         )
 
