@@ -105,7 +105,7 @@ def validate_task(raw: str) -> dict[str, Any]:
     elif operation == "powershell_exec":
         if set(parameters) != {"script_base64", "sha256", "timeout_seconds"}:
             raise BridgeError("invalid_powershell_schema")
-        if type(parameters["timeout_seconds"]) is not int or not 1 <= parameters["timeout_seconds"] <= 120:
+        if type(parameters["timeout_seconds"]) is not int or not 1 <= parameters["timeout_seconds"] <= 600:
             raise BridgeError("invalid_timeout")
     elif operation == "desktop_action":
         action = parameters.get("action")
