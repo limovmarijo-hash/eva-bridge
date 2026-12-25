@@ -175,6 +175,42 @@ class RelayBranchConfigurationTests(unittest.TestCase):
                 Relay(Path(temp), "origin", "../requests", "results")
 
 
+class RelayGitIdentityTests(unittest.TestCase):
+    def test_git_commit_uses_scoped_identity_not_global_config(self):
+        from unittest.mock import patch
+        from eva_local_bridge import git_commit
+
+        with patch("eva_local_bridge.git") as mocked_git:
+            git_commit(Path("relay"), "test receipt")
+        args = mocked_git.call_args.args
+        self.assertEqual(args[0], Path("relay"))
+        self.assertEqual(
+            args[1:],
+            (
+                "-c", "user.name=EVA Local Bridge",
+                "-c", "user.email=eva-local-bridge@localhost",
+                "commit", "-m", "test receipt",
+            ),
+        )
+        self.assertEqual(mocked_git.call_args.kwargs, {"timeout": 90})
+
+    def test_publish_result_uses_scoped_git_commit_helper(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            with patch("eva_local_bridge.git") as mocked_git:
+                with patch("eva_local_bridge.git_commit") as mocked_commit:
+                    relay.publish_result("a" * 32, {"status": "success"})
+            mocked_git.assert_called_once_with(
+                root, "add", "--", f"results/{'a' * 32}.json"
+            )
+            mocked_commit.assert_called_once_with(
+                root, f"Record local bridge result {'a' * 32}"
+            )
+
+
 class LocalBridgeResponseImportTests(unittest.TestCase):
     def make_receipt(self, event_id):
         import hashlib
