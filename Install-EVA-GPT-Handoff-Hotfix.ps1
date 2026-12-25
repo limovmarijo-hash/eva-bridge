@@ -238,14 +238,23 @@ try {
 
     Push-Location $Project4Root
     try {
-        & $Python -c 'from eva_local_bridge import BridgeError, validate_handoff_event; from gpt_activation_consumer import ActivationConsumer; assert callable(validate_handoff_event)'
-        if ($LASTEXITCODE -ne 0) { throw 'Consumer import/preflight nije prošao.' }
-        $TestOutput = & $Python -m unittest discover -s tests -p 'test_*.py' -v 2>&1
-        $TestExitCode = $LASTEXITCODE
+        & $Python -c 'from eva_local_bridge import BridgeError, validate_handoff_event, Relay; from gpt_activation_consumer import ActivationConsumer; assert callable(validate_handoff_event); assert callable(Relay.import_gpt_responses)'
+        if ($LASTEXITCODE -ne 0) { throw 'Consumer/import preflight nije prošao.' }
+
+        # unittest -v writes progress to native stderr. In Windows PowerShell 5.1
+        # ErrorActionPreference=Stop can turn those records into a terminating error.
+        $PreviousErrorActionPreference = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = 'Continue'
+            $TestOutput = & $Python -m unittest discover -s tests -p 'test_*.py' -v 2>&1
+            $TestExitCode = $LASTEXITCODE
+        } finally {
+            $ErrorActionPreference = $PreviousErrorActionPreference
+        }
         $TestText = ($TestOutput | Out-String).Trim()
-        if ($TestExitCode -ne 0 -or $TestText -notmatch 'OK') {
-            $TestLog = Join-Path $BackupRoot 'python-test-output.txt'
-            [System.IO.File]::WriteAllText($TestLog, $TestText, (New-Object System.Text.UTF8Encoding($false)))
+        $TestLog = Join-Path $BackupRoot 'python-test-output.txt'
+        [System.IO.File]::WriteAllText($TestLog, $TestText, (New-Object System.Text.UTF8Encoding($false)))
+        if ($TestExitCode -ne 0 -or $TestText -notmatch '(?m)^OK(?:\s|$)') {
             throw "Project 4 testovi nisu prošli. Potpuni izlaz spremljen je u: $TestLog"
         }
         $TestCount = 0
