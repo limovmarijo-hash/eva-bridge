@@ -81,7 +81,7 @@ try {
     $CreatedBase = $true
 
     # These immutable sources include configurable results-v2 support.
-    $SourceCommit = "fd14d63b4442734f40796f1dea73a9af90a476e9"
+    $SourceCommit = "9e8749f85e1060cc838d7fd62efa5687fe1460f2"
     $SourceFiles = @(
         @{ Name = "gpt_activation_consumer.py"; BlobSha = "ca05e4ba20e4dc77671748512163b32f16c27179" },
         @{ Name = "eva_local_bridge.py"; BlobSha = "b6e632aafd609aa989e437d2486be93bb1e19ac8" },
