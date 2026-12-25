@@ -42,6 +42,7 @@ class ActivationConsumerTests(unittest.TestCase):
         self.assertIn("EVA_GPT_RESPONSE_BEGIN:corr-123", prompt)
         self.assertIn("EVA_GPT_RESPONSE_END:corr-123", prompt)
         self.assertIn("EVA_ROUNDTRIP_OK_" + self.event()["event_id"], prompt)
+        self.assertIn("EVA_GPT_PROMPT_SENTINEL:corr-123", prompt)
 
     def test_consumer_records_claim_before_activation_and_receipt_after(self):
         event = self.event()
@@ -267,7 +268,9 @@ class ActivationConsumerTests(unittest.TestCase):
             Path(__file__).resolve().parents[2] / "Start-Eva-HandoffActivation.ps1"
         ).read_text(encoding="utf-8")
         self.assertIn("function Get-CorrelatedAssistantResponse", script)
-        self.assertIn("$PromptBeginAt = $PageText.IndexOf($BeginMarker", script)
+        self.assertIn("$PromptSentinelAt = $PageText.IndexOf($PromptSentinel", script)
+        self.assertIn("$PromptBeginAt = $PageText.IndexOf(", script)
+        self.assertIn("$AssistantBeginAt = $PageText.IndexOf(", script)
         self.assertIn("$AssistantBeginAt = $PageText.IndexOf(", script)
         self.assertIn("$PromptBeginAt + $BeginMarker.Length", script)
         self.assertNotIn("$PageText.LastIndexOf($BeginMarker", script)
