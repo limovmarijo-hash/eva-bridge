@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$Project4Root = "$env:USERPROFILE\EVA-Automation\Project4-SlobodnaEva",
     [string]$AutomationRoot = "$env:USERPROFILE\EVA-Automation"
