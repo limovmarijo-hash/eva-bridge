@@ -552,7 +552,12 @@ def main(argv: list[str] | None = None) -> int:
                         if task["task_id"] != task_id:
                             raise BridgeError("task_id_path_mismatch")
                         operation = task["operation"]
-                        outcome = run_operation(\n                            operation, project_root, task["parameters"],\n                            auto_approve_powershell=(\n                                config.get("auto_approve_powershell", False) is True\n                            ),\n                        )
+                        outcome = run_operation(
+                            operation, project_root, task["parameters"],
+                            auto_approve_powershell=(
+                                config.get("auto_approve_powershell", False) is True
+                            ),
+                        )
                         result = {
                             "schema_version": 1, "task_id": task_id,
                             "operation": operation, "status": "success",
