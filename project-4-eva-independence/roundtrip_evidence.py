@@ -12,8 +12,8 @@ import uuid
 from typing import Any
 
 
-_EVENT_ID = re.compile(r"[0-9a-f]{32}\\Z")
-_SHA256 = re.compile(r"[0-9a-f]{64}\\Z")
+_EVENT_ID = re.compile(r"[0-9a-f]{32}\Z")
+_SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 _RECEIPT_FIELDS = {
     "schema_version", "event_id", "correlation_id", "status",
     "recorded_at", "response_received_at", "response_sha256", "response_text",
