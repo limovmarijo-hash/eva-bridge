@@ -88,11 +88,11 @@ eva_local_bridge.py is a limited outbound-only bridge between ChatGPT and the Le
 
 Bridge v0.4.0 adds supervised capabilities alongside the original six fixed verification operations: UTF-8 file installation inside the Project 4 root (hash verification, path restrictions, backup and atomic replacement), PowerShell script execution (bounded script/time, full local approval prompt), and limited Windows desktop actions (active-window title, click, key allowlist, text entry). File writes, PowerShell scripts, and desktop mutations fail closed unless a local user approves the exact operation. PowerShell is not a sandbox and runs with the logged-in user's existing permissions. The extension does not update the installed LocalBridge agent, scheduled tasks, databases, or stable automation; a side-by-side staged upgrade remains necessary.
 
-Install after syncing this branch to the Lenovo:
+Install the original stable Bridge only when intentionally setting up a new machine. For this capability branch, use the separate staging installer after syncing the branch to the Lenovo:
 
 \`\`\`powershell
 Set-ExecutionPolicy -Scope Process Bypass -Force
-.\Install-EVA-Local-Bridge.ps1
+.\Install-EVA-Local-Bridge-Staging.ps1
 \`\`\`
 
 The installer requires Git, Python, and GitHub CLI authenticated with gh auth login. It creates or verifies a private relay repository named OWNER/eva-local-bridge, initializes separate requests and results branches, and registers a limited user-logon task. The ChatGPT GitHub connection must separately be granted access to that private repository before this conversation can submit tasks or read results.
@@ -113,4 +113,4 @@ The bridge was installed and exercised on the Lenovo. These are observed local r
 
 The local bridge therefore demonstrated the complete request → Lenovo execution → private relay result path for every version 0.1 allowlisted operation. The local test count (29) is distinct from the GitHub Actions matrix count (132) reported for PR #7. The local model was not loaded and no inference benchmark or autonomous model cycle was performed; available free RAM was about 1 GB. No source files, local databases, Ollama models, or pre-existing Windows automation tasks were changed by these diagnostic runs.
 
-The bridge remains deliberately limited to diagnostics and verification. It is not a general remote shell, file editor, installer, desktop controller, or always-on reasoning agent.
+As of the 24 December local verification, the installed Lenovo agent was still the restricted v0.3.0 build. The v0.4.0 extension is isolated on a separate development branch and has passed GitHub CI, but it is not installed or locally exercised. The side-by-side installer is Install-EVA-Local-Bridge-Staging.ps1; it creates a separate staging directory, task, and relay queues (requests-v2 / results-v2) so the stable agent cannot consume or reject v2 tasks. This staging bootstrap must be run locally once because the installed v0.3.0 protocol cannot install or update its own agent.
