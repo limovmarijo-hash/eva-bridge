@@ -252,7 +252,7 @@ class MemoryStoreTests(unittest.TestCase):
 
 class ModelClientTests(unittest.TestCase):
     def test_ollama_response_adapter(self):
-        payload = {"message": {"content": '{"objective": null}'}}
+        payload = {"message": {"content": "Pozdrav iz lokalnog modela"}}
         response = io.BytesIO(json.dumps(payload).encode("utf-8"))
         with patch("eva_core.urllib.request.urlopen", return_value=response):
             client = ModelClient("ollama", "http://localhost:11434", "test-model")
