@@ -216,9 +216,7 @@ class RelayV2QueueTests(unittest.TestCase):
         from unittest.mock import Mock, patch
         with tempfile.TemporaryDirectory() as temp:
             relay = self.make_relay(Path(temp))
-            with patch.object(relay, "_switch_and_update") as switch, \\
-                 patch("eva_local_bridge.git") as mocked_git, \\
-                 patch("eva_local_bridge._run", return_value=Mock(returncode=1)):
+            with patch.object(relay, "_switch_and_update") as switch, patch("eva_local_bridge.git") as mocked_git, patch("eva_local_bridge._run", return_value=Mock(returncode=1)):
                 relay.publish_result("a" * 32, {"status": "success"})
             self.assertEqual(switch.call_args_list[0].args, ("results-v2",))
             self.assertEqual(switch.call_args_list[1].args, ("results",))
