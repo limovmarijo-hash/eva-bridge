@@ -158,6 +158,9 @@ Privatni red zadataka. Ne stavljati lozinke, tokene, privatne datoteke ni osobne
 
 Initialize-RelayBranch "requests"
 Initialize-RelayBranch "results"
+# Versioned task queue/result branches are separate from the handoff event branch.
+Initialize-RelayBranch "requests-v2"
+Initialize-RelayBranch "results-v2"
 & $Git.Source -C $RelayPath fetch origin
 if ($LASTEXITCODE -ne 0) { throw "Ne mogu osvježiti relay grane." }
 $LocalResultsBranch = & $Git.Source -C $RelayPath branch --list results
@@ -176,6 +179,9 @@ $Config = [ordered]@{
     project_root = $ProjectRoot
     relay_path = $RelayPath
     remote = "origin"
+    requests_branch = "requests-v2"
+    task_results_branch = "results-v2"
+    events_branch = "results"
     poll_seconds = [Math]::Max(10, [Math]::Min(300, $PollSeconds))
     log_path = (Join-Path $Logs "bridge.log")
     lock_path = (Join-Path $Base "bridge.lock")
