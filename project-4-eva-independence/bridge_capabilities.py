@@ -19,12 +19,12 @@ import time
 from pathlib import Path
 from typing import Any
 
-MAX_FILE_BYTES = 2 * 1024 * 1024
+MAX_FILE_BYTES = 128 * 1024
 MAX_SCRIPT_BYTES = 32 * 1024
 MAX_OUTPUT_CHARS = 8_000
 PROTECTED_DIRS = {
     ".git", ".venv", "venv", "__pycache__", "node_modules",
-    "memory", "data", "credentials", "secrets", "backups",
+    "memory", "data", "credentials", "secrets", "backups", ".eva-bridge-backups",
 }
 PROTECTED_NAMES = {
     ".env", ".env.local", "id_rsa", "id_ed25519",
@@ -114,7 +114,7 @@ def request_local_approval(title: str, details: str, timeout_seconds: int = 120)
         ).pack(anchor="w", pady=(8, 10))
         body = tk.Text(frame, wrap="word", height=20)
         body.pack(fill="both", expand=True)
-        body.insert("1.0", details[:20_000])
+        body.insert("1.0", details[:150_000])
         body.configure(state="disabled")
         buttons = ttk.Frame(frame)
         buttons.pack(fill="x", pady=(12, 0))
@@ -143,11 +143,16 @@ def install_file(parameters: dict[str, Any], project_root: Path) -> dict[str, An
         raise CapabilityError("invalid_file_install_schema")
     data = _decode_payload(parameters["content_base64"], MAX_FILE_BYTES, "invalid_file_payload")
     _verify_hash(data, parameters["sha256"])
+    try:
+        content_preview = data.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise CapabilityError("file_must_be_utf8_text") from exc
     target = _safe_target(project_root, parameters["relative_path"])
     display = (
         f"Odredište: {target.relative_to(project_root.resolve())}\n"
         f"Veličina: {len(data)} bytes\nSHA-256: {parameters['sha256']}\n"
         f"Postojeća datoteka: {'DA — bit će napravljena sigurnosna kopija' if target.exists() else 'NE'}"
+        f"\n\n--- POTPUNI SADRŽAJ DATOTEKE ---\n{content_preview}"
     )
     if not request_local_approval("Instalacija / izmjena datoteke", display):
         raise CapabilityError("local_approval_denied_or_unavailable")
@@ -256,24 +261,29 @@ def desktop_action(parameters: dict[str, Any]) -> dict[str, Any]:
     user32.GetWindowTextW(hwnd, title_buffer, len(title_buffer))
     if action == "inspect_active_window":
         return {"active_window": title_buffer.value}
+    keys = {"ENTER": 0x0D, "ESC": 0x1B, "TAB": 0x09, "SPACE": 0x20, "BACKSPACE": 0x08, "DELETE": 0x2E, "CTRL+L": 0x4C}
+    if action == "click":
+        x, y = parameters["x"], parameters["y"]
+        if type(x) is not int or type(y) is not int or not (0 <= x <= 32767 and 0 <= y <= 32767):
+            raise CapabilityError("invalid_desktop_coordinates")
+    elif action == "press_key" and parameters["key"] not in keys:
+        raise CapabilityError("desktop_key_not_allowed")
+    elif action == "type_text":
+        value = parameters["text"]
+        if not isinstance(value, str) or len(value) > 1000:
+            raise CapabilityError("invalid_desktop_text")
     details = json.dumps(parameters, ensure_ascii=False, sort_keys=True)
     if not request_local_approval("Upravljanje Windows radnom površinom", details):
         raise CapabilityError("local_approval_denied_or_unavailable")
     if hwnd:
         user32.SetForegroundWindow(hwnd)
     if action == "click":
-        x, y = parameters["x"], parameters["y"]
-        if type(x) is not int or type(y) is not int or not (0 <= x <= 32767 and 0 <= y <= 32767):
-            raise CapabilityError("invalid_desktop_coordinates")
         if not user32.SetCursorPos(x, y):
             raise CapabilityError("desktop_click_failed")
         user32.mouse_event(0x0002, 0, 0, 0, 0)
         user32.mouse_event(0x0004, 0, 0, 0, 0)
     elif action == "press_key":
         key = parameters["key"]
-        keys = {"ENTER": 0x0D, "ESC": 0x1B, "TAB": 0x09, "SPACE": 0x20, "BACKSPACE": 0x08, "DELETE": 0x2E, "CTRL+L": 0x4C}
-        if key not in keys:
-            raise CapabilityError("desktop_key_not_allowed")
         vk = keys[key]
         if key == "CTRL+L":
             user32.keybd_event(0x11, 0, 0, 0)
@@ -282,9 +292,6 @@ def desktop_action(parameters: dict[str, Any]) -> dict[str, Any]:
         if key == "CTRL+L":
             user32.keybd_event(0x11, 0, 0x0002, 0)
     elif action == "type_text":
-        value = parameters["text"]
-        if not isinstance(value, str) or len(value) > 1000:
-            raise CapabilityError("invalid_desktop_text")
         class KEYBDINPUT(ctypes.Structure):
             _fields_ = [("wVk", ctypes.c_ushort), ("wScan", ctypes.c_ushort),
                         ("dwFlags", ctypes.c_ulong), ("time", ctypes.c_ulong),
