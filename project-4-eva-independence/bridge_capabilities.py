@@ -70,6 +70,12 @@ def _safe_target(project_root: Path, relative_path: Any) -> Path:
         raise CapabilityError("absolute_path_rejected")
     if any(part in {"", ".", ".."} for part in parts):
         raise CapabilityError("path_traversal_rejected")
+    if any(
+        part.endswith((".", " "))
+        or re.fullmatch(r"(?i)(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?", part)
+        for part in parts
+    ):
+        raise CapabilityError("invalid_path_component")
     if any(part.lower() in PROTECTED_DIRS for part in parts):
         raise CapabilityError("protected_directory_rejected")
     if parts[-1].lower() in PROTECTED_NAMES or parts[-1].lower().endswith(
