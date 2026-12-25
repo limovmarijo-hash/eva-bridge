@@ -18,6 +18,7 @@ def assess_roundtrip_evidence(
     event: dict[str, Any],
     receipt: dict[str, Any] | None,
     response_text: str | None,
+    expected_correlation_id: str,
 ) -> tuple[bool, str]:
     """Return (verified, reason) for one event/receipt/response triple."""
     if not isinstance(event, dict):
@@ -40,6 +41,12 @@ def assess_roundtrip_evidence(
         parsed = None
     if parsed is None or str(parsed) != correlation_id:
         return False, "invalid_correlation_id"
+    try:
+        expected = uuid.UUID(expected_correlation_id)
+    except (ValueError, TypeError, AttributeError):
+        return False, "invalid_expected_correlation_id"
+    if str(expected) != correlation_id:
+        return False, "correlation_id_mismatch"
     if not isinstance(response_text, str) or not response_text.strip():
         return False, "response_missing"
     marker = "EVA_ROUNDTRIP_OK_" + event_id
