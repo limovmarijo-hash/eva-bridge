@@ -2,6 +2,8 @@
 
 This module evaluates already-captured data only. It performs no I/O and does
 not treat a task-completed event, attempted submission, or bare digest as proof.
+SHA-256 checks content consistency, not receipt origin; callers must trust the
+authenticated private-relay/consumer path that supplied the receipt.
 """
 from __future__ import annotations
 
