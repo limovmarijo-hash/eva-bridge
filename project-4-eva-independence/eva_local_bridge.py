@@ -392,7 +392,7 @@ class Relay:
             temporary.write_text(payload, encoding="utf-8")
             os.replace(temporary, target)
         git(self.path, "add", "--", relative)
-        staged = _run(["git", "-C", str(self.path), "dif", "--cached", "--quiet"], timeout=20)
+        staged = _run(["git", "-C", str(self.path), "diff", "--cached", "--quiet"], timeout=20)
         if staged.returncode not in (0, 1):
             raise BridgeError("handoff_stage_check_failed")
         if staged.returncode == 1:
