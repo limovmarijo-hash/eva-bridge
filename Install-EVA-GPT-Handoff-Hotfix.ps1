@@ -68,8 +68,9 @@ if (Test-Path -LiteralPath $StatePath -PathType Leaf) {
     }
 }
 
-# Check the consumer lock. A live owner is acceptable only when its scheduled task
-# is running and can be stopped after the claimed-event check above.
+# Inspect the consumer lock without changing it. Do not stop the consumer or
+# remove a stale lock until every downloaded source has passed SHA and syntax checks.
+$LockOwnerPid = $null
 if (Test-Path -LiteralPath $LockPath -PathType Leaf) {
     $OwnerPid = 0
     if (-not [int]::TryParse((Get-Content -LiteralPath $LockPath -Raw).Trim(), [ref]$OwnerPid)) {
@@ -82,34 +83,8 @@ if (Test-Path -LiteralPath $LockPath -PathType Leaf) {
              $Owner.CommandLine -notmatch 'Run-GPT-Activation-Consumer\.ps1')) {
             throw 'Consumer lock pripada aktivnom ili neprepoznatom procesu; neću ga prekidati.'
         }
-        Stop-ScheduledTask -TaskName $TaskName -ErrorAction Stop
-        $Deadline = (Get-Date).AddSeconds(20)
-        do {
-            Start-Sleep -Milliseconds 500
-            $Owner = Get-CimInstance Win32_Process -Filter "ProcessId=$OwnerPid" -ErrorAction SilentlyContinue
-        } while ($Owner -and (Get-Date) -lt $Deadline)
-        if ($Owner) {
-            throw 'GPT Consumer nije se sigurno zaustavio; nijedna datoteka nije promijenjena.'
-        }
+        $LockOwnerPid = $OwnerPid
     }
-    Remove-Item -LiteralPath $LockPath -Force -ErrorAction SilentlyContinue
-}
-
-
-# Stop only the verified dedicated GPT consumer before replacing its source files.
-if ($WasRunning -and (Get-ScheduledTask -TaskName $TaskName).State -eq 'Running') {
-    Stop-ScheduledTask -TaskName $TaskName -ErrorAction Stop
-    $StopDeadline = (Get-Date).AddSeconds(20)
-    do {
-        Start-Sleep -Milliseconds 500
-        $CurrentTask = Get-ScheduledTask -TaskName $TaskName
-    } while ($CurrentTask.State -eq 'Running' -and (Get-Date) -lt $StopDeadline)
-    if ($CurrentTask.State -eq 'Running') {
-        throw 'GPT Consumer se nije sigurno zaustavio; nijedna datoteka nije promijenjena.'
-    }
-}
-if (Test-Path -LiteralPath $LockPath -PathType Leaf) {
-    throw 'GPT Consumer lock je i dalje prisutan nakon zaustavljanja; nijedna datoteka nije promijenjena.'
 }
 
 $Timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
@@ -214,7 +189,40 @@ foreach ($File in ($Files | Where-Object { $_.Name -like '*.py' })) {
 $Installed = @()
 $WasPresent = @{}
 try {
-    foreach ($File in $Files) {
+    # All downloads, Git blob checks and syntax checks have passed. Only now
+    # stop the recognized GPT Consumer, inside the rollback/restart guard.
+    if ($WasRunning -and (Get-ScheduledTask -TaskName $TaskName).State -eq 'Running') {
+        Stop-ScheduledTask -TaskName $TaskName -ErrorAction Stop
+        $StopDeadline = (Get-Date).AddSeconds(20)
+        do {
+            Start-Sleep -Milliseconds 500
+            $CurrentTask = Get-ScheduledTask -TaskName $TaskName
+        } while ($CurrentTask.State -eq 'Running' -and (Get-Date) -lt $StopDeadline)
+        if ($CurrentTask.State -eq 'Running') {
+            throw 'GPT Consumer se nije sigurno zaustavio; nijedna datoteka nije promijenjena.'
+        }
+    }
+
+    # Wait for the previous consumer process to release its lock. A stale
+    # lock is removed only after confirming that its recorded PID is gone.
+    if (Test-Path -LiteralPath $LockPath -PathType Leaf) {
+        $CurrentOwnerPid = 0
+        if (-not [int]::TryParse((Get-Content -LiteralPath $LockPath -Raw).Trim(), [ref]$CurrentOwnerPid)) {
+            throw 'Consumer lock nakon zaustavljanja nije valjan; nadogradnja je zaustavljena.'
+        }
+        $LockDeadline = (Get-Date).AddSeconds(20)
+        do {
+            $CurrentOwner = Get-CimInstance Win32_Process -Filter "ProcessId=$CurrentOwnerPid" -ErrorAction SilentlyContinue
+            if (-not $CurrentOwner) { break }
+            Start-Sleep -Milliseconds 500
+        } while ((Get-Date) -lt $LockDeadline)
+        if ($CurrentOwner) {
+            throw 'GPT Consumer proces nije otpustio lock; nijedna instalirana datoteka nije promijenjena.'
+        }
+        Remove-Item -LiteralPath $LockPath -Force
+    }
+
+    foreach ($File in $Files)) {
         $Parent = Split-Path -Parent $File.Destination
         New-Item -ItemType Directory -Force -Path $Parent | Out-Null
         $WasPresent[$File.Destination] = Test-Path -LiteralPath $File.Destination -PathType Leaf
