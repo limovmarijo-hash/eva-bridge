@@ -33,6 +33,9 @@ class HandoffWindowLifecycleTests(unittest.TestCase):
             "$ActualProcessId -eq [uint32]$PreviousWindow.process_id",
             "$OldClass.ToString() -eq 'Chrome_WidgetWin_1'",
             "$OldTitle.ToString() -match 'ChatGPT'",
+            "$OldPageText.Contains($OldBeginMarker)",
+            "$OldPageText.Contains($OldEndMarker)",
+            "$HasCompletedPreviousResponse",
             "[EvaHandoffWin32]::PostMessage($OldHandle, [uint32]0x0010",
         )
         for guard in required_guards:
