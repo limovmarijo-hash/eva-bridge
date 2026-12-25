@@ -43,6 +43,19 @@ class DevelopmentHandoffTests(unittest.TestCase):
         with self.assertRaisesRegex(HandoffError, "task_not_completed"):
             build_handoff_event(task)
 
+    def test_outbox_filters_runtime_results_and_unapproved_fields(self):
+        task = self.task()
+        task["results"] = [{"tool": "memory.recall", "result": "private memory content"}]
+        task["raw_tool_output"] = "must not be forwarded"
+        with tempfile.TemporaryDirectory() as temp:
+            event_id = enqueue_handoff(task, Path(temp))
+            event_path = Path(temp) / (event_id + ".json")
+            event = json.loads(event_path.read_text(encoding="utf-8"))
+        self.assertEqual(event["task"]["task_id"], "task-123")
+        self.assertNotIn("results", event["task"])
+        self.assertNotIn("raw_tool_output", event["task"])
+        self.assertNotIn("private memory content", event_path.read_text(encoding="utf-8"))
+
     def test_outbox_is_idempotent_for_same_task(self):
         with tempfile.TemporaryDirectory() as temp:
             first = enqueue_handoff(self.task(), Path(temp))
