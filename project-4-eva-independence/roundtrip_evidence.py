@@ -40,7 +40,11 @@ def assess_roundtrip_evidence(
     response_text: str | None,
     expected_correlation_id: str,
 ) -> tuple[bool, str]:
-    """Return (verified, reason) for one event/receipt/response triple."""
+    """Return (verified, reason) for one event/receipt/response triple.
+
+    expected_correlation_id must come from a separately trusted activation
+    claim, never from the receipt being assessed.
+    """
     if not isinstance(event, dict):
         return False, "invalid_event"
     event_id = event.get("event_id")
