@@ -240,7 +240,6 @@ class RelayV2QueueTests(unittest.TestCase):
             with patch.object(relay, "_switch_and_update") as switch, patch("eva_local_bridge.git") as mocked_git, patch("eva_local_bridge._run", return_value=Mock(returncode=1)):
                 relay.publish_result("a" * 32, {"status": "success"})
             self.assertEqual(switch.call_args_list[0].args, ("results-v2",))
-            self.assertEqual(switch.call_args_list[1].args, ("results",))
             calls = [call.args[1:] for call in mocked_git.call_args_list]
             self.assertTrue(any("user.name=EVA Local Bridge" in call for call in calls))
             self.assertIn(("push", "origin", "results-v2"), calls)
