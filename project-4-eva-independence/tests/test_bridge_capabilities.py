@@ -138,5 +138,47 @@ class CapabilityApprovalTests(unittest.TestCase):
                 run_capability("shell", {}, Path(temp))
 
 
+    def test_active_window_title_export_requires_local_approval(self):
+        import ctypes
+        from types import SimpleNamespace
+
+        class FakeUser32:
+            def GetForegroundWindow(self):
+                return 123
+
+            def GetWindowTextW(self, hwnd, buffer, size):
+                buffer.value = "Private-contract.docx — Word"
+                return len(buffer.value)
+
+        fake_user32 = FakeUser32()
+        with patch("bridge_capabilities.os.name", "nt"), \\
+             patch("ctypes.windll", SimpleNamespace(user32=fake_user32), create=True), \\
+             patch("bridge_capabilities.request_local_approval", return_value=False) as approval:
+            with self.assertRaisesRegex(CapabilityError, "local_approval_denied_or_unavailable"):
+                desktop_action({"action": "inspect_active_window"})
+            approval.assert_called_once()
+            self.assertIn("Private-contract.docx", approval.call_args.args[1])
+
+    def test_active_window_title_is_returned_only_after_approval(self):
+        import ctypes
+        from types import SimpleNamespace
+
+        class FakeUser32:
+            def GetForegroundWindow(self):
+                return 123
+
+            def GetWindowTextW(self, hwnd, buffer, size):
+                buffer.value = "ChatGPT"
+                return len(buffer.value)
+
+        with patch("bridge_capabilities.os.name", "nt"), \\
+             patch("ctypes.windll", SimpleNamespace(user32=FakeUser32()), create=True), \\
+             patch("bridge_capabilities.request_local_approval", return_value=True) as approval:
+            result = desktop_action({"action": "inspect_active_window"})
+            self.assertEqual(result["active_window"], "ChatGPT")
+            approval.assert_called_once()
+
+
+
 if __name__ == "__main__":
     unittest.main()
