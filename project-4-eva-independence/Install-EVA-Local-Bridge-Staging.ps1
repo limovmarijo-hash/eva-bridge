@@ -31,7 +31,48 @@ if (-not $PythonCommand -or -not $GitCommand) {
 $Python = $PythonCommand.Source
 $Git = $GitCommand.Source
 
-if ($RelayRepository -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+
+if ($RelayRepository -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') {
+    throw "RelayRepository mora biti u obliku vlasnik/naziv."
+}
+
+# Verify the authenticated Git credential against GitHub's repository API.
+# The token remains in memory and is never written to disk or printed.
+$CredentialInput = @"
+protocol=https
+host=github.com
+
+"@
+$CredentialLines = $CredentialInput | & $Git credential fill
+if ($LASTEXITCODE -ne 0) {
+    throw "Git credential helper nije vratio GitHub vjerodajnicu. Stabilni Bridge nije promijenjen."
+}
+$TokenLine = $CredentialLines | Where-Object { $_ -like "password=*" } | Select-Object -First 1
+if (-not $TokenLine) {
+    throw "GitHub vjerodajnica nema password/token polje. Stabilni Bridge nije promijenjen."
+}
+$GitHubToken = $TokenLine.Substring(9)
+$CredentialLines = $null
+$TokenLine = $null
+if ([string]::IsNullOrWhiteSpace($GitHubToken)) {
+    throw "GitHub token je prazan. Stabilni Bridge nije promijenjen."
+}
+$Headers = @{
+    Authorization = "Bearer $GitHubToken"
+    Accept = "application/vnd.github+json"
+    "X-GitHub-Api-Version" = "2022-11-28"
+}
+try {
+    $RepoInfo = Invoke-RestMethod -Method Get -Uri "https://api.github.com/repos/$RelayRepository" -Headers $Headers
+} catch {
+    $GitHubToken = $null
+    $Headers = $null
+    throw "GitHub API nije potvrdio pristup relay repozitoriju. Provjeri git credential helper; stabilni Bridge nije promijenjen."
+}
+$GitHubToken = $null
+$Headers = $null
+if ($RepoInfo.private -ne $true -or $RepoInfo.full_name -ine $RelayRepository) {
+    throw "Sigurnosno zaustavljanje: relay repozitorij nije potvrden kao privatni."
+}
 
 $Base = Join-Path $env:LOCALAPPDATA "EVA\LocalBridge-Staging"
 if (Test-Path -LiteralPath $Base) {
@@ -39,7 +80,7 @@ if (Test-Path -LiteralPath $Base) {
 }
 $TaskName = "EVA Local Bridge (Staging)"
 if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
-    throw "Zakazani zadatak '${TaskName}' već postoji. Skripta ga neće mijenjati."
+    throw ("Zakazani zadatak '{0}' već postoji. Skripta ga neće mijenjati." -f $TaskName)
 }
 
 $CreatedBase = $false
@@ -132,7 +173,7 @@ $Config | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $ConfigPath -Encodi
     $Pythonw = Join-Path (Split-Path $Python -Parent) "pythonw.exe"
 if (-not (Test-Path -LiteralPath $Pythonw)) { $Pythonw = $Python }
 $AgentPath = Join-Path $Base "eva_local_bridge.py"
-$Arguments = '"' + $AgentPath + '" --config "' + $ConfigPath + '"'
+$Arguments = '"{0}" --config "{1}"' -f $AgentPath, $ConfigPath
 $Action = New-ScheduledTaskAction -Execute $Pythonw -Argument $Arguments
 $Trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
 $Principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
