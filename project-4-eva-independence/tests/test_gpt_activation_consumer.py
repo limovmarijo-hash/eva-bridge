@@ -262,6 +262,16 @@ class ActivationConsumerTests(unittest.TestCase):
             consumer._read_event = lambda path: event
             self.assertEqual(consumer.process_one(), "idle")
             self.assertEqual(state["events"][event["event_id"]]["status"], "expired")
+    def test_powershell_adapter_waits_for_assistant_marker_pair(self):
+        script = (
+            Path(__file__).resolve().parents[2] / "Start-Eva-HandoffActivation.ps1"
+        ).read_text(encoding="utf-8")
+        self.assertIn("function Get-CorrelatedAssistantResponse", script)
+        self.assertIn("$PromptBeginAt = $PageText.IndexOf($BeginMarker", script)
+        self.assertIn("$AssistantBeginAt = $PageText.IndexOf(", script)
+        self.assertIn("$PromptBeginAt + $BeginMarker.Length", script)
+        self.assertNotIn("$PageText.LastIndexOf($BeginMarker", script)
+
 
 
 if __name__ == "__main__":
