@@ -44,7 +44,8 @@ jobs:
         run: |
           $scripts = @(
             "Start-Eva-HandoffActivation.ps1",
-            "Install-EVA-GPT-Activation-Consumer.ps1"
+            "Install-EVA-GPT-Activation-Consumer.ps1",
+            "project-4-eva-independence/Install-EVA-Remote-PowerShell.ps1"
           )
           foreach ($script in $scripts) {
             $tokens = $null
