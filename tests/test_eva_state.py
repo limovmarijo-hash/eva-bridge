@@ -1,10 +1,12 @@
 import json
-import os
+import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / "eva_state.py"
@@ -87,6 +89,46 @@ class EvaStateLeaseTests(unittest.TestCase):
         self.add()
         self.run_cli("wake", "--lease", "0", ok=False)
 
+    def test_concurrent_workers_claim_distinct_tasks(self):
+        self.add("first")
+        self.add("second")
+        barrier = threading.Barrier(2)
+
+        def claim():
+            barrier.wait()
+            return self.wake()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: claim(), range(2)))
+        ids = [r["task_id"] for r in results]
+        self.assertEqual(len(set(ids)), 2)
+        self.assertTrue(all(r.get("claim_token") for r in results))
+
+    def test_legacy_database_is_migrated_additively(self):
+        c = sqlite3.connect(self.db)
+        c.executescript("""
+            CREATE TABLE tasks(
+              id TEXT PRIMARY KEY, title TEXT NOT NULL, priority INTEGER NOT NULL DEFAULT 50,
+              status TEXT NOT NULL DEFAULT 'queued', next_action TEXT, result TEXT, evidence TEXT,
+              depends_on TEXT, lease_until REAL, created_at REAL NOT NULL, updated_at REAL NOT NULL
+            );
+            CREATE TABLE cycles(
+              id TEXT PRIMARY KEY, started_at REAL NOT NULL, finished_at REAL, task_id TEXT,
+              status TEXT NOT NULL
+            );
+            CREATE TABLE events(
+              id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, kind TEXT NOT NULL,
+              task_id TEXT, cycle_id TEXT, data TEXT NOT NULL
+            );
+        """)
+        c.close()
+        self.run_cli("init")
+        c = sqlite3.connect(self.db)
+        task_cols = {r[1] for r in c.execute("PRAGMA table_info(tasks)")}
+        cycle_cols = {r[1] for r in c.execute("PRAGMA table_info(cycles)")}
+        c.close()
+        self.assertIn("claim_token", task_cols)
+        self.assertIn("claim_token", cycle_cols)
 
 if __name__ == "__main__":
     unittest.main()
