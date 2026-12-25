@@ -32,5 +32,26 @@ class StagingInstallerIntegrityTests(unittest.TestCase):
         self.assertLess(installer.index("if (Get-ScheduledTask -TaskName $TaskName"), installer.index("New-Item -ItemType Directory -Path $Base"))
 
 
+    def test_staging_consumer_installer_isolated_and_hash_pinned(self):
+        repo_root = Path(__file__).resolve().parents[2]
+        installer = (repo_root / "Install-EVA-GPT-Handoff-Staging.ps1").read_text(encoding="utf-8")
+        self.assertIn('result_branch = "results-v2"', installer)
+        self.assertIn('git credential fill', installer)
+        self.assertIn('$RepoInfo.private -ne $true', installer)
+        self.assertIn('EVA - GPT Handoff Consumer (Staging)', installer)
+        self.assertNotIn('gh.exe', installer)
+        self.assertNotIn('LocalBridge\\bridge-config.json', installer)
+        for filename in ("gpt_activation_consumer.py", "eva_local_bridge.py", "bridge_capabilities.py"):
+            with self.subTest(filename=filename):
+                match = re.search(
+                    rf'Name = "{re.escape(filename)}"; BlobSha = "([a-f0-9]{{40}})"',
+                    installer,
+                )
+                self.assertIsNotNone(match)
+                data = (repo_root / "project-4-eva-independence" / filename).read_bytes()
+                blob = b"blob " + str(len(data)).encode("ascii") + b"\\0" + data
+                self.assertEqual(hashlib.sha1(blob).hexdigest(), match.group(1))
+
+
 if __name__ == "__main__":
     unittest.main()
