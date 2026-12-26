@@ -274,20 +274,44 @@ def _send_unicode_text(user32: Any, value: str, ctypes_module: Any) -> int:
     indication of which character reached the target. Small key-down/key-up
     pairs make delivery failures local and prevent a held Unicode key.
     """
-    class KEYBDINPUT(ctypes_module.Structure):
+    # INPUT must contain the complete native union. Omitting MOUSEINPUT makes
+    # sizeof(INPUT) too small on both x86 and x64 Windows, so SendInput rejects
+    # the call even when the keyboard member itself is correctly populated.
+    class MOUSEINPUT(ctypes_module.Structure):
         _fields_ = [
-            ("wVk", ctypes_module.c_ushort),
-            ("wScan", ctypes_module.c_ushort),
-            ("dwFlags", ctypes_module.c_ulong),
-            ("time", ctypes_module.c_ulong),
+            ("dx", ctypes_module.c_int32),
+            ("dy", ctypes_module.c_int32),
+            ("mouseData", ctypes_module.c_uint32),
+            ("dwFlags", ctypes_module.c_uint32),
+            ("time", ctypes_module.c_uint32),
             ("dwExtraInfo", ctypes_module.c_size_t),
         ]
 
+    class KEYBDINPUT(ctypes_module.Structure):
+        _fields_ = [
+            ("wVk", ctypes_module.c_uint16),
+            ("wScan", ctypes_module.c_uint16),
+            ("dwFlags", ctypes_module.c_uint32),
+            ("time", ctypes_module.c_uint32),
+            ("dwExtraInfo", ctypes_module.c_size_t),
+        ]
+
+    class HARDWAREINPUT(ctypes_module.Structure):
+        _fields_ = [
+            ("uMsg", ctypes_module.c_uint32),
+            ("wParamL", ctypes_module.c_uint16),
+            ("wParamH", ctypes_module.c_uint16),
+        ]
+
     class INPUTUNION(ctypes_module.Union):
-        _fields_ = [("ki", KEYBDINPUT)]
+        _fields_ = [
+            ("mi", MOUSEINPUT),
+            ("ki", KEYBDINPUT),
+            ("hi", HARDWAREINPUT),
+        ]
 
     class INPUT(ctypes_module.Structure):
-        _fields_ = [("type", ctypes_module.c_ulong), ("union", INPUTUNION)]
+        _fields_ = [("type", ctypes_module.c_uint32), ("union", INPUTUNION)]
 
     send_input = user32.SendInput
     send_input.argtypes = [ctypes_module.c_uint, ctypes_module.POINTER(INPUT), ctypes_module.c_int]
