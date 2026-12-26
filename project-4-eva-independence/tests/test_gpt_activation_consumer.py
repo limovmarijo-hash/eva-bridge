@@ -246,7 +246,8 @@ class ActivationConsumerTests(unittest.TestCase):
 
     def test_expired_event_is_not_activated(self):
         event = self.event()
-        event["expires_at"] = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=1)).isoformat()
+        event["created_at"] = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=2)).isoformat()
+        event["expires_at"] = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=1)).isoformat()
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             relay = root / "relay"
