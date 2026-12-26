@@ -246,7 +246,8 @@ class ActivationConsumerTests(unittest.TestCase):
 
     def test_expired_event_is_not_activated(self):
         event = self.event()
-        event["expires_at"] = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=1)).isoformat()
+        event["created_at"] = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=2)).isoformat()
+        event["expires_at"] = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=1)).isoformat()
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             relay = root / "relay"
@@ -267,6 +268,89 @@ class ActivationConsumerTests(unittest.TestCase):
             self.assertEqual(consumer.process_one(), "idle")
             self.assertEqual(state["events"][event["event_id"]]["status"], "expired")
 
+
+
+    def test_refresh_and_event_listing_use_configured_result_branch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            relay.mkdir()
+            (relay / ".git").mkdir()
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+                result_branch="results-v2",
+            )
+            with patch("gpt_activation_consumer._run", return_value="") as run:
+                consumer._refresh()
+                consumer._event_paths()
+            calls = [call.args[0] for call in run.call_args_list]
+            self.assertIn("+refs/heads/results-v2:refs/remotes/origin/results-v2", calls[0])
+            self.assertEqual(calls[1][-2:], ["switch", "results-v2"])
+            self.assertEqual(calls[2][-3:], ["--ff-only", "origin", "results-v2"])
+            self.assertEqual(calls[3][-1], "origin/results-v2")
+
+    def test_publish_receipt_pushes_to_configured_result_branch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            relay.mkdir()
+            (relay / ".git").mkdir()
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+                result_branch="results-v2",
+            )
+            receipt = {
+                "schema_version": 1, "event_id": "a" * 32,
+                "correlation_id": "00000000-0000-4000-8000-000000000001",
+                "status": "failed", "recorded_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+            }
+            import subprocess
+            subprocess_commands = []
+            def fake_subprocess(args, **kwargs):
+                subprocess_commands.append(args)
+                if "ls-tree" in args:
+                    return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
+                if "diff" in args:
+                    return subprocess.CompletedProcess(args, 1, stdout="", stderr="")
+                raise AssertionError(args)
+            with patch("gpt_activation_consumer.subprocess.run", side_effect=fake_subprocess), \
+                 patch("gpt_activation_consumer._run", return_value="") as run:
+                consumer._publish_receipt(receipt)
+            commands = [call.args[0] for call in run.call_args_list]
+            self.assertTrue(any(command[-1] == "HEAD:results-v2" for command in commands))
+            self.assertTrue(any("origin/results-v2" in command for command in subprocess_commands))
+
+    def test_expired_relay_event_is_persisted_as_expired_without_repeated_rejection(self):
+        event = self.event()
+        event["created_at"] = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=2)).isoformat()
+        event["expires_at"] = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=1)).isoformat()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            relay.mkdir()
+            (relay / ".git").mkdir()
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+                result_branch="results-v2",
+            )
+            consumer._refresh = lambda: None
+            consumer._receipt_exists = lambda event_id: False
+            consumer._event_paths = lambda: [f"events/{event['event_id']}.json"]
+            with patch("gpt_activation_consumer._run", return_value=json.dumps(event)) as run:
+                self.assertEqual(consumer.process_one(), "idle")
+                self.assertEqual(consumer.process_one(), "idle")
+            state = json.loads((root / "state.json").read_text(encoding="utf-8"))
+            self.assertEqual(state["events"][event["event_id"]]["status"], "expired")
+            self.assertEqual(run.call_count, 1)
 
 if __name__ == "__main__":
     unittest.main()
