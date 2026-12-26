@@ -10,7 +10,7 @@ $ConfigPath = Join-Path $Base "bridge-config.json"
 $TaskName = "EVA Local Bridge (Staging)"
 $SourceCommit = "8e11008986d03cede01dfa979938a4f74cd5d8e8"
 $Files = @(
-    @{ Name = "eva_local_bridge.py"; BlobSha = "2b5357c4f4986ef2dc4f25f76715c18a0b042ea8" },
+    @{ Name = "eva_local_bridge.py"; BlobSha = "c86437e8a8c916183cb89db17474cd5cec0bcc4c" },
     @{ Name = "bridge_capabilities.py"; BlobSha = "2c0ab32aaadfafa439094fd89306a04ac2144694" }
 )
 
