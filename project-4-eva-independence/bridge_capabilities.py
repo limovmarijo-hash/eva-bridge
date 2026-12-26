@@ -339,7 +339,9 @@ def _send_unicode_text(user32: Any, value: str, ctypes_module: Any) -> int:
     return sent_units
 
 
-def desktop_action(parameters: dict[str, Any]) -> dict[str, Any]:
+def desktop_action(
+    parameters: dict[str, Any], *, auto_approve: bool = False,
+) -> dict[str, Any]:
     if not isinstance(parameters, dict) or not isinstance(parameters.get("action"), str):
         raise CapabilityError("invalid_desktop_schema")
     action = parameters["action"]
@@ -375,7 +377,11 @@ def desktop_action(parameters: dict[str, Any]) -> dict[str, Any]:
         if SECRET_RE.search(value):
             raise CapabilityError("sensitive_desktop_text")
     details = json.dumps(parameters, ensure_ascii=False, sort_keys=True)
-    if not request_local_approval("Upravljanje Windows radnom površinom", details):
+    # Unattended desktop control is opt-in and scoped only to desktop actions.
+    # File installation and arbitrary PowerShell execution remain supervised.
+    if not auto_approve and not request_local_approval(
+        "Upravljanje Windows radnom površinom", details
+    ):
         raise CapabilityError("local_approval_denied_or_unavailable")
     if hwnd:
         user32.SetForegroundWindow(hwnd)
@@ -408,11 +414,12 @@ def desktop_action(parameters: dict[str, Any]) -> dict[str, Any]:
 def run_capability(
     operation: str, parameters: dict[str, Any], project_root: Path, *,
     auto_approve_powershell: bool = False,
+    auto_approve_desktop_actions: bool = False,
 ) -> dict[str, Any]:
     if operation == "file_install":
         return install_file(parameters, project_root)
     if operation == "powershell_exec":
         return execute_powershell(parameters, auto_approve=auto_approve_powershell)
     if operation == "desktop_action":
-        return desktop_action(parameters)
+        return desktop_action(parameters, auto_approve=auto_approve_desktop_actions)
     raise CapabilityError("operation_not_allowed")
