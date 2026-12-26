@@ -34,7 +34,7 @@ The Local Bridge program file is updated with a backup. Restarting its existing 
 - Run from the repository root at the reviewed PR #7 commit.
 - Git and Python must be available in PATH.
 - The existing Project 4 directory and Local Bridge installation must exist.
-- The private relay repository must already have results and requests branches.
+- The private relay repository must already have requests-v2 and results-v2 branches.
 - Git must already authenticate to the private relay.
 
 ## First installation — files only, no consumer task started

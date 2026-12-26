@@ -157,6 +157,15 @@ class LocalBridgeResponseImportTests(unittest.TestCase):
             stored = json.loads((root / "inbox" / f"{event_id}.json").read_text(encoding="utf-8"))
             self.assertEqual(stored, receipt)
 
+            # Verify the exact imported envelope is consumable by EVA's next-run inbox.
+            from gpt_response_inbox import load_pending_responses
+            responses, response_paths = load_pending_responses(root / "inbox")
+            self.assertEqual(responses, [{
+                "event_id": event_id,
+                "response_text": receipt["response_text"],
+            }])
+            self.assertEqual(response_paths, [root / "inbox" / f"{event_id}.json"])
+
     def test_rejects_response_with_wrong_hash(self):
         import json
         from unittest.mock import patch
@@ -182,6 +191,45 @@ class LocalBridgeResponseImportTests(unittest.TestCase):
             self.assertEqual(imported, 0)
             self.assertFalse((root / "inbox" / f"{event_id}.json").exists())
 
+
+    def _assert_receipt_rejected(self, receipt, event_id):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            relay = Relay(root, "origin")
+            listing = f"events/{event_id}.json\nactivations/{event_id}.json"
+            def fake_git(repo, *args, timeout=90):
+                if args[:3] == ("ls-tree", "-r", "--name-only"):
+                    return listing
+                if args[:1] == ("show",):
+                    if args[1] == f"origin/results:activations/{event_id}.json":
+                        return json.dumps(receipt)
+                    if args[1] == f"origin/results:events/{event_id}.json":
+                        return json.dumps({"event_id": event_id})
+                raise AssertionError(args)
+            with patch("eva_local_bridge.git", side_effect=fake_git):
+                imported = relay.import_gpt_responses(root / "inbox")
+            self.assertEqual(imported, 0)
+            self.assertFalse((root / "inbox" / f"{event_id}.json").exists())
+
+    def test_rejects_noncanonical_correlation_id(self):
+        event_id = "c" * 32
+        receipt = self.make_receipt(event_id)
+        receipt["correlation_id"] = "not-a-uuid"
+        self._assert_receipt_rejected(receipt, event_id)
+
+    def test_rejects_naive_response_timestamp(self):
+        event_id = "d" * 32
+        receipt = self.make_receipt(event_id)
+        receipt["response_received_at"] = "2026-12-25T17:35:40"
+        self._assert_receipt_rejected(receipt, event_id)
+
+    def test_rejects_unknown_receipt_field(self):
+        event_id = "e" * 32
+        receipt = self.make_receipt(event_id)
+        receipt["unreviewed_metadata"] = "must not pass"
+        self._assert_receipt_rejected(receipt, event_id)
 
 class LocalBridgeOperationTests(unittest.TestCase):
     def test_health_check_returns_only_non_sensitive_summary(self):
