@@ -54,19 +54,24 @@ $Chrome = @(
 ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 if (-not $Chrome) { throw 'Google Chrome was not found; no handoff was sent.' }
 $EvaChromeProfile = Join-Path $env:LOCALAPPDATA 'EVA\ChromeAccessibilityTestProfile'
-$LaunchedChrome = Start-Process -FilePath $Chrome -ArgumentList @(
+Start-Process -FilePath $Chrome -ArgumentList @(
   "--user-data-dir=$EvaChromeProfile",
   '--no-first-run',
   '--no-default-browser-check',
   '--force-renderer-accessibility',
   '--new-window',
   'https://chatgpt.com/'
-) -PassThru
+) | Out-Null
 $Target = $null
 for ($i=0; $i -lt 60 -and -not $Target; $i++) {
   Start-Sleep -Seconds 1
+  $EvaChromePids = @(
+    Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" -ErrorAction SilentlyContinue |
+      Where-Object { $_.CommandLine -like "*$EvaChromeProfile*" -and $_.CommandLine -notmatch '--type=' } |
+      ForEach-Object { [uint32]$_.ProcessId }
+  )
   $Target = @(Get-ChromeWindows) | Where-Object {
-    -not $Known.ContainsKey($_.Handle.ToInt64()) -and $_.ProcessId -eq [uint32]$LaunchedChrome.Id
+    -not $Known.ContainsKey($_.Handle.ToInt64()) -and $_.ProcessId -in $EvaChromePids
   } | Select-Object -First 1
 }
 if (-not $Target) { throw 'A new ChatGPT window was not confirmed; no handoff was sent.' }
@@ -80,9 +85,11 @@ if (-not $Shell.AppActivate([int]$Stable.ProcessId)) {
   throw 'The isolated EVA Chrome process could not be activated; no handoff was sent.'
 }
 Start-Sleep -Seconds 2
-$FocusedElement = [System.Windows.Automation.AutomationElement]::FocusedElement
-if ($FocusedElement.Current.ProcessId -ne $Stable.ProcessId) {
-  throw 'The isolated EVA Chrome window did not receive keyboard focus; no handoff was sent.'
+$FocusedWindow = @(Get-ChromeWindows) | Where-Object {
+  $_.ProcessId -eq $Stable.ProcessId -and $_.Element.Current.HasKeyboardFocus
+} | Select-Object -First 1
+if (-not $FocusedWindow -or $FocusedWindow.Handle -ne $Stable.Handle) {
+  throw 'The exact new EVA Chrome window did not receive keyboard focus; no handoff was sent.'
 }
 
 # Do not paste blindly into a browser window. Require an accessibility-visible
