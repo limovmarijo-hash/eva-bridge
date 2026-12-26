@@ -310,18 +310,20 @@ class ActivationConsumerTests(unittest.TestCase):
                 "status": "failed", "recorded_at": dt.datetime.now(dt.timezone.utc).isoformat(),
             }
             import subprocess
+            subprocess_commands = []
             def fake_subprocess(args, **kwargs):
+                subprocess_commands.append(args)
                 if "ls-tree" in args:
                     return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
                 if "diff" in args:
                     return subprocess.CompletedProcess(args, 1, stdout="", stderr="")
                 raise AssertionError(args)
-            with patch("gpt_activation_consumer.subprocess.run", side_effect=fake_subprocess), \
+            with patch("gpt_activation_consumer.subprocess.run", side_effect=fake_subprocess), \\
                  patch("gpt_activation_consumer._run", return_value="") as run:
                 consumer._publish_receipt(receipt)
             commands = [call.args[0] for call in run.call_args_list]
             self.assertTrue(any(command[-1] == "HEAD:results-v2" for command in commands))
-            self.assertTrue(any("origin/results-v2" in command for command in commands))
+            self.assertTrue(any("origin/results-v2" in command for command in subprocess_commands))
 
     def test_expired_relay_event_is_persisted_as_expired_without_repeated_rejection(self):
         event = self.event()
