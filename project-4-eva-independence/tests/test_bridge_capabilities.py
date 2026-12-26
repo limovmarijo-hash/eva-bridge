@@ -242,13 +242,42 @@ class UnicodeInputTests(unittest.TestCase):
             calls.append(("key", key))
             return 2
 
+        class Foreground:
+            def GetForegroundWindow(self):
+                return 42
+
         with patch("bridge_capabilities._send_unicode_text", side_effect=send_text), \
              patch("bridge_capabilities._send_virtual_key", side_effect=send_key), \
              patch("bridge_capabilities.time.sleep", side_effect=lambda delay: calls.append(("wait", delay))):
-            result = _send_text_then_enter(object(), "Test poruka", {"ENTER": 13}, object())
+            result = _send_text_then_enter(Foreground(), "Test poruka", {"ENTER": 13}, object(), 42)
 
         self.assertEqual(calls, [("text", "Test poruka"), ("wait", 0.30), ("key", "ENTER")])
         self.assertEqual(result, (11, 2))
+
+    def test_combined_text_action_aborts_enter_if_foreground_changes(self):
+        from unittest.mock import patch
+        from bridge_capabilities import _send_text_then_enter
+
+        calls = []
+        class Foreground:
+            def __init__(self):
+                self.reads = 0
+            def GetForegroundWindow(self):
+                self.reads += 1
+                return 42 if self.reads == 1 else 99
+
+        def send_text(user32, value, ctypes_module):
+            calls.append(("text", value))
+            return len(value)
+
+        with patch("bridge_capabilities._send_unicode_text", side_effect=send_text), \
+             patch("bridge_capabilities._send_virtual_key") as send_key, \
+             patch("bridge_capabilities.time.sleep"):
+            with self.assertRaisesRegex(CapabilityError, "desktop_target_focus_lost_before_enter"):
+                _send_text_then_enter(Foreground(), "Test poruka", {"ENTER": 13}, object(), 42)
+
+        self.assertEqual(calls, [("text", "Test poruka")])
+        send_key.assert_not_called()
 
     def test_virtual_key_rejects_partial_sendinput(self):
         import ctypes
