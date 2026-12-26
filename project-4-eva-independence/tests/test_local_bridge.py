@@ -120,7 +120,7 @@ class LocalBridgeResponseImportTests(unittest.TestCase):
         import hashlib
         import uuid
         now = dt.datetime.now(dt.timezone.utc).isoformat()
-        response = "EVA received a correlated GPT response."
+        response = "EVA received a correlated GPT response. " + ("x" * 220)
         return {
             "schema_version": 1,
             "event_id": event_id,

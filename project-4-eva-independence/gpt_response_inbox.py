@@ -8,6 +8,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+MIN_RESPONSE_TEXT_LENGTH = 200
+
 
 def load_pending_responses(inbox: Path) -> tuple[list[dict[str, str]], list[Path]]:
     """Load only response_received envelopes whose event ID and SHA-256 match."""
@@ -31,7 +33,7 @@ def load_pending_responses(inbox: Path) -> tuple[list[dict[str, str]], list[Path
                 or path.stem != event_id
                 or not isinstance(response_text, str)
                 or not response_text.strip()
-                or len(response_text) > 30_000
+                or not MIN_RESPONSE_TEXT_LENGTH <= len(response_text.strip()) <= 30_000
             ):
                 continue
             digest = hashlib.sha256(response_text.encode("utf-8")).hexdigest()

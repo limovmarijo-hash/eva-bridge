@@ -192,7 +192,7 @@ class ModelObjectiveBacklog:
                 or not isinstance(response.get("event_id"), str)
                 or not re.fullmatch(r"[a-f0-9]{32}", response["event_id"])
                 or not isinstance(response.get("response_text"), str)
-                or not response["response_text"].strip()
+                or len(response["response_text"].strip()) < 200
                 or len(response["response_text"]) > 30_000
             ):
                 raise ValueError("Invalid verified GPT response context")

@@ -386,7 +386,7 @@ class Relay:
                 parse_utc(receipt["recorded_at"])
                 parse_utc(receipt["response_received_at"])
                 response_text = receipt["response_text"]
-                if not isinstance(response_text, str) or not response_text.strip() or len(response_text) > 30_000:
+                if not isinstance(response_text, str) or len(response_text.strip()) < 200 or len(response_text) > 30_000:
                     raise BridgeError("invalid_gpt_response_text")
                 digest = hashlib.sha256(response_text.encode("utf-8")).hexdigest()
                 if not isinstance(receipt["response_sha256"], str) or digest != receipt["response_sha256"]:

@@ -97,7 +97,7 @@ class AutonomousTaskLoopTests(unittest.TestCase):
         backlog = ModelObjectiveBacklog(
             model,
             "Continue EVA development",
-            gpt_responses=[{"event_id": event_id, "response_text": "The return path is verified."}],
+            gpt_responses=[{"event_id": event_id, "response_text": "The return path is verified. " + ("x" * 220)}],
             on_gpt_responses_consumed=lambda: consumed.append(True),
         )
         self.assertEqual(backlog(), "Continue from verified GPT feedback")
@@ -105,6 +105,19 @@ class AutonomousTaskLoopTests(unittest.TestCase):
         self.assertEqual(payload["gpt_responses"][0]["event_id"], event_id)
         self.assertEqual(consumed, [True])
         self.assertEqual(backlog.gpt_responses, [])
+
+    def test_model_backlog_rejects_short_response_fragment(self):
+        model = Mock()
+        with self.assertRaisesRegex(ValueError, "Invalid verified GPT response context"):
+            ModelObjectiveBacklog(
+                model,
+                "Continue EVA development",
+                gpt_responses=[{
+                    "event_id": "f" * 32,
+                    "response_text": ". Na samom kraju, kao zaseban zadnji redak, ispiši",
+                }],
+            )
+        model.chat.assert_not_called()
 
     def test_model_backlog_rejects_malformed_or_unsafe_shape(self):
         model = Mock()

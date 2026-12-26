@@ -117,6 +117,33 @@ $EndMarker = "EVA_GPT_RESPONSE_END:$CorrelationId"
 $Deadline = [DateTime]::UtcNow.AddSeconds($WaitTimeoutSeconds)
 $CapturedResponse = $null
 
+function Get-CorrelatedResponseFromText {
+  param(
+    [string]$Text,
+    [string]$BeginMarker,
+    [string]$EndMarker
+  )
+  $Best = $null
+  $SearchFrom = 0
+  while ($SearchFrom -lt $Text.Length) {
+    $BeginAt = $Text.IndexOf($BeginMarker, $SearchFrom, [StringComparison]::Ordinal)
+    if ($BeginAt -lt 0) { break }
+    $BodyStart = $BeginAt + $BeginMarker.Length
+    $EndAt = $Text.IndexOf($EndMarker, $BodyStart, [StringComparison]::Ordinal)
+    if ($EndAt -gt $BodyStart) {
+      $Candidate = $Text.Substring($BodyStart, $EndAt - $BodyStart).Trim()
+      # The prompt itself contains an instructional marker pair. Ignore that
+      # short pair and select the longest substantial correlated assistant body.
+      if ($Candidate.Length -ge 200 -and $Candidate.Length -le 30000 -and
+          ($null -eq $Best -or $Candidate.Length -gt $Best.Length)) {
+        $Best = $Candidate
+      }
+    }
+    $SearchFrom = $BodyStart
+  }
+  return $Best
+}
+
 function Get-ChatGPTDocumentText {
   param([System.Windows.Automation.AutomationElement]$Root)
   $Builder = New-Object System.Text.StringBuilder
@@ -150,14 +177,8 @@ function Get-ChatGPTDocumentText {
 while ([DateTime]::UtcNow -lt $Deadline) {
   Start-Sleep -Seconds 2
   $PageText = Get-ChatGPTDocumentText -Root $RootElement
-  $BeginAt = $PageText.LastIndexOf($BeginMarker, [StringComparison]::Ordinal)
-  if ($BeginAt -ge 0) {
-    $EndAt = $PageText.IndexOf($EndMarker, $BeginAt + $BeginMarker.Length, [StringComparison]::Ordinal)
-    if ($EndAt -gt $BeginAt) {
-      $CapturedResponse = $PageText.Substring($BeginAt + $BeginMarker.Length, $EndAt - ($BeginAt + $BeginMarker.Length)).Trim()
-      if (-not [String]::IsNullOrWhiteSpace($CapturedResponse)) { break }
-    }
-  }
+  $CapturedResponse = Get-CorrelatedResponseFromText -Text $PageText -BeginMarker $BeginMarker -EndMarker $EndMarker
+  if (-not [String]::IsNullOrWhiteSpace($CapturedResponse)) { break }
 }
 
 if ([String]::IsNullOrWhiteSpace($CapturedResponse)) {
@@ -167,17 +188,14 @@ if ([String]::IsNullOrWhiteSpace($CapturedResponse)) {
 
 Start-Sleep -Seconds 2
 $PageText = Get-ChatGPTDocumentText -Root $RootElement
-$BeginAt = $PageText.LastIndexOf($BeginMarker, [StringComparison]::Ordinal)
-$EndAt = if ($BeginAt -ge 0) { $PageText.IndexOf($EndMarker, $BeginAt + $BeginMarker.Length, [StringComparison]::Ordinal) } else { -1 }
-if ($BeginAt -lt 0 -or $EndAt -le $BeginAt) {
+$ConfirmedResponse = Get-CorrelatedResponseFromText -Text $PageText -BeginMarker $BeginMarker -EndMarker $EndMarker
+# Require the same substantial response on two reads; do not publish a transient
+# partial accessibility snapshot as a completed handoff.
+if ([String]::IsNullOrWhiteSpace($ConfirmedResponse) -or $ConfirmedResponse -cne $CapturedResponse) {
   Write-Output 'EVA_GPT_HANDOFF_RESPONSE_PENDING'
   exit 0
 }
-$CapturedResponse = $PageText.Substring($BeginAt + $BeginMarker.Length, $EndAt - ($BeginAt + $BeginMarker.Length)).Trim()
-if ([String]::IsNullOrWhiteSpace($CapturedResponse) -or $CapturedResponse.Length -gt 30000) {
-  Write-Output 'EVA_GPT_HANDOFF_RESPONSE_PENDING'
-  exit 0
-}
+$CapturedResponse = $ConfirmedResponse
 
 $ResponseEnvelope = [ordered]@{
   schema_version = 1
