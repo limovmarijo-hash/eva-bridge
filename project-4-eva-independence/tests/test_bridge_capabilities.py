@@ -227,10 +227,11 @@ class UnicodeInputTests(unittest.TestCase):
             return 2
 
         with patch("bridge_capabilities._send_unicode_text", side_effect=send_text), \
-             patch("bridge_capabilities._send_virtual_key", side_effect=send_key):
+             patch("bridge_capabilities._send_virtual_key", side_effect=send_key), \
+             patch("bridge_capabilities.time.sleep", side_effect=lambda delay: calls.append(("wait", delay))):
             result = _send_text_then_enter(object(), "Test poruka", {"ENTER": 13}, object())
 
-        self.assertEqual(calls, [("text", "Test poruka"), ("key", "ENTER")])
+        self.assertEqual(calls, [("text", "Test poruka"), ("wait", 0.30), ("key", "ENTER")])
         self.assertEqual(result, (11, 2))
 
     def test_virtual_key_rejects_partial_sendinput(self):
