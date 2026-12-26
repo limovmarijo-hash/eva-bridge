@@ -8,6 +8,7 @@ $checks = [ordered]@{
   'requires_existing_chatgpt_composer' = ($content -match 'NO_EXISTING_CHATGPT_COMPOSER')
   'rejects_ambiguous_windows' = ($content -match 'AMBIGUOUS_CHATGPT_WINDOWS')
   'verifies_focus_before_send' = ($content -match 'COMPOSER_FOCUS_NOT_CONFIRMED')
+  'requires_focused_edit_composer' = ($content -match 'Focused\\.Current\\.ControlType' -and $content -match 'Focused\\.Current\\.Name')
   'prevents_overlapping_runs' = ($content -match 'EVA_HANDOFF_ALREADY_RUNNING')
   'supports_verify_only' = ($content -match '\[switch\]\$VerifyOnly')
   'does_not_close_windows' = ($content -notmatch 'PostMessage|CloseMainWindow|Stop-Process')
@@ -17,3 +18,4 @@ foreach ($key in $checks.Keys) {
 }
 if (@($checks.Values | Where-Object { -not $_ }).Count -gt 0) { exit 1 }
 Write-Output 'ALL_STATIC_REGRESSION_CHECKS_PASSED'
+exit 0
