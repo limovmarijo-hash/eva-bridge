@@ -316,7 +316,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 if "diff" in args:
                     return subprocess.CompletedProcess(args, 1, stdout="", stderr="")
                 raise AssertionError(args)
-            with patch("gpt_activation_consumer.subprocess.run", side_effect=fake_subprocess), \\
+            with patch("gpt_activation_consumer.subprocess.run", side_effect=fake_subprocess), \
                  patch("gpt_activation_consumer._run", return_value="") as run:
                 consumer._publish_receipt(receipt)
             commands = [call.args[0] for call in run.call_args_list]
