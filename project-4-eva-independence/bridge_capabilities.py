@@ -409,6 +409,9 @@ def _send_text_then_enter(
 ) -> tuple[int, int]:
     """Queue all Unicode text first, then Enter, without a relay/model round trip."""
     text_units = _send_unicode_text(user32, value, ctypes_module)
+    # Let the target application's UI thread process the Unicode characters
+    # before it receives Enter. This remains one synchronous Bridge action.
+    time.sleep(0.30)
     enter_events = _send_virtual_key(user32, "ENTER", keys, ctypes_module)
     return text_units, enter_events
 
