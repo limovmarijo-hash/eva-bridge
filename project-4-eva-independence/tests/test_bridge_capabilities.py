@@ -214,6 +214,25 @@ class UnicodeInputTests(unittest.TestCase):
         expected_size = 40 if ctypes.sizeof(ctypes.c_void_p) == 8 else 28
         self.assertEqual(fake.calls[0][1], expected_size)
 
+    def test_combined_text_action_queues_enter_only_after_text(self):
+        from unittest.mock import patch
+        from bridge_capabilities import _send_text_then_enter
+
+        calls = []
+        def send_text(user32, value, ctypes_module):
+            calls.append(("text", value))
+            return len(value)
+        def send_key(user32, key, keys, ctypes_module):
+            calls.append(("key", key))
+            return 2
+
+        with patch("bridge_capabilities._send_unicode_text", side_effect=send_text), \
+             patch("bridge_capabilities._send_virtual_key", side_effect=send_key):
+            result = _send_text_then_enter(object(), "Test poruka", {"ENTER": 13}, object())
+
+        self.assertEqual(calls, [("text", "Test poruka"), ("key", "ENTER")])
+        self.assertEqual(result, (11, 2))
+
     def test_virtual_key_rejects_partial_sendinput(self):
         import ctypes
         from bridge_capabilities import _send_virtual_key
