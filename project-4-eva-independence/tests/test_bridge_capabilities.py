@@ -189,20 +189,17 @@ class UnicodeInputTests(unittest.TestCase):
         expected_windows_input_size = 40 if ctypes.sizeof(ctypes.c_void_p) == 8 else 28
         self.assertEqual([call[1] for call in fake.calls], [expected_windows_input_size] * 4)
 
-    def test_virtual_key_uses_checked_sendinput_pair(self):
+    def test_enter_is_sent_as_separate_timed_scancode_events(self):
         import ctypes
         from bridge_capabilities import _send_virtual_key
 
         class FakeSendInput:
             def __init__(self):
                 self.calls = []
-
             def __call__(self, count, array, size):
                 self.calls.append((
-                    count, size,
-                    [array[i].union.ki.dwFlags for i in range(count)],
-                    [array[i].union.ki.wScan for i in range(count)],
-                    [array[i].union.ki.wVk for i in range(count)],
+                    count, size, array[0].union.ki.dwFlags,
+                    array[0].union.ki.wScan, array[0].union.ki.wVk,
                 ))
                 return count
 
@@ -212,23 +209,16 @@ class UnicodeInputTests(unittest.TestCase):
         fake = FakeSendInput()
         user32 = FakeUser32()
         user32.SendInput = fake
-        sent = _send_virtual_key(user32, "ENTER", {"ENTER": 0x0D}, ctypes)
+        with patch("bridge_capabilities.time.sleep") as sleep:
+            sent = _send_virtual_key(user32, "ENTER", {"ENTER": 0x0D}, ctypes)
         self.assertEqual(sent, 2)
-        self.assertEqual(fake.calls[0][0], 2)
-        self.assertEqual(
-            [fake.calls[0][2][i] for i in range(2)],
-            [0x0008, 0x0008 | 0x0002],
-        )
-        self.assertEqual(
-            [fake.calls[0][3][i] for i in range(2)],
-            [0x1C, 0x1C],
-        )
-        self.assertEqual(
-            [fake.calls[0][4][i] for i in range(2)],
-            [0, 0],
-        )
-        expected_size = 40 if ctypes.sizeof(ctypes.c_void_p) == 8 else 28
-        self.assertEqual(fake.calls[0][1], expected_size)
+        self.assertEqual(len(fake.calls), 2)
+        self.assertEqual(fake.calls[0][0], 1)
+        self.assertEqual(fake.calls[1][0], 1)
+        self.assertEqual(fake.calls[0][2:], (0x0008, 0x1C, 0))
+        self.assertEqual(fake.calls[1][2:], (0x000A, 0x1C, 0))
+        self.assertEqual(fake.calls[0][1], fake.calls[1][1])
+        sleep.assert_called_once_with(0.06)
 
     def test_combined_text_action_queues_enter_only_after_text(self):
         from unittest.mock import patch
