@@ -1,0 +1,356 @@
+"""Supervised extensions for the EVA Local Bridge.
+
+All mutations and interactive actions fail closed unless a local user approves
+the exact payload in an interactive Windows dialog. PowerShell runs as the
+existing, non-elevated bridge user; this is supervision, not a security sandbox.
+"""
+from __future__ import annotations
+
+import base64
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+from typing import Any
+
+MAX_FILE_BYTES = 128 * 1024
+MAX_SCRIPT_BYTES = 32 * 1024
+MAX_OUTPUT_CHARS = 8_000
+PROTECTED_DIRS = {
+    ".git", ".venv", "venv", "__pycache__", "node_modules",
+    "memory", "data", "credentials", "secrets", "backups", ".eva-bridge-backups",
+}
+PROTECTED_NAMES = {
+    ".env", ".env.local", "id_rsa", "id_ed25519",
+    "credentials.json", "secrets.json",
+}
+SECRET_RE = re.compile(
+    r"(?i)(api[_-]?key|access[_-]?token|password|secret)\s*[:=]\s*\S+"
+    r"|gh[pousr]_[A-Za-z0-9]{20,}|(?i:bearer)\s+[A-Za-z0-9._~+/-]{16,}"
+)
+
+
+class CapabilityError(RuntimeError):
+    pass
+
+
+def _decode_payload(value: Any, limit: int, code: str) -> bytes:
+    if not isinstance(value, str) or len(value) > limit * 2:
+        raise CapabilityError(code)
+    try:
+        data = base64.b64decode(value, validate=True)
+    except Exception as exc:
+        raise CapabilityError(code) from exc
+    if not data or len(data) > limit:
+        raise CapabilityError(code)
+    return data
+
+
+def _verify_hash(data: bytes, expected: Any) -> None:
+    if not isinstance(expected, str) or not re.fullmatch(r"[a-f0-9]{64}", expected):
+        raise CapabilityError("invalid_payload_hash")
+    if not hashlib.sha256(data).hexdigest() == expected:
+        raise CapabilityError("payload_hash_mismatch")
+
+
+def _safe_target(project_root: Path, relative_path: Any) -> Path:
+    if not isinstance(relative_path, str) or not relative_path or len(relative_path) > 400:
+        raise CapabilityError("invalid_relative_path")
+    normalized = relative_path.replace("\\", "/")
+    if re.search(r'[<>:"|?*]', normalized):
+        raise CapabilityError("invalid_path_character")
+    parts = normalized.split("/")
+    if normalized.startswith("/") or re.match(r"^[A-Za-z]:", normalized):
+        raise CapabilityError("absolute_path_rejected")
+    if any(part in {"", ".", ".."} for part in parts):
+        raise CapabilityError("path_traversal_rejected")
+    if any(
+        part.endswith((".", " "))
+        or re.fullmatch(r"(?i)(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?", part)
+        for part in parts
+    ):
+        raise CapabilityError("invalid_path_component")
+    if any(part.lower() in PROTECTED_DIRS for part in parts):
+        raise CapabilityError("protected_directory_rejected")
+    if parts[-1].lower() in PROTECTED_NAMES or parts[-1].lower().endswith(
+        (".sqlite", ".sqlite3", ".db", ".pem", ".key", ".pfx", ".p12")
+    ):
+        raise CapabilityError("protected_file_rejected")
+    root = project_root.resolve()
+    target = root.joinpath(*parts)
+    current = root
+    for part in parts:
+        current = current / part
+        if current.exists() and current.is_symlink():
+            raise CapabilityError("symlink_path_rejected")
+    resolved = target.resolve(strict=False)
+    if not resolved.is_relative_to(root):
+        raise CapabilityError("path_escape_rejected")
+    return target
+
+
+def request_local_approval(title: str, details: str, timeout_seconds: int = 120) -> bool:
+    """Show the exact operation in a blocking local dialog; headless means deny."""
+    try:
+        import tkinter as tk
+        from tkinter import ttk
+    except Exception:
+        return False
+
+    decision = {"approved": False}
+    root = None
+    try:
+        root = tk.Tk()
+        root.title("EVA Local Bridge — potrebno odobrenje")
+        root.attributes("-topmost", True)
+        root.geometry("760x560")
+        root.minsize(620, 420)
+        root.protocol("WM_DELETE_WINDOW", root.destroy)
+        frame = ttk.Frame(root, padding=14)
+        frame.pack(fill="both", expand=True)
+        ttk.Label(frame, text=title, font=("Segoe UI", 13, "bold")).pack(anchor="w")
+        ttk.Label(
+            frame,
+            text="Ova radnja dolazi iz privatnog EVA relaya. Provjeri cijeli sadržaj prije odobrenja.",
+            wraplength=700,
+        ).pack(anchor="w", pady=(8, 10))
+        body = tk.Text(frame, wrap="word", height=20)
+        body.pack(fill="both", expand=True)
+        body.insert("1.0", details[:150_000])
+        body.configure(state="disabled")
+        buttons = ttk.Frame(frame)
+        buttons.pack(fill="x", pady=(12, 0))
+
+        def approve() -> None:
+            decision["approved"] = True
+            root.destroy()
+
+        ttk.Button(buttons, text="Odbij", command=root.destroy).pack(side="right")
+        ttk.Button(buttons, text="Odobri ovu radnju", command=approve).pack(side="right", padx=(0, 8))
+        root.after(max(1, timeout_seconds) * 1000, root.destroy)
+        root.mainloop()
+    except Exception:
+        if root is not None:
+            try:
+                root.destroy()
+            except Exception:
+                pass
+        return False
+    return decision["approved"]
+
+
+def install_file(parameters: dict[str, Any], project_root: Path) -> dict[str, Any]:
+    required = {"relative_path", "content_base64", "sha256"}
+    if set(parameters) != required:
+        raise CapabilityError("invalid_file_install_schema")
+    data = _decode_payload(parameters["content_base64"], MAX_FILE_BYTES, "invalid_file_payload")
+    _verify_hash(data, parameters["sha256"])
+    try:
+        content_preview = data.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise CapabilityError("file_must_be_utf8_text") from exc
+    if SECRET_RE.search(content_preview):
+        raise CapabilityError("sensitive_file_content")
+    target = _safe_target(project_root, parameters["relative_path"])
+    display = (
+        f"Odredište: {target.relative_to(project_root.resolve())}\n"
+        f"Veličina: {len(data)} bytes\nSHA-256: {parameters['sha256']}\n"
+        f"Postojeća datoteka: {'DA — bit će napravljena sigurnosna kopija' if target.exists() else 'NE'}"
+        f"\n\n--- POTPUNI SADRŽAJ DATOTEKE ---\n{content_preview}"
+    )
+    if not request_local_approval("Instalacija / izmjena datoteke", display):
+        raise CapabilityError("local_approval_denied_or_unavailable")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    backup_path = None
+    if target.exists():
+        if not target.is_file():
+            raise CapabilityError("target_not_regular_file")
+        backup_root = project_root.resolve() / ".eva-bridge-backups"
+        backup_root.mkdir(exist_ok=True)
+        stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        backup_path = backup_root / f"{stamp}-{target.name}.bak"
+        shutil.copy2(target, backup_path)
+    fd, temp_name = tempfile.mkstemp(prefix=".eva-stage-", dir=str(target.parent))
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp_name, target)
+    except Exception:
+        try:
+            os.unlink(temp_name)
+        except OSError:
+            pass
+        raise
+    return {
+        "relative_path": str(target.relative_to(project_root.resolve())).replace("\\", "/"),
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "bytes_written": len(data),
+        "backup_created": backup_path is not None,
+        "backup_name": backup_path.name if backup_path else None,
+    }
+
+
+def _redact_output(value: str) -> str:
+    value = SECRET_RE.sub(r"\1=[REDACTED]", value)
+    return value[:MAX_OUTPUT_CHARS]
+
+
+def execute_powershell(parameters: dict[str, Any]) -> dict[str, Any]:
+    required = {"script_base64", "sha256", "timeout_seconds"}
+    if set(parameters) != required:
+        raise CapabilityError("invalid_powershell_schema")
+    script_bytes = _decode_payload(parameters["script_base64"], MAX_SCRIPT_BYTES, "invalid_script_payload")
+    _verify_hash(script_bytes, parameters["sha256"])
+    try:
+        script = script_bytes.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise CapabilityError("script_must_be_utf8") from exc
+    timeout = parameters["timeout_seconds"]
+    if type(timeout) is not int or not 1 <= timeout <= 120:
+        raise CapabilityError("invalid_timeout")
+    if not script.strip():
+        raise CapabilityError("empty_script")
+    if SECRET_RE.search(script):
+        raise CapabilityError("sensitive_script_content")
+    if not request_local_approval(
+        "Proizvoljna PowerShell skripta — provjeri prije izvršavanja",
+        f"SHA-256: {parameters['sha256']}\nTimeout: {timeout}s\n\n{script}",
+    ):
+        raise CapabilityError("local_approval_denied_or_unavailable")
+    executable = shutil.which("powershell.exe") or shutil.which("pwsh.exe")
+    if not executable:
+        raise CapabilityError("powershell_not_found")
+    with tempfile.TemporaryDirectory(prefix="eva-ps-") as temp_dir:
+        script_path = Path(temp_dir) / "approved-task.ps1"
+        stdout_path = Path(temp_dir) / "stdout.txt"
+        stderr_path = Path(temp_dir) / "stderr.txt"
+        script_path.write_text(script, encoding="utf-8-sig")
+        started = time.monotonic()
+        try:
+            with stdout_path.open("wb") as stdout_file, stderr_path.open("wb") as stderr_file:
+                process = subprocess.Popen(
+                    [executable, "-NoLogo", "-NoProfile", "-NonInteractive", "-File", str(script_path)],
+                    stdin=subprocess.DEVNULL, stdout=stdout_file, stderr=stderr_file,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+                try:
+                    exit_code = process.wait(timeout=timeout)
+                except subprocess.TimeoutExpired as exc:
+                    process.kill()
+                    process.wait()
+                    raise CapabilityError("powershell_timeout") from exc
+        except OSError as exc:
+            raise CapabilityError("powershell_start_failed") from exc
+        stdout_size = stdout_path.stat().st_size if stdout_path.exists() else 0
+        stderr_size = stderr_path.stat().st_size if stderr_path.exists() else 0
+        stdout_bytes = stdout_path.read_bytes()[:MAX_OUTPUT_CHARS]
+        stderr_budget = max(0, MAX_OUTPUT_CHARS - len(stdout_bytes))
+        stderr_bytes = stderr_path.read_bytes()[:stderr_budget]
+        stdout_text = stdout_bytes.decode("utf-8", errors="replace")
+        stderr_text = stderr_bytes.decode("utf-8", errors="replace")
+        combined = stdout_text + (("\n" + stderr_text) if stderr_text else "")
+    return {
+        "exit_code": exit_code,
+        "duration_seconds": round(time.monotonic() - started, 3),
+        "output": _redact_output(combined),
+        "output_truncated": stdout_size + stderr_size > MAX_OUTPUT_CHARS,
+        "script_sha256": parameters["sha256"],
+        "elevated": False,
+    }
+
+
+def desktop_action(parameters: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(parameters, dict) or not isinstance(parameters.get("action"), str):
+        raise CapabilityError("invalid_desktop_schema")
+    action = parameters["action"]
+    allowed = {
+        "inspect_active_window": {"action"},
+        "click": {"action", "x", "y"},
+        "press_key": {"action", "key"},
+        "type_text": {"action", "text"},
+    }
+    if action not in allowed or set(parameters) != allowed[action]:
+        raise CapabilityError("desktop_action_not_allowed")
+    if os.name != "nt":
+        raise CapabilityError("desktop_control_windows_only")
+    import ctypes
+    user32 = ctypes.windll.user32
+    hwnd = user32.GetForegroundWindow()
+    title_buffer = ctypes.create_unicode_buffer(512)
+    user32.GetWindowTextW(hwnd, title_buffer, len(title_buffer))
+    if action == "inspect_active_window":
+        return {"active_window": title_buffer.value}
+    keys = {"ENTER": 0x0D, "ESC": 0x1B, "TAB": 0x09, "SPACE": 0x20, "BACKSPACE": 0x08, "DELETE": 0x2E, "CTRL+L": 0x4C}
+    if action == "click":
+        x, y = parameters["x"], parameters["y"]
+        width, height = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+        if type(x) is not int or type(y) is not int or not (0 <= x < width and 0 <= y < height):
+            raise CapabilityError("invalid_desktop_coordinates")
+    elif action == "press_key" and parameters["key"] not in keys:
+        raise CapabilityError("desktop_key_not_allowed")
+    elif action == "type_text":
+        value = parameters["text"]
+        if not isinstance(value, str) or len(value) > 1000:
+            raise CapabilityError("invalid_desktop_text")
+        if SECRET_RE.search(value):
+            raise CapabilityError("sensitive_desktop_text")
+    details = json.dumps(parameters, ensure_ascii=False, sort_keys=True)
+    if not request_local_approval("Upravljanje Windows radnom površinom", details):
+        raise CapabilityError("local_approval_denied_or_unavailable")
+    if hwnd:
+        user32.SetForegroundWindow(hwnd)
+    if action == "click":
+        if not user32.SetCursorPos(x, y):
+            raise CapabilityError("desktop_click_failed")
+        user32.mouse_event(0x0002, 0, 0, 0, 0)
+        user32.mouse_event(0x0004, 0, 0, 0, 0)
+    elif action == "press_key":
+        key = parameters["key"]
+        vk = keys[key]
+        if key == "CTRL+L":
+            user32.keybd_event(0x11, 0, 0, 0)
+        user32.keybd_event(vk, 0, 0, 0)
+        user32.keybd_event(vk, 0, 0x0002, 0)
+        if key == "CTRL+L":
+            user32.keybd_event(0x11, 0, 0x0002, 0)
+    elif action == "type_text":
+        class KEYBDINPUT(ctypes.Structure):
+            _fields_ = [("wVk", ctypes.c_ushort), ("wScan", ctypes.c_ushort),
+                        ("dwFlags", ctypes.c_ulong), ("time", ctypes.c_ulong),
+                        ("dwExtraInfo", ctypes.c_size_t)]
+        class INPUTUNION(ctypes.Union):
+            _fields_ = [("ki", KEYBDINPUT)]
+        class INPUT(ctypes.Structure):
+            _fields_ = [("type", ctypes.c_ulong), ("union", INPUTUNION)]
+        inputs = []
+        for char in value:
+            code = ord(char)
+            for flags in (0x0004, 0x0004 | 0x0002):
+                item = INPUT()
+                item.type = 1
+                item.union.ki = KEYBDINPUT(0, code, flags, 0, 0)
+                inputs.append(item)
+        if inputs:
+            array = (INPUT * len(inputs))(*inputs)
+            sent = user32.SendInput(len(inputs), array, ctypes.sizeof(INPUT))
+            if sent != len(inputs):
+                raise CapabilityError("desktop_text_incomplete")
+    return {"action": action, "active_window_before_action": title_buffer.value, "completed": True}
+
+
+def run_capability(operation: str, parameters: dict[str, Any], project_root: Path) -> dict[str, Any]:
+    if operation == "file_install":
+        return install_file(parameters, project_root)
+    if operation == "powershell_exec":
+        return execute_powershell(parameters)
+    if operation == "desktop_action":
+        return desktop_action(parameters)
+    raise CapabilityError("operation_not_allowed")

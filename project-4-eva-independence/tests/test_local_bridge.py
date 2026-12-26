@@ -105,14 +105,74 @@ class LocalBridgeValidationTests(unittest.TestCase):
         with self.assertRaisesRegex(BridgeError, "handoff_expired"):
             validate_handoff_event(json.dumps(event))
 
+
+    def test_accepts_strict_file_install_task_shape(self):
+        params = {
+            "relative_path": "src/example.py",
+            "content_base64": "cHJpbnQoJ29rJyk=",
+            "sha256": "a" * 64,
+        }
+        task = validate_task(self.make_task(schema_version=2, operation="file_install", parameters=params))
+        self.assertEqual(task["operation"], "file_install")
+
+    def test_rejects_extra_powershell_task_parameters(self):
+        params = {
+            "script_base64": "V3JpdGUtT3V0cHV0ICdvayc=",
+            "sha256": "a" * 64,
+            "timeout_seconds": 10,
+            "run_as_admin": True,
+        }
+        with self.assertRaisesRegex(BridgeError, "invalid_powershell_schema"):
+            validate_task(self.make_task(schema_version=2, operation="powershell_exec", parameters=params))
+
+    def test_rejects_unlisted_desktop_actions(self):
+        with self.assertRaisesRegex(BridgeError, "desktop_action_not_allowed"):
+            validate_task(self.make_task(
+                schema_version=2,
+                operation="desktop_action",
+                parameters={"action": "screenshot_and_upload"},
+            ))
+
+
+    def test_rejects_new_capability_under_protocol_v1(self):
+        params = {
+            "relative_path": "src/example.py",
+            "content_base64": "cHJpbnQoJ29rJyk=",
+            "sha256": "a" * 64,
+        }
+        with self.assertRaisesRegex(BridgeError, "capability_requires_schema_v2"):
+            validate_task(self.make_task(operation="file_install", parameters=params))
+
     def test_allowlist_is_finite(self):
         self.assertEqual(
             ALLOWED_OPERATIONS,
             {
                 "health_check", "powershell_diagnostics", "ollama_list",
                 "ollama_running", "run_project_tests", "compile_project",
+                "file_install", "powershell_exec", "desktop_action",
             },
         )
+
+
+
+class RelayBranchConfigurationTests(unittest.TestCase):
+    def test_refresh_uses_separate_configured_queue_branches(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            with patch("eva_local_bridge.git") as fake_git:
+                relay.refresh()
+            calls = [call.args[1:] for call in fake_git.call_args_list]
+            self.assertTrue(any(any("refs/heads/requests-v2:refs/remotes/origin/requests-v2" in str(arg) for arg in args) for args in calls))
+            self.assertTrue(any(any("refs/heads/results-v2:refs/remotes/origin/results-v2" in str(arg) for arg in args) for args in calls))
+            self.assertTrue(any(args[-1] == "results-v2" for args in calls))
+
+    def test_rejects_unsafe_relay_branch_names(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaisesRegex(BridgeError, "invalid_relay_branch"):
+                Relay(Path(temp), "origin", "../requests", "results")
 
 
 class LocalBridgeResponseImportTests(unittest.TestCase):

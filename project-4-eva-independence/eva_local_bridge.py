@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Safe outbound-only task bridge for Slobodna EVA.
+"""Supervised outbound-only task bridge for Slobodna EVA.
 
-The bridge polls a PRIVATE GitHub relay repository over Git. It accepts only
-fixed, read-only diagnostics and project verification operations. It never
-executes command text supplied by a remote task.
+The bridge polls a PRIVATE GitHub relay repository over Git. Diagnostic tasks
+remain fixed and read-only. Mutating file, PowerShell, and desktop operations
+use strict schemas and require a local interactive approval prompt.
 """
 from __future__ import annotations
 
@@ -24,11 +24,14 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-BRIDGE_VERSION = "0.2.0"
+from bridge_capabilities import CapabilityError, run_capability
+
+BRIDGE_VERSION = "0.4.0"
 TASK_ID_RE = re.compile(r"^[a-f0-9]{32}$")
 ALLOWED_OPERATIONS = {
     "health_check", "powershell_diagnostics", "ollama_list",
     "ollama_running", "run_project_tests", "compile_project",
+    "file_install", "powershell_exec", "desktop_action",
 }
 EXCLUDED_DIRS = {".git", ".venv", "venv", "__pycache__", "node_modules", ".pytest_cache"}
 POWERSHELL_DIAGNOSTIC = r"""
@@ -65,7 +68,7 @@ def parse_utc(value: str) -> dt.datetime:
 
 
 def validate_task(raw: str) -> dict[str, Any]:
-    if len(raw.encode("utf-8")) > 16_384:
+    if len(raw.encode("utf-8")) > 3_000_000:
         raise BridgeError("task_too_large")
     try:
         task = json.loads(raw)
@@ -77,7 +80,7 @@ def validate_task(raw: str) -> dict[str, Any]:
     }
     if not isinstance(task, dict) or set(task) != required:
         raise BridgeError("invalid_task_schema")
-    if type(task["schema_version"]) is not int or task["schema_version"] != 1:
+    if type(task["schema_version"]) is not int or task["schema_version"] not in {1, 2}:
         raise BridgeError("unsupported_schema_version")
     task_id = task["task_id"]
     if not isinstance(task_id, str) or not TASK_ID_RE.fullmatch(task_id):
@@ -85,8 +88,35 @@ def validate_task(raw: str) -> dict[str, Any]:
     operation = task["operation"]
     if not isinstance(operation, str) or operation not in ALLOWED_OPERATIONS:
         raise BridgeError("operation_not_allowed")
-    if not isinstance(task["parameters"], dict) or task["parameters"]:
+    if operation in {"file_install", "powershell_exec", "desktop_action"} and task["schema_version"] != 2:
+        raise BridgeError("capability_requires_schema_v2")
+    parameters = task["parameters"]
+    if not isinstance(parameters, dict):
         raise BridgeError("parameters_not_supported")
+    if operation in {
+        "health_check", "powershell_diagnostics", "ollama_list",
+        "ollama_running", "run_project_tests", "compile_project",
+    }:
+        if parameters:
+            raise BridgeError("parameters_not_supported")
+    elif operation == "file_install":
+        if set(parameters) != {"relative_path", "content_base64", "sha256"}:
+            raise BridgeError("invalid_file_install_schema")
+    elif operation == "powershell_exec":
+        if set(parameters) != {"script_base64", "sha256", "timeout_seconds"}:
+            raise BridgeError("invalid_powershell_schema")
+        if type(parameters["timeout_seconds"]) is not int or not 1 <= parameters["timeout_seconds"] <= 120:
+            raise BridgeError("invalid_timeout")
+    elif operation == "desktop_action":
+        action = parameters.get("action")
+        shapes = {
+            "inspect_active_window": {"action"},
+            "click": {"action", "x", "y"},
+            "press_key": {"action", "key"},
+            "type_text": {"action", "text"},
+        }
+        if action not in shapes or set(parameters) != shapes[action]:
+            raise BridgeError("desktop_action_not_allowed")
     created = parse_utc(task["created_at"])
     expires = parse_utc(task["expires_at"])
     now = utc_now()
@@ -177,8 +207,17 @@ def _powershell_executable() -> str:
     raise BridgeError("powershell_not_found")
 
 
-def run_operation(operation: str, project_root: Path) -> dict[str, Any]:
+def run_operation(
+    operation: str, project_root: Path, parameters: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     started = time.monotonic()
+    if operation in {"file_install", "powershell_exec", "desktop_action"}:
+        try:
+            result = run_capability(operation, parameters or {}, project_root)
+        except CapabilityError as exc:
+            raise BridgeError(str(exc)) from exc
+        result["duration_seconds"] = round(time.monotonic() - started, 3)
+        return result
     if operation == "health_check":
         result = {
             "bridge_version": BRIDGE_VERSION,
@@ -258,22 +297,32 @@ def run_operation(operation: str, project_root: Path) -> dict[str, Any]:
 
 
 class Relay:
-    def __init__(self, path: Path, remote: str):
+    def __init__(
+        self, path: Path, remote: str,
+        request_branch: str = "requests", result_branch: str = "results",
+    ):
         self.path = path
         self.remote = remote
+        branch_re = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,100}$")
+        if not branch_re.fullmatch(request_branch) or not branch_re.fullmatch(result_branch):
+            raise BridgeError("invalid_relay_branch")
+        if ".." in request_branch or ".." in result_branch:
+            raise BridgeError("invalid_relay_branch")
+        self.request_branch = request_branch
+        self.result_branch = result_branch
         if not (path / ".git").is_dir():
             raise BridgeError("relay_repository_not_initialized")
 
     def refresh(self) -> None:
         git(self.path, "fetch", "--no-tags", self.remote,
-            "+refs/heads/requests:refs/remotes/origin/requests")
+            f"+refs/heads/{self.request_branch}:refs/remotes/origin/{self.request_branch}")
         git(self.path, "fetch", "--no-tags", self.remote,
-            "+refs/heads/results:refs/remotes/origin/results")
-        git(self.path, "switch", "results")
-        git(self.path, "pull", "--ff-only", self.remote, "results")
+            f"+refs/heads/{self.result_branch}:refs/remotes/origin/{self.result_branch}")
+        git(self.path, "switch", self.result_branch)
+        git(self.path, "pull", "--ff-only", self.remote, self.result_branch)
 
     def task_paths(self) -> list[str]:
-        listing = git(self.path, "ls-tree", "-r", "--name-only", "origin/requests")
+        listing = git(self.path, "ls-tree", "-r", "--name-only", f"origin/{self.request_branch}")
         return sorted(
             item for item in listing.splitlines()
             if re.fullmatch(r"tasks/[a-f0-9]{32}\.json", item)
@@ -282,25 +331,25 @@ class Relay:
     def result_exists(self, task_id: str) -> bool:
         completed = _run(
             ["git", "-C", str(self.path), "cat-file", "-e",
-             f"origin/results:results/{task_id}.json"],
+             f"origin/{self.result_branch}:results/{task_id}.json"],
             timeout=20,
         )
         return completed.returncode == 0
 
     def read_task(self, path: str) -> str:
-        return git(self.path, "show", f"origin/requests:{path}")
+        return git(self.path, "show", f"origin/{self.request_branch}:{path}")
 
     def publish_handoff_event(self, event: dict[str, Any]) -> None:
         event_id = event["event_id"]
         relative = f"events/{event_id}.json"
         existing = _run(
             ["git", "-C", str(self.path), "cat-file", "-e",
-             f"origin/results:{relative}"],
+             f"origin/{self.result_branch}:{relative}"],
             timeout=20,
         )
         if existing.returncode == 0:
             try:
-                remote_event = json.loads(git(self.path, "show", f"origin/results:{relative}"))
+                remote_event = json.loads(git(self.path, "show", f"origin/{self.result_branch}:{relative}"))
             except (BridgeError, json.JSONDecodeError):
                 raise BridgeError("existing_handoff_invalid") from None
             if remote_event != event:
@@ -323,10 +372,10 @@ class Relay:
         if staged.returncode == 1:
             git(self.path, "commit", "-m", f"Publish EVA development handoff {event_id}")
         try:
-            git(self.path, "push", self.remote, "results")
+            git(self.path, "push", self.remote, self.result_branch)
         except BridgeError:
-            git(self.path, "pull", "--rebase", self.remote, "results")
-            git(self.path, "push", self.remote, "results")
+            git(self.path, "pull", "--rebase", self.remote, self.result_branch)
+            git(self.path, "push", self.remote, self.result_branch)
 
     def flush_handoff_outbox(self, outbox: Path) -> int:
         if not outbox.is_dir():
@@ -351,7 +400,7 @@ class Relay:
 
     def import_gpt_responses(self, inbox: Path) -> int:
         """Import only correlated, hash-verified GPT responses into EVA's local inbox."""
-        listing = git(self.path, "ls-tree", "-r", "--name-only", "origin/results")
+        listing = git(self.path, "ls-tree", "-r", "--name-only", f"origin/{self.result_branch}")
         names = set(listing.splitlines())
         response_paths = sorted(
             name for name in names
@@ -366,7 +415,7 @@ class Relay:
             if target.exists() or (inbox / "processed" / target.name).exists():
                 continue
             try:
-                receipt = json.loads(git(self.path, "show", f"origin/results:{relative}"))
+                receipt = json.loads(git(self.path, "show", f"origin/{self.result_branch}:{relative}"))
                 required = {
                     "schema_version", "event_id", "correlation_id", "status",
                     "recorded_at", "response_received_at", "response_sha256", "response_text",
@@ -428,10 +477,10 @@ class Relay:
         git(self.path, "add", "--", f"results/{task_id}.json")
         git(self.path, "commit", "-m", f"Record local bridge result {task_id}")
         try:
-            git(self.path, "push", self.remote, "results")
+            git(self.path, "push", self.remote, self.result_branch)
         except BridgeError:
-            git(self.path, "pull", "--rebase", self.remote, "results")
-            git(self.path, "push", self.remote, "results")
+            git(self.path, "pull", "--rebase", self.remote, self.result_branch)
+            git(self.path, "push", self.remote, self.result_branch)
 
 
 def acquire_lock(path: Path):
@@ -472,7 +521,11 @@ def main(argv: list[str] | None = None) -> int:
     logger = logging.getLogger("eva_local_bridge")
     lock_path = Path(config["lock_path"]).resolve()
     lock_fd = acquire_lock(lock_path)
-    relay = Relay(relay_path, remote)
+    relay = Relay(
+        relay_path, remote,
+        config.get("request_branch", "requests"),
+        config.get("result_branch", "results"),
+    )
     handoff_outbox = Path(config.get("handoff_outbox", Path.home() / ".eva" / "project4-handoff-outbox")).expanduser().resolve()
     gpt_response_inbox = Path(config.get("gpt_response_inbox", Path.home() / ".eva" / "project4-gpt-response-inbox")).expanduser().resolve()
     logger.info("bridge_started version=%s", BRIDGE_VERSION)
@@ -495,7 +548,7 @@ def main(argv: list[str] | None = None) -> int:
                         if task["task_id"] != task_id:
                             raise BridgeError("task_id_path_mismatch")
                         operation = task["operation"]
-                        outcome = run_operation(operation, project_root)
+                        outcome = run_operation(operation, project_root, task["parameters"])
                         result = {
                             "schema_version": 1, "task_id": task_id,
                             "operation": operation, "status": "success",
@@ -510,7 +563,7 @@ def main(argv: list[str] | None = None) -> int:
                             "error_code": str(reason)[:80],
                         }
                     relay.publish_result(task_id, result)
-                    logger.info("task_finished id=%s status=%s", task_id, result["status"])
+                    logger.info("task_finished id=%s operation=%s status=%s", task_id, operation if "operation" in locals() else "invalid", result["status"])
             except Exception as exc:
                 logger.warning("poll_failed type=%s", type(exc).__name__)
             if args.once:
