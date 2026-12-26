@@ -286,7 +286,7 @@ class UnicodeInputTests(unittest.TestCase):
 
         user32 = FakeUser32()
         user32.SendInput = FakeSendInput()
-        with self.assertRaisesRegex(CapabilityError, "desktop_key_input_incomplete:ENTER:0/2"):
+        with self.assertRaisesRegex(CapabilityError, "desktop_key_input_incomplete:ENTER:down:0/1"):
             _send_virtual_key(user32, "ENTER", {"ENTER": 0x0D}, ctypes)
 
     def test_unicode_input_reports_first_failed_code_unit(self):
