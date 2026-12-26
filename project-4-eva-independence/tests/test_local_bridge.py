@@ -183,6 +183,45 @@ class LocalBridgeResponseImportTests(unittest.TestCase):
             self.assertFalse((root / "inbox" / f"{event_id}.json").exists())
 
 
+    def test_ignores_orphan_response_receipt_without_source_event(self):
+        from unittest.mock import patch
+        event_id = "c" * 32
+        receipt = self.make_receipt(event_id)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            relay = Relay(root, "origin")
+            listing = f"activations/{event_id}.json"
+            with patch("eva_local_bridge.git", return_value=listing) as fake_git:
+                imported = relay.import_gpt_responses(root / "inbox")
+            self.assertEqual(imported, 0)
+            self.assertFalse((root / "inbox").exists())
+            fake_git.assert_called_once()
+
+    def test_rejects_receipt_whose_event_id_does_not_match_its_path(self):
+        from unittest.mock import patch
+        event_id = "d" * 32
+        receipt = self.make_receipt("e" * 32)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            relay = Relay(root, "origin")
+            listing = f"events/{event_id}.json\nactivations/{event_id}.json"
+            def fake_git(repo, *args, timeout=90):
+                if args[:3] == ("ls-tree", "-r", "--name-only"):
+                    return listing
+                if args[:1] == ("show",):
+                    if args[1] == f"origin/results:activations/{event_id}.json":
+                        return json.dumps(receipt)
+                    if args[1] == f"origin/results:events/{event_id}.json":
+                        return json.dumps({"event_id": event_id})
+                raise AssertionError(args)
+            with patch("eva_local_bridge.git", side_effect=fake_git):
+                imported = relay.import_gpt_responses(root / "inbox")
+            self.assertEqual(imported, 0)
+            self.assertFalse((root / "inbox" / f"{event_id}.json").exists())
+
+
 class LocalBridgeOperationTests(unittest.TestCase):
     def test_health_check_returns_only_non_sensitive_summary(self):
         with tempfile.TemporaryDirectory() as temp:
