@@ -369,21 +369,29 @@ def _send_virtual_key(user32: Any, key: str, keys: dict[str, int], ctypes_module
         _fields_ = [("type", ctypes_module.c_uint32), ("union", INPUTUNION)]
 
     KEYEVENTF_KEYUP = 0x0002
+    KEYEVENTF_SCANCODE = 0x0008
     vk = keys[key]
 
-    def event(code: int, flags: int = 0) -> INPUT:
+    def event(code: int, scan: int = 0, flags: int = 0) -> INPUT:
         item = INPUT()
         item.type = 1  # INPUT_KEYBOARD
-        item.union.ki = KEYBDINPUT(code, 0, flags, 0, 0)
+        item.union.ki = KEYBDINPUT(code, scan, flags, 0, 0)
         return item
 
     if key == "CTRL+L":
         events = (INPUT * 4)(
-            event(0x11), event(vk), event(vk, KEYEVENTF_KEYUP),
-            event(0x11, KEYEVENTF_KEYUP),
+            event(0x11), event(vk), event(vk, flags=KEYEVENTF_KEYUP),
+            event(0x11, flags=KEYEVENTF_KEYUP),
+        )
+    elif key == "ENTER":
+        # Use the standard keyboard scan code for the main Enter key, rather
+        # than VK_RETURN. This follows the scan-code path used by hardware keys.
+        events = (INPUT * 2)(
+            event(0, 0x1C, KEYEVENTF_SCANCODE),
+            event(0, 0x1C, KEYEVENTF_SCANCODE | KEYEVENTF_KEYUP),
         )
     else:
-        events = (INPUT * 2)(event(vk), event(vk, KEYEVENTF_KEYUP))
+        events = (INPUT * 2)(event(vk), event(vk, flags=KEYEVENTF_KEYUP))
 
     send_input = user32.SendInput
     send_input.argtypes = [ctypes_module.c_uint, ctypes_module.POINTER(INPUT), ctypes_module.c_int]
@@ -396,7 +404,7 @@ def _send_virtual_key(user32: Any, key: str, keys: dict[str, int], ctypes_module
         if key == "CTRL+L":
             releases = [event(0x4C, KEYEVENTF_KEYUP), event(0x11, KEYEVENTF_KEYUP)]
         elif sent == 1:
-            releases = [event(vk, KEYEVENTF_KEYUP)]
+            releases = [event(0, 0x1C, KEYEVENTF_SCANCODE | KEYEVENTF_KEYUP)] if key == "ENTER" else [event(vk, flags=KEYEVENTF_KEYUP)]
         if releases:
             cleanup = (INPUT * len(releases))(*releases)
             send_input(len(releases), cleanup, ctypes_module.sizeof(INPUT))
