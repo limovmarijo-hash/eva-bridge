@@ -397,17 +397,37 @@ def _send_virtual_key(user32: Any, key: str, keys: dict[str, int], ctypes_module
     send_input.argtypes = [ctypes_module.c_uint, ctypes_module.POINTER(INPUT), ctypes_module.c_int]
     send_input.restype = ctypes_module.c_uint
     expected = len(events)
-    sent = send_input(expected, events, ctypes_module.sizeof(INPUT))
+    input_size = ctypes_module.sizeof(INPUT)
+
+    if key == "ENTER":
+        # Do not enqueue key-down and key-up in one instantaneous batch.
+        # Keep the physical Enter scan-code down briefly, then release it in
+        # a separate SendInput call so the foreground app receives a normal
+        # key press interval rather than a near-zero-duration pair.
+        down = (INPUT * 1)(events[0])
+        sent_down = send_input(1, down, input_size)
+        if sent_down != 1:
+            raise CapabilityError(f"desktop_key_input_incomplete:{key}:down:{sent_down}/1")
+        time.sleep(0.06)
+        up = (INPUT * 1)(events[1])
+        sent_up = send_input(1, up, input_size)
+        if sent_up != 1:
+            # Best-effort release if the first key-up attempt was rejected.
+            send_input(1, up, input_size)
+            raise CapabilityError(f"desktop_key_input_incomplete:{key}:up:{sent_up}/1")
+        return 2
+
+    sent = send_input(expected, events, input_size)
     if sent != expected:
         # Best-effort release avoids leaving modifiers/keys logically held.
         releases = []
         if key == "CTRL+L":
             releases = [event(0x4C, flags=KEYEVENTF_KEYUP), event(0x11, flags=KEYEVENTF_KEYUP)]
         elif sent == 1:
-            releases = [event(0, 0x1C, KEYEVENTF_SCANCODE | KEYEVENTF_KEYUP)] if key == "ENTER" else [event(vk, flags=KEYEVENTF_KEYUP)]
+            releases = [event(vk, flags=KEYEVENTF_KEYUP)]
         if releases:
             cleanup = (INPUT * len(releases))(*releases)
-            send_input(len(releases), cleanup, ctypes_module.sizeof(INPUT))
+            send_input(len(releases), cleanup, input_size)
         raise CapabilityError(f"desktop_key_input_incomplete:{key}:{sent}/{expected}")
     return sent
 
