@@ -402,7 +402,7 @@ def _send_virtual_key(user32: Any, key: str, keys: dict[str, int], ctypes_module
         # Best-effort release avoids leaving modifiers/keys logically held.
         releases = []
         if key == "CTRL+L":
-            releases = [event(0x4C, KEYEVENTF_KEYUP), event(0x11, KEYEVENTF_KEYUP)]
+            releases = [event(0x4C, flags=KEYEVENTF_KEYUP), event(0x11, flags=KEYEVENTF_KEYUP)]
         elif sent == 1:
             releases = [event(0, 0x1C, KEYEVENTF_SCANCODE | KEYEVENTF_KEYUP)] if key == "ENTER" else [event(vk, flags=KEYEVENTF_KEYUP)]
         if releases:
