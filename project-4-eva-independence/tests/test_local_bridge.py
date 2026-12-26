@@ -94,7 +94,7 @@ class LocalBridgeValidationTests(unittest.TestCase):
         with self.assertRaisesRegex(BridgeError, "sensitive_handoff_content"):
             validate_handoff_event(json.dumps(event))
 
-    def test_rejects_expired_handoff_event(self):
+    def test_rejects_expired_handoff_event_by_default(self):
         from development_handoff import build_handoff_event
         old = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=2)
         event = build_handoff_event({
@@ -104,6 +104,17 @@ class LocalBridgeValidationTests(unittest.TestCase):
         }, now=old)
         with self.assertRaisesRegex(BridgeError, "handoff_expired"):
             validate_handoff_event(json.dumps(event))
+
+    def test_allows_structurally_valid_expired_event_for_consumer_classification(self):
+        from development_handoff import build_handoff_event
+        old = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=2)
+        event = build_handoff_event({
+            "task_id": "test-789-allow-expired", "objective": "Verify handoff",
+            "summary": "Unit test passed", "status": "completed",
+            "completed_steps": 1,
+        }, now=old)
+        parsed = validate_handoff_event(json.dumps(event), allow_expired=True)
+        self.assertEqual(parsed["event_id"], event["event_id"])
 
 
     def test_accepts_strict_file_install_task_shape(self):
@@ -238,6 +249,69 @@ class LocalBridgeResponseImportTests(unittest.TestCase):
             self.assertEqual(imported, 1)
             stored = json.loads((root / "inbox" / f"{event_id}.json").read_text(encoding="utf-8"))
             self.assertEqual(stored, receipt)
+
+
+    def test_valid_failed_and_submitted_attempt_receipts_are_not_imported(self):
+        import uuid
+        event_ids = ["c" * 32, "d" * 32]
+        now = dt.datetime.now(dt.timezone.utc).isoformat()
+        receipts = {
+            event_ids[0]: {
+                "schema_version": 1, "event_id": event_ids[0],
+                "correlation_id": str(uuid.uuid4()), "status": "failed",
+                "recorded_at": now,
+            },
+            event_ids[1]: {
+                "schema_version": 1, "event_id": event_ids[1],
+                "correlation_id": str(uuid.uuid4()), "status": "submitted_attempted",
+                "recorded_at": now,
+            },
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            relay = Relay(root, "origin", result_branch="results-v2")
+            listing = "\\n".join(
+                [*(f"events/{event_id}.json" for event_id in event_ids),
+                 *(f"activations/{event_id}.json" for event_id in event_ids)]
+            )
+            def fake_git(repo, *args, timeout=90):
+                if args[:3] == ("ls-tree", "-r", "--name-only"):
+                    return listing
+                if args[:1] == ("show",):
+                    return json.dumps(receipts[Path(args[1]).stem])
+                raise AssertionError(args)
+            with patch("eva_local_bridge.git", side_effect=fake_git):
+                imported = relay.import_gpt_responses(root / "inbox")
+            self.assertEqual(imported, 0)
+            self.assertFalse((root / "inbox").exists())
+
+    def test_unknown_receipt_status_is_rejected_once_per_bridge_run(self):
+        import uuid
+        event_id = "e" * 32
+        receipt = {
+            "schema_version": 1, "event_id": event_id,
+            "correlation_id": str(uuid.uuid4()), "status": "unknown_status",
+            "recorded_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            relay = Relay(root, "origin", result_branch="results-v2")
+            listing = f"events/{event_id}.json\\nactivations/{event_id}.json"
+            def fake_git(repo, *args, timeout=90):
+                if args[:3] == ("ls-tree", "-r", "--name-only"):
+                    return listing
+                if args[:1] == ("show",):
+                    return json.dumps(receipt)
+                raise AssertionError(args)
+            with patch("eva_local_bridge.git", side_effect=fake_git):
+                with self.assertLogs("eva_local_bridge", level="WARNING") as first:
+                    self.assertEqual(relay.import_gpt_responses(root / "inbox"), 0)
+                self.assertEqual(len(first.records), 1)
+                with patch("eva_local_bridge.logging.getLogger") as logger:
+                    self.assertEqual(relay.import_gpt_responses(root / "inbox"), 0)
+                    logger.warning.assert_not_called()
 
     def test_rejects_response_with_wrong_hash(self):
         import json
