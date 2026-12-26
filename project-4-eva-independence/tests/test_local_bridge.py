@@ -125,6 +125,28 @@ class LocalBridgeValidationTests(unittest.TestCase):
         with self.assertRaisesRegex(BridgeError, "invalid_powershell_schema"):
             validate_task(self.make_task(schema_version=2, operation="powershell_exec", parameters=params))
 
+    def test_accepts_powershell_timeout_at_600_seconds(self):
+        params = {
+            "script_base64": "Vw==",
+            "sha256": "a" * 64,
+            "timeout_seconds": 600,
+        }
+        task = validate_task(self.make_task(
+            schema_version=2, operation="powershell_exec", parameters=params,
+        ))
+        self.assertEqual(task["parameters"]["timeout_seconds"], 600)
+
+    def test_rejects_powershell_timeout_above_600_seconds(self):
+        params = {
+            "script_base64": "Vw==",
+            "sha256": "a" * 64,
+            "timeout_seconds": 601,
+        }
+        with self.assertRaisesRegex(BridgeError, "invalid_timeout"):
+            validate_task(self.make_task(
+                schema_version=2, operation="powershell_exec", parameters=params,
+            ))
+
     def test_rejects_unlisted_desktop_actions(self):
         with self.assertRaisesRegex(BridgeError, "desktop_action_not_allowed"):
             validate_task(self.make_task(

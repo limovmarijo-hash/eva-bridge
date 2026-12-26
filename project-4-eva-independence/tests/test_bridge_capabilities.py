@@ -102,6 +102,32 @@ class CapabilityApprovalTests(unittest.TestCase):
                 execute_powershell(params)
 
 
+
+    def test_powershell_auto_approval_is_explicit_opt_in(self):
+        script = b"Write-Output 'hello'"
+        params = {
+            "script_base64": base64.b64encode(script).decode(),
+            "sha256": hashlib.sha256(script).hexdigest(),
+            "timeout_seconds": 10,
+        }
+        with patch("bridge_capabilities.request_local_approval") as approval, \
+             patch("bridge_capabilities.shutil.which", return_value=None):
+            with self.assertRaisesRegex(CapabilityError, "powershell_not_found"):
+                execute_powershell(params, auto_approve=True)
+            approval.assert_not_called()
+
+    def test_powershell_still_requires_approval_by_default(self):
+        script = b"Write-Output 'hello'"
+        params = {
+            "script_base64": base64.b64encode(script).decode(),
+            "sha256": hashlib.sha256(script).hexdigest(),
+            "timeout_seconds": 10,
+        }
+        with patch("bridge_capabilities.request_local_approval", return_value=False) as approval:
+            with self.assertRaisesRegex(CapabilityError, "local_approval_denied"):
+                execute_powershell(params)
+            approval.assert_called_once()
+
     def test_powershell_rejects_secret_bearing_script_before_prompt(self):
         script = b"Write-Output 'password=example-secret'"
         params = {
@@ -136,6 +162,52 @@ class CapabilityApprovalTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             with self.assertRaisesRegex(CapabilityError, "operation_not_allowed"):
                 run_capability("shell", {}, Path(temp))
+
+
+class UnicodeInputTests(unittest.TestCase):
+    def test_unicode_text_is_sent_as_checked_utf16_pairs(self):
+        import ctypes
+
+        class FakeSendInput:
+            def __init__(self):
+                self.calls = []
+
+            def __call__(self, count, array, size):
+                self.calls.append((count, size))
+                return count
+
+        class FakeUser32:
+            pass
+
+        fake = FakeSendInput()
+        user32 = FakeUser32()
+        user32.SendInput = fake
+        from bridge_capabilities import _send_unicode_text
+        units = _send_unicode_text(user32, "Ač🙂", ctypes)
+        self.assertEqual(units, 4)
+        self.assertEqual([call[0] for call in fake.calls], [2, 2, 2, 2])
+        expected_windows_input_size = 40 if ctypes.sizeof(ctypes.c_void_p) == 8 else 28
+        self.assertEqual([call[1] for call in fake.calls], [expected_windows_input_size] * 4)
+
+    def test_unicode_input_reports_first_failed_code_unit(self):
+        import ctypes
+
+        class FakeSendInput:
+            def __init__(self):
+                self.calls = 0
+
+            def __call__(self, count, array, size):
+                self.calls += 1
+                return 0
+
+        class FakeUser32:
+            pass
+
+        user32 = FakeUser32()
+        user32.SendInput = FakeSendInput()
+        from bridge_capabilities import _send_unicode_text
+        with self.assertRaisesRegex(CapabilityError, "desktop_text_incomplete_at_unit_0"):
+            _send_unicode_text(user32, "A", ctypes)
 
 
 if __name__ == "__main__":

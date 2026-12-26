@@ -105,7 +105,7 @@ def validate_task(raw: str) -> dict[str, Any]:
     elif operation == "powershell_exec":
         if set(parameters) != {"script_base64", "sha256", "timeout_seconds"}:
             raise BridgeError("invalid_powershell_schema")
-        if type(parameters["timeout_seconds"]) is not int or not 1 <= parameters["timeout_seconds"] <= 120:
+        if type(parameters["timeout_seconds"]) is not int or not 1 <= parameters["timeout_seconds"] <= 600:
             raise BridgeError("invalid_timeout")
     elif operation == "desktop_action":
         action = parameters.get("action")
@@ -209,11 +209,15 @@ def _powershell_executable() -> str:
 
 def run_operation(
     operation: str, project_root: Path, parameters: dict[str, Any] | None = None,
+    *, auto_approve_powershell: bool = False,
 ) -> dict[str, Any]:
     started = time.monotonic()
     if operation in {"file_install", "powershell_exec", "desktop_action"}:
         try:
-            result = run_capability(operation, parameters or {}, project_root)
+            result = run_capability(
+                operation, parameters or {}, project_root,
+                auto_approve_powershell=auto_approve_powershell,
+            )
         except CapabilityError as exc:
             raise BridgeError(str(exc)) from exc
         result["duration_seconds"] = round(time.monotonic() - started, 3)
@@ -548,7 +552,12 @@ def main(argv: list[str] | None = None) -> int:
                         if task["task_id"] != task_id:
                             raise BridgeError("task_id_path_mismatch")
                         operation = task["operation"]
-                        outcome = run_operation(operation, project_root, task["parameters"])
+                        outcome = run_operation(
+                            operation, project_root, task["parameters"],
+                            auto_approve_powershell=(
+                                config.get("auto_approve_powershell", False) is True
+                            ),
+                        )
                         result = {
                             "schema_version": 1, "task_id": task_id,
                             "operation": operation, "status": "success",
