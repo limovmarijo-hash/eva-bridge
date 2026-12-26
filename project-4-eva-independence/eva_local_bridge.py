@@ -114,6 +114,7 @@ def validate_task(raw: str) -> dict[str, Any]:
             "click": {"action", "x", "y"},
             "press_key": {"action", "key"},
             "type_text": {"action", "text"},
+            "type_text_and_enter": {"action", "text"},
         }
         if action not in shapes or set(parameters) != shapes[action]:
             raise BridgeError("desktop_action_not_allowed")
