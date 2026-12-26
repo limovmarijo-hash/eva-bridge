@@ -50,6 +50,29 @@ class DevelopmentHandoffTests(unittest.TestCase):
             self.assertEqual(first, second)
             self.assertEqual(len(list(Path(temp).glob("*.json"))), 1)
 
+    def test_completed_event_id_matches_2026_12_25_recall_event(self):
+        # The event ID is derived only from the durable task ID, not its timestamp.
+        task = {
+            "task_id": "task_80ae8edb190244abb911f2a612bf8685",
+            "objective": "Perform one bounded validation task for Project 4.",
+            "summary": "Completed a read-only Project 4 memory recall validation.",
+            "status": "completed",
+            "completed_steps": 1,
+        }
+        first = build_handoff_event(
+            task, now=dt.datetime(2026, 12, 25, 20, 35, 13, tzinfo=dt.timezone.utc)
+        )
+        later = build_handoff_event(
+            task, now=dt.datetime(2026, 12, 26, 20, 35, 13, tzinfo=dt.timezone.utc)
+        )
+        self.assertEqual(first["event_id"], "98876e930fa2c937b7dea7456f6e4d6b")
+        self.assertEqual(later["event_id"], first["event_id"])
+        self.assertEqual(first["task"]["completed_steps"], 1)
+        self.assertEqual(set(first), {
+            "schema_version", "event_id", "event_type", "created_at",
+            "expires_at", "task", "source"
+        })
+
     def test_rejects_naive_clock(self):
         with self.assertRaisesRegex(HandoffError, "timestamp_must_be_timezone_aware"):
             build_handoff_event(self.task(), now=dt.datetime(2026, 12, 24, 12))
