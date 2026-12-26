@@ -71,8 +71,10 @@ try {
   $Target.Composer.SetFocus()
   Start-Sleep -Milliseconds 400
   $Focused = [System.Windows.Automation.AutomationElement]::FocusedElement
-  if ($Focused.Current.ProcessId -ne $Target.ProcessId) {
-    throw 'COMPOSER_FOCUS_NOT_CONFIRMED; no message was sent.'
+  if ($Focused.Current.ProcessId -ne $Target.ProcessId -or
+      $Focused.Current.ControlType -ne [System.Windows.Automation.ControlType]::Edit -or
+      $Focused.Current.Name -notmatch '(?i)message|ask anything|send a message|pitajte\\s+chatgpt|razgovor') {
+    throw 'COMPOSER_FOCUS_NOT_CONFIRMED; focused control is not the expected ChatGPT composer; no message was sent.'
   }
   if ($VerifyOnly) {
     Write-Output 'EVA_EXISTING_CHATGPT_WINDOW_READY'
