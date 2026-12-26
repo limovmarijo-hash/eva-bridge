@@ -8,10 +8,10 @@ $PSNativeCommandUseErrorActionPreference = $false
 $Base = Join-Path $env:LOCALAPPDATA "EVA\LocalBridge-Staging"
 $ConfigPath = Join-Path $Base "bridge-config.json"
 $TaskName = "EVA Local Bridge (Staging)"
-$SourceCommit = "a7a1221904a70e01e44950e9444c2973b4ec01fd"
+$SourceCommit = "8e11008986d03cede01dfa979938a4f74cd5d8e8"
 $Files = @(
     @{ Name = "eva_local_bridge.py"; BlobSha = "2b5357c4f4986ef2dc4f25f76715c18a0b042ea8" },
-    @{ Name = "bridge_capabilities.py"; BlobSha = "04946f04221c6260ee0e3db8281e10d1b4dd6ee4" }
+    @{ Name = "bridge_capabilities.py"; BlobSha = "2c0ab32aaadfafa439094fd89306a04ac2144694" }
 )
 
 if (-not (Test-Path -LiteralPath $ConfigPath -PathType Leaf)) {
