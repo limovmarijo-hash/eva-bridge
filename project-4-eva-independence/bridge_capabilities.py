@@ -403,6 +403,15 @@ def _send_virtual_key(user32: Any, key: str, keys: dict[str, int], ctypes_module
         raise CapabilityError(f"desktop_key_input_incomplete:{key}:{sent}/{expected}")
     return sent
 
+
+def _send_text_then_enter(
+    user32: Any, value: str, keys: dict[str, int], ctypes_module: Any,
+) -> tuple[int, int]:
+    """Queue all Unicode text first, then Enter, without a relay/model round trip."""
+    text_units = _send_unicode_text(user32, value, ctypes_module)
+    enter_events = _send_virtual_key(user32, "ENTER", keys, ctypes_module)
+    return text_units, enter_events
+
 def desktop_action(
     parameters: dict[str, Any], *, auto_approve: bool = False,
 ) -> dict[str, Any]:
@@ -414,6 +423,7 @@ def desktop_action(
         "click": {"action", "x", "y"},
         "press_key": {"action", "key"},
         "type_text": {"action", "text"},
+        "type_text_and_enter": {"action", "text"},
     }
     if action not in allowed or set(parameters) != allowed[action]:
         raise CapabilityError("desktop_action_not_allowed")
@@ -434,7 +444,7 @@ def desktop_action(
             raise CapabilityError("invalid_desktop_coordinates")
     elif action == "press_key" and parameters["key"] not in keys:
         raise CapabilityError("desktop_key_not_allowed")
-    elif action == "type_text":
+    elif action in {"type_text", "type_text_and_enter"}:
         value = parameters["text"]
         if not isinstance(value, str) or len(value) > 1000:
             raise CapabilityError("invalid_desktop_text")
@@ -470,15 +480,20 @@ def desktop_action(
                 f"desktop_target_focus_not_restored:target={hwnd}:foreground={foreground_after_action}"
             )
         input_events_sent = _send_virtual_key(user32, key, keys, ctypes)
-    elif action == "type_text":
-        # Verify focus after the approval dialog closes. Never inject text into
-        # an unexpected foreground window.
+    elif action in {"type_text", "type_text_and_enter"}:
+        # Verify focus once, then queue text; combined mode queues Enter next
+        # in the same Bridge invocation, without a relay/model round trip.
         if not hwnd or not user32.SetForegroundWindow(hwnd):
             raise CapabilityError("desktop_target_focus_failed")
         time.sleep(0.12)
         if user32.GetForegroundWindow() != hwnd:
             raise CapabilityError("desktop_target_focus_not_restored")
-        _send_unicode_text(user32, value, ctypes)
+        if action == "type_text_and_enter":
+            text_units, input_events_sent = _send_text_then_enter(
+                user32, value, keys, ctypes
+            )
+        else:
+            text_units = _send_unicode_text(user32, value, ctypes)
     if action != "press_key":
         foreground_after_action = user32.GetForegroundWindow()
     return {
@@ -489,6 +504,8 @@ def desktop_action(
         "foreground_after_action": int(foreground_after_action) if foreground_after_action else None,
         "focus_restore_return": focus_restore_return,
         "input_events_sent": input_events_sent,
+        "text_units_sent": text_units if action in {"type_text", "type_text_and_enter"} else None,
+        "enter_sent_after_text": action == "type_text_and_enter" and input_events_sent == 2,
         "completed": True,
     }
 
