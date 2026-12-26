@@ -3,7 +3,8 @@ param(
   [Parameter(Mandatory=$true)][string]$PromptFile,
   [Parameter(Mandatory=$true)][string]$ResponseFile,
   [Parameter(Mandatory=$true)][string]$CorrelationId,
-  [ValidateRange(30,900)][int]$WaitTimeoutSeconds = 600
+  [ValidateRange(30,900)][int]$WaitTimeoutSeconds = 600,
+  [switch]$VerifyOnly
 )
 $ErrorActionPreference = 'Stop'
 if (-not (Test-Path -LiteralPath $PromptFile)) { throw 'Handoff prompt file is missing.' }
@@ -107,6 +108,14 @@ if (-not $Composer) {
 }
 $Composer.SetFocus()
 Start-Sleep -Milliseconds 500
+if ($VerifyOnly) {
+  $FocusedComposer = [System.Windows.Automation.AutomationElement]::FocusedElement
+  if ($FocusedComposer.Current.ProcessId -ne $Stable.ProcessId) {
+    throw 'The ChatGPT composer did not receive keyboard focus; verification-only run stopped.'
+  }
+  Write-Output 'EVA_GPT_HANDOFF_READY'
+  exit 0
+}
 $Shell = New-Object -ComObject WScript.Shell
 $Shell.SendKeys('^v')
 Start-Sleep -Milliseconds 900
