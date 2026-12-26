@@ -1,0 +1,75 @@
+# Project 4 — EVA Independence
+
+Mission: build Slobodna EVA as a portable AI system that can run independently of ChatGPT/GPT. EVA is to own its identity, operating rules, project registry, durable memory/knowledge, planning, permissioned tool use, execution supervision, audit, recovery, and replaceable model backends. Long-term goals include migration between hosts, distributed compute, and safe physical embodiment.
+
+Separate from Project 1 (self-development/continuity), Project 2 (crypto PAPER), and Project 3 (Cloudflare activation). Project 4 may import their available records as contextual knowledge without merging their code, permissions, or active workflows.
+
+## Transfer boundary
+
+Portable: EVA application code, identity/configuration, project knowledge, memory database, task/event history, tool adapters, and audit records. ChatGPT's proprietary model weights/internal runtime and this ChatGPT session as a running process are not transferable.
+
+GitHub stores source and version history; it is not a continuously running AI server. An independently controlled computer/server and model runtime are required.
+
+## Core
+
+The standard-library Python implementation includes:
+- SQLite memory and per-session conversation history.
+- Replaceable Ollama and OpenAI-compatible inference adapters.
+- SHA-256 memory/message event ledger; integrity verification across event history and stored rows.
+- Consistent-snapshot JSON export, strict import preflight, transactional import, and rollback.
+- Model-proposed task plans, exact allowlisted tools/arguments, permission-gated execution, and a separate durable task journal with restart/resume.
+- Free-first, privacy-aware provider selection in `provider_router.py`, connected through `routed_model.py` to the planner's existing `.chat(messages)` interface. It filters by verified cost, capability, availability, locality, and explicit external-data approval; tries eligible fallbacks after provider failures; and supports explicit per-request routing policy.
+- `build_routed_model_client` constructs existing `eva_core.ModelClient` adapters only from explicitly supplied endpoint configuration. It does not discover endpoints, load models, or store credentials.
+- `research.py` provides a constrained research engine with secret-bearing query rejection, bounded result/content sizes, source timestamps, SHA-256 content hashes, duplicate-publisher filtering, and an explicit insufficient-evidence status. `create_free_public_research_engine()` wires the built-in DuckDuckGo HTML search adapter to `safe_web.py`, which uses HTTPS only, checks all DNS answers are public, connects to the checked IP, preserves TLS hostname verification, rejects redirects, and accepts only HTML/plain text. Its `research.search` tool requires supervisor approval before any search/fetch operation. Retrieved content is untrusted; publisher-domain diversity is only a heuristic, not proof of independent corroboration.
+- `assess_claim` accepts a separately supplied reviewer, then rejects fabricated source IDs and supported/refuted verdicts that lack the configured number of distinct publisher domains. Its verdicts are explicitly provisional; source-domain diversity does not establish truth or editorial independence.
+- `claim_evidence.py` independently classifies each retrieved source as supporting, contradicting, neutral, or insufficient for a claim. Directional classifications require exact quotations from that source. It identifies opposing evidence and visible shared dependencies (author, publisher, funder, upstream primary source, and domain); different domains are never treated as proof of independence. `assess_research_report()` combines this with per-source quality reviews while keeping quality and evidential direction separate.
+- `autonomous_loop.py` adds bounded task chaining. After a task completes, `ModelObjectiveBacklog` asks the configured EVA model to select the next useful task from the mission and completed-task history; the normal planner then creates a fresh allowlisted plan. Completed-task metadata is persisted in the separate task journal and restored after restart. The loop stops on approval requirements, errors, repeated objectives, an empty backlog, or a configurable per-cycle limit. It never grants approval itself. `run_autonomous_mission()` is the reusable entrypoint.
+- `autonomous_cli.py` is the local Lenovo runner. It uses the known local Ollama model `qwen2.5:0.5b`, verifies the model is present without loading it during preflight, restricts inference to loopback, and creates separate Project 4 memory/task databases (`~/.eva/project4-memory.sqlite3` and `~/.eva/project4-tasks.sqlite3`) without touching the legacy EVA database. External research and memory writes remain approval-gated. A pending step can be approved individually with `--approve-task-id`, `--approve-step` (zero-based), and `--approval-reason`; the runner resumes that task and then continues selecting the next one. If a cycle pauses, inspect the reported task/step, then rerun the same mission with `--approve-task-id TASK_ID --approve-step STEP_INDEX --approval-reason "..."` to approve only that one pending step, resume it, and continue the automatic cycle.
+- `source_quality.py` adds claim-specific source reviews across authority, directness, methodology, currency, relevance, transparency, and balance. Each non-null rating must include an exact quotation found in the retrieved source; unknown dimensions reduce coverage and can force an `insufficient_data` result. Scores are weighted, explainable evidence appraisals—not probabilities that a claim is true. The current weights and score bands are transparent initial heuristics, not empirically calibrated thresholds; they require evaluation against the Croatian benchmark and expert-labelled examples before being treated as validated. `review_research_report()` applies the rubric to every retrieved source for a claim; `make_model_source_reviewer()` adapts any configured EVA `.chat(messages)` client, including `RoutedModelClient`. Provider cost, locality, and external-data approval remain enforced by the existing router.
+
+No arbitrary model-generated shell/Python execution or self-modifying code is implemented. The local autonomous runner is a bounded foreground CLI, not an always-running Windows service; the command must be explicitly started and remain active during its cycle.
+
+
+Run a bounded local autonomous cycle on the Lenovo (default model: `qwen2.5:0.5b`, local Ollama at `127.0.0.1:11434`):
+
+```powershell
+python autonomous_cli.py --mission "Continue developing Slobodna EVA: improve evidence quality, reliability, and safe autonomy." --max-tasks 10
+```
+
+The runner continues automatically after each completed task. It stops when the model declares the mission complete, the cycle limit is reached, or a task fails. At an external/write approval gate it saves the task and reports the exact pending step. After inspecting it, the user can approve that single step with the flags above; the CLI resumes the task and starts selecting the next one. It does not run as a background service; the command must remain active during the cycle.
+
+## Croatian model benchmark
+
+A fixed Croatian evaluation set and one-shot runner are included:
+- `benchmarks/croatian_eval.json` contains prompts and manual rubrics.
+- `benchmark_model.py` records raw outputs, latency, host/runtime metadata, model/provider, and prompt-set SHA-256.
+- It does not assign an automatic quality score; outputs must be manually scored.
+
+The benchmark has not yet produced a model quality result. The user's local run correctly skipped it because the existing model was not already loaded or free RAM was below the conservative threshold. No model was installed or loaded for that run.
+
+## Safety and cost policy
+
+- Free-only by default. Paid and unknown-cost providers are excluded.
+- Local inference is preferred.
+- External inference is disabled unless explicitly allowed for the request; non-public data additionally requires explicit data-sharing approval.
+- Routing never makes a paid call. The routed adapter sends a prompt only to a selected, explicitly configured provider when its `.chat()` method is invoked; external use remains opt-in and private-data sharing requires separate approval.
+- Mutating, external, and system tools require explicit approval.
+- Keep secrets, private memory, and production databases out of the public repository.
+
+## Current verified state
+
+- Local Python 3.14.10: 20/20 core tests passed after safe synchronization.
+- Local Python 3.14.10: 38/38 combined core, planner, task journal, and benchmark tests passed in isolated staging.
+- GitHub CI previously passed the same 38-test agent milestone across Python 3.10–3.13.
+- Latest full-code GitHub Actions run `51635971777`, commit `36596b2084b980602eb66659f30e45f0f0f4286f`: **110/110 tests passed on Python 3.10, 3.11, 3.12, 3.13, and 3.14**; `python -m py_compile *.py` also passed on all five versions. Tests cover claim/evidence conflicts, exact evidence quotes for dependency metadata, combined source-quality assessment, bounded task chaining, local Ollama preflight, loopback-only routing, and durable task-history recovery. CI uses test doubles; it did not invoke the real local Qwen model or perform live public research. The latest files have not yet been freshly tested on the user's Windows installation.
+- Existing local SQLite database, Ollama installation, model files, and Windows activation automation were not changed.
+- Isolated branch: `eva/project-4-independent-core-2026-12-23`; draft PR #1 remains unmerged. `main` is unchanged.
+
+## Next milestones
+
+1. Synchronize the verified Project 4 branch to the Lenovo, run the 110-test suite locally, and perform a controlled first autonomous cycle using the local Qwen model.
+2. Run a controlled public research query after explicitly approving the research tool; evaluate the initial quality rubric against Croatian expert-labelled examples.
+3. Benchmark the already-installed local model only when it is already loaded and memory headroom is adequate.
+4. Add signed checkpoints and encrypted, versioned backups.
+5. Prove cold-start recovery and migration to a clean second host.
+6. Add service supervision and optional multi-host execution.
