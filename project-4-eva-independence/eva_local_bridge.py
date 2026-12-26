@@ -416,7 +416,7 @@ class Relay:
         names = set(listing.splitlines())
         response_paths = sorted(
             name for name in names
-            if re.fullmatch(r"activations/[a-f0-9]{32}\\.json", name)
+            if re.fullmatch(r"activations/[a-f0-9]{32}\.json", name)
         )
         imported = 0
         for relative in response_paths:
@@ -476,9 +476,9 @@ class Relay:
                 inbox.mkdir(parents=True, exist_ok=True)
                 fd, temporary_name = tempfile.mkstemp(prefix=".gpt-response-", suffix=".tmp", dir=inbox)
                 try:
-                    with os.fdopen(fd, "w", encoding="utf-8", newline="\\n") as handle:
+                    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
                         json.dump(receipt, handle, ensure_ascii=False, sort_keys=True, indent=2)
-                        handle.write("\\n")
+                        handle.write("\n")
                         handle.flush()
                         os.fsync(handle.fileno())
                     if target.exists():
