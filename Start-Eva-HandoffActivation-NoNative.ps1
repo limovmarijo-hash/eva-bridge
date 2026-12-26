@@ -193,13 +193,7 @@ $TemporaryResponse = "$ResponseFile.tmp"
 if (Test-Path -LiteralPath $ResponseFile) { Remove-Item -LiteralPath $ResponseFile -Force }
 Move-Item -LiteralPath $TemporaryResponse -Destination $ResponseFile
 
-# Managed-window cleanup is opt-in and must never invalidate a captured response.
-try {
-  # Previous-window closure is intentionally deferred until the UIA-only
-  # window identification and response-capture path has passed end-to-end tests.
-  # No existing Chrome window is closed by this staging launcher.
-}
-} catch {
-  Write-Warning 'Managed-window lifecycle failed after response capture; preserving successful handoff.'
-}
+# Previous-window closure is intentionally deferred until the UIA-only
+# window identification and response-capture path has passed end-to-end tests.
+# No existing Chrome window is closed by this staging launcher.
 Write-Output 'EVA_GPT_HANDOFF_RESPONSE_RECEIVED'
