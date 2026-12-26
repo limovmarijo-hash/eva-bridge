@@ -414,12 +414,18 @@ def _send_virtual_key(user32: Any, key: str, keys: dict[str, int], ctypes_module
 
 def _send_text_then_enter(
     user32: Any, value: str, keys: dict[str, int], ctypes_module: Any,
+    expected_hwnd: int,
 ) -> tuple[int, int]:
-    """Queue all Unicode text first, then Enter, without a relay/model round trip."""
+    """Send text and Enter only while the originally active window remains foreground."""
+    if user32.GetForegroundWindow() != expected_hwnd:
+        raise CapabilityError("desktop_target_focus_changed_before_text")
     text_units = _send_unicode_text(user32, value, ctypes_module)
-    # Let the target application's UI thread process the Unicode characters
-    # before it receives Enter. This remains one synchronous Bridge action.
+    # Let the target application's UI thread process the Unicode characters.
     time.sleep(0.30)
+    # SendInput targets the foreground queue, not an HWND. Never let Enter
+    # escape into a different window if focus changed while text was processed.
+    if user32.GetForegroundWindow() != expected_hwnd:
+        raise CapabilityError("desktop_target_focus_lost_before_enter")
     enter_events = _send_virtual_key(user32, "ENTER", keys, ctypes_module)
     return text_units, enter_events
 
@@ -442,11 +448,11 @@ def desktop_action(
         raise CapabilityError("desktop_control_windows_only")
     import ctypes
     user32 = ctypes.windll.user32
-    hwnd = user32.GetForegroundWindow()
-    title_buffer = ctypes.create_unicode_buffer(512)
-    user32.GetWindowTextW(hwnd, title_buffer, len(title_buffer))
     if action == "inspect_active_window":
-        return {"active_window": title_buffer.value}
+        hwnd = user32.GetForegroundWindow()
+        title_buffer = ctypes.create_unicode_buffer(512)
+        user32.GetWindowTextW(hwnd, title_buffer, len(title_buffer))
+        return {"active_window": title_buffer.value, "active_hwnd": int(hwnd) if hwnd else None}
     keys = {"ENTER": 0x0D, "ESC": 0x1B, "TAB": 0x09, "SPACE": 0x20, "BACKSPACE": 0x08, "DELETE": 0x2E, "CTRL+L": 0x4C}
     if action == "click":
         x, y = parameters["x"], parameters["y"]
@@ -468,12 +474,15 @@ def desktop_action(
         "Upravljanje Windows radnom površinom", details
     ):
         raise CapabilityError("local_approval_denied_or_unavailable")
-    foreground_before_action = user32.GetForegroundWindow()
+    # Resolve the target only after any approval UI has closed. The selected
+    # target is the window that is actually foreground at execution time.
+    hwnd = user32.GetForegroundWindow()
+    title_buffer = ctypes.create_unicode_buffer(512)
+    user32.GetWindowTextW(hwnd, title_buffer, len(title_buffer))
+    foreground_before_action = hwnd
     foreground_after_action = foreground_before_action
     focus_restore_return = None
     input_events_sent = None
-    if hwnd and action != "press_key":
-        user32.SetForegroundWindow(hwnd)
     if action == "click":
         if not user32.SetCursorPos(x, y):
             raise CapabilityError("desktop_click_failed")
@@ -483,25 +492,19 @@ def desktop_action(
         key = parameters["key"]
         if not hwnd or not user32.IsWindow(hwnd):
             raise CapabilityError("desktop_target_window_invalid")
-        focus_restore_return = bool(user32.SetForegroundWindow(hwnd))
-        time.sleep(0.16)
-        foreground_after_action = user32.GetForegroundWindow()
-        if foreground_after_action != hwnd:
-            raise CapabilityError(
-                f"desktop_target_focus_not_restored:target={hwnd}:foreground={foreground_after_action}"
-            )
+        if user32.GetForegroundWindow() != hwnd:
+            raise CapabilityError("desktop_target_focus_changed_before_key")
         input_events_sent = _send_virtual_key(user32, key, keys, ctypes)
     elif action in {"type_text", "type_text_and_enter"}:
-        # Verify focus once, then queue text; combined mode queues Enter next
-        # in the same Bridge invocation, without a relay/model round trip.
-        if not hwnd or not user32.SetForegroundWindow(hwnd):
-            raise CapabilityError("desktop_target_focus_failed")
-        time.sleep(0.12)
+        # Do not activate a stale HWND. SendInput is delivered to whichever
+        # window is foreground, so fail closed if the active target changed.
+        if not hwnd or not user32.IsWindow(hwnd):
+            raise CapabilityError("desktop_target_window_invalid")
         if user32.GetForegroundWindow() != hwnd:
-            raise CapabilityError("desktop_target_focus_not_restored")
+            raise CapabilityError("desktop_target_focus_changed_before_text")
         if action == "type_text_and_enter":
             text_units, input_events_sent = _send_text_then_enter(
-                user32, value, keys, ctypes
+                user32, value, keys, ctypes, hwnd
             )
         else:
             text_units = _send_unicode_text(user32, value, ctypes)
