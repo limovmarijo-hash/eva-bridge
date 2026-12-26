@@ -189,6 +189,51 @@ class UnicodeInputTests(unittest.TestCase):
         expected_windows_input_size = 40 if ctypes.sizeof(ctypes.c_void_p) == 8 else 28
         self.assertEqual([call[1] for call in fake.calls], [expected_windows_input_size] * 4)
 
+    def test_virtual_key_uses_checked_sendinput_pair(self):
+        import ctypes
+        from bridge_capabilities import _send_virtual_key
+
+        class FakeSendInput:
+            def __init__(self):
+                self.calls = []
+
+            def __call__(self, count, array, size):
+                self.calls.append((count, size, [array[i].union.ki.dwFlags for i in range(count)]))
+                return count
+
+        class FakeUser32:
+            pass
+
+        fake = FakeSendInput()
+        user32 = FakeUser32()
+        user32.SendInput = fake
+        sent = _send_virtual_key(user32, "ENTER", {"ENTER": 0x0D}, ctypes)
+        self.assertEqual(sent, 2)
+        self.assertEqual(fake.calls[0][0], 2)
+        self.assertEqual(fake.calls[0][2], [0, 0x0002])
+        expected_size = 40 if ctypes.sizeof(ctypes.c_void_p) == 8 else 28
+        self.assertEqual(fake.calls[0][1], expected_size)
+
+    def test_virtual_key_rejects_partial_sendinput(self):
+        import ctypes
+        from bridge_capabilities import _send_virtual_key
+
+        class FakeSendInput:
+            def __init__(self):
+                self.calls = 0
+
+            def __call__(self, count, array, size):
+                self.calls += 1
+                return 0
+
+        class FakeUser32:
+            pass
+
+        user32 = FakeUser32()
+        user32.SendInput = FakeSendInput()
+        with self.assertRaisesRegex(CapabilityError, "desktop_key_input_incomplete:ENTER:0/2"):
+            _send_virtual_key(user32, "ENTER", {"ENTER": 0x0D}, ctypes)
+
     def test_unicode_input_reports_first_failed_code_unit(self):
         import ctypes
 
