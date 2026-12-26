@@ -198,7 +198,12 @@ class UnicodeInputTests(unittest.TestCase):
                 self.calls = []
 
             def __call__(self, count, array, size):
-                self.calls.append((count, size, [array[i].union.ki.dwFlags for i in range(count)]))
+                self.calls.append((
+                    count, size,
+                    [array[i].union.ki.dwFlags for i in range(count)],
+                    [array[i].union.ki.wScan for i in range(count)],
+                    [array[i].union.ki.wVk for i in range(count)],
+                ))
                 return count
 
         class FakeUser32:
@@ -210,7 +215,18 @@ class UnicodeInputTests(unittest.TestCase):
         sent = _send_virtual_key(user32, "ENTER", {"ENTER": 0x0D}, ctypes)
         self.assertEqual(sent, 2)
         self.assertEqual(fake.calls[0][0], 2)
-        self.assertEqual(fake.calls[0][2], [0, 0x0002])
+        self.assertEqual(
+            [fake.calls[0][2][i] for i in range(2)],
+            [0x0008, 0x0008 | 0x0002],
+        )
+        self.assertEqual(
+            [fake.calls[0][3][i] for i in range(2)],
+            [0x1C, 0x1C],
+        )
+        self.assertEqual(
+            [fake.calls[0][4][i] for i in range(2)],
+            [0, 0],
+        )
         expected_size = 40 if ctypes.sizeof(ctypes.c_void_p) == 8 else 28
         self.assertEqual(fake.calls[0][1], expected_size)
 
