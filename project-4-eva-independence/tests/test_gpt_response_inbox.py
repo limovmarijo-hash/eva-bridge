@@ -24,13 +24,16 @@ class GPTResponseInboxTests(unittest.TestCase):
             "response_text": response,
         }
 
+    def write_receipt(self, inbox, event_id, receipt):
+        (inbox / f"{event_id}.json").write_text(
+            json.dumps(receipt), encoding="utf-8"
+        )
+
     def test_loads_verified_response_and_acknowledges_without_deleting(self):
         with tempfile.TemporaryDirectory() as temp:
             inbox = Path(temp)
             event_id = "c" * 32
-            (inbox / f"{event_id}.json").write_text(
-                json.dumps(self.make_receipt(event_id)), encoding="utf-8"
-            )
+            self.write_receipt(inbox, event_id, self.make_receipt(event_id))
             responses, paths = load_pending_responses(inbox)
             self.assertEqual(len(responses), 1)
             self.assertEqual(responses[0]["event_id"], event_id)
@@ -45,7 +48,25 @@ class GPTResponseInboxTests(unittest.TestCase):
             event_id = "d" * 32
             receipt = self.make_receipt(event_id)
             receipt["response_sha256"] = "0" * 64
-            (inbox / f"{event_id}.json").write_text(json.dumps(receipt), encoding="utf-8")
+            self.write_receipt(inbox, event_id, receipt)
+            self.assertEqual(load_pending_responses(inbox), ([], []))
+
+    def test_rejects_missing_or_malformed_correlation_id(self):
+        with tempfile.TemporaryDirectory() as temp:
+            inbox = Path(temp)
+            event_id = "e" * 32
+            receipt = self.make_receipt(event_id)
+            receipt["correlation_id"] = "not-a-uuid"
+            self.write_receipt(inbox, event_id, receipt)
+            self.assertEqual(load_pending_responses(inbox), ([], []))
+
+    def test_rejects_naive_response_timestamp(self):
+        with tempfile.TemporaryDirectory() as temp:
+            inbox = Path(temp)
+            event_id = "f" * 32
+            receipt = self.make_receipt(event_id)
+            receipt["response_received_at"] = "2026-12-25T12:00:00"
+            self.write_receipt(inbox, event_id, receipt)
             self.assertEqual(load_pending_responses(inbox), ([], []))
 
 
