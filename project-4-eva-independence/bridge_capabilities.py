@@ -339,6 +339,70 @@ def _send_unicode_text(user32: Any, value: str, ctypes_module: Any) -> int:
     return sent_units
 
 
+
+def _send_virtual_key(user32: Any, key: str, keys: dict[str, int], ctypes_module: Any) -> int:
+    """Send a virtual key with SendInput and verify every key event was accepted."""
+    class MOUSEINPUT(ctypes_module.Structure):
+        _fields_ = [
+            ("dx", ctypes_module.c_int32), ("dy", ctypes_module.c_int32),
+            ("mouseData", ctypes_module.c_uint32), ("dwFlags", ctypes_module.c_uint32),
+            ("time", ctypes_module.c_uint32), ("dwExtraInfo", ctypes_module.c_size_t),
+        ]
+
+    class KEYBDINPUT(ctypes_module.Structure):
+        _fields_ = [
+            ("wVk", ctypes_module.c_uint16), ("wScan", ctypes_module.c_uint16),
+            ("dwFlags", ctypes_module.c_uint32), ("time", ctypes_module.c_uint32),
+            ("dwExtraInfo", ctypes_module.c_size_t),
+        ]
+
+    class HARDWAREINPUT(ctypes_module.Structure):
+        _fields_ = [
+            ("uMsg", ctypes_module.c_uint32), ("wParamL", ctypes_module.c_uint16),
+            ("wParamH", ctypes_module.c_uint16),
+        ]
+
+    class INPUTUNION(ctypes_module.Union):
+        _fields_ = [("mi", MOUSEINPUT), ("ki", KEYBDINPUT), ("hi", HARDWAREINPUT)]
+
+    class INPUT(ctypes_module.Structure):
+        _fields_ = [("type", ctypes_module.c_uint32), ("union", INPUTUNION)]
+
+    KEYEVENTF_KEYUP = 0x0002
+    vk = keys[key]
+
+    def event(code: int, flags: int = 0) -> INPUT:
+        item = INPUT()
+        item.type = 1  # INPUT_KEYBOARD
+        item.union.ki = KEYBDINPUT(code, 0, flags, 0, 0)
+        return item
+
+    if key == "CTRL+L":
+        events = (INPUT * 4)(
+            event(0x11), event(vk), event(vk, KEYEVENTF_KEYUP),
+            event(0x11, KEYEVENTF_KEYUP),
+        )
+    else:
+        events = (INPUT * 2)(event(vk), event(vk, KEYEVENTF_KEYUP))
+
+    send_input = user32.SendInput
+    send_input.argtypes = [ctypes_module.c_uint, ctypes_module.POINTER(INPUT), ctypes_module.c_int]
+    send_input.restype = ctypes_module.c_uint
+    expected = len(events)
+    sent = send_input(expected, events, ctypes_module.sizeof(INPUT))
+    if sent != expected:
+        # Best-effort release avoids leaving modifiers/keys logically held.
+        releases = []
+        if key == "CTRL+L":
+            releases = [event(0x4C, KEYEVENTF_KEYUP), event(0x11, KEYEVENTF_KEYUP)]
+        elif sent == 1:
+            releases = [event(vk, KEYEVENTF_KEYUP)]
+        if releases:
+            cleanup = (INPUT * len(releases))(*releases)
+            send_input(len(releases), cleanup, ctypes_module.sizeof(INPUT))
+        raise CapabilityError(f"desktop_key_input_incomplete:{key}:{sent}/{expected}")
+    return sent
+
 def desktop_action(
     parameters: dict[str, Any], *, auto_approve: bool = False,
 ) -> dict[str, Any]:
@@ -383,7 +447,11 @@ def desktop_action(
         "Upravljanje Windows radnom površinom", details
     ):
         raise CapabilityError("local_approval_denied_or_unavailable")
-    if hwnd:
+    foreground_before_action = user32.GetForegroundWindow()
+    foreground_after_action = foreground_before_action
+    focus_restore_return = None
+    input_events_sent = None
+    if hwnd and action != "press_key":
         user32.SetForegroundWindow(hwnd)
     if action == "click":
         if not user32.SetCursorPos(x, y):
@@ -392,13 +460,16 @@ def desktop_action(
         user32.mouse_event(0x0004, 0, 0, 0, 0)
     elif action == "press_key":
         key = parameters["key"]
-        vk = keys[key]
-        if key == "CTRL+L":
-            user32.keybd_event(0x11, 0, 0, 0)
-        user32.keybd_event(vk, 0, 0, 0)
-        user32.keybd_event(vk, 0, 0x0002, 0)
-        if key == "CTRL+L":
-            user32.keybd_event(0x11, 0, 0x0002, 0)
+        if not hwnd or not user32.IsWindow(hwnd):
+            raise CapabilityError("desktop_target_window_invalid")
+        focus_restore_return = bool(user32.SetForegroundWindow(hwnd))
+        time.sleep(0.16)
+        foreground_after_action = user32.GetForegroundWindow()
+        if foreground_after_action != hwnd:
+            raise CapabilityError(
+                f"desktop_target_focus_not_restored:target={hwnd}:foreground={foreground_after_action}"
+            )
+        input_events_sent = _send_virtual_key(user32, key, keys, ctypes)
     elif action == "type_text":
         # Verify focus after the approval dialog closes. Never inject text into
         # an unexpected foreground window.
@@ -408,7 +479,18 @@ def desktop_action(
         if user32.GetForegroundWindow() != hwnd:
             raise CapabilityError("desktop_target_focus_not_restored")
         _send_unicode_text(user32, value, ctypes)
-    return {"action": action, "active_window_before_action": title_buffer.value, "completed": True}
+    if action != "press_key":
+        foreground_after_action = user32.GetForegroundWindow()
+    return {
+        "action": action,
+        "active_window_before_action": title_buffer.value,
+        "target_hwnd": int(hwnd) if hwnd else None,
+        "foreground_before_action": int(foreground_before_action) if foreground_before_action else None,
+        "foreground_after_action": int(foreground_after_action) if foreground_after_action else None,
+        "focus_restore_return": focus_restore_return,
+        "input_events_sent": input_events_sent,
+        "completed": True,
+    }
 
 
 def run_capability(
