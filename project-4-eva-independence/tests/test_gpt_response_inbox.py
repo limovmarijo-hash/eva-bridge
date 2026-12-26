@@ -47,6 +47,51 @@ class GPTResponseInboxTests(unittest.TestCase):
             receipt["response_sha256"] = "0" * 64
             (inbox / f"{event_id}.json").write_text(json.dumps(receipt), encoding="utf-8")
             self.assertEqual(load_pending_responses(inbox), ([], []))
+    def _write_receipt(self, inbox, event_id, receipt):
+        (inbox / f"{event_id}.json").write_text(json.dumps(receipt), encoding="utf-8")
+
+    def test_rejects_boolean_schema_version(self):
+        with tempfile.TemporaryDirectory() as temp:
+            inbox = Path(temp)
+            event_id = "e" * 32
+            receipt = self.make_receipt(event_id)
+            receipt["schema_version"] = True
+            self._write_receipt(inbox, event_id, receipt)
+            self.assertEqual(load_pending_responses(inbox), ([], []))
+
+    def test_rejects_noncanonical_correlation_uuid(self):
+        with tempfile.TemporaryDirectory() as temp:
+            inbox = Path(temp)
+            event_id = "f" * 32
+            receipt = self.make_receipt(event_id)
+            receipt["correlation_id"] = receipt["correlation_id"].upper()
+            self._write_receipt(inbox, event_id, receipt)
+            self.assertEqual(load_pending_responses(inbox), ([], []))
+
+    def test_rejects_naive_or_reversed_timestamps(self):
+        with tempfile.TemporaryDirectory() as temp:
+            inbox = Path(temp)
+            event_id = "a" * 32
+            receipt = self.make_receipt(event_id)
+            receipt["recorded_at"] = "2026-12-25T08:40:00"
+            self._write_receipt(inbox, event_id, receipt)
+            self.assertEqual(load_pending_responses(inbox), ([], []))
+            receipt = self.make_receipt(event_id)
+            receipt["response_received_at"] = (
+                dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=1)
+            ).isoformat()
+            self._write_receipt(inbox, event_id, receipt)
+            self.assertEqual(load_pending_responses(inbox), ([], []))
+
+    def test_rejects_extra_receipt_fields(self):
+        with tempfile.TemporaryDirectory() as temp:
+            inbox = Path(temp)
+            event_id = "b" * 32
+            receipt = self.make_receipt(event_id)
+            receipt["unexpected"] = "not part of schema v1"
+            self._write_receipt(inbox, event_id, receipt)
+            self.assertEqual(load_pending_responses(inbox), ([], []))
+
 
 
 if __name__ == "__main__":

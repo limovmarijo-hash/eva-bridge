@@ -41,6 +41,8 @@ class ActivationConsumerTests(unittest.TestCase):
         self.assertIn("free-only", prompt)
         self.assertIn("EVA_GPT_RESPONSE_BEGIN:corr-123", prompt)
         self.assertIn("EVA_GPT_RESPONSE_END:corr-123", prompt)
+        self.assertIn("EVA_ROUNDTRIP_OK_" + self.event()["event_id"], prompt)
+        self.assertIn("EVA_GPT_PROMPT_SENTINEL:corr-123", prompt)
 
     def test_consumer_records_claim_before_activation_and_receipt_after(self):
         event = self.event()
@@ -71,16 +73,16 @@ class ActivationConsumerTests(unittest.TestCase):
                     "schema_version": 1,
                     "correlation_id": correlation,
                     "captured_at": dt.datetime.now(dt.timezone.utc).isoformat(),
-                    "response_text": "Verified test response",
+                    "response_text": "EVA_ROUNDTRIP_OK_" + event["event_id"] + "\nVerified test response",
                 }), encoding="utf-8")
                 return "EVA_GPT_HANDOFF_SUBMITTED\\nEVA_GPT_HANDOFF_RESPONSE_RECEIVED"
 
             with patch("gpt_activation_consumer._run", side_effect=fake_activation):
                 self.assertEqual(consumer.process_one(), "response_received")
             self.assertEqual(state["events"][event["event_id"]]["status"], "response_received")
-            self.assertEqual(state["events"][event["event_id"]]["response_text"], "Verified test response")
+            self.assertEqual(state["events"][event["event_id"]]["response_text"], "EVA_ROUNDTRIP_OK_" + event["event_id"] + "\nVerified test response")
             self.assertEqual(receipts[0]["status"], "response_received")
-            self.assertEqual(receipts[0]["response_text"], "Verified test response")
+            self.assertEqual(receipts[0]["response_text"], "EVA_ROUNDTRIP_OK_" + event["event_id"] + "\nVerified test response")
             self.assertTrue((root / "prompt.txt").exists())
 
 
@@ -162,6 +164,46 @@ class ActivationConsumerTests(unittest.TestCase):
             with patch("gpt_activation_consumer._run", side_effect=fake_activation):
                 self.assertEqual(consumer.process_one(), "submitted_attempted")
             self.assertFalse(state["events"][event["event_id"]].get("response_verified", False))
+            self.assertNotIn("response_text", state["events"][event["event_id"]])
+            self.assertEqual(receipts[0]["status"], "submitted_attempted")
+
+    def test_response_without_event_marker_is_not_marked_received(self):
+        event = self.event()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            relay.mkdir()
+            (relay / ".git").mkdir()
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+            )
+            state = {"schema_version": 1, "events": {}}
+            consumer._state = lambda: state
+            consumer._refresh = lambda: None
+            consumer._receipt_exists = lambda event_id: False
+            consumer._event_paths = lambda: [f"events/{event['event_id']}.json"]
+            consumer._read_event = lambda path: event
+            receipts = []
+            consumer._publish_receipt = receipts.append
+
+            def fake_activation(args, timeout=60):
+                response_path = Path(args[args.index("-ResponseFile") + 1])
+                correlation = args[args.index("-CorrelationId") + 1]
+                response_path.write_text(json.dumps({
+                    "schema_version": 1,
+                    "correlation_id": correlation,
+                    "captured_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+                    "response_text": "A response without the event-specific marker",
+                }), encoding="utf-8")
+                return "EVA_GPT_HANDOFF_SUBMITTED\nEVA_GPT_HANDOFF_RESPONSE_RECEIVED"
+
+            with patch("gpt_activation_consumer._run", side_effect=fake_activation):
+                self.assertEqual(consumer.process_one(), "submitted_attempted")
+            self.assertEqual(state["events"][event["event_id"]]["status"], "submitted_attempted")
+            self.assertFalse(state["events"][event["event_id"]]["response_verified"])
             self.assertNotIn("response_text", state["events"][event["event_id"]])
             self.assertEqual(receipts[0]["status"], "submitted_attempted")
 
@@ -266,6 +308,18 @@ class ActivationConsumerTests(unittest.TestCase):
             consumer._read_event = lambda path: event
             self.assertEqual(consumer.process_one(), "idle")
             self.assertEqual(state["events"][event["event_id"]]["status"], "expired")
+    def test_powershell_adapter_waits_for_assistant_marker_pair(self):
+        script = (
+            Path(__file__).resolve().parents[2] / "Start-Eva-HandoffActivation.ps1"
+        ).read_text(encoding="utf-8")
+        self.assertIn("function Get-CorrelatedAssistantResponse", script)
+        self.assertIn("$PromptSentinelAt = $PageText.IndexOf($PromptSentinel", script)
+        self.assertIn("$PromptBeginAt = $PageText.IndexOf(", script)
+        self.assertIn("$AssistantBeginAt = $PageText.IndexOf(", script)
+        self.assertIn("$AssistantBeginAt = $PageText.IndexOf(", script)
+        self.assertIn("$PromptBeginAt + $BeginMarker.Length", script)
+        self.assertNotIn("$PageText.LastIndexOf($BeginMarker", script)
+
 
 
 if __name__ == "__main__":

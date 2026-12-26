@@ -114,6 +114,7 @@ Write-Output 'EVA_GPT_HANDOFF_SUBMITTED'
 
 $BeginMarker = "EVA_GPT_RESPONSE_BEGIN:$CorrelationId"
 $EndMarker = "EVA_GPT_RESPONSE_END:$CorrelationId"
+$PromptSentinel = "EVA_GPT_PROMPT_SENTINEL:$CorrelationId"
 $Deadline = [DateTime]::UtcNow.AddSeconds($WaitTimeoutSeconds)
 $CapturedResponse = $null
 
@@ -147,17 +148,40 @@ function Get-ChatGPTDocumentText {
   return $Builder.ToString()
 }
 
+function Get-CorrelatedAssistantResponse {
+  param([string]$PageText)
+  # If UI Automation exposes the submitted prompt, skip its marker pair.
+  # If it does not, the first visible begin marker belongs to the assistant.
+  $PromptSentinelAt = $PageText.IndexOf($PromptSentinel, [StringComparison]::Ordinal)
+  if ($PromptSentinelAt -ge 0) {
+    $PromptBeginAt = $PageText.IndexOf(
+      $BeginMarker, $PromptSentinelAt + $PromptSentinel.Length, [StringComparison]::Ordinal
+    )
+    if ($PromptBeginAt -lt 0) { return $null }
+    $AssistantBeginAt = $PageText.IndexOf(
+      $BeginMarker, $PromptBeginAt + $BeginMarker.Length, [StringComparison]::Ordinal
+    )
+  } else {
+    $AssistantBeginAt = $PageText.IndexOf($BeginMarker, [StringComparison]::Ordinal)
+  }
+  if ($AssistantBeginAt -lt 0) { return $null }
+  $AssistantEndAt = $PageText.IndexOf(
+    $EndMarker, $AssistantBeginAt + $BeginMarker.Length, [StringComparison]::Ordinal
+  )
+  if ($AssistantEndAt -le $AssistantBeginAt) { return $null }
+  $Text = $PageText.Substring(
+    $AssistantBeginAt + $BeginMarker.Length,
+    $AssistantEndAt - ($AssistantBeginAt + $BeginMarker.Length)
+  ).Trim()
+  if ([String]::IsNullOrWhiteSpace($Text)) { return $null }
+  return $Text
+}
+
 while ([DateTime]::UtcNow -lt $Deadline) {
   Start-Sleep -Seconds 2
   $PageText = Get-ChatGPTDocumentText -Root $RootElement
-  $BeginAt = $PageText.LastIndexOf($BeginMarker, [StringComparison]::Ordinal)
-  if ($BeginAt -ge 0) {
-    $EndAt = $PageText.IndexOf($EndMarker, $BeginAt + $BeginMarker.Length, [StringComparison]::Ordinal)
-    if ($EndAt -gt $BeginAt) {
-      $CapturedResponse = $PageText.Substring($BeginAt + $BeginMarker.Length, $EndAt - ($BeginAt + $BeginMarker.Length)).Trim()
-      if (-not [String]::IsNullOrWhiteSpace($CapturedResponse)) { break }
-    }
-  }
+  $CapturedResponse = Get-CorrelatedAssistantResponse -PageText $PageText
+  if (-not [String]::IsNullOrWhiteSpace($CapturedResponse)) { break }
 }
 
 if ([String]::IsNullOrWhiteSpace($CapturedResponse)) {
@@ -167,13 +191,7 @@ if ([String]::IsNullOrWhiteSpace($CapturedResponse)) {
 
 Start-Sleep -Seconds 2
 $PageText = Get-ChatGPTDocumentText -Root $RootElement
-$BeginAt = $PageText.LastIndexOf($BeginMarker, [StringComparison]::Ordinal)
-$EndAt = if ($BeginAt -ge 0) { $PageText.IndexOf($EndMarker, $BeginAt + $BeginMarker.Length, [StringComparison]::Ordinal) } else { -1 }
-if ($BeginAt -lt 0 -or $EndAt -le $BeginAt) {
-  Write-Output 'EVA_GPT_HANDOFF_RESPONSE_PENDING'
-  exit 0
-}
-$CapturedResponse = $PageText.Substring($BeginAt + $BeginMarker.Length, $EndAt - ($BeginAt + $BeginMarker.Length)).Trim()
+$CapturedResponse = Get-CorrelatedAssistantResponse -PageText $PageText
 if ([String]::IsNullOrWhiteSpace($CapturedResponse) -or $CapturedResponse.Length -gt 30000) {
   Write-Output 'EVA_GPT_HANDOFF_RESPONSE_PENDING'
   exit 0
