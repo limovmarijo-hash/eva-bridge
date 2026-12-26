@@ -57,13 +57,6 @@ try {
         Copy-Item -LiteralPath (Join-Path $Download $File.Name) -Destination (Join-Path $Base $File.Name) -Force
     }
 
-    if ($Config.PSObject.Properties.Name -contains "auto_approve_powershell") {
-        $Config.auto_approve_powershell = $true
-    } else {
-        $Config | Add-Member -NotePropertyName auto_approve_powershell -NotePropertyValue $true
-    }
-    $Config | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ConfigPath -Encoding utf8
-
     & $Python -m py_compile (Join-Path $Base "eva_local_bridge.py") (Join-Path $Base "bridge_capabilities.py")
     if ($LASTEXITCODE -ne 0) { throw "Python compile provjera nije prošla." }
 
