@@ -267,6 +267,78 @@ def execute_powershell(parameters: dict[str, Any], *, auto_approve: bool = False
     }
 
 
+def _send_unicode_text(user32: Any, value: str, ctypes_module: Any) -> int:
+    """Send UTF-16 code units as individually checked Unicode key pairs.
+
+    A single large SendInput array can fail partially, leaving no useful
+    indication of which character reached the target. Small key-down/key-up
+    pairs make delivery failures local and prevent a held Unicode key.
+    """
+    # INPUT must contain the complete native union. Omitting MOUSEINPUT makes
+    # sizeof(INPUT) too small on both x86 and x64 Windows, so SendInput rejects
+    # the call even when the keyboard member itself is correctly populated.
+    class MOUSEINPUT(ctypes_module.Structure):
+        _fields_ = [
+            ("dx", ctypes_module.c_int32),
+            ("dy", ctypes_module.c_int32),
+            ("mouseData", ctypes_module.c_uint32),
+            ("dwFlags", ctypes_module.c_uint32),
+            ("time", ctypes_module.c_uint32),
+            ("dwExtraInfo", ctypes_module.c_size_t),
+        ]
+
+    class KEYBDINPUT(ctypes_module.Structure):
+        _fields_ = [
+            ("wVk", ctypes_module.c_uint16),
+            ("wScan", ctypes_module.c_uint16),
+            ("dwFlags", ctypes_module.c_uint32),
+            ("time", ctypes_module.c_uint32),
+            ("dwExtraInfo", ctypes_module.c_size_t),
+        ]
+
+    class HARDWAREINPUT(ctypes_module.Structure):
+        _fields_ = [
+            ("uMsg", ctypes_module.c_uint32),
+            ("wParamL", ctypes_module.c_uint16),
+            ("wParamH", ctypes_module.c_uint16),
+        ]
+
+    class INPUTUNION(ctypes_module.Union):
+        _fields_ = [
+            ("mi", MOUSEINPUT),
+            ("ki", KEYBDINPUT),
+            ("hi", HARDWAREINPUT),
+        ]
+
+    class INPUT(ctypes_module.Structure):
+        _fields_ = [("type", ctypes_module.c_uint32), ("union", INPUTUNION)]
+
+    send_input = user32.SendInput
+    send_input.argtypes = [ctypes_module.c_uint, ctypes_module.POINTER(INPUT), ctypes_module.c_int]
+    send_input.restype = ctypes_module.c_uint
+    encoded = value.encode("utf-16-le")
+    sent_units = 0
+    for offset in range(0, len(encoded), 2):
+        unit = int.from_bytes(encoded[offset:offset + 2], "little")
+        down = INPUT()
+        down.type = 1
+        down.union.ki = KEYBDINPUT(0, unit, 0x0004, 0, 0)
+        up = INPUT()
+        up.type = 1
+        up.union.ki = KEYBDINPUT(0, unit, 0x0006, 0, 0)
+        pair = (INPUT * 2)(down, up)
+        sent = send_input(2, pair, ctypes_module.sizeof(INPUT))
+        if sent == 1:
+            # Release the key if Windows accepted key-down but not key-up.
+            release = (INPUT * 1)(up)
+            send_input(1, release, ctypes_module.sizeof(INPUT))
+            raise CapabilityError(f"desktop_text_incomplete_keyup_at_unit_{sent_units}")
+        if sent != 2:
+            raise CapabilityError(f"desktop_text_incomplete_at_unit_{sent_units}")
+        sent_units += 1
+    return sent_units
+
+
 def desktop_action(parameters: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(parameters, dict) or not isinstance(parameters.get("action"), str):
         raise CapabilityError("invalid_desktop_schema")
@@ -322,27 +394,14 @@ def desktop_action(parameters: dict[str, Any]) -> dict[str, Any]:
         if key == "CTRL+L":
             user32.keybd_event(0x11, 0, 0x0002, 0)
     elif action == "type_text":
-        class KEYBDINPUT(ctypes.Structure):
-            _fields_ = [("wVk", ctypes.c_ushort), ("wScan", ctypes.c_ushort),
-                        ("dwFlags", ctypes.c_ulong), ("time", ctypes.c_ulong),
-                        ("dwExtraInfo", ctypes.c_size_t)]
-        class INPUTUNION(ctypes.Union):
-            _fields_ = [("ki", KEYBDINPUT)]
-        class INPUT(ctypes.Structure):
-            _fields_ = [("type", ctypes.c_ulong), ("union", INPUTUNION)]
-        inputs = []
-        for char in value:
-            code = ord(char)
-            for flags in (0x0004, 0x0004 | 0x0002):
-                item = INPUT()
-                item.type = 1
-                item.union.ki = KEYBDINPUT(0, code, flags, 0, 0)
-                inputs.append(item)
-        if inputs:
-            array = (INPUT * len(inputs))(*inputs)
-            sent = user32.SendInput(len(inputs), array, ctypes.sizeof(INPUT))
-            if sent != len(inputs):
-                raise CapabilityError("desktop_text_incomplete")
+        # Verify focus after the approval dialog closes. Never inject text into
+        # an unexpected foreground window.
+        if not hwnd or not user32.SetForegroundWindow(hwnd):
+            raise CapabilityError("desktop_target_focus_failed")
+        time.sleep(0.12)
+        if user32.GetForegroundWindow() != hwnd:
+            raise CapabilityError("desktop_target_focus_not_restored")
+        _send_unicode_text(user32, value, ctypes)
     return {"action": action, "active_window_before_action": title_buffer.value, "completed": True}
 
 
