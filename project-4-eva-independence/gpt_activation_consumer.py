@@ -146,7 +146,7 @@ class ActivationConsumer:
 
     def _read_event(self, path: str) -> dict[str, Any]:
         raw = _run(["git", "-C", str(self.relay_repo), "show", f"origin/results:{path}"])
-        event = validate_handoff_event(raw)
+        event = validate_handoff_event(raw, allow_expired=True)
         if path != f"events/{event['event_id']}.json":
             raise BridgeError("handoff_path_mismatch")
         return event
