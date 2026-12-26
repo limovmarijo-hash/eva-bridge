@@ -52,31 +52,36 @@ $Chrome = @(
   "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe"
 ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 if (-not $Chrome) { throw 'Google Chrome was not found; no handoff was sent.' }
-Start-Process -FilePath $Chrome -ArgumentList @('--new-window','--force-renderer-accessibility','https://chatgpt.com/')
+$EvaChromeProfile = Join-Path $env:LOCALAPPDATA 'EVA\ChromeAccessibilityTestProfile'
+$LaunchedChrome = Start-Process -FilePath $Chrome -ArgumentList @(
+  "--user-data-dir=$EvaChromeProfile",
+  '--no-first-run',
+  '--no-default-browser-check',
+  '--force-renderer-accessibility',
+  '--new-window',
+  'https://chatgpt.com/'
+) -PassThru
 $Target = $null
 for ($i=0; $i -lt 60 -and -not $Target; $i++) {
   Start-Sleep -Seconds 1
   $Target = @(Get-ChromeWindows) | Where-Object {
-    -not $Known.ContainsKey($_.Handle.ToInt64()) -and $_.Title -match 'ChatGPT'
+    -not $Known.ContainsKey($_.Handle.ToInt64()) -and $_.ProcessId -eq [uint32]$LaunchedChrome.Id
   } | Select-Object -First 1
 }
 if (-not $Target) { throw 'A new ChatGPT window was not confirmed; no handoff was sent.' }
 Start-Sleep -Seconds 5
 $Stable = @(Get-ChromeWindows) | Where-Object {
-  $_.Handle -eq $Target.Handle -and $_.Title -match 'ChatGPT'
+  $_.Handle -eq $Target.Handle -and $_.ProcessId -eq $Target.ProcessId
 } | Select-Object -First 1
 if (-not $Stable) { throw 'ChatGPT window did not remain identifiable; no handoff was sent.' }
-try {
-  $WindowPattern = $Stable.Element.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
-  if ($WindowPattern.Current.WindowVisualState -eq [System.Windows.Automation.WindowVisualState]::Minimized) {
-    $WindowPattern.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Normal)
-  }
-} catch { }
-$Stable.Element.SetFocus()
+$Shell = New-Object -ComObject WScript.Shell
+if (-not $Shell.AppActivate([int]$Stable.ProcessId)) {
+  throw 'The isolated EVA Chrome process could not be activated; no handoff was sent.'
+}
 Start-Sleep -Seconds 2
 $FocusedElement = [System.Windows.Automation.AutomationElement]::FocusedElement
 if ($FocusedElement.Current.ProcessId -ne $Stable.ProcessId) {
-  throw 'The new ChatGPT window could not be focused through Windows accessibility; no handoff was sent.'
+  throw 'The isolated EVA Chrome window did not receive keyboard focus; no handoff was sent.'
 }
 
 # Do not paste blindly into a browser window. Require an accessibility-visible
