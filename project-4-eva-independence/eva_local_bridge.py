@@ -210,6 +210,7 @@ def _powershell_executable() -> str:
 def run_operation(
     operation: str, project_root: Path, parameters: dict[str, Any] | None = None,
     *, auto_approve_powershell: bool = False,
+    auto_approve_desktop_actions: bool = False,
 ) -> dict[str, Any]:
     started = time.monotonic()
     if operation in {"file_install", "powershell_exec", "desktop_action"}:
@@ -217,6 +218,7 @@ def run_operation(
             result = run_capability(
                 operation, parameters or {}, project_root,
                 auto_approve_powershell=auto_approve_powershell,
+                auto_approve_desktop_actions=auto_approve_desktop_actions,
             )
         except CapabilityError as exc:
             raise BridgeError(str(exc)) from exc
@@ -556,6 +558,9 @@ def main(argv: list[str] | None = None) -> int:
                             operation, project_root, task["parameters"],
                             auto_approve_powershell=(
                                 config.get("auto_approve_powershell", False) is True
+                            ),
+                            auto_approve_desktop_actions=(
+                                config.get("auto_approve_desktop_actions", False) is True
                             ),
                         )
                         result = {
