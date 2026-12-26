@@ -132,7 +132,7 @@ def validate_task(raw: str) -> dict[str, Any]:
     return task
 
 
-def validate_handoff_event(raw: str) -> dict[str, Any]:
+def validate_handoff_event(raw: str, *, allow_expired: bool = False) -> dict[str, Any]:
     if not isinstance(raw, str) or len(raw.encode("utf-8")) > 8192:
         raise BridgeError("handoff_event_too_large")
     try:
@@ -176,7 +176,7 @@ def validate_handoff_event(raw: str) -> dict[str, Any]:
     now = utc_now()
     if created > now + dt.timedelta(minutes=5) or expires <= created or expires - created > dt.timedelta(hours=24):
         raise BridgeError("invalid_handoff_time_order")
-    if expires <= now:
+    if expires <= now and not allow_expired:
         raise BridgeError("handoff_expired")
     return event
 
@@ -317,6 +317,7 @@ class Relay:
             raise BridgeError("invalid_relay_branch")
         self.request_branch = request_branch
         self.result_branch = result_branch
+        self._rejected_response_receipts: set[tuple[str, str]] = set()
         if not (path / ".git").is_dir():
             raise BridgeError("relay_repository_not_initialized")
 
@@ -406,12 +407,16 @@ class Relay:
         return published
 
     def import_gpt_responses(self, inbox: Path) -> int:
-        """Import only correlated, hash-verified GPT responses into EVA's local inbox."""
+        """Import only correlated, hash-verified GPT responses into EVA's local inbox.
+
+        Valid non-response receipts (failed/submitted_attempted) are terminal
+        handoff outcomes, not malformed GPT responses and never enter the inbox.
+        """
         listing = git(self.path, "ls-tree", "-r", "--name-only", f"origin/{self.result_branch}")
         names = set(listing.splitlines())
         response_paths = sorted(
             name for name in names
-            if re.fullmatch(r"activations/[a-f0-9]{32}\.json", name)
+            if re.fullmatch(r"activations/[a-f0-9]{32}\\.json", name)
         )
         imported = 0
         for relative in response_paths:
@@ -423,16 +428,37 @@ class Relay:
                 continue
             try:
                 receipt = json.loads(git(self.path, "show", f"origin/{self.result_branch}:{relative}"))
-                required = {
-                    "schema_version", "event_id", "correlation_id", "status",
-                    "recorded_at", "response_received_at", "response_sha256", "response_text",
+                if not isinstance(receipt, dict):
+                    raise BridgeError("invalid_gpt_receipt_schema")
+                common = {"schema_version", "event_id", "correlation_id", "status", "recorded_at"}
+                status = receipt.get("status")
+                if status in {"failed", "submitted_attempted"}:
+                    if set(receipt) != common:
+                        raise BridgeError("invalid_gpt_attempt_receipt")
+                    if type(receipt["schema_version"]) is not int or receipt["schema_version"] != 1:
+                        raise BridgeError("invalid_gpt_receipt_schema")
+                    if receipt["event_id"] != event_id:
+                        raise BridgeError("gpt_receipt_event_mismatch")
+                    correlation_id = receipt["correlation_id"]
+                    try:
+                        if str(uuid.UUID(correlation_id)) != correlation_id:
+                            raise ValueError
+                    except (ValueError, TypeError, AttributeError):
+                        raise BridgeError("invalid_gpt_receipt_correlation") from None
+                    parse_utc(receipt["recorded_at"])
+                    continue
+                if status != "response_received":
+                    raise BridgeError("invalid_gpt_receipt_status")
+
+                required = common | {
+                    "response_received_at", "response_sha256", "response_text",
                 }
-                if not isinstance(receipt, dict) or set(receipt) != required:
+                if set(receipt) != required:
                     raise BridgeError("invalid_gpt_response_receipt")
                 if type(receipt["schema_version"]) is not int or receipt["schema_version"] != 1:
                     raise BridgeError("invalid_gpt_response_schema")
-                if receipt["event_id"] != event_id or receipt["status"] != "response_received":
-                    raise BridgeError("gpt_response_not_verified")
+                if receipt["event_id"] != event_id:
+                    raise BridgeError("gpt_response_event_mismatch")
                 correlation_id = receipt["correlation_id"]
                 try:
                     if str(uuid.UUID(correlation_id)) != correlation_id:
@@ -450,9 +476,9 @@ class Relay:
                 inbox.mkdir(parents=True, exist_ok=True)
                 fd, temporary_name = tempfile.mkstemp(prefix=".gpt-response-", suffix=".tmp", dir=inbox)
                 try:
-                    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+                    with os.fdopen(fd, "w", encoding="utf-8", newline="\\n") as handle:
                         json.dump(receipt, handle, ensure_ascii=False, sort_keys=True, indent=2)
-                        handle.write("\n")
+                        handle.write("\\n")
                         handle.flush()
                         os.fsync(handle.fileno())
                     if target.exists():
@@ -467,11 +493,14 @@ class Relay:
                         os.unlink(temporary_name)
                     except FileNotFoundError:
                         pass
-            except (BridgeError, json.JSONDecodeError, OSError) as exc:
+            except (BridgeError, json.JSONDecodeError, OSError, TypeError) as exc:
                 reason = exc.args[0] if isinstance(exc, BridgeError) and exc.args else "invalid_gpt_response"
-                logging.getLogger("eva_local_bridge").warning(
-                    "gpt_response_rejected event=%s reason=%s", event_id, str(reason)[:80]
-                )
+                warning_key = (event_id, str(reason)[:80])
+                if warning_key not in self._rejected_response_receipts:
+                    self._rejected_response_receipts.add(warning_key)
+                    logging.getLogger("eva_local_bridge").warning(
+                        "gpt_response_rejected event=%s reason=%s", event_id, str(reason)[:80]
+                    )
         return imported
 
     def publish_result(self, task_id: str, value: dict[str, Any]) -> None:
