@@ -1,0 +1,212 @@
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import json
+import re
+from collections import Counter, defaultdict
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from typing import Any
+
+REQUIRED_FIELDS = ("datum", "oznaka_naloga", "kategorija", "opis", "iznos_eur")
+OUTPUT_FIELDS = ("datum_iso", "iznos_eur_normalized", "quality_flags", "extra_fields_raw")
+
+
+def parse_date(value: str) -> datetime.date:
+    text = (value or "").strip()
+    if not text:
+        raise ValueError("blank_date")
+    for fmt in ("%Y-%m-%d", "%d.%m.%Y"):
+        try:
+            return datetime.strptime(text, fmt).date()
+        except ValueError:
+            pass
+    raise ValueError("invalid_date")
+
+
+def parse_amount(value: str) -> Decimal:
+    text = (value or "").replace("\u00a0", "").replace(" ", "").strip()
+    if not text:
+        raise ValueError("blank_amount")
+
+    if "," in text and "." in text:
+        if text.rfind(",") < text.rfind("."):
+            raise ValueError("unsupported_ambiguous_amount")
+        if not re.fullmatch(r"-?\d{1,3}(?:\.\d{3})+,\d{1,2}", text):
+            raise ValueError("invalid_amount_format")
+        normalized = text.replace(".", "").replace(",", ".")
+    elif "," in text:
+        if not re.fullmatch(r"-?\d+(?:,\d{1,2})?", text):
+            raise ValueError("invalid_amount_format")
+        normalized = text.replace(",", ".")
+    elif "." in text:
+        if not re.fullmatch(r"-?\d+(?:\.\d{1,2})?", text):
+            raise ValueError("invalid_amount_format")
+        normalized = text
+    else:
+        if not re.fullmatch(r"-?\d+", text):
+            raise ValueError("invalid_amount_format")
+        normalized = text
+
+    try:
+        amount = Decimal(normalized)
+    except InvalidOperation as exc:
+        raise ValueError("invalid_amount_format") from exc
+    if not amount.is_finite():
+        raise ValueError("non_finite_amount")
+    return amount.quantize(Decimal("0.01"))
+
+
+def _write_csv(path: Path, fieldnames: list[str], rows: list[dict[str, Any]]) -> None:
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fieldnames, delimiter=";", extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def clean_csv(input_path: Path, output_dir: Path, delimiter: str = ";") -> dict[str, Any]:
+    input_path = input_path.resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    input_hash = hashlib.sha256(input_path.read_bytes()).hexdigest()
+    with input_path.open("r", encoding="utf-8-sig", newline="") as handle:
+        reader = csv.DictReader(handle, delimiter=delimiter)
+        headers = reader.fieldnames or []
+        if len(headers) != len(set(headers)):
+            raise ValueError("duplicate_column_names")
+        missing = [field for field in REQUIRED_FIELDS if field not in headers]
+        if missing:
+            raise ValueError("missing_required_columns:" + ",".join(missing))
+        collisions = [field for field in OUTPUT_FIELDS if field in headers]
+        if collisions:
+            raise ValueError("input_uses_reserved_output_columns:" + ",".join(collisions))
+
+        cleaned_rows: list[dict[str, Any]] = []
+        issues: list[dict[str, Any]] = []
+        issue_counts: Counter[str] = Counter()
+        seen_order_ids: set[str] = set()
+        duplicate_order_ids: set[str] = set()
+        monthly: dict[str, dict[str, Any]] = defaultdict(lambda: {"amount": Decimal("0.00"), "rows": 0})
+        categories: dict[str, dict[str, Any]] = defaultdict(lambda: {"amount": Decimal("0.00"), "rows": 0})
+        valid_date_rows = 0
+        valid_amount_rows = 0
+        rows_in_monthly_totals = 0
+        all_valid_amounts = Decimal("0.00")
+        total_rows = 0
+
+        for row_number, row in enumerate(reader, start=2):
+            total_rows += 1
+            extra_values = row.pop(None, []) or []
+            original = {field: (row.get(field) or "") for field in headers}
+            flags: list[str] = []
+
+            def add_issue(field: str, code: str, value: str) -> None:
+                flags.append(code)
+                issues.append({
+                    "row_number": row_number,
+                    "field": field,
+                    "code": code,
+                    "original_value": value,
+                })
+                issue_counts[code] += 1
+
+            order_id = original["oznaka_naloga"].strip()
+            if not order_id:
+                add_issue("oznaka_naloga", "blank_order_id", original["oznaka_naloga"])
+            elif order_id in seen_order_ids:
+                duplicate_order_ids.add(order_id)
+                add_issue("oznaka_naloga", "duplicate_order_id", original["oznaka_naloga"])
+            else:
+                seen_order_ids.add(order_id)
+
+            parsed_date = None
+            try:
+                parsed_date = parse_date(original["datum"])
+                valid_date_rows += 1
+            except ValueError as exc:
+                add_issue("datum", str(exc), original["datum"])
+
+            parsed_amount = None
+            try:
+                parsed_amount = parse_amount(original["iznos_eur"])
+                valid_amount_rows += 1
+                all_valid_amounts += parsed_amount
+            except ValueError as exc:
+                add_issue("iznos_eur", str(exc), original["iznos_eur"])
+
+            if extra_values:
+                add_issue("extra_fields", "unexpected_extra_columns", json.dumps(extra_values, ensure_ascii=False))
+
+            if parsed_date is not None and parsed_amount is not None:
+                month = parsed_date.strftime("%Y-%m")
+                monthly[month]["amount"] += parsed_amount
+                monthly[month]["rows"] += 1
+                category = original["kategorija"].strip()
+                categories[category]["amount"] += parsed_amount
+                categories[category]["rows"] += 1
+                rows_in_monthly_totals += 1
+
+            cleaned = dict(original)
+            cleaned["datum_iso"] = parsed_date.isoformat() if parsed_date else ""
+            cleaned["iznos_eur_normalized"] = format(parsed_amount, ".2f") if parsed_amount is not None else ""
+            cleaned["quality_flags"] = ";".join(flags)
+            cleaned["extra_fields_raw"] = json.dumps(extra_values, ensure_ascii=False) if extra_values else ""
+            cleaned_rows.append(cleaned)
+
+    cleaned_path = output_dir / "cleaned.csv"
+    issues_path = output_dir / "issues.csv"
+    summary_path = output_dir / "summary.json"
+    _write_csv(cleaned_path, list(headers) + list(OUTPUT_FIELDS), cleaned_rows)
+    _write_csv(issues_path, ["row_number", "field", "code", "original_value"], issues)
+
+    summary = {
+        "source_file_name": input_path.name,
+        "input_sha256": input_hash,
+        "total_rows": total_rows,
+        "valid_date_rows": valid_date_rows,
+        "valid_amount_rows": valid_amount_rows,
+        "rows_in_monthly_totals": rows_in_monthly_totals,
+        "sum_of_all_valid_amounts_eur": format(all_valid_amounts, ".2f"),
+        "monthly_totals": {
+            month: {"amount_eur": format(values["amount"], ".2f"), "row_count": values["rows"]}
+            for month, values in sorted(monthly.items())
+        },
+        "category_totals": {
+            category: {"amount_eur": format(values["amount"], ".2f"), "row_count": values["rows"]}
+            for category, values in sorted(categories.items())
+        },
+        "issue_counts": dict(sorted(issue_counts.items())),
+        "duplicate_order_ids": sorted(duplicate_order_ids),
+        "output_files": ["cleaned.csv", "issues.csv", "summary.json"],
+        "assumptions": {
+            "accepted_date_formats": ["YYYY-MM-DD", "DD.MM.YYYY"],
+            "accepted_amount_formats": ["1234", "1234.56", "1234,56", "1.234,56"],
+            "duplicate_policy": "flag only; never delete automatically",
+            "invalid_value_policy": "preserve original value; leave normalized field blank; report issue",
+            "monthly_totals_policy": "include only rows with both valid date and valid amount",
+        },
+        "limitations": [
+            "This is a technical data-cleaning demonstration, not bookkeeping, tax advice, audit, or financial advice.",
+            "No unknown value is inferred, invented, or silently repaired.",
+            "Only synthetic data should be used in this pilot.",
+        ],
+    }
+    summary_path.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return summary
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Conservative Excel/CSV cleanup pilot; CSV input only.")
+    parser.add_argument("--input", required=True, type=Path)
+    parser.add_argument("--output-dir", required=True, type=Path)
+    parser.add_argument("--delimiter", default=";", choices=(";", ",", "\t"))
+    args = parser.parse_args()
+    summary = clean_csv(args.input, args.output_dir, args.delimiter)
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()
