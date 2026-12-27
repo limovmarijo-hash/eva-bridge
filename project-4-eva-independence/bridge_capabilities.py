@@ -442,7 +442,7 @@ def _focus_active_chatgpt_composer(hwnd: int, *, launched_chatgpt_url: bool = Fa
         raise CapabilityError("active_chatgpt_uia_powershell_not_found")
 
     script = r"""
-$launchedChatGPTUrl = __LAUNCHED_CHATGPT_URL__ -eq "true"
+$launchedChatGPTUrl = __LAUNCHED_CHATGPT_URL__
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 Add-Type -AssemblyName UIAutomationClient
@@ -550,7 +550,7 @@ if ([EvaForegroundWindowCheck]::GetForegroundWindow() -ne $targetHwnd) {
 } | ConvertTo-Json -Compress -Depth 4
 """
     script = script.replace("__TARGET_HWND__", str(hwnd))
-    script = script.replace("__LAUNCHED_CHATGPT_URL__", "true" if launched_chatgpt_url else "false")
+    script = script.replace("__LAUNCHED_CHATGPT_URL__", "$true" if launched_chatgpt_url else "$false")
     try:
         completed = subprocess.run(
             [
