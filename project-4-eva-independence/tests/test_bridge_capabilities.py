@@ -340,6 +340,28 @@ class ActiveChatGPTComposerTests(unittest.TestCase):
         self.assertNotIn("SetForegroundWindow", script)
         self.assertEqual(run.call_args.kwargs["timeout"], 20)
 
+    def test_launched_chatgpt_focus_uses_a_real_powershell_boolean(self):
+        import json
+        from types import SimpleNamespace
+        from bridge_capabilities import _focus_active_chatgpt_composer
+
+        payload = {
+            "window_handle": 1444488,
+            "url_host": "chatgpt.com",
+            "composer_focused": True,
+            "composer_name": "Message ChatGPT",
+        }
+        completed = SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+        with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"):
+            with patch("bridge_capabilities.subprocess.run", return_value=completed) as run:
+                _focus_active_chatgpt_composer(1444488, launched_chatgpt_url=True)
+
+        script = run.call_args.args[0][-1]
+        self.assertIn("$launchedChatGPTUrl = $true", script)
+        self.assertNotIn("$launchedChatGPTUrl = true ", script)
+        self.assertNotIn("-eq \"true\"", script)
+
+
     def test_focus_fails_closed_when_active_window_is_not_chatgpt(self):
         from types import SimpleNamespace
         from bridge_capabilities import _focus_active_chatgpt_composer
@@ -403,7 +425,7 @@ class NewChatGPTWindowActionTests(unittest.TestCase):
                     with patch("bridge_capabilities._focus_active_chatgpt_composer", return_value={
                         "composer_focused": True, "composer_name": "Message ChatGPT", "url_host": "chatgpt.com"
                     }) as focus:
-                        with patch("bridge_capabilities._send_text_then_enter", return_value=(18, 2)) as send:
+                        with patch("bridge_capabilities._paste_text_then_enter", return_value=(18, 2)) as send:
                             result = desktop_action({
                                 "action": "open_new_chatgpt_window_and_send",
                                 "text": "EVA test: novi prozor, tekst i Enter."
@@ -436,7 +458,7 @@ class NewChatGPTWindowActionTests(unittest.TestCase):
             with patch.object(ctypes, "windll", SimpleNamespace(user32=fake_user32), create=True):
                 with patch("bridge_capabilities._open_new_chatgpt_window", return_value=1444488):
                     with patch("bridge_capabilities._focus_active_chatgpt_composer") as focus:
-                        with patch("bridge_capabilities._send_text_then_enter") as send:
+                        with patch("bridge_capabilities._paste_text_then_enter") as send:
                             with self.assertRaisesRegex(CapabilityError, "new_chatgpt_window_not_foreground"):
                                 desktop_action({
                                     "action": "open_new_chatgpt_window_and_send",
