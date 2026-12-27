@@ -22,17 +22,18 @@ $Python = $PythonCommand.Source
 $Git = $GitCommand.Source
 
 # Immutable, reviewed commit containing the combined new-window + existing text/Enter flow.
-$SourceCommit = "55e7fb8c51bde2dc73e3cd8d7cd315352f364fac"
+$SourceCommit = "f3b9050dbc2815489416fb6a4ab9f1579d2c0140"
 $Files = @(
-    @{ Name = "bridge_capabilities.py"; BlobSha = "5eac4d3305218710ffcc6fbed46637f53eccb77a"; Destination = (Join-Path $Base "bridge_capabilities.py") },
-    @{ Name = "eva_local_bridge.py"; BlobSha = "c86437e8a8c916183cb89db17474cd5cec0bcc4c"; Destination = (Join-Path $Base "eva_local_bridge.py") },
-    @{ Name = "test_bridge_capabilities.py"; BlobSha = "7eaecc27150d8ba850df3308490ad13d5b346704"; Destination = (Join-Path $env:TEMP "eva-new-window-tests\test_bridge_capabilities.py") }
+    @{ Name = "bridge_capabilities.py"; BlobSha = "5eac4d3305218710ffcc6fbed46637f53eccb77a" },
+    @{ Name = "eva_local_bridge.py"; BlobSha = "c86437e8a8c916183cb89db17474cd5cec0bcc4c" },
+    @{ Name = "test_bridge_capabilities.py"; BlobSha = "e6c9486fc3cbd987590966cf0deed6a4ed6cfd8a" }
 )
 
 $Work = Join-Path $env:TEMP ("eva-staging-update-" + [Guid]::NewGuid().ToString("N"))
 $Backup = Join-Path $Base ("Backups\NewChatGPTWindow-" + (Get-Date -Format "yyyyMMdd-HHmmss"))
 New-Item -ItemType Directory -Force -Path $Work,$Backup | Out-Null
 $Changed = @()
+$PreviousPythonPath = $env:PYTHONPATH
 try {
     foreach ($item in $Files) {
         $target = Join-Path $Work $item.Name
@@ -89,8 +90,14 @@ catch {
             Copy-Item -LiteralPath $saved -Destination $destination -Force
         }
     }
+    try {
+        $rollbackTask = Get-ScheduledTask -TaskName $TaskName -ErrorAction Stop
+        if ($rollbackTask.State -ne "Running") { Start-ScheduledTask -TaskName $TaskName }
+    } catch { }
     throw
 }
 finally {
+    if ($null -eq $PreviousPythonPath) { Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue }
+    else { $env:PYTHONPATH = $PreviousPythonPath }
     Remove-Item -LiteralPath $Work -Recurse -Force -ErrorAction SilentlyContinue
 }
