@@ -62,3 +62,16 @@ No contact has been made. Before any future contact, use one individual, permiss
 
 ## Evidence integrity
 This note records public website claims and a conservative scope interpretation. It does not record any customer conversation, private information, data transfer, work performed, payment, or revenue.
+
+
+## Addendum — public-scope recheck, 2026-12-28
+
+The current public Heros Plus property-management pages were rechecked. In addition to rental-calendar and guest workflows, the company publicly describes monthly property inspections with reports and organization/control of property works and repairs:
+- https://herosplus.hr/property-management/
+- https://herosplus.hr/rental-management/
+
+This slightly strengthens the *topic relevance* of a narrow, non-financial operational question about inspection status or maintenance follow-up. It still does not establish that the company uses spreadsheets, has a manual reporting bottleneck, wants outside assistance, or would pay.
+
+Updated interview focus: ask only whether any aggregate inspection/maintenance status report is repeatedly assembled manually, or whether the existing system already handles it. Do not request property-owner financial reports, invoices, utility payments, guest-level records, booking/payment data, credentials, or account access. No outreach has been made.
+
+Evidence status: public service descriptions verified by desk research; workflow gap, consent, budget, and purchase intent remain UNKNOWN.
