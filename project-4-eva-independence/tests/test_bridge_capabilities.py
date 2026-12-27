@@ -448,7 +448,7 @@ class NewChatGPTWindowActionTests(unittest.TestCase):
         fake_user32 = FakeUser32()
         with patch("bridge_capabilities.os.name", "nt"):
             with patch.object(ctypes, "windll", SimpleNamespace(user32=fake_user32), create=True):
-                with patch("bridge_capabilities._open_new_chatgpt_window", return_value=(1444488, 1337000)) as open_window:
+                with patch("bridge_capabilities._open_new_chatgpt_window", return_value=(1444488, {"hwnd": 1337000, "pid": 4000, "title": "Stari razgovor - Google Chrome"})) as open_window:
                     with patch("bridge_capabilities._focus_active_chatgpt_composer", return_value={
                         "composer_focused": True, "composer_name": "Message ChatGPT", "url_host": "chatgpt.com"
                     }) as focus:
@@ -493,7 +493,7 @@ class NewChatGPTWindowActionTests(unittest.TestCase):
         fake_user32 = FakeUser32()
         with patch("bridge_capabilities.os.name", "nt"):
             with patch.object(ctypes, "windll", SimpleNamespace(user32=fake_user32), create=True):
-                with patch("bridge_capabilities._open_new_chatgpt_window", return_value=(1444488, 1337000)):
+                with patch("bridge_capabilities._open_new_chatgpt_window", return_value=(1444488, {"hwnd": 1337000, "pid": 4000, "title": "Stari razgovor - Google Chrome"})):
                     with patch("bridge_capabilities._focus_active_chatgpt_composer", return_value={
                         "composer_focused": True, "composer_name": "Message ChatGPT", "url_host": "chatgpt.com"
                     }):
