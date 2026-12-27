@@ -20,6 +20,8 @@ Bridge je vratio uspješan rezultat za zadatak `daab8dcd94c0440fb8a3b24b485ea4d4
 
 To je Bridgeov strukturirani rezultat s `status=success`, a ne samo zapis o stavljanju zahtjeva u red.
 
+Dodatna aktivacija tijekom nastavka provjere, zadatak `1d99e9da634e40a88f02c064ad91878d`, također je završila s `status=success`: novi prozor, svih 859 znakova, Enter nakon teksta, composer fokusiran, prethodni prozor zatvoren, čišćenje uspješno; trajanje 17,023 sekunde (00:41:25 UTC).
+
 ### B. Read-only lokalna provjera
 Zadatak `4509f94455d7dc34784bf6736c3b72ee` izvršen je s `status=success`, `exit_code=0`, trajanje 2,219 sekundi. Potvrđeno je:
 - desetominutni zadatak u Task Scheduleru: `Ready`, posljednji rezultat `0`, sljedeće izvršavanje prikazano za 00:41:41;
