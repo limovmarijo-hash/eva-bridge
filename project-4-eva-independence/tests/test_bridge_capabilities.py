@@ -574,7 +574,7 @@ class NewChatGPTWindowActionTests(unittest.TestCase):
         self.assertIn("chat.openai.com", script)
         self.assertLess(
             script.index("PREVIOUS_CHATGPT_URL_NOT_VERIFIED_BEFORE_CLOSE"),
-            script.index("PostMessage"),
+            script.index("$sent = [EvaPreviousChatGPTWindowCleanup]::PostMessage"),
         )
         self.assertNotIn("Stop-Process", script)
         self.assertNotIn(".Kill(", script)
