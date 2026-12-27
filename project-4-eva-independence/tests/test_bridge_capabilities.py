@@ -633,6 +633,8 @@ class NewChatGPTWindowActionTests(unittest.TestCase):
         self.assertIn("ValuePattern", script)
         self.assertIn("chatgpt.com", script)
         self.assertIn("PREVIOUS_CHATGPT_URL_NOT_VERIFIED_BEFORE_LAUNCH", script)
+        self.assertIn("Condition]::TrueCondition", script)
+        self.assertIn("previousWindow.Title -match '(?i)ChatGPT'", script)
         self.assertIn("previous_window", script)
         self.assertIn("$previousWindow", script)
         self.assertIn("ChatGPT", script)
