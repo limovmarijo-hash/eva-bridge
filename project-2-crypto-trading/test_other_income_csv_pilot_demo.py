@@ -5,9 +5,15 @@ from pathlib import Path
 
 from other_income_csv_pilot_demo import (
     INPUT_FIELDS,
+    export_xlsx,
     process_csv,
     run_demo,
 )
+
+try:
+    from openpyxl import load_workbook
+except ImportError:
+    load_workbook = None
 
 
 class SyntheticCsvPilotTests(unittest.TestCase):
@@ -77,6 +83,42 @@ class SyntheticCsvPilotTests(unittest.TestCase):
                 cleaned = list(csv.DictReader(handle))
             self.assertIn("NEDOSTAJE_ILI_NEISPRAVAN_IZNOS", cleaned[0]["status"])
             self.assertEqual(cleaned[0]["iznos_eur"], "1.005")
+
+    @unittest.skipIf(load_workbook is None, "openpyxl nije instaliran")
+    def test_xlsx_export_keeps_source_text_as_text_and_amounts_typed(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            source = output / "formula_text.csv"
+            with source.open("w", encoding="utf-8-sig", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=INPUT_FIELDS)
+                writer.writeheader()
+                writer.writerow({
+                    "datum": "2026-11-01",
+                    "oznaka_naloga": "N-300",
+                    "kategorija": "test",
+                    "opis": '=HYPERLINK("https://example.invalid","click")',
+                    "iznos_eur": "1.00",
+                })
+                writer.writerow({
+                    "datum": "2026-11-02",
+                    "oznaka_naloga": "N-301",
+                    "kategorija": "test",
+                    "opis": "Dio centa",
+                    "iznos_eur": "1.005",
+                })
+
+            process_csv(source, output / "clean.csv", output / "summary.csv")
+            workbook_path = output / "report.xlsx"
+            export_xlsx(output / "clean.csv", output / "summary.csv", workbook_path)
+            workbook = load_workbook(workbook_path, data_only=False)
+            cleaned = workbook["Ocisceno"]
+            self.assertEqual(cleaned["E2"].value, '=HYPERLINK("https://example.invalid","click")')
+            self.assertEqual(cleaned["E2"].data_type, "s")
+            self.assertEqual(cleaned["F2"].data_type, "n")
+            self.assertEqual(cleaned["F3"].value, "1.005")
+            self.assertEqual(cleaned["F3"].data_type, "s")
+            self.assertEqual(workbook["Sazetak"]["C2"].value, 1.0)
+            self.assertEqual(workbook["Sazetak"]["C2"].data_type, "n")
 
     def test_empty_input_produces_header_only_outputs(self):
         with tempfile.TemporaryDirectory() as temporary:
