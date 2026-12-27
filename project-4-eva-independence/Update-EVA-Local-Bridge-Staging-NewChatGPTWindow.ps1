@@ -22,11 +22,12 @@ $Python = $PythonCommand.Source
 $Git = $GitCommand.Source
 
 # Immutable, reviewed commit containing the combined new-window + existing text/Enter flow.
-$SourceCommit = "9d2e1bb05b27ea0b508fcf0ecc652eefbf05abce"
+$SourceCommit = "d423255b4a0aaec41c7edc8fb300e5ebb9363996"
 $Files = @(
     @{ Name = "bridge_capabilities.py"; Path = "bridge_capabilities.py"; BlobSha = "28ec0de7aa0f40dba20c02022a32ba8ac19119cd" },
-    @{ Name = "eva_local_bridge.py"; Path = "eva_local_bridge.py"; BlobSha = "c86437e8a8c916183cb89db17474cd5cec0bcc4c" },
-    @{ Name = "test_bridge_capabilities.py"; Path = "tests/test_bridge_capabilities.py"; BlobSha = "1b3c106e143cf8455807685f2a92298ffbf74bf8" }
+    @{ Name = "eva_local_bridge.py"; Path = "eva_local_bridge.py"; BlobSha = "0287cce110fa6ce7612a06cdca91cc58b954a4ab" },
+    @{ Name = "test_bridge_capabilities.py"; Path = "tests/test_bridge_capabilities.py"; BlobSha = "1b3c106e143cf8455807685f2a92298ffbf74bf8" },
+    @{ Name = "test_local_bridge.py"; Path = "tests/test_local_bridge.py"; BlobSha = "5f8c5a30a2292610850613e5d903661032c327e1" }
 )
 
 $Work = Join-Path $env:TEMP ("eva-staging-update-" + [Guid]::NewGuid().ToString("N"))
@@ -58,12 +59,14 @@ try {
         $Changed += $name
     }
 
-    $TestPath = Join-Path $Work "test_bridge_capabilities.py"
     $env:PYTHONPATH = $Base
     & $Python -m py_compile (Join-Path $Base "eva_local_bridge.py") (Join-Path $Base "bridge_capabilities.py")
     if ($LASTEXITCODE -ne 0) { throw "Python compile provjera nije prošla." }
-    & $Python $TestPath
-    if ($LASTEXITCODE -ne 0) { throw "Testovi nove staging funkcije nisu prošli." }
+    foreach ($testName in @("test_bridge_capabilities.py", "test_local_bridge.py")) {
+        $TestPath = Join-Path $Work $testName
+        & $Python $TestPath
+        if ($LASTEXITCODE -ne 0) { throw "Testovi nisu prošli: $testName" }
+    }
 
     $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction Stop
     if ($task.State -eq "Running") {
