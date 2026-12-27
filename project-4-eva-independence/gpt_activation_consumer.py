@@ -127,7 +127,7 @@ class ActivationConsumer:
             raise BridgeError("invalid_activation_result_branch")
         self.result_branch = result_branch
         self.remote_ref = f"refs/remotes/{self.remote}/{self.result_branch}"
-        self.remote_branch_ref = f"{self.remote}/{self.result_branch}"
+        self.remote_ref = f"{self.remote}/{self.result_branch}"
         if not (self.relay_repo / ".git").is_dir():
             raise BridgeError("activation_relay_not_initialized")
         if not self.activation_script.is_file():
@@ -142,6 +142,7 @@ class ActivationConsumer:
             or type(value.get("schema_version")) is not int
             or value.get("schema_version") != 1
             or not isinstance(value.get("events"), dict)
+            or any(not isinstance(record, dict) for record in value["events"].values())
         ):
             raise BridgeError("activation_state_invalid")
         return value
@@ -163,7 +164,7 @@ class ActivationConsumer:
 
     def _receipt_exists(self, event_id: str) -> bool:
         result = subprocess.run(
-            ["git", "-C", str(self.relay_repo), "ls-tree", self.remote_branch_ref, "--",
+            ["git", "-C", str(self.relay_repo), "ls-tree", self.remote_ref, "--",
              f"activations/{event_id}.json"],
             text=True, encoding="utf-8", errors="replace",
             capture_output=True, timeout=20, check=False,
@@ -302,9 +303,10 @@ class ActivationConsumer:
                     # Retry its receipt on later polls; never launch the UI twice.
                     correlation = previous.get("correlation_id")
                     recorded = (
-                        previous.get("response_received_at")
+                        previous.get("recorded_at")
                         or previous.get("submitted_at")
                         or previous.get("updated_at")
+                        or previous.get("response_received_at")
                     )
                     if not isinstance(correlation, str) or not correlation or not isinstance(recorded, str):
                         raise BridgeError("activation_terminal_state_incomplete")
@@ -470,6 +472,7 @@ class ActivationConsumer:
                 "status": "response_received",
                 "submitted_at": payload.get("submitted_at", recorded),
                 "response_received_at": payload.get("captured_at", recorded),
+                "recorded_at": recorded,
                 "response_verified": True,
                 "response_sha256": response_hash,
                 "response_text": response_text,
@@ -490,31 +493,56 @@ class ActivationConsumer:
         return "idle"
 
 
+def _configured_path(config: dict[str, Any], key: str, config_dir: Path, default: Path | None = None) -> Path:
+    raw = config.get(key, default)
+    if not isinstance(raw, (str, Path)) or not str(raw).strip():
+        raise BridgeError("consumer_config_invalid_" + key)
+    path = Path(raw).expanduser()
+    if not path.is_absolute():
+        path = config_dir / path
+    return path.resolve()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Consume one EVA-to-GPT completion handoff.")
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args(argv)
-    config = json.loads(args.config.read_text(encoding="utf-8-sig"))
-    log_file = Path(config.get("log_file", Path.home() / ".eva" / "gpt-activation-consumer.log"))
-    configure_logging(log_file)
-    logging.info("activation_consumer_started")
-    consumer = ActivationConsumer(
-        relay_repo=Path(config["relay_repo"]),
-        state_file=Path(config["state_file"]),
-        prompt_file=Path(config["prompt_file"]),
-        activation_script=Path(config["activation_script"]),
-        remote=config.get("remote", "origin"),
-        result_branch=config.get("result_branch") or (_ for _ in ()).throw(
-            BridgeError("consumer_config_missing_result_branch")
-        ),
+    config_path = args.config.expanduser().resolve()
+    config = json.loads(config_path.read_text(encoding="utf-8-sig"))
+    if not isinstance(config, dict):
+        raise BridgeError("consumer_config_invalid_root")
+    config_dir = config_path.parent
+    log_file = _configured_path(
+        config, "log_file", config_dir,
+        Path.home() / ".eva" / "gpt-activation-consumer.log",
     )
-    lock = Path(config.get("lock_file", Path.home() / ".eva" / "gpt-activation-consumer.lock"))
+    configure_logging(log_file)
+    logging.info("activation_consumer_started config=%s", config_path)
+    poll_seconds = config.get("poll_seconds", 30)
+    if type(poll_seconds) is not int or not 15 <= poll_seconds <= 300:
+        raise BridgeError("consumer_config_invalid_poll_seconds")
+    result_branch = config.get("result_branch")
+    if not isinstance(result_branch, str) or not result_branch.strip():
+        raise BridgeError("consumer_config_missing_result_branch")
+
+    consumer = ActivationConsumer(
+        relay_repo=_configured_path(config, "relay_repo", config_dir),
+        state_file=_configured_path(config, "state_file", config_dir),
+        prompt_file=_configured_path(config, "prompt_file", config_dir),
+        activation_script=_configured_path(config, "activation_script", config_dir),
+        remote=config.get("remote", "origin"),
+        result_branch=result_branch,
+    )
+    lock = _configured_path(
+        config, "lock_file", config_dir,
+        Path.home() / ".eva" / "gpt-activation-consumer.lock",
+    )
     lock.parent.mkdir(parents=True, exist_ok=True)
     fd = None
     for _ in range(2):
         try:
-            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
             os.write(fd, str(os.getpid()).encode("ascii"))
             os.fsync(fd)
             break
@@ -522,7 +550,7 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 owner_pid = int(lock.read_text(encoding="ascii").strip())
                 os.kill(owner_pid, 0)
-                logging.warning("activation_consumer_already_running")
+                logging.warning("activation_consumer_already_running pid=%s", owner_pid)
                 return 3
             except PermissionError:
                 return 3
@@ -547,13 +575,14 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 if args.once:
                     return 2
-            time.sleep(max(15, min(int(config.get("poll_seconds", 30)), 300)))
+            time.sleep(poll_seconds)
     finally:
         os.close(fd)
         try:
-            lock.unlink()
+            if lock.exists() and lock.read_text(encoding="ascii").strip() == str(os.getpid()):
+                lock.unlink()
         except OSError:
-            pass
+            logging.exception("activation_consumer_lock_cleanup_failed")
 
 
 if __name__ == "__main__":
