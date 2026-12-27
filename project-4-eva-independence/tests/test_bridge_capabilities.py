@@ -310,5 +310,60 @@ class UnicodeInputTests(unittest.TestCase):
             _send_unicode_text(user32, "A", ctypes)
 
 
+class ActiveChatGPTComposerTests(unittest.TestCase):
+    def test_focus_uses_only_the_supplied_foreground_window(self):
+        import json
+        from types import SimpleNamespace
+        from bridge_capabilities import _focus_active_chatgpt_composer
+
+        payload = {
+            "window_handle": 1444488,
+            "url_host": "chatgpt.com",
+            "composer_focused": True,
+            "composer_name": "Message ChatGPT",
+        }
+        completed = SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+        with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"), \
+             patch("bridge_capabilities.subprocess.run", return_value=completed) as run:
+            result = _focus_active_chatgpt_composer(1444488)
+
+        self.assertTrue(result["composer_focused"])
+        self.assertEqual(result["window_handle"], 1444488)
+        command = run.call_args.args[0]
+        script = command[-1]
+        self.assertIn("1444488", script)
+        self.assertIn("GetForegroundWindow", script)
+        self.assertIn("chatgpt.com", script)
+        self.assertIn("composer.SetFocus()", script)
+        self.assertNotIn("SetForegroundWindow", script)
+        self.assertEqual(run.call_args.kwargs["timeout"], 12)
+
+    def test_focus_fails_closed_when_active_window_is_not_chatgpt(self):
+        from types import SimpleNamespace
+        from bridge_capabilities import _focus_active_chatgpt_composer
+
+        completed = SimpleNamespace(
+            returncode=1, stdout="", stderr="ACTIVE_WINDOW_NOT_CHATGPT; host=example.com"
+        )
+        with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"), \
+             patch("bridge_capabilities.subprocess.run", return_value=completed):
+            with self.assertRaisesRegex(
+                CapabilityError, "active_chatgpt_composer_focus_failed"
+            ):
+                _focus_active_chatgpt_composer(1444488)
+
+    def test_focus_rejects_malformed_uia_result(self):
+        from types import SimpleNamespace
+        from bridge_capabilities import _focus_active_chatgpt_composer
+
+        completed = SimpleNamespace(returncode=0, stdout="not-json", stderr="")
+        with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"), \
+             patch("bridge_capabilities.subprocess.run", return_value=completed):
+            with self.assertRaisesRegex(
+                CapabilityError, "active_chatgpt_uia_invalid_result"
+            ):
+                _focus_active_chatgpt_composer(1444488)
+
+
 if __name__ == "__main__":
     unittest.main()
