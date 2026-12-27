@@ -1,6 +1,6 @@
 # Project 2 — first alternative-income service pilot
 Date: 2026-12-27
-Status: research proposal; not yet offered to customers; no revenue claimed.
+Status: research proposal with a verified synthetic demo; not yet offered to customers; no revenue claimed.
 
 ## Decision
 Test one narrowly scoped service before building a digital product:
@@ -17,7 +17,7 @@ This is a low-capital, manually deliverable service with a concrete before/after
 
 Sources:
 - European Commission, Country Report — Croatia: https://economy-finance.ec.europa.eu/economic-surveillance-eu-member-states/country-pages-including-country-reports/country-report-croatia_en
-- AmCham Croatia, Survey of the Business Environment in Croatia 2026: https://www.amcham.hr/storage/upload/gen_ebooks/AmCham---Survey-of-the-business-environment-in-Croatia-2026-164534.pdf
+- AmCham Croatia, Survey of the Business Environment in Croatia 2026: https://www.amcham.hr/storage/upload/gen_ebooks/AmCham---Survey-of-the-business-environment-in-croatia-2026-164534.pdf
 - Enterprise Europe Network, Croatian IT craft offer: https://een.ec.europa.eu/partnering-opportunities/croatian-it-craft-offers-database-development-excelvba-automation-data
 - Upwork Freelancer Service Fee: https://support.upwork.com/hc/en-us/articles/211062538-Learn-about-the-Freelancer-Service-Fee
 
@@ -34,13 +34,20 @@ Sources:
 
 **Explicit exclusions:** bookkeeping, tax calculations/advice, legal compliance, payment processing, access to bank accounts, handling passwords/API keys, and guarantees that source data is correct. Never upload confidential customer data to third-party AI services without explicit permission and an appropriate data-processing basis.
 
+## Synthetic demonstration — completed and verified
+Created `EVA_P2_synthetic_excel_csv_demo.xlsx` using wholly synthetic order data.
+- Workbook sheets: `Ulaz_neuredan`, `Ocisceno`, `Dnevnik_promjena`, `Iznimke`, `Sazetak`.
+- 31 source rows; 29 accepted cleaned rows; 1 exact duplicate excluded; 1 malformed amount isolated for manual review (not guessed).
+- The workbook was reopened independently with openpyxl and sheet names/counts were checked.
+- SHA-256: `4d75c92769b50758744a0833dc84670d8a4978388468d46dbe1485373f4ca5d6`.
+- This proves the demo artifact's basic structure and deterministic cleaning rules only; it is not customer validation or proof of market demand.
+
 ## First validation experiment
-1. Create a demo using wholly synthetic data: a deliberately messy CSV and a cleaned workbook with a transparent change log.
-2. Prepare a one-page Croatian offer and a short English variant; do not claim customer results or experience that do not exist.
-3. Identify 10 suitable microbusiness prospects through public business contact channels; do not scrape private data or send bulk unsolicited messages.
-4. Seek permission for a short problem interview or a small paid pilot. Do not do unpaid custom work beyond the synthetic demonstration.
-5. Record each response: problem frequency, current workaround, time cost, willingness to pay, objections, and whether a paid pilot is requested.
-6. Continue only if there is evidence of a recurring problem and at least one credible paid-pilot lead. Otherwise revise the niche/offer or stop.
+1. Prepare a one-page Croatian offer and a short English variant; do not claim customer results or experience that do not exist.
+2. Identify 10 suitable microbusiness prospects through public business contact channels; do not scrape private data or send bulk unsolicited messages.
+3. Seek permission for a short problem interview or a small paid pilot. Do not do unpaid custom work beyond the synthetic demonstration.
+4. Record each response: problem frequency, current workaround, time cost, willingness to pay, objections, and whether a paid pilot is requested.
+5. Continue only if there is evidence of a recurring problem and at least one credible paid-pilot lead. Otherwise revise the niche/offer or stop.
 
 ## Measurement and decision gate
 - Primary: qualified replies and paid-pilot interest, not likes or impressions.
@@ -58,4 +65,4 @@ Before accepting payment or issuing an invoice, verify the appropriate registere
 This is the best first experiment among the five researched income paths because it can be demonstrated with synthetic data, delivered manually, and bounded tightly without upfront paid tools. Evidence supports the existence of administrative friction and a commercial category; it does **not** yet prove demand, pricing, conversion, or profitability. No customer outreach, paid service, registration, or revenue has occurred in this research step.
 
 ## Next action
-Build the synthetic before/after demo workbook and a concise Croatian offer, then evaluate the offer against a small set of publicly listed business prospects without contacting anyone automatically.
+Prepare the one-page Croatian and English offer and a prospect-screening rubric. Only after that, identify a small set of public business contacts for a manual, permission-based validation test; do not contact them automatically.
