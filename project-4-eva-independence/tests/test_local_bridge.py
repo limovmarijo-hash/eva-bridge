@@ -234,6 +234,33 @@ class RelayBranchConfigurationTests(unittest.TestCase):
             with self.assertRaisesRegex(BridgeError, "invalid_relay_branch"):
                 Relay(Path(temp), "origin", "../requests", "results")
 
+    def test_local_result_is_detected_before_task_reexecution(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            (root / "results").mkdir()
+            task_id = "f" * 32
+            (root / "results" / f"{task_id}.json").write_text(
+                json.dumps({"task_id": task_id, "status": "success"}),
+                encoding="utf-8",
+            )
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            self.assertTrue(relay.local_result_exists(task_id))
+
+    def test_local_result_with_wrong_task_id_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            (root / "results").mkdir()
+            task_id = "f" * 32
+            (root / "results" / f"{task_id}.json").write_text(
+                json.dumps({"task_id": "e" * 32}),
+                encoding="utf-8",
+            )
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            with self.assertRaisesRegex(BridgeError, "local_result_task_mismatch"):
+                relay.local_result_exists(task_id)
+
 
 class LocalBridgeResponseImportTests(unittest.TestCase):
     def make_receipt(self, event_id):
