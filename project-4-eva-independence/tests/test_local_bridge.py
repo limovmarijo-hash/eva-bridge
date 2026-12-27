@@ -230,6 +230,33 @@ class RelayBranchConfigurationTests(unittest.TestCase):
             self.assertTrue(any(args[-3:] == ("merge", "--ff-only", "origin/results-v2") for args in calls))
             self.assertFalse(any(args and args[0] == "pull" for args in calls))
 
+    def test_task_paths_reads_v2_requests_branch_directory(self):
+        from unittest.mock import patch
+        task_id = "f1a9c2d7e4b64830a5c9d1e7f2b60384"
+        listing = "\\n".join([
+            f"requests-v2/{task_id}.json",
+            f"tasks/{task_id}.json",
+            f"requests-v2/{'g' * 32}.json",
+            "requests-v2/README.md",
+            f"other-branch/{task_id}.json",
+        ])
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            with patch("eva_local_bridge.git", return_value=listing):
+                self.assertEqual(relay.task_paths(), [f"requests-v2/{task_id}.json"])
+
+    def test_task_paths_escapes_configured_branch_name(self):
+        from unittest.mock import patch
+        task_id = "a" * 32
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            relay = Relay(root, "origin", "feature/requests-v2", "results-v2")
+            with patch("eva_local_bridge.git", return_value=f"feature/requests-v2/{task_id}.json"):
+                self.assertEqual(relay.task_paths(), [f"feature/requests-v2/{task_id}.json"])
+
     def test_rejects_unsafe_relay_branch_names(self):
         with tempfile.TemporaryDirectory() as temp:
             with self.assertRaisesRegex(BridgeError, "invalid_relay_branch"):
