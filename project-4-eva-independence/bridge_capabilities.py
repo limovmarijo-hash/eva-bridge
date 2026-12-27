@@ -740,6 +740,77 @@ def _send_text_then_enter(
     enter_events = _send_virtual_key(user32, "ENTER", keys, ctypes_module)
     return text_units, enter_events
 
+def _paste_text_then_enter(value: str, expected_hwnd: int) -> tuple[int, int]:
+    """Use the proven clipboard-paste + delayed Enter sequence in the new ChatGPT window."""
+    powershell = shutil.which("powershell.exe") or shutil.which("powershell")
+    if not powershell:
+        raise CapabilityError("new_chatgpt_paste_powershell_not_found")
+    encoded_text = base64.b64encode(value.encode("utf-8")).decode("ascii")
+    script = r"""
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class EvaPasteForegroundCheck {
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetForegroundWindow();
+}
+'@
+$targetHwnd = [IntPtr]([long]__TARGET_HWND__)
+if ([EvaPasteForegroundCheck]::GetForegroundWindow() -ne $targetHwnd) {
+    throw 'NEW_CHATGPT_FOCUS_CHANGED_BEFORE_PASTE'
+}
+$text = [System.Text.Encoding]::UTF8.GetString(
+    [Convert]::FromBase64String('__TEXT_BASE64__')
+)
+Set-Clipboard -Value $text
+$shell = New-Object -ComObject WScript.Shell
+$shell.SendKeys('^v')
+Start-Sleep -Milliseconds 700
+if ([EvaPasteForegroundCheck]::GetForegroundWindow() -ne $targetHwnd) {
+    throw 'NEW_CHATGPT_FOCUS_CHANGED_BEFORE_ENTER'
+}
+$shell.SendKeys('{ENTER}')
+Start-Sleep -Milliseconds 150
+if ([EvaPasteForegroundCheck]::GetForegroundWindow() -ne $targetHwnd) {
+    throw 'NEW_CHATGPT_FOCUS_CHANGED_AFTER_ENTER'
+}
+[pscustomobject]@{
+    target_hwnd = [long]$targetHwnd
+    pasted = $true
+    enter_sent_after_paste = $true
+} | ConvertTo-Json -Compress -Depth 3
+"""
+    script = script.replace("__TARGET_HWND__", str(expected_hwnd))
+    script = script.replace("__TEXT_BASE64__", encoded_text)
+    try:
+        completed = subprocess.run(
+            [powershell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=20, check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise CapabilityError("new_chatgpt_paste_timeout") from exc
+    except OSError as exc:
+        raise CapabilityError("new_chatgpt_paste_launch_failed") from exc
+    if completed.returncode != 0:
+        detail = re.sub(r"\s+", " ", (completed.stderr or completed.stdout or "").strip())[:700]
+        raise CapabilityError("new_chatgpt_paste_failed" + (f":{detail}" if detail else ""))
+    try:
+        result = json.loads(completed.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError) as exc:
+        raise CapabilityError("new_chatgpt_paste_invalid_result") from exc
+    if (
+        result.get("target_hwnd") != expected_hwnd
+        or result.get("pasted") is not True
+        or result.get("enter_sent_after_paste") is not True
+    ):
+        raise CapabilityError("new_chatgpt_paste_invalid_result")
+    return len(value.encode("utf-16-le")) // 2, 2
+
+
 def desktop_action(
     parameters: dict[str, Any], *, auto_approve: bool = False,
 ) -> dict[str, Any]:
@@ -819,7 +890,7 @@ def desktop_action(
         composer_info = _focus_active_chatgpt_composer(int(hwnd), launched_chatgpt_url=True)
         if user32.GetForegroundWindow() != hwnd:
             raise CapabilityError("new_chatgpt_window_focus_changed")
-        text_units, input_events_sent = _send_text_then_enter(user32, value, keys, ctypes, hwnd)
+        text_units, input_events_sent = _paste_text_then_enter(value, int(hwnd))
     elif action in {"type_text", "type_text_and_enter"}:
         # Do not activate a stale HWND. SendInput is delivered to whichever
         # window is foreground, so fail closed if the active target changed.
