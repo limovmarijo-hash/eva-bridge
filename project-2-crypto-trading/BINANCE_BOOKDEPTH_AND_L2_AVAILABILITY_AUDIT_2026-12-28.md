@@ -43,7 +43,18 @@ It does not provide:
 6. Do not use paid data, paid APIs, account whitelisting, or trading keys to work around the absence of public historical L2.
 7. Do not promote third-party L2 vendors as a solution until their price, free-tier limits, licence, historical coverage, raw schema, and receive/publication timestamp provenance have been independently verified.
 
-## 4. Current scope and next action
+## 4. Same-date local probe — checksum result
+
+The local EVA Bridge downloaded the matching daily USD-M `bookDepth` archives for 2026-12-26 and verified their SHA-256 values against the official sidecars:
+
+| Symbol | Archive bytes | SHA-256 | Checksum |
+|---|---:|---|---|
+| BTCUSDT | 552,696 | `bbe9f01c7bc69e121dd863714f93eb825d9669b2d0a3ffabb49e20b77dcee311` | PASS |
+| SOLUSDT | 559,161 | `266d12dee892f0b7d4be9f482e178f618b7c15b72976c4be5aad5b9e9c7b2d1c` | PASS |
+
+This is only a transfer-integrity result. It does not show that the bands are fresh or internally consistent. A read-only local parser is queued to test ZIP CRC, the four-column schema, 30-second cadence, 2,880 snapshots, band completeness, per-band distinct depth/notional and notional-to-depth ratios, cumulative monotonicity, and near-mid bid/ask crossing.
+
+## 5. Current scope and next action
 A local Bridge ingest for BTCUSDT and SOLUSDT USD-M aggTrades for 2026-12-26 is underway on a separate checkpoint. That trade archive must pass content validation before strategy work proceeds.
 
 Next independent data task: probe the matching 2026-12-26 `bookDepth` archives for BTCUSDT and SOLUSDT. Treat this strictly as percentage-band data. Do not merge it with aggTrades or promote it to a synchronized L2 feed until timestamps, coverage, band health, and limitations are verified.
