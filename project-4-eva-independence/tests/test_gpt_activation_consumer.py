@@ -556,11 +556,11 @@ class ActivationConsumerTests(unittest.TestCase):
             consumer._event_paths = lambda: [f"events/{event['event_id']}.json"]
             receipts = []
             consumer._publish_receipt = receipts.append
-            with patch.object(consumer, "_read_event") as read_event, \\
-                 patch("gpt_activation_consumer._run") as run:
-                self.assertEqual(consumer.process_one(), "idle")
-                read_event.assert_not_called()
-                run.assert_not_called()
+            with patch.object(consumer, "_read_event") as read_event:
+                with patch("gpt_activation_consumer._run") as run:
+                    self.assertEqual(consumer.process_one(), "idle")
+                    read_event.assert_not_called()
+                    run.assert_not_called()
             record = state["events"][event["event_id"]]
             self.assertEqual(record["status"], "response_received")
             self.assertEqual(record["response_sha256"], hashlib.sha256(response_text.encode("utf-8")).hexdigest())
