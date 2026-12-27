@@ -84,3 +84,10 @@ The file installer can modify files only within the configured Project 4 directo
 ## Isolated staging relay queues
 
 The v0.4.0 agent accepts optional request_branch and result_branch settings in its local config. Defaults remain requests and results for backward compatibility. The staging installer configures requests-v2 and results-v2; the stable v0.3.0 agent never polls those branches. Create version-2 tasks only on requests-v2 and read their matching results from results-v2.
+
+
+### ChatGPT window lifecycle for the new-window desktop action
+
+For desktop_action with action=open_new_chatgpt_window_and_send, the bridge opens and verifies a new ChatGPT Chrome window, focuses its composer, pastes the requested text, and sends Enter. Only after the Enter submission step succeeds does it inspect other visible top-level Chrome windows. Before launching, it records the exact foreground Chrome HWND and verifies its ChatGPT identity while that window is still foreground: first by searching UI Automation ValuePattern URLs for chatgpt.com or chat.openai.com, then by a guarded Chrome-title fallback containing ChatGPT. If neither check succeeds, it aborts before opening a new window. After Enter succeeds, it considers only that captured HWND, revalidates the Chrome window class and process ID, then sends graceful WM_CLOSE. It does not depend on the old window title containing the word ChatGPT. The new target HWND is explicitly excluded and revalidated as foreground before cleanup. It never terminates Chrome processes or closes unrelated windows.
+
+The result includes previous_window_found, previous_window_hwnd, previous_window_close_requested, previous_window_closed, and window_cleanup_success. If cleanup fails after Enter, the bridge still records the successful send and reports the cleanup error separately; it must not retry the message merely because the old window did not close. A previous_window_found=false result means there was no older ChatGPT window to retire.
