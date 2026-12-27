@@ -279,6 +279,75 @@ class RelayBranchConfigurationTests(unittest.TestCase):
                 relay.local_result_exists(task_id)
 
 
+class RelayGitRecoveryIntegrationTests(unittest.TestCase):
+    def test_failed_result_push_is_recovered_without_rewriting_result(self):
+        import subprocess
+        from unittest.mock import patch
+
+        def run_git(cwd, *args):
+            return subprocess.run(
+                ["git", *args], cwd=cwd, check=True,
+                text=True, capture_output=True,
+            )
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            remote = root / "relay.git"
+            work = root / "bridge"
+            run_git(root, "init", "--bare", str(remote))
+            run_git(root, "init", str(work))
+            run_git(work, "config", "user.name", "Bridge Test")
+            run_git(work, "config", "user.email", "bridge-test@example.invalid")
+            run_git(work, "remote", "add", "origin", str(remote))
+
+            run_git(work, "switch", "--orphan", "results-v2")
+            (work / "README.md").write_text("results\n", encoding="utf-8")
+            run_git(work, "add", "README.md")
+            run_git(work, "commit", "-m", "Initialize results")
+            run_git(work, "push", "-u", "origin", "results-v2")
+
+            run_git(work, "switch", "--orphan", "requests-v2")
+            (work / "README.md").write_text("requests\n", encoding="utf-8")
+            run_git(work, "add", "README.md")
+            run_git(work, "commit", "-m", "Initialize requests")
+            run_git(work, "push", "-u", "origin", "requests-v2")
+            run_git(work, "switch", "results-v2")
+
+            relay = Relay(work, "origin", "requests-v2", "results-v2")
+            task_id = "a" * 32
+            result = {"schema_version": 1, "task_id": task_id, "status": "success"}
+            with patch.object(relay, "_push_result_branch", side_effect=BridgeError("simulated_push_failure")):
+                with self.assertRaisesRegex(BridgeError, "simulated_push_failure"):
+                    relay.publish_result(task_id, result)
+
+            local_record = (work / "results" / f"{task_id}.json").read_text(encoding="utf-8")
+            self.assertTrue(relay.local_result_exists(task_id))
+
+            # A later poll must publish the existing record, not replace it or rerun the task.
+            relay.publish_result(task_id, None)
+            self.assertEqual(
+                (work / "results" / f"{task_id}.json").read_text(encoding="utf-8"),
+                local_record,
+            )
+            remote_record = run_git(
+                root, "--git-dir", str(remote), "show", f"results-v2:results/{task_id}.json"
+            ).stdout
+            self.assertEqual(json.loads(remote_record), result)
+
+            other = root / "other-clone"
+            run_git(root, "clone", str(remote), str(other))
+            run_git(other, "config", "user.name", "Remote Writer")
+            run_git(other, "config", "user.email", "remote-writer@example.invalid")
+            run_git(other, "switch", "results-v2")
+            (other / "external.txt").write_text("remote update\n", encoding="utf-8")
+            run_git(other, "add", "external.txt")
+            run_git(other, "commit", "-m", "Advance remote results")
+            run_git(other, "push", "origin", "results-v2")
+
+            relay.refresh()
+            self.assertTrue((work / "external.txt").is_file())
+
+
 class LocalBridgeResponseImportTests(unittest.TestCase):
     def make_receipt(self, event_id):
         import hashlib
