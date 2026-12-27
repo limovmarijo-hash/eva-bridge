@@ -75,3 +75,14 @@ This is a research note, not personal tax or legal advice. Platform tax handling
 - Crypto: data provenance and archive integrity gate first; no new strategy variant and no profitability claim.
 - Other income: test one service-led offer before building digital products; compare net hourly revenue after platform fees and actual operating costs.
 - Project 4: this branch contains no Project 4 code or activation changes. Preserve the verified 10-minute ChatGPT activation and existing stable Windows tasks; local machine state cannot be verified from GitHub.
+
+
+## C. Live archive availability probe — 2026-12-27
+
+Attempted to open the exact Binance USD-M daily checksum objects for the completed UTC date 2026-12-26:
+- BTCUSDT: `https://data.binance.vision/data/futures/um/daily/aggTrades/BTCUSDT/BTCUSDT-aggTrades-2026-12-26.zip.CHECKSUM`
+- SOLUSDT: `https://data.binance.vision/data/futures/um/daily/aggTrades/SOLUSDT/SOLUSDT-aggTrades-2026-12-26.zip.CHECKSUM`
+
+The available retrieval interface returned an access/internal error for both URLs before exposing any checksum text or HTTP status. This does **not** prove that Binance's server is down or that the objects are missing; it only means this runtime could not verify them through the current retrieval path.
+
+Result: no checksum text, archive bytes, SHA-256 verification, row count, continuity result, or market-data backtest was obtained. Keep the data gate closed. Do not treat the tool access error as a missing-archive finding or as a market signal.
