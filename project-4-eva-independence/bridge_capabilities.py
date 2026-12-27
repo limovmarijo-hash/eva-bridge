@@ -587,51 +587,119 @@ if ([EvaForegroundWindowCheck]::GetForegroundWindow() -ne $targetHwnd) {
 
 
 def _open_new_chatgpt_window() -> int:
-    """Open ChatGPT in a new Chrome window and return its foreground HWND."""
+    """Open ChatGPT in a new Chrome window using the previously proven HWND/title workflow."""
     powershell = shutil.which("powershell.exe") or shutil.which("powershell")
     if not powershell:
         raise CapabilityError("new_chatgpt_powershell_not_found")
     script = r"""
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 Add-Type -TypeDefinition @'
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-public static class EvaNewChatWindow {
- public delegate bool EnumWindowsProc(IntPtr h, IntPtr p);
- [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc cb, IntPtr p);
- [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
- [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
- [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
- [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
- public static List<long> All() { var a=new List<long>(); EnumWindows((h,p)=>{if(IsWindowVisible(h))a.Add(h.ToInt64());return true;},IntPtr.Zero); return a; }
- public static uint Pid(IntPtr h) { uint p; GetWindowThreadProcessId(h,out p); return p; }
+using System.Text;
+public static class EvaKnownWindowLauncher {
+    public class WindowInfo {
+        public IntPtr Handle;
+        public uint ProcessId;
+        public string Title;
+    }
+    public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+    [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hWnd, int command);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int maxCount);
+    public static WindowInfo[] GetChromeWindows(uint[] chromeProcessIds) {
+        var allowed = new HashSet<uint>(chromeProcessIds);
+        var result = new List<WindowInfo>();
+        EnumWindows(delegate(IntPtr hWnd, IntPtr lParam) {
+            if (!IsWindowVisible(hWnd)) return true;
+            uint pid;
+            GetWindowThreadProcessId(hWnd, out pid);
+            if (!allowed.Contains(pid)) return true;
+            var title = new StringBuilder(512);
+            GetWindowText(hWnd, title, title.Capacity);
+            result.Add(new WindowInfo { Handle = hWnd, ProcessId = pid, Title = title.ToString() });
+            return true;
+        }, IntPtr.Zero);
+        return result.ToArray();
+    }
 }
 '@
-$before = [System.Collections.Generic.HashSet[long]]::new([EvaNewChatWindow]::All())
-$paths = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "$env:ProgramFiles(x86)\Google\Chrome\Application\chrome.exe", "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe")
-$chrome = $paths | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-if (-not $chrome) { throw 'CHROME_EXECUTABLE_NOT_FOUND' }
-Start-Process -FilePath $chrome -ArgumentList @('--new-window','https://chatgpt.com/')
-$end = [DateTime]::UtcNow.AddSeconds(45); $target=[IntPtr]::Zero
-while ([DateTime]::UtcNow -lt $end) {
- foreach($n in [EvaNewChatWindow]::All()) {
-  if($before.Contains($n)){continue}; $h=[IntPtr]$n; $windowPid=[EvaNewChatWindow]::Pid($h)
-  try { $p=Get-Process -Id $windowPid -ErrorAction Stop; if($p.ProcessName -ne 'chrome'){continue}
-   if([EvaNewChatWindow]::GetForegroundWindow() -ne $h){[void][EvaNewChatWindow]::SetForegroundWindow($h); Start-Sleep -Milliseconds 250}
-   if([EvaNewChatWindow]::GetForegroundWindow() -eq $h){$target=$h;break}
-  } catch {}
- }
- if($target -ne [IntPtr]::Zero){break}; Start-Sleep -Milliseconds 300
+function Get-ChromeWindows {
+    $chromePids = @(Get-Process -Name chrome -ErrorAction SilentlyContinue |
+        ForEach-Object { [uint32]$_.Id })
+    if ($chromePids.Count -eq 0) { return @() }
+    return @([EvaKnownWindowLauncher]::GetChromeWindows([uint32[]]$chromePids))
 }
-if($target -eq [IntPtr]::Zero){throw 'NEW_CHROME_WINDOW_NOT_FOUND_OR_NOT_FOREGROUND'}
-[pscustomobject]@{ hwnd=$target.ToInt64(); pid=[EvaNewChatWindow]::Pid($target) } | ConvertTo-Json -Compress
+$before = @(Get-ChromeWindows)
+$beforeHandles = @{}
+foreach ($window in $before) { $beforeHandles[$window.Handle.ToInt64()] = $true }
+$programFilesX86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
+$chromeCandidates = @(
+    (Get-Command chrome.exe -ErrorAction SilentlyContinue |
+        Select-Object -ExpandProperty Source -ErrorAction SilentlyContinue),
+    "$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
+    "$programFilesX86\Google\Chrome\Application\chrome.exe",
+    "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe"
+) | Where-Object { $_ -and (Test-Path -LiteralPath $_) }
+$chromeExe = $chromeCandidates | Select-Object -First 1
+if (-not $chromeExe) { throw 'CHROME_EXECUTABLE_NOT_FOUND' }
+Start-Process -FilePath $chromeExe -ArgumentList @('--new-window', 'https://chatgpt.com/')
+Write-Output 'CHROME_NEW_WINDOW_LAUNCHED'
+$target = $null
+# Proven launcher sequence: detect a NEW top-level Chrome HWND whose actual title reports ChatGPT.
+for ($i = 0; $i -lt 45 -and -not $target; $i++) {
+    Start-Sleep -Seconds 1
+    $after = @(Get-ChromeWindows)
+    $newWindows = @($after | Where-Object {
+        -not $beforeHandles.ContainsKey($_.Handle.ToInt64())
+    })
+    $target = $newWindows |
+        Where-Object { $_.Title -match 'ChatGPT' } |
+        Select-Object -First 1
+}
+if (-not $target) { throw 'NEW_CHATGPT_WINDOW_TITLE_NOT_DETECTED_WITHIN_45_SECONDS' }
+# Keep the prior launcher's page-stabilization delay and re-identify the same HWND.
+Start-Sleep -Seconds 5
+$stable = @(Get-ChromeWindows) |
+    Where-Object { $_.Handle -eq $target.Handle -and $_.Title -match 'ChatGPT' } |
+    Select-Object -First 1
+if (-not $stable) { throw 'NEW_CHATGPT_WINDOW_NOT_STABLE_AFTER_LOAD' }
+$target = $stable
+if ([EvaKnownWindowLauncher]::IsIconic($target.Handle)) {
+    [void][EvaKnownWindowLauncher]::ShowWindowAsync($target.Handle, 9)
+}
+[void][EvaKnownWindowLauncher]::SetForegroundWindow($target.Handle)
+Start-Sleep -Seconds 1
+if ([EvaKnownWindowLauncher]::GetForegroundWindow() -ne $target.Handle) {
+    throw 'NEW_CHATGPT_WINDOW_COULD_NOT_BE_SET_FOREGROUND'
+}
+Start-Sleep -Seconds 3
+$stableAgain = @(Get-ChromeWindows) |
+    Where-Object { $_.Handle -eq $target.Handle -and $_.Title -match 'ChatGPT' } |
+    Select-Object -First 1
+if (-not $stableAgain -or [EvaKnownWindowLauncher]::GetForegroundWindow() -ne $target.Handle) {
+    throw 'NEW_CHATGPT_WINDOW_LOST_IDENTITY_OR_FOREGROUND'
+}
+[pscustomobject]@{
+    hwnd = $target.Handle.ToInt64()
+    pid = [uint32]$target.ProcessId
+    title = [string]$target.Title
+    foreground = $true
+} | ConvertTo-Json -Compress -Depth 3
 """
     try:
         done = subprocess.run(
             [powershell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
             capture_output=True, text=True, encoding="utf-8", errors="replace",
-            timeout=55, check=False,
+            timeout=65, check=False,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
     except subprocess.TimeoutExpired as exc:
@@ -639,14 +707,19 @@ if($target -eq [IntPtr]::Zero){throw 'NEW_CHROME_WINDOW_NOT_FOUND_OR_NOT_FOREGRO
     except OSError as exc:
         raise CapabilityError("new_chatgpt_window_launch_failed") from exc
     if done.returncode != 0:
-        detail = re.sub(r"\s+", " ", (done.stderr or done.stdout or "").strip())[:500]
+        detail = re.sub(r"\s+", " ", (done.stderr or done.stdout or "").strip())[:700]
         raise CapabilityError("new_chatgpt_window_failed" + (f":{detail}" if detail else ""))
     try:
         result = json.loads(done.stdout.strip().splitlines()[-1])
         hwnd, pid = result.get("hwnd"), result.get("pid")
+        title = result.get("title")
     except (ValueError, IndexError, AttributeError) as exc:
         raise CapabilityError("new_chatgpt_window_invalid_result") from exc
-    if type(hwnd) is not int or hwnd <= 0 or type(pid) is not int or pid <= 0:
+    if (
+        type(hwnd) is not int or hwnd <= 0 or type(pid) is not int or pid <= 0
+        or not isinstance(title, str) or "chatgpt" not in title.lower()
+        or result.get("foreground") is not True
+    ):
         raise CapabilityError("new_chatgpt_window_invalid_result")
     return hwnd
 
