@@ -287,10 +287,10 @@ class ActivationConsumerTests(unittest.TestCase):
                 consumer._refresh()
                 consumer._event_paths()
             calls = [call.args[0] for call in run.call_args_list]
+            self.assertEqual(len(calls), 2)
             self.assertIn("+refs/heads/results-v2:refs/remotes/origin/results-v2", calls[0])
-            self.assertEqual(calls[1][-2:], ["switch", "results-v2"])
-            self.assertEqual(calls[2][-3:], ["--ff-only", "origin", "results-v2"])
-            self.assertEqual(calls[3][-1], "origin/results-v2")
+            self.assertEqual(calls[1][-1], "refs/remotes/origin/results-v2")
+            self.assertFalse(any("switch" in command or "pull" in command for command in calls))
 
     def test_publish_receipt_pushes_to_configured_result_branch(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -323,8 +323,10 @@ class ActivationConsumerTests(unittest.TestCase):
                  patch("gpt_activation_consumer._run", return_value="") as run:
                 consumer._publish_receipt(receipt)
             commands = [call.args[0] for call in run.call_args_list]
-            self.assertTrue(any(command[-1] == "HEAD:results-v2" for command in commands))
-            self.assertTrue(any("origin/results-v2" in command for command in subprocess_commands))
+            self.assertTrue(any(command[-1] == "HEAD:refs/heads/results-v2" for command in commands))
+            self.assertTrue(any("refs/remotes/origin/results-v2" in command for command in subprocess_commands))
+            self.assertTrue(any("worktree" in command and "add" in command for command in commands))
+            self.assertTrue(any("worktree" in command and "remove" in command for command in commands))
 
     def test_expired_relay_event_is_persisted_as_expired_without_repeated_rejection(self):
         event = self.event()
@@ -351,6 +353,67 @@ class ActivationConsumerTests(unittest.TestCase):
             state = json.loads((root / "state.json").read_text(encoding="utf-8"))
             self.assertEqual(state["events"][event["event_id"]]["status"], "expired")
             self.assertEqual(run.call_count, 1)
+
+
+    def test_response_received_state_retries_receipt_without_relaunching_activation(self):
+        event = self.event()
+        response_text = "Already captured response"
+        correlation = "existing-correlation"
+        state = {"schema_version": 1, "events": {
+            event["event_id"]: {
+                "status": "response_received",
+                "correlation_id": correlation,
+                "response_received_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+                "response_text": response_text,
+                "response_sha256": __import__("hashlib").sha256(response_text.encode("utf-8")).hexdigest(),
+            }
+        }}
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            relay.mkdir()
+            (relay / ".git").mkdir()
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+                result_branch="results-v2",
+            )
+            consumer._state = lambda: state
+            consumer._refresh = lambda: None
+            consumer._receipt_exists = lambda event_id: False
+            consumer._event_paths = lambda: [f"events/{event['event_id']}.json"]
+            publish = unittest.mock.Mock(side_effect=[RuntimeError("temporary relay outage"), None])
+            consumer._publish_receipt = publish
+            with patch.object(consumer, "_read_event") as read_event:
+                with self.assertRaises(RuntimeError):
+                    consumer.process_one()
+                self.assertEqual(consumer.process_one(), "idle")
+                read_event.assert_not_called()
+            self.assertEqual(publish.call_count, 2)
+            self.assertEqual(publish.call_args.args[0]["status"], "response_received")
+            self.assertEqual(publish.call_args.args[0]["response_text"], response_text)
+
+    def test_legacy_validator_signature_does_not_raise_unexpected_keyword_typeerror(self):
+        event = self.event()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            relay.mkdir()
+            (relay / ".git").mkdir()
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+            )
+            with patch("gpt_activation_consumer._run", return_value=json.dumps(event)):
+                with patch("gpt_activation_consumer.validate_handoff_event", side_effect=lambda raw: json.loads(raw)) as validator:
+                    loaded = consumer._read_event(f"events/{event['event_id']}.json")
+            self.assertEqual(loaded["event_id"], event["event_id"])
+            validator.assert_called_once_with(json.dumps(event))
+
 
 if __name__ == "__main__":
     unittest.main()
