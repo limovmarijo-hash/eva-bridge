@@ -453,10 +453,17 @@ class NewChatGPTWindowActionTests(unittest.TestCase):
                         "composer_focused": True, "composer_name": "Message ChatGPT", "url_host": "chatgpt.com"
                     }) as focus:
                         with patch("bridge_capabilities._paste_text_then_enter", return_value=(18, 2)) as send:
-                            result = desktop_action({
+                            with patch("bridge_capabilities._close_previous_chatgpt_window", return_value={
+                                "new_hwnd": 1444488, "new_foreground": True,
+                                "previous_found": True, "previous_hwnd": 1337000,
+                                "previous_pid": 4000, "previous_title": "ChatGPT - Google Chrome",
+                                "close_requested": True, "previous_closed": True,
+                            }) as cleanup:
+                                result = desktop_action({
                                 "action": "open_new_chatgpt_window_and_send",
                                 "text": "EVA test: novi prozor, tekst i Enter."
-                            }, auto_approve=True)
+                                }, auto_approve=True)
+                            cleanup.assert_called_once_with(1444488)
 
         open_window.assert_called_once_with()
         focus.assert_called_once_with(1444488, launched_chatgpt_url=True)
@@ -466,6 +473,9 @@ class NewChatGPTWindowActionTests(unittest.TestCase):
         self.assertTrue(result["enter_sent_after_text"])
         self.assertTrue(result["composer_focused"])
         self.assertEqual(result["target_hwnd"], 1444488)
+        self.assertTrue(result["previous_window_close_requested"])
+        self.assertTrue(result["previous_window_closed"])
+        self.assertTrue(result["window_cleanup_success"])
 
     def test_new_window_action_does_not_send_if_new_window_is_not_foreground(self):
         import ctypes
@@ -493,6 +503,70 @@ class NewChatGPTWindowActionTests(unittest.TestCase):
                                 }, auto_approve=True)
         focus.assert_not_called()
         send.assert_not_called()
+
+
+    def test_previous_chatgpt_cleanup_sends_graceful_close_only_to_old_window(self):
+        import json
+        from types import SimpleNamespace
+        from bridge_capabilities import _close_previous_chatgpt_window
+
+        payload = {
+            "new_hwnd": 1444488, "new_foreground": True,
+            "previous_found": True, "previous_hwnd": 1337000,
+            "previous_pid": 4000, "previous_title": "ChatGPT - Google Chrome",
+            "close_requested": True, "previous_closed": True,
+        }
+        completed = SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+        with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"):
+            with patch("bridge_capabilities.subprocess.run", return_value=completed) as run:
+                result = _close_previous_chatgpt_window(1444488)
+
+        self.assertTrue(result["previous_closed"])
+        script = run.call_args.args[0][-1]
+        self.assertIn("1444488", script)
+        self.assertIn("WM_CLOSE", script)
+        self.assertIn("0x0010", script)
+        self.assertIn("$_.Handle -ne $newHandle", script)
+        self.assertIn("$_.Title -match 'ChatGPT'", script)
+        self.assertIn("Chrome_WidgetWin_1", script)
+        self.assertNotIn("Stop-Process", script)
+        self.assertNotIn(".Kill(", script)
+
+    def test_previous_chatgpt_cleanup_accepts_no_old_window(self):
+        import json
+        from types import SimpleNamespace
+        from bridge_capabilities import _close_previous_chatgpt_window
+
+        payload = {
+            "new_hwnd": 1444488, "new_foreground": True,
+            "previous_found": False, "previous_hwnd": None,
+            "previous_pid": None, "previous_title": None,
+            "close_requested": False, "previous_closed": True,
+        }
+        completed = SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+        with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"):
+            with patch("bridge_capabilities.subprocess.run", return_value=completed):
+                result = _close_previous_chatgpt_window(1444488)
+        self.assertFalse(result["previous_found"])
+        self.assertTrue(result["previous_closed"])
+
+    def test_previous_chatgpt_cleanup_rejects_result_that_targets_new_window(self):
+        import json
+        from types import SimpleNamespace
+        from bridge_capabilities import _close_previous_chatgpt_window
+
+        payload = {
+            "new_hwnd": 1444488, "new_foreground": True,
+            "previous_found": True, "previous_hwnd": 1444488,
+            "previous_pid": 4000, "previous_title": "ChatGPT - Google Chrome",
+            "close_requested": True, "previous_closed": True,
+        }
+        completed = SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+        with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"):
+            with patch("bridge_capabilities.subprocess.run", return_value=completed):
+                with self.assertRaisesRegex(CapabilityError, "previous_chatgpt_cleanup_invalid_result"):
+                    _close_previous_chatgpt_window(1444488)
+
 
 
 
