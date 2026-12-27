@@ -335,7 +335,7 @@ class ActiveChatGPTComposerTests(unittest.TestCase):
         self.assertIn("chatgpt.com", script)
         self.assertIn("composer.SetFocus()", script)
         self.assertNotIn("SetForegroundWindow", script)
-        self.assertEqual(run.call_args.kwargs["timeout"], 12)
+        self.assertEqual(run.call_args.kwargs["timeout"], 20)
 
     def test_focus_fails_closed_when_active_window_is_not_chatgpt(self):
         from types import SimpleNamespace
