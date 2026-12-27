@@ -405,6 +405,33 @@ class ActiveChatGPTComposerTests(unittest.TestCase):
 
 
 class NewChatGPTWindowActionTests(unittest.TestCase):
+    def test_new_window_paste_reuses_clipboard_delay_and_enter_sequence(self):
+        import base64
+        import json
+        from types import SimpleNamespace
+        from bridge_capabilities import _paste_text_then_enter
+
+        value = "EVA test: novi prozor, tekst i Enter."
+        payload = {
+            "target_hwnd": 1444488,
+            "pasted": True,
+            "enter_sent_after_paste": True,
+        }
+        completed = SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+        with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"):
+            with patch("bridge_capabilities.subprocess.run", return_value=completed) as run:
+                result = _paste_text_then_enter(value, 1444488)
+
+        script = run.call_args.args[0][-1]
+        self.assertIn("$shell.SendKeys('^v')", script)
+        self.assertIn("Start-Sleep -Milliseconds 700", script)
+        self.assertIn("$shell.SendKeys('{ENTER}')", script)
+        self.assertIn(base64.b64encode(value.encode("utf-8")).decode("ascii"), script)
+        self.assertLess(script.index("$shell.SendKeys('^v')"), script.index("Start-Sleep -Milliseconds 700"))
+        self.assertLess(script.index("Start-Sleep -Milliseconds 700"), script.index("$shell.SendKeys('{ENTER}')"))
+        self.assertEqual(result, (len(value.encode("utf-16-le")) // 2, 2))
+
+
     def test_new_window_action_uses_existing_verified_text_and_enter_sequence(self):
         import ctypes
         from types import SimpleNamespace
