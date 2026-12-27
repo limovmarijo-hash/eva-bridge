@@ -566,7 +566,16 @@ class NewChatGPTWindowActionTests(unittest.TestCase):
         self.assertIn("0x0010", script)
         self.assertIn("expectedPid", script)
         self.assertIn("Chrome_WidgetWin_1", script)
-        self.assertNotIn("ValuePattern", script)
+        self.assertIn("AutomationElement]::FromHandle($oldHandle)", script)
+        self.assertIn("ValuePattern", script)
+        self.assertIn("PREVIOUS_CHATGPT_URL_UNAVAILABLE_BEFORE_CLOSE", script)
+        self.assertIn("PREVIOUS_CHATGPT_URL_NOT_VERIFIED_BEFORE_CLOSE", script)
+        self.assertIn("chatgpt.com", script)
+        self.assertIn("chat.openai.com", script)
+        self.assertLess(
+            script.index("PREVIOUS_CHATGPT_URL_NOT_VERIFIED_BEFORE_CLOSE"),
+            script.index("PostMessage"),
+        )
         self.assertNotIn("Stop-Process", script)
         self.assertNotIn(".Kill(", script)
 
@@ -658,6 +667,30 @@ class NewChatGPTWindowActionTests(unittest.TestCase):
             with patch("bridge_capabilities.subprocess.run", return_value=completed):
                 with self.assertRaisesRegex(CapabilityError, "new_chatgpt_window_invalid_result"):
                     _open_new_chatgpt_window()
+
+
+    def test_cleanup_fails_closed_when_url_changes_to_non_chatgpt_or_is_inaccessible(self):
+        import json
+        from types import SimpleNamespace
+        from bridge_capabilities import _close_previous_chatgpt_window
+
+        # The PowerShell guard emits these errors for a changed/non-ChatGPT URL,
+        # an inaccessible UIA root, or an ambiguous set of observed URLs.
+        failure_reasons = (
+            "PREVIOUS_CHATGPT_URL_NOT_VERIFIED_BEFORE_CLOSE",
+            "PREVIOUS_CHATGPT_URL_UNAVAILABLE_BEFORE_CLOSE",
+        )
+        for reason in failure_reasons:
+            with self.subTest(reason=reason):
+                completed = SimpleNamespace(returncode=1, stdout="", stderr=reason)
+                with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"):
+                    with patch("bridge_capabilities.subprocess.run", return_value=completed):
+                        with self.assertRaisesRegex(CapabilityError, reason):
+                            _close_previous_chatgpt_window(
+                                1444488,
+                                {"hwnd": 1337000, "pid": 4000, "title": "Old conversation"},
+                            )
+
 
 if __name__ == "__main__":
     unittest.main()
