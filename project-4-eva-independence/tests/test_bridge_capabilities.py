@@ -463,7 +463,7 @@ class NewChatGPTWindowActionTests(unittest.TestCase):
                                 "action": "open_new_chatgpt_window_and_send",
                                 "text": "EVA test: novi prozor, tekst i Enter."
                                 }, auto_approve=True)
-                            cleanup.assert_called_once_with(1444488, 1337000)
+                            cleanup.assert_called_once_with(1444488, {"hwnd": 1337000, "pid": 4000, "title": "Stari razgovor - Google Chrome"})
 
         open_window.assert_called_once_with()
         focus.assert_called_once_with(1444488, launched_chatgpt_url=True)
@@ -555,18 +555,18 @@ class NewChatGPTWindowActionTests(unittest.TestCase):
         completed = SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
         with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"):
             with patch("bridge_capabilities.subprocess.run", return_value=completed) as run:
-                result = _close_previous_chatgpt_window(1444488, 1337000)
+                result = _close_previous_chatgpt_window(1444488, {"hwnd": 1337000, "pid": 4000, "title": "Stari razgovor - Google Chrome"})
 
         self.assertTrue(result["previous_closed"])
         script = run.call_args.args[0][-1]
         self.assertIn("1444488", script)
         self.assertIn("1337000", script)
+        self.assertIn("4000", script)
         self.assertIn("WM_CLOSE", script)
         self.assertIn("0x0010", script)
-        self.assertIn("ValuePattern", script)
-        self.assertIn("chatgpt.com", script)
+        self.assertIn("expectedPid", script)
         self.assertIn("Chrome_WidgetWin_1", script)
-        self.assertNotIn("$_.Title -match 'ChatGPT'", script)
+        self.assertNotIn("ValuePattern", script)
         self.assertNotIn("Stop-Process", script)
         self.assertNotIn(".Kill(", script)
 
@@ -600,7 +600,7 @@ class NewChatGPTWindowActionTests(unittest.TestCase):
         with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"):
             with patch("bridge_capabilities.subprocess.run", return_value=completed):
                 with self.assertRaisesRegex(CapabilityError, "previous_chatgpt_cleanup_invalid_previous_window"):
-                    _close_previous_chatgpt_window(1444488, 1444488)
+                    _close_previous_chatgpt_window(1444488, {"hwnd": 1444488, "pid": 4000, "title": "Old title"})
 
 
 
@@ -610,26 +610,29 @@ class NewChatGPTWindowActionTests(unittest.TestCase):
         from types import SimpleNamespace
         from bridge_capabilities import _open_new_chatgpt_window
 
+        previous_window = {"hwnd": 1337000, "pid": 4000, "title": "Old conversation"}
         completed = SimpleNamespace(
             returncode=0,
             stdout=json.dumps({
                 "hwnd": 1444488, "pid": 5000, "title": "ChatGPT - Google Chrome",
-                "foreground": True, "previous_hwnd": 1337000,
-                "previous_pid": 4000, "previous_title": "Old conversation",
+                "foreground": True, "previous_window": previous_window,
             }),
             stderr=""
         )
         with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"):
             with patch("bridge_capabilities.subprocess.run", return_value=completed) as run:
-                hwnd, previous_hwnd = _open_new_chatgpt_window()
+                hwnd, captured_previous_window = _open_new_chatgpt_window()
 
         self.assertEqual(hwnd, 1444488)
-        self.assertEqual(previous_hwnd, 1337000)
+        self.assertEqual(captured_previous_window, previous_window)
         script = run.call_args.args[0][-1]
         self.assertIn("--new-window", script)
         self.assertIn("https://chatgpt.com/", script)
         self.assertIn("Get-ChromeWindows", script)
         self.assertIn("$foregroundBefore", script)
+        self.assertIn("ValuePattern", script)
+        self.assertIn("chatgpt.com", script)
+        self.assertIn("previous_window", script)
         self.assertIn("previous_hwnd", script)
         self.assertIn("ChatGPT", script)
         self.assertIn("NEW_CHATGPT_WINDOW_TITLE_NOT_DETECTED_WITHIN_45_SECONDS", script)
