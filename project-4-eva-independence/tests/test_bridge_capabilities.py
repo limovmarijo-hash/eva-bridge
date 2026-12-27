@@ -356,6 +356,28 @@ class ActiveChatGPTComposerTests(unittest.TestCase):
             with patch("bridge_capabilities.subprocess.run", return_value=completed):
                 with self.assertRaisesRegex(CapabilityError, "active_chatgpt_uia_invalid_result"):
                     _focus_active_chatgpt_composer(1444488)
+    def test_text_is_not_sent_when_active_composer_cannot_be_verified(self):
+        import ctypes
+        from types import SimpleNamespace
+
+        class FakeUser32:
+            def GetForegroundWindow(self):
+                return 1444488
+            def IsWindow(self, hwnd):
+                return hwnd == 1444488
+            def GetWindowTextW(self, hwnd, buffer, length):
+                buffer.value = "ChatGPT - Google Chrome"
+                return len(buffer.value)
+
+        fake_user32 = FakeUser32()
+        with patch("bridge_capabilities.os.name", "nt"),
+             patch.object(ctypes, "windll", SimpleNamespace(user32=fake_user32), create=True),
+             patch("bridge_capabilities._focus_active_chatgpt_composer", side_effect=CapabilityError("not verified")),
+             patch("bridge_capabilities._send_text_then_enter") as send_text:
+            with self.assertRaisesRegex(CapabilityError, "not verified"):
+                desktop_action({"action": "type_text_and_enter", "text": "EVA focus test"}, auto_approve=True)
+        send_text.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
