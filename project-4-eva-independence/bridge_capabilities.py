@@ -616,8 +616,8 @@ Start-Process -FilePath $chrome -ArgumentList @('--new-window','https://chatgpt.
 $end = [DateTime]::UtcNow.AddSeconds(45); $target=[IntPtr]::Zero
 while ([DateTime]::UtcNow -lt $end) {
  foreach($n in [EvaNewChatWindow]::All()) {
-  if($before.Contains($n)){continue}; $h=[IntPtr]$n; $pid=[EvaNewChatWindow]::Pid($h)
-  try { $p=Get-Process -Id $pid -ErrorAction Stop; if($p.ProcessName -ne 'chrome'){continue}
+  if($before.Contains($n)){continue}; $h=[IntPtr]$n; $windowPid=[EvaNewChatWindow]::Pid($h)
+  try { $p=Get-Process -Id $windowPid -ErrorAction Stop; if($p.ProcessName -ne 'chrome'){continue}
    if([EvaNewChatWindow]::GetForegroundWindow() -ne $h){[void][EvaNewChatWindow]::SetForegroundWindow($h); Start-Sleep -Milliseconds 250}
    if([EvaNewChatWindow]::GetForegroundWindow() -eq $h){$target=$h;break}
   } catch {}
