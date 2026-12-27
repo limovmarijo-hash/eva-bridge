@@ -549,7 +549,7 @@ class NewChatGPTWindowActionTests(unittest.TestCase):
         payload = {
             "new_hwnd": 1444488, "new_foreground": True,
             "previous_found": True, "previous_hwnd": 1337000,
-            "previous_pid": 4000, "previous_title": "ChatGPT - Google Chrome",
+            "previous_pid": 4000, "previous_title": "Stari razgovor - Google Chrome",
             "close_requested": True, "previous_closed": True,
         }
         completed = SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
