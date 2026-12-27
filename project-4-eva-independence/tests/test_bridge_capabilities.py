@@ -454,7 +454,7 @@ class NewChatGPTWindowActionTests(unittest.TestCase):
 
         completed = SimpleNamespace(
             returncode=0,
-            stdout=json.dumps({"hwnd": 1444488, "pid": 5000}),
+            stdout=json.dumps({"hwnd": 1444488, "pid": 5000, "title": "ChatGPT - Google Chrome", "foreground": True}),
             stderr=""
         )
         with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"):
@@ -465,9 +465,28 @@ class NewChatGPTWindowActionTests(unittest.TestCase):
         script = run.call_args.args[0][-1]
         self.assertIn("--new-window", script)
         self.assertIn("https://chatgpt.com/", script)
-        self.assertIn("NEW_CHROME_WINDOW_NOT_FOUND_OR_NOT_FOREGROUND", script)
-        self.assertEqual(run.call_args.kwargs["timeout"], 55)
+        self.assertIn("Get-ChromeWindows", script)
+        self.assertIn("ChatGPT", script)
+        self.assertIn("NEW_CHATGPT_WINDOW_TITLE_NOT_DETECTED_WITHIN_45_SECONDS", script)
+        self.assertIn("Start-Sleep -Seconds 5", script)
+        self.assertIn("SetForegroundWindow", script)
+        self.assertEqual(run.call_args.kwargs["timeout"], 65)
 
+
+    def test_open_new_window_rejects_non_chatgpt_title_even_with_valid_hwnd(self):
+        import json
+        from types import SimpleNamespace
+        from bridge_capabilities import _open_new_chatgpt_window
+
+        completed = SimpleNamespace(
+            returncode=0,
+            stdout=json.dumps({"hwnd": 1444488, "pid": 5000, "title": "New Tab - Google Chrome", "foreground": True}),
+            stderr=""
+        )
+        with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"):
+            with patch("bridge_capabilities.subprocess.run", return_value=completed):
+                with self.assertRaisesRegex(CapabilityError, "new_chatgpt_window_invalid_result"):
+                    _open_new_chatgpt_window()
 
 if __name__ == "__main__":
     unittest.main()
