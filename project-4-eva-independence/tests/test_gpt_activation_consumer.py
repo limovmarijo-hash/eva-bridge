@@ -1,5 +1,6 @@
 import datetime as dt
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -413,6 +414,60 @@ class ActivationConsumerTests(unittest.TestCase):
                     loaded = consumer._read_event(f"events/{event['event_id']}.json")
             self.assertEqual(loaded["event_id"], event["event_id"])
             validator.assert_called_once_with(json.dumps(event))
+
+
+
+    def test_receipt_publisher_does_not_commit_unrelated_staged_changes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            bare = root / "origin.git"
+            relay = root / "relay"
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+
+            subprocess.run(["git", "init", "--bare", str(bare)], check=True, capture_output=True)
+            subprocess.run(["git", "clone", str(bare), str(relay)], check=True, capture_output=True)
+            def git(*args):
+                return subprocess.run(
+                    ["git", "-C", str(relay), *args],
+                    check=True, capture_output=True, text=True,
+                ).stdout.strip()
+
+            git("config", "user.name", "Consumer Integration Test")
+            git("config", "user.email", "consumer-test@localhost")
+            git("switch", "-c", "results-v2")
+            (relay / "README.md").write_text("relay baseline\\n", encoding="utf-8")
+            git("add", "README.md")
+            git("commit", "-m", "Initialize relay test branch")
+            git("push", "-u", "origin", "results-v2")
+
+            unrelated = relay / "unrelated-staged.txt"
+            unrelated.write_text("must remain local\\n", encoding="utf-8")
+            git("add", "unrelated-staged.txt")
+
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+                result_branch="results-v2",
+            )
+            consumer._refresh()
+            receipt = {
+                "schema_version": 1,
+                "event_id": "b" * 32,
+                "correlation_id": "00000000-0000-4000-8000-000000000002",
+                "status": "failed",
+                "recorded_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+            }
+            consumer._publish_receipt(receipt)
+
+            remote_tree = subprocess.run(
+                ["git", "--git-dir", str(bare), "ls-tree", "-r", "--name-only", "refs/heads/results-v2"],
+                check=True, capture_output=True, text=True,
+            ).stdout.splitlines()
+            staged_local = git("diff", "--cached", "--name-only").splitlines()
+            self.assertIn(f"activations/{receipt['event_id']}.json", remote_tree)
+            self.assertNotIn("unrelated-staged.txt", remote_tree)
+            self.assertIn("unrelated-staged.txt", staged_local)
 
 
 if __name__ == "__main__":
