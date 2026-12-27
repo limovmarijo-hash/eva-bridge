@@ -1,4 +1,4 @@
-# Project 2 — Binance USD-M aggTrades checksum acquisition
+# Project 2 — Binance USD-M aggTrades checksum and content validation
 Date: 2026-12-28 (Europe/Zagreb)  
 Branch: `research/project2-data-ingest-2026-12-28`  
 Source: official Binance Data Vision daily USD-M Futures aggTrades archives  
@@ -19,40 +19,35 @@ Exact official archive paths:
 - `https://data.binance.vision/data/futures/um/daily/aggTrades/BTCUSDT/BTCUSDT-aggTrades-2026-12-26.zip`
 - `https://data.binance.vision/data/futures/um/daily/aggTrades/SOLUSDT/SOLUSDT-aggTrades-2026-12-26.zip`
 
-Exact sidecars were fetched from the corresponding archive URLs with `.CHECKSUM` appended. Both local SHA-256 values exactly match the published sidecar values.
+Both local SHA-256 values exactly match their published sidecar values.
 
-## Content validation — format correction
-A first parser attempt confirmed `ZIP CRC = PASS` for both archives, but flagged `COLUMN_COUNT_7` because that first draft incorrectly assumed eight columns. This was a parser assumption error, not evidence of damaged data.
+## Content validation — final corrected result
+The first parser draft incorrectly assumed eight columns; Binance's official Public Data README specifies seven for USD-M Futures. The next draft then failed to skip the CSV header. Both were parser assumptions, not archive defects. The final header-aware seven-column parser completed successfully through the local Bridge.
 
-The official Binance Public Data README specifies that USD-M Futures aggTrades archives contain **seven** columns:
-1. aggregate trade ID;
-2. price;
-3. quantity;
-4. first underlying trade ID;
-5. last underlying trade ID;
-6. timestamp;
-7. buyer-is-maker flag.
+Final task: `66ca5b581a85be06637f7960cdae0bd4`  
+Bridge result: `status=success`, `exit_code=0`, `overall_status=STRUCTURE_PASS`.
 
-The same official source's USD-M example uses a 13-digit millisecond timestamp. Do not copy the Spot eight-column layout or the Spot microsecond timestamp rule into this futures parser.
+The exact header is:
+`agg_trade_id,price,quantity,first_trade_id,last_trade_id,transact_time,is_buyer_maker`
 
-Source: `https://github.com/binance/binance-public-data/blob/master/README.md`
+| Metric | BTCUSDT | SOLUSDT |
+|---|---:|---:|
+| ZIP CRC | PASS | PASS |
+| CSV data rows | 1,218,245 | 141,934 |
+| Column count | 7 throughout | 7 throughout |
+| First aggregate ID | 3,653,681,533 | 1,125,288,251 |
+| Last aggregate ID | 3,654,899,777 | 1,125,430,184 |
+| Aggregate ID gaps | 0 | 0 |
+| ID/time regressions | 0 | 0 |
+| Timestamp unit | milliseconds | milliseconds |
+| First UTC timestamp | 00:00:00.052 | 00:00:00.002 |
+| Last UTC timestamp | 23:59:59.791 | 23:59:59.122 |
+| First/last within UTC day | PASS | PASS |
+| Final structure status | STRUCTURE_PASS | STRUCTURE_PASS |
 
-A corrected seven-column parser has been queued through the local Bridge. Its result must be inspected before row counts, ID continuity, or full-day coverage are treated as verified.
+The official README independently confirms the seven-column USD-M schema and millisecond-style timestamps. Source: `https://github.com/binance/binance-public-data/blob/master/README.md`.
 
-## Verification boundary
-**Verified:**
-- both ZIPs downloaded;
-- both SHA-256 values match official sidecars;
-- ZIP CRC/member integrity test passed for both archives;
-- the observed CSV row width is seven fields for both archives;
-- official documentation independently confirms the seven-field USD-M layout.
-
-**Still pending:**
-- complete row counts;
-- aggregate ID monotonicity, duplicates, and gaps;
-- timestamp monotonicity and full UTC-day coverage;
-- final corrected-parser status;
-- synchronization with any L2 order-book dataset.
+**Interpretation boundary:** this validates ZIP integrity, the observed CSV structure, row count, aggregate ID monotonicity/continuity, and the first/last timestamps within the requested UTC day. It does not yet reconcile the underlying trade-ID ranges, calculate descriptive taker-flow totals, prove every possible data-quality property, or supply L2.
 
 ## Research restrictions
 - These are trade-only aggTrades. They do not establish L2 order-flow imbalance, microprice, queue position, or maker-fill probability.
@@ -62,10 +57,10 @@ A corrected seven-column parser has been queued through the local Bridge. Its re
 - Do not silently fill ID/time gaps or infer complete coverage from a valid checksum.
 
 ## Next gate
-1. Inspect the corrected seven-column parser result.
-2. Record row counts, first/last aggregate IDs, ID gaps/duplicates, timestamp unit, and first/last UTC timestamp.
-3. If any structural issue appears, mark the relevant symbol/date for review rather than silently repairing it.
-4. Only then identify an independently documented synchronized L2 source; until that exists, keep research limited to trade-flow observations.
+1. Run a read-only descriptive summary of buyer-/seller-aggressor volume and quote notional, and reconcile underlying first/last trade-ID ranges for overlaps or gaps.
+2. Probe matching 2026-12-26 `bookDepth` archives only as percentage-band data; run coverage and per-band frozen-value tests.
+3. Do not describe `bookDepth` as full L2 and do not infer L2 OFI or queue position.
+4. Only after these checks decide whether this date is suitable for a small offline PAPER research experiment.
 5. Preserve the existing Project 2 code and all PAPER-only guardrails.
 
-**Status:** both archive checksums and ZIP CRCs verified; official seven-column schema confirmed; full row/ID/time validation and L2 acquisition remain pending.
+**Status:** BTCUSDT and SOLUSDT 2026-12-26 USD-M aggTrades are checksum-verified and have passed corrected ZIP/CSV/ID/time structural validation. Descriptive flow metrics and bookDepth quality remain pending.
