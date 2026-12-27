@@ -69,9 +69,11 @@ Confirmed for **both BTCUSDT and SOLUSDT** on 2026-12-26:
 - No band is frozen under the conservative test of 100 or fewer distinct notional/depth ratios; BTC bands have 2,859–2,880 distinct ratios and SOL bands 2,873–2,879.
 - First timestamp is 00:00:02 UTC and last is 23:59:30 UTC, within the requested UTC day.
 
-The exact-30-second test counted 865 non-30-second intervals for each symbol despite exactly 2,880 snapshots and matching full-day endpoints. This must be understood before calling cadence complete; a separate task is measuring the actual interval distribution. The result is not yet a full pass, and no depth feature has been promoted into the strategy.
+The first exact-30-second test was too strict. A follow-up measured the full interval distribution: for each symbol, 2,879 intervals comprise 2,014 exactly 30-second intervals, with all remaining intervals between 25 and 35 seconds; mean 29.9993 seconds and median 30 seconds. The same distribution appears for both symbols, consistent with a shared export schedule with small timing jitter rather than missing snapshots. The final header-aware parser uses a conservative 25–35-second cadence tolerance.
 
-The reported September frozen-band defect is **not observed** in these two symbols on this one date under the tested distinct-ratio criterion. This does not invalidate the open issue or guarantee other dates/symbols are healthy.
+Final task: `d0a2656739cfaf8146e867baa458ecd4` completed with `exit_code=0`, `overall_status=STRUCTURE_PASS` for both symbols. Both datasets have 2,880 snapshots, 34,560 rows, 12 bands per snapshot, no missing/extra bands, no duplicate timestamp-band pairs, no cumulative monotonicity violations, no crossed near-mid snapshots, and no bands with 100 or fewer distinct notional/depth ratios. BTC band ratios have 2,859–2,880 distinct values; SOL has 2,873–2,879.
+
+The reported September frozen-band defect is **not observed** in these two symbols on this one date under the tested distinct-ratio criterion. This does not invalidate the open issue or guarantee other dates/symbols are healthy. No depth feature has been promoted into the strategy.
 
 ## 6. Forward-only route to real-time L2 capture
 
@@ -95,4 +97,4 @@ A local Bridge ingest for BTCUSDT and SOLUSDT USD-M aggTrades for 2026-12-26 is 
 
 Next independent data task: probe the matching 2026-12-26 `bookDepth` archives for BTCUSDT and SOLUSDT. Treat this strictly as percentage-band data. Do not merge it with aggTrades or promote it to a synchronized L2 feed until timestamps, coverage, band health, and limitations are verified.
 
-**Status:** true historical Binance L2 is not available from the current public archive path; `bookDepth` is a potentially useful but defect-prone coarse depth-band source, pending a same-date local probe.
+**Status:** true historical Binance L2 is not available from the current public archive path; the 2026-12-26 BTCUSDT and SOLUSDT `bookDepth` samples passed the stated coarse-band quality checks, but remain percentage-band summaries, not full L2.
