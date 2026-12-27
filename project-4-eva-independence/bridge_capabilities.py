@@ -432,6 +432,150 @@ def _send_virtual_key(user32: Any, key: str, keys: dict[str, int], ctypes_module
     return sent
 
 
+
+def _focus_active_chatgpt_composer(hwnd: int) -> dict[str, Any]:
+    """Focus the composer inside the already-foreground ChatGPT Chrome window."""
+    if type(hwnd) is not int or hwnd <= 0:
+        raise CapabilityError("desktop_target_window_invalid")
+    powershell = shutil.which("powershell.exe") or shutil.which("powershell")
+    if not powershell:
+        raise CapabilityError("active_chatgpt_uia_powershell_not_found")
+
+    script = r"""
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class EvaForegroundWindowCheck {
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetForegroundWindow();
+}
+'@
+$targetHwnd = [IntPtr]([long]__TARGET_HWND__)
+if ([EvaForegroundWindowCheck]::GetForegroundWindow() -ne $targetHwnd) {
+    throw 'ACTIVE_WINDOW_CHANGED_BEFORE_UIA'
+}
+$root = [System.Windows.Automation.AutomationElement]::FromHandle($targetHwnd)
+if ($null -eq $root) { throw 'ACTIVE_WINDOW_UIA_ROOT_NOT_FOUND' }
+$window = $root.Current
+$editCondition = New-Object System.Windows.Automation.PropertyCondition(
+    [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+    [System.Windows.Automation.ControlType]::Edit
+)
+$edits = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $editCondition)
+$url = $null
+$composerMatches = @()
+$editSummary = @()
+for ($i = 0; $i -lt $edits.Count; $i++) {
+    $element = $edits.Item($i)
+    try {
+        $p = $element.Current
+        # Identify the address bar by its ValuePattern URL, independent of UI language.
+        try {
+            $valuePattern = $element.GetCurrentPattern(
+                [System.Windows.Automation.ValuePattern]::Pattern
+            )
+            $candidateUrl = [string]$valuePattern.Current.Value
+            $candidateUri = $null
+            if ([Uri]::TryCreate($candidateUrl, [UriKind]::Absolute, [ref]$candidateUri) -and
+                $candidateUri.Host -in @('chatgpt.com', 'chat.openai.com')) {
+                $url = $candidateUrl
+                continue
+            }
+        } catch { }
+        $editSummary += [pscustomobject]@{
+            Name = [string]$p.Name
+            AutomationId = [string]$p.AutomationId
+            ClassName = [string]$p.ClassName
+            IsOffscreen = [bool]$p.IsOffscreen
+        }
+        $isComposer = (
+            $p.Name -match '(?i)(message|ask anything|send a message|prompt|pitajte chatgpt|posalji poruku|posaljite poruku|upisite poruku|poruka chatgpt)' -or
+            $p.AutomationId -match '(?i)(prompt-textarea|composer|message-input|chat-input)'
+        )
+        if ($isComposer -and $p.IsEnabled -and $p.IsKeyboardFocusable -and -not $p.IsOffscreen) {
+            $composerMatches += $element
+        }
+    } catch { }
+}
+if ([string]::IsNullOrWhiteSpace($url)) {
+    $details = ($editSummary | ConvertTo-Json -Compress -Depth 3)
+    throw "ACTIVE_CHATGPT_URL_NOT_VERIFIED; edit_controls=$details"
+}
+try { $uri = [Uri]$url } catch { throw 'ACTIVE_CHATGPT_URL_INVALID' }
+if ($uri.Host -notin @('chatgpt.com', 'chat.openai.com')) {
+    throw "ACTIVE_WINDOW_NOT_CHATGPT; host=$($uri.Host)"
+}
+if ($composerMatches.Count -ne 1) {
+    $details = ($editSummary | ConvertTo-Json -Compress -Depth 3)
+    throw "CHATGPT_COMPOSER_NOT_UNIQUE; matches=$($composerMatches.Count); edit_controls=$details"
+}
+$composer = $composerMatches[0]
+$composer.SetFocus()
+Start-Sleep -Milliseconds 150
+$focused = [System.Windows.Automation.AutomationElement]::FocusedElement
+if ($null -eq $focused) { throw 'CHATGPT_COMPOSER_FOCUS_NOT_CONFIRMED' }
+$f = $focused.Current
+$focusedMatches = (
+    $f.Name -match '(?i)(message|ask anything|send a message|prompt|pitajte chatgpt|posalji poruku|posaljite poruku|upisite poruku|poruka chatgpt)' -or
+    $f.AutomationId -match '(?i)(prompt-textarea|composer|message-input|chat-input)'
+)
+if ($f.ProcessId -ne $window.ProcessId -or
+    $f.ControlType -ne [System.Windows.Automation.ControlType]::Edit -or
+    -not $focusedMatches) {
+    throw 'CHATGPT_COMPOSER_FOCUS_NOT_CONFIRMED'
+}
+if ([EvaForegroundWindowCheck]::GetForegroundWindow() -ne $targetHwnd) {
+    throw 'ACTIVE_WINDOW_CHANGED_AFTER_UIA_FOCUS'
+}
+[pscustomobject]@{
+    window_title = [string]$window.Name
+    process_id = [uint32]$window.ProcessId
+    window_handle = [long]$targetHwnd
+    url_host = [string]$uri.Host
+    composer_name = [string]$f.Name
+    composer_automation_id = [string]$f.AutomationId
+    composer_focused = $true
+} | ConvertTo-Json -Compress -Depth 4
+"""
+    script = script.replace("__TARGET_HWND__", str(hwnd))
+    try:
+        completed = subprocess.run(
+            [
+                powershell, "-NoProfile", "-NonInteractive",
+                "-ExecutionPolicy", "Bypass", "-Command", script,
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=12,
+            check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise CapabilityError("active_chatgpt_uia_timeout") from exc
+    except OSError as exc:
+        raise CapabilityError("active_chatgpt_uia_launch_failed") from exc
+    if completed.returncode != 0:
+        detail = (completed.stderr or completed.stdout or "").strip()
+        detail = re.sub(r"\s+", " ", detail)[:900]
+        raise CapabilityError(
+            "active_chatgpt_composer_focus_failed"
+            + (f":{detail}" if detail else "")
+        )
+    try:
+        result = json.loads(completed.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError) as exc:
+        raise CapabilityError("active_chatgpt_uia_invalid_result") from exc
+    if result.get("window_handle") != hwnd or result.get("composer_focused") is not True:
+        raise CapabilityError("active_chatgpt_uia_target_mismatch")
+    return result
+
+
 def _send_text_then_enter(
     user32: Any, value: str, keys: dict[str, int], ctypes_module: Any,
     expected_hwnd: int,
