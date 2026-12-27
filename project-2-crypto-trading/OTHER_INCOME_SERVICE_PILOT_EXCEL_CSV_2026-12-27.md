@@ -106,3 +106,6 @@ Nakon što je CSV jezgra prošla izolirane testove, dodan je neobavezni Excel iz
 - XLSX je neobavezna CLI mogućnost i zahtijeva besplatni Python paket openpyxl; CSV postupak ostaje osnovni i ne zahtijeva taj paket.
 
 Izolirana provjera aktualnog koda i testova u privremenom Python okruženju: 6/6 testova prošlo, uključujući provjeru da tekst nalik Excel formuli ostaje tekst, valjani iznos postaje numerička ćelija, a iznos s dijelom centa ostaje tekst za ručnu provjeru. To nije lokalni test na korisnikovu računalu. XLSX izvoz još nije validiran s različitim verzijama Excela/LibreOffice niti sa stvarnim klijentskim datotekama.
+
+
+Dodatna provjera naredbenog retka: CLI je pokrenut s opcijom --xlsx-output u zasebnom privremenom direktoriju. Proces je završio s kodom 0 i stvorio XLSX datoteku (6.188 bajtova); ulazni skup bio je isključivo sintetički. Ovo potvrđuje osnovni CLI put u ovom izoliranom okruženju, ne lokalnu instalaciju korisnika.
