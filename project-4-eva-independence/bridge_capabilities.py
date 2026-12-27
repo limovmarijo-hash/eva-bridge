@@ -647,6 +647,7 @@ def desktop_action(
     foreground_after_action = foreground_before_action
     focus_restore_return = None
     input_events_sent = None
+    composer_info = None
     if action == "click":
         if not user32.SetCursorPos(x, y):
             raise CapabilityError("desktop_click_failed")
@@ -667,6 +668,12 @@ def desktop_action(
         if user32.GetForegroundWindow() != hwnd:
             raise CapabilityError("desktop_target_focus_changed_before_text")
         if action == "type_text_and_enter":
+            # Focus only the composer inside the window that is foreground now.
+            # Do not activate or select another Chrome window; fail closed if
+            # this exact window is not a verified ChatGPT page with one composer.
+            composer_info = _focus_active_chatgpt_composer(int(hwnd))
+            if user32.GetForegroundWindow() != hwnd:
+                raise CapabilityError("desktop_target_focus_changed_after_composer_focus")
             text_units, input_events_sent = _send_text_then_enter(
                 user32, value, keys, ctypes, hwnd
             )
@@ -684,6 +691,9 @@ def desktop_action(
         "input_events_sent": input_events_sent,
         "text_units_sent": text_units if action in {"type_text", "type_text_and_enter"} else None,
         "enter_sent_after_text": action == "type_text_and_enter" and input_events_sent == 2,
+        "composer_focused": bool(composer_info and composer_info.get("composer_focused")),
+        "composer_name": composer_info.get("composer_name") if composer_info else None,
+        "active_url_host": composer_info.get("url_host") if composer_info else None,
         "completed": True,
     }
 
