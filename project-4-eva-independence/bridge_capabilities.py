@@ -655,16 +655,14 @@ if ($previousWindow) {
     $previousRoot = [System.Windows.Automation.AutomationElement]::FromHandle($foregroundBefore)
     $previousChatGPTUrl = $null
     if ($previousRoot) {
-        $editCondition = New-Object System.Windows.Automation.PropertyCondition(
-            [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
-            [System.Windows.Automation.ControlType]::Edit
+        # Search all controls for a URL ValuePattern, not only Edit controls.
+        $previousElements = $previousRoot.FindAll(
+            [System.Windows.Automation.TreeScope]::Descendants,
+            [System.Windows.Automation.Condition]::TrueCondition
         )
-        $previousEdits = $previousRoot.FindAll(
-            [System.Windows.Automation.TreeScope]::Descendants, $editCondition
-        )
-        for ($i = 0; $i -lt $previousEdits.Count; $i++) {
+        for ($i = 0; $i -lt $previousElements.Count; $i++) {
             try {
-                $valuePattern = $previousEdits.Item($i).GetCurrentPattern(
+                $valuePattern = $previousElements.Item($i).GetCurrentPattern(
                     [System.Windows.Automation.ValuePattern]::Pattern
                 )
                 $candidateUrl = [string]$valuePattern.Current.Value
@@ -678,7 +676,13 @@ if ($previousWindow) {
         }
     }
     if ([string]::IsNullOrWhiteSpace($previousChatGPTUrl)) {
-        throw 'PREVIOUS_CHATGPT_URL_NOT_VERIFIED_BEFORE_LAUNCH'
+        # The Chrome title is a guarded fallback for windows where the address-bar
+        # ValuePattern is not exposed by UI Automation.
+        if ($previousWindow.Title -match '(?i)ChatGPT') {
+            $previousChatGPTUrl = 'verified-by-chatgpt-window-title'
+        } else {
+            throw 'PREVIOUS_CHATGPT_URL_NOT_VERIFIED_BEFORE_LAUNCH'
+        }
     }
 }
 $beforeHandles = @{}
