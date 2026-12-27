@@ -67,3 +67,14 @@ Nastaviti samo ako nekoliko razgovora potvrdi isti konkretan problem i barem jed
 - XLSX izlaz još nije implementiran; trenutna verzija je CSV-only. Nije korištena stvarna korisnička ili klijentska datoteka, nije kontaktiran nijedan poslovni subjekt i nije ostvarena zarada.
 
 Sljedeći tehnički korak: izvršiti testove u pouzdanom Python okruženju, zatim po potrebi dodati XLSX izvoz tek nakon potvrde ponašanja CSV jezgre.
+
+
+## Dodatna kontrola kvalitete CSV demonstracije — 27.12.2026.
+
+Tijekom pregleda implementacije otkriven je rizik lažnog označavanja duplikata: više stavki može legitimno dijeliti istu oznaku naloga. Pravilo je zato suženo tako da se kao mogući duplikat označava ponovljeni normalizirani puni red (datum, oznaka naloga, kategorija, opis i iznos), a ne samo ponovljena oznaka naloga.
+
+Time se čuva više različitih stavki istog naloga, dok se identičan ponovljeni red izdvaja za provjeru i ne ulazi drugi put u sažetak. Četiri fokusirane izolirane provjere logike prošle su: identičan duplikat i legitimna druga stavka istog naloga, prazan ulaz, odbijanje neočekivane sheme te nepromijenjenost izvorne datoteke. To je provjera logike u izoliranom testnom okruženju; nije tvrdnja da je cijeli repozitorijski testni paket pokrenut.
+
+Promjena koda i testa:
+- `937e45d2bd758e1b281bee242a12a610ef7a9f16` — ispravak prepoznavanja duplikata;
+- `722cd03059fdd7a8a3233a04fef2c67638e4fcae` — regresijski test višestavčanog naloga.
