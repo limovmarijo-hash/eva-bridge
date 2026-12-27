@@ -49,7 +49,7 @@ eRačun je strukturirani elektronički dokument za automatsku obradu, a ne obič
 Praktična posljedica: ako pilot bude pružen hrvatskom poslovnom subjektu nakon 1.1.2027., prije izdavanja računa mora biti riješeno kako će se izdati, dostaviti i fiskalizirati odgovarajući eRačun te kako će se evidentirati KPD oznaka usluge. Za inozemnog kupca ne pretpostavljati da vrijedi isti domaći B2B tok.
 
 Službeni izvori:
-- https://porezna.gov.hr/fiskalizacija/bezgotovinskih-racuni/eracun
+- https://porezna.gov.hr/fiskalizacija/bezgotovinski-racuni/eracun
 - https://porezna.gov.hr/fiskalizacija/bezgotovinskih-racuni/bezgotovinski-racuni-uvod
 - https://porezna-uprava.gov.hr/UserDocsImages/Fiskalizacija/Letci/Fiskalizacija%202.0.pdf
 
