@@ -8,10 +8,10 @@ $Base = Join-Path $env:LOCALAPPDATA "EVA\LocalBridge-Staging"
 $ConfigPath = Join-Path $Base "bridge-config.json"
 $TaskName = "EVA Local Bridge (Staging)"
 $ProjectRoot = Join-Path $HOME "EVA-Automation\Project4-SlobodnaEva"
-$SourceCommit = "3c546b90307253190157b22a6935c1319199e7cb"
+$SourceCommit = "9b8c9a67c18152efbda9e98d31b0e16382bfd222"
 $Files = @(
-    @{ Name = "eva_local_bridge.py"; RelativePath = "eva_local_bridge.py"; BlobSha = "af836dcdc1229d571271f0698743f9e2281df97a" },
-    @{ Name = "test_local_bridge.py"; RelativePath = "tests/test_local_bridge.py"; BlobSha = "a63486f7f25b7e74555381482c40ca8d4958d38f" }
+    @{ Name = "eva_local_bridge.py"; RelativePath = "eva_local_bridge.py"; BlobSha = "5d33fa3fa4090a08948f24216347027b61aea44b" },
+    @{ Name = "test_local_bridge.py"; RelativePath = "tests/test_local_bridge.py"; BlobSha = "4620d166a9206081f7a980b4b2f0030b91a63686" }
 )
 
 if (-not (Test-Path -LiteralPath (Join-Path $Base ".eva-staging-marker") -PathType Leaf)) {
