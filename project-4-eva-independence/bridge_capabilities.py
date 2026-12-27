@@ -432,6 +432,285 @@ def _send_virtual_key(user32: Any, key: str, keys: dict[str, int], ctypes_module
     return sent
 
 
+
+def _focus_active_chatgpt_composer(hwnd: int) -> dict[str, Any]:
+    """Focus the composer inside the already-foreground ChatGPT Chrome window.
+
+    UI Automation is used only to identify the active tab's ChatGPT URL and
+    its accessible composer. It never activates another top-level window.
+    """
+    if type(hwnd) is not int or hwnd <= 0:
+        raise CapabilityError("desktop_target_window_invalid")
+    powershell = shutil.which("powershell.exe") or shutil.which("powershell")
+    if not powershell:
+        raise CapabilityError("active_chatgpt_uia_powershell_not_found")
+
+    script = r"""
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class EvaForegroundWindowCheck {
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetForegroundWindow();
+}
+'@
+$targetHwnd = [IntPtr]([long]__TARGET_HWND__)
+if ([EvaForegroundWindowCheck]::GetForegroundWindow() -ne $targetHwnd) {
+    throw 'ACTIVE_WINDOW_CHANGED_BEFORE_UIA'
+}
+$root = [System.Windows.Automation.AutomationElement]::FromHandle($targetHwnd)
+if ($null -eq $root) { throw 'ACTIVE_WINDOW_UIA_ROOT_NOT_FOUND' }
+$window = $root.Current
+$editCondition = New-Object System.Windows.Automation.PropertyCondition(
+    [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+    [System.Windows.Automation.ControlType]::Edit
+)
+$edits = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $editCondition)
+$url = $null
+$composerMatches = @()
+$editSummary = @()
+for ($i = 0; $i -lt $edits.Count; $i++) {
+    $element = $edits.Item($i)
+    try {
+        $p = $element.Current
+        if ($p.AutomationId -eq 'addressEditBox' -or
+            $p.Name -match '(?i)^Address and search bar$|^Address bar    user32: Any, value: str, keys: dict[str, int], ctypes_module: Any,
+    expected_hwnd: int,
+) -> tuple[int, int]:
+    """Send text and Enter only while the originally active window remains foreground."""
+    if user32.GetForegroundWindow() != expected_hwnd:
+        raise CapabilityError("desktop_target_focus_changed_before_text")
+    text_units = _send_unicode_text(user32, value, ctypes_module)
+    # Let the target application's UI thread process the Unicode characters.
+    time.sleep(0.30)
+    # SendInput targets the foreground queue, not an HWND. Never let Enter
+    # escape into a different window if focus changed while text was processed.
+    if user32.GetForegroundWindow() != expected_hwnd:
+        raise CapabilityError("desktop_target_focus_lost_before_enter")
+    enter_events = _send_virtual_key(user32, "ENTER", keys, ctypes_module)
+    return text_units, enter_events
+
+def desktop_action(
+    parameters: dict[str, Any], *, auto_approve: bool = False,
+) -> dict[str, Any]:
+    if not isinstance(parameters, dict) or not isinstance(parameters.get("action"), str):
+        raise CapabilityError("invalid_desktop_schema")
+    action = parameters["action"]
+    allowed = {
+        "inspect_active_window": {"action"},
+        "click": {"action", "x", "y"},
+        "press_key": {"action", "key"},
+        "type_text": {"action", "text"},
+        "type_text_and_enter": {"action", "text"},
+    }
+    if action not in allowed or set(parameters) != allowed[action]:
+        raise CapabilityError("desktop_action_not_allowed")
+    if os.name != "nt":
+        raise CapabilityError("desktop_control_windows_only")
+    import ctypes
+    user32 = ctypes.windll.user32
+    if action == "inspect_active_window":
+        hwnd = user32.GetForegroundWindow()
+        title_buffer = ctypes.create_unicode_buffer(512)
+        user32.GetWindowTextW(hwnd, title_buffer, len(title_buffer))
+        return {"active_window": title_buffer.value, "active_hwnd": int(hwnd) if hwnd else None}
+    keys = {"ENTER": 0x0D, "ESC": 0x1B, "TAB": 0x09, "SPACE": 0x20, "BACKSPACE": 0x08, "DELETE": 0x2E, "CTRL+L": 0x4C}
+    if action == "click":
+        x, y = parameters["x"], parameters["y"]
+        width, height = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+        if type(x) is not int or type(y) is not int or not (0 <= x < width and 0 <= y < height):
+            raise CapabilityError("invalid_desktop_coordinates")
+    elif action == "press_key" and parameters["key"] not in keys:
+        raise CapabilityError("desktop_key_not_allowed")
+    elif action in {"type_text", "type_text_and_enter"}:
+        value = parameters["text"]
+        if not isinstance(value, str) or len(value) > 1000:
+            raise CapabilityError("invalid_desktop_text")
+        if SECRET_RE.search(value):
+            raise CapabilityError("sensitive_desktop_text")
+    details = json.dumps(parameters, ensure_ascii=False, sort_keys=True)
+    # Unattended desktop control is opt-in and scoped only to desktop actions.
+    # File installation and arbitrary PowerShell execution remain supervised.
+    if not auto_approve and not request_local_approval(
+        "Upravljanje Windows radnom površinom", details
+    ):
+        raise CapabilityError("local_approval_denied_or_unavailable")
+    # Resolve the target only after any approval UI has closed. The selected
+    # target is the window that is actually foreground at execution time.
+    hwnd = user32.GetForegroundWindow()
+    title_buffer = ctypes.create_unicode_buffer(512)
+    user32.GetWindowTextW(hwnd, title_buffer, len(title_buffer))
+    foreground_before_action = hwnd
+    foreground_after_action = foreground_before_action
+    focus_restore_return = None
+    input_events_sent = None
+    if action == "click":
+        if not user32.SetCursorPos(x, y):
+            raise CapabilityError("desktop_click_failed")
+        user32.mouse_event(0x0002, 0, 0, 0, 0)
+        user32.mouse_event(0x0004, 0, 0, 0, 0)
+    elif action == "press_key":
+        key = parameters["key"]
+        if not hwnd or not user32.IsWindow(hwnd):
+            raise CapabilityError("desktop_target_window_invalid")
+        if user32.GetForegroundWindow() != hwnd:
+            raise CapabilityError("desktop_target_focus_changed_before_key")
+        input_events_sent = _send_virtual_key(user32, key, keys, ctypes)
+    elif action in {"type_text", "type_text_and_enter"}:
+        # Do not activate a stale HWND. SendInput is delivered to whichever
+        # window is foreground, so fail closed if the active target changed.
+        if not hwnd or not user32.IsWindow(hwnd):
+            raise CapabilityError("desktop_target_window_invalid")
+        if user32.GetForegroundWindow() != hwnd:
+            raise CapabilityError("desktop_target_focus_changed_before_text")
+        composer_info = None
+        if action == "type_text_and_enter":
+            # Keep the user's currently foreground window as the only target.
+            # UIA focuses its ChatGPT composer; it must not select or activate
+            # another Chrome window. Abort before typing if the composer cannot
+            # be identified and verified.
+            composer_info = _focus_active_chatgpt_composer(int(hwnd))
+            if user32.GetForegroundWindow() != hwnd:
+                raise CapabilityError("desktop_target_focus_changed_after_composer_focus")
+            text_units, input_events_sent = _send_text_then_enter(
+                user32, value, keys, ctypes, hwnd
+            )
+        else:
+            text_units = _send_unicode_text(user32, value, ctypes)
+    if action != "press_key":
+        foreground_after_action = user32.GetForegroundWindow()
+    return {
+        "action": action,
+        "active_window_before_action": title_buffer.value,
+        "target_hwnd": int(hwnd) if hwnd else None,
+        "foreground_before_action": int(foreground_before_action) if foreground_before_action else None,
+        "foreground_after_action": int(foreground_after_action) if foreground_after_action else None,
+        "focus_restore_return": focus_restore_return,
+        "input_events_sent": input_events_sent,
+        "text_units_sent": text_units if action in {"type_text", "type_text_and_enter"} else None,
+        "enter_sent_after_text": action == "type_text_and_enter" and input_events_sent == 2,
+        "composer_focused": bool(composer_info and composer_info.get("composer_focused")),
+        "composer_name": composer_info.get("composer_name") if composer_info else None,
+        "active_url_host": composer_info.get("url_host") if composer_info else None,
+        "completed": True,
+    }
+
+
+def run_capability(
+    operation: str, parameters: dict[str, Any], project_root: Path, *,
+    auto_approve_powershell: bool = False,
+    auto_approve_desktop_actions: bool = False,
+) -> dict[str, Any]:
+    if operation == "file_install":
+        return install_file(parameters, project_root)
+    if operation == "powershell_exec":
+        return execute_powershell(parameters, auto_approve=auto_approve_powershell)
+    if operation == "desktop_action":
+        return desktop_action(parameters, auto_approve=auto_approve_desktop_actions)
+    raise CapabilityError("operation_not_allowed")
+) {
+            try {
+                $valuePattern = $element.GetCurrentPattern(
+                    [System.Windows.Automation.ValuePattern]::Pattern
+                )
+                $url = [string]$valuePattern.Current.Value
+            } catch { }
+            continue
+        }
+        $editSummary += [pscustomobject]@{
+            Name = [string]$p.Name
+            AutomationId = [string]$p.AutomationId
+            ClassName = [string]$p.ClassName
+            IsOffscreen = [bool]$p.IsOffscreen
+        }
+        $isComposer = (
+            $p.Name -match '(?i)(message|ask anything|send a message|prompt|pitajte chatgpt|pošalji poruku|pošaljite poruku|upišite poruku|poruka chatgpt)' -or
+            $p.AutomationId -match '(?i)(prompt-textarea|composer|message-input|chat-input)'
+        )
+        if ($isComposer -and $p.IsEnabled -and $p.IsKeyboardFocusable -and -not $p.IsOffscreen) {
+            $composerMatches += $element
+        }
+    } catch { }
+}
+if ([string]::IsNullOrWhiteSpace($url)) {
+    $details = ($editSummary | ConvertTo-Json -Compress -Depth 3)
+    throw "ACTIVE_CHATGPT_URL_NOT_VERIFIED; edit_controls=$details"
+}
+try { $uri = [Uri]$url } catch { throw 'ACTIVE_CHATGPT_URL_INVALID' }
+if ($uri.Host -notin @('chatgpt.com', 'chat.openai.com')) {
+    throw "ACTIVE_WINDOW_NOT_CHATGPT; host=$($uri.Host)"
+}
+if ($composerMatches.Count -ne 1) {
+    $details = ($editSummary | ConvertTo-Json -Compress -Depth 3)
+    throw "CHATGPT_COMPOSER_NOT_UNIQUE; matches=$($composerMatches.Count); edit_controls=$details"
+}
+$composer = $composerMatches[0]
+$composer.SetFocus()
+Start-Sleep -Milliseconds 150
+$focused = [System.Windows.Automation.AutomationElement]::FocusedElement
+if ($null -eq $focused) { throw 'CHATGPT_COMPOSER_FOCUS_NOT_CONFIRMED' }
+$f = $focused.Current
+$focusedMatches = (
+    $f.Name -match '(?i)(message|ask anything|send a message|prompt|pitajte chatgpt|pošalji poruku|pošaljite poruku|upišite poruku|poruka chatgpt)' -or
+    $f.AutomationId -match '(?i)(prompt-textarea|composer|message-input|chat-input)'
+)
+if ($f.ProcessId -ne $window.ProcessId -or
+    $f.ControlType -ne [System.Windows.Automation.ControlType]::Edit -or
+    -not $focusedMatches) {
+    throw 'CHATGPT_COMPOSER_FOCUS_NOT_CONFIRMED'
+}
+if ([EvaForegroundWindowCheck]::GetForegroundWindow() -ne $targetHwnd) {
+    throw 'ACTIVE_WINDOW_CHANGED_AFTER_UIA_FOCUS'
+}
+[pscustomobject]@{
+    window_title = [string]$window.Name
+    process_id = [uint32]$window.ProcessId
+    window_handle = [long]$targetHwnd
+    url_host = [string]$uri.Host
+    composer_name = [string]$f.Name
+    composer_automation_id = [string]$f.AutomationId
+    composer_focused = $true
+} | ConvertTo-Json -Compress -Depth 4
+"""
+    script = script.replace("__TARGET_HWND__", str(hwnd))
+    try:
+        completed = subprocess.run(
+            [
+                powershell, "-NoProfile", "-NonInteractive",
+                "-ExecutionPolicy", "Bypass", "-Command", script,
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=12,
+            check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise CapabilityError("active_chatgpt_uia_timeout") from exc
+    except OSError as exc:
+        raise CapabilityError("active_chatgpt_uia_launch_failed") from exc
+    if completed.returncode != 0:
+        detail = (completed.stderr or completed.stdout or "").strip()
+        detail = re.sub(r"\s+", " ", detail)[:900]
+        raise CapabilityError(
+            "active_chatgpt_composer_focus_failed"
+            + (f":{detail}" if detail else "")
+        )
+    try:
+        result = json.loads(completed.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError) as exc:
+        raise CapabilityError("active_chatgpt_uia_invalid_result") from exc
+    if result.get("window_handle") != hwnd or result.get("composer_focused") is not True:
+        raise CapabilityError("active_chatgpt_uia_target_mismatch")
+    return result
+
+
 def _send_text_then_enter(
     user32: Any, value: str, keys: dict[str, int], ctypes_module: Any,
     expected_hwnd: int,
