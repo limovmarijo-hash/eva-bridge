@@ -53,7 +53,14 @@ def _valid_amount(raw: str) -> Decimal | None:
         return None
     if not value.is_finite():
         return None
-    return value.quantize(Decimal("0.01"))
+    try:
+        cents = value.quantize(Decimal("0.01"))
+    except InvalidOperation:
+        return None
+    # Never silently round source values that contain non-zero fractional cents.
+    if value != cents:
+        return None
+    return cents
 
 
 def process_csv(source: Path, cleaned: Path, summary: Path) -> dict[str, int]:
