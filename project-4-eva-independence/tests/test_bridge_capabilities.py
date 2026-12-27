@@ -37,7 +37,10 @@ class CapabilityPathTests(unittest.TestCase):
             outside = root.parent / (root.name + "-outside")
             outside.mkdir()
             try:
-                (root / "link").symlink_to(outside, target_is_directory=True)
+                try:
+                    (root / "link").symlink_to(outside, target_is_directory=True)
+                except (OSError, NotImplementedError) as exc:
+                    self.skipTest(f"Symlinks are unavailable for this Windows user: {exc}")
                 with self.assertRaises(CapabilityError):
                     _safe_target(root, "link/file.txt")
             finally:
@@ -309,6 +312,230 @@ class UnicodeInputTests(unittest.TestCase):
         with self.assertRaisesRegex(CapabilityError, "desktop_text_incomplete_at_unit_0"):
             _send_unicode_text(user32, "A", ctypes)
 
+
+class ActiveChatGPTComposerTests(unittest.TestCase):
+    def test_focus_uses_only_the_supplied_foreground_window(self):
+        import json
+        from types import SimpleNamespace
+        from bridge_capabilities import _focus_active_chatgpt_composer
+
+        payload = {
+            "window_handle": 1444488,
+            "url_host": "chatgpt.com",
+            "composer_focused": True,
+            "composer_name": "Message ChatGPT",
+        }
+        completed = SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+        with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"):
+            with patch("bridge_capabilities.subprocess.run", return_value=completed) as run:
+                result = _focus_active_chatgpt_composer(1444488)
+
+        self.assertTrue(result["composer_focused"])
+        self.assertEqual(result["window_handle"], 1444488)
+        script = run.call_args.args[0][-1]
+        self.assertIn("1444488", script)
+        self.assertIn("GetForegroundWindow", script)
+        self.assertIn("chatgpt.com", script)
+        self.assertIn("composer.SetFocus()", script)
+        self.assertNotIn("SetForegroundWindow", script)
+        self.assertEqual(run.call_args.kwargs["timeout"], 20)
+
+    def test_launched_chatgpt_focus_uses_a_real_powershell_boolean(self):
+        import json
+        from types import SimpleNamespace
+        from bridge_capabilities import _focus_active_chatgpt_composer
+
+        payload = {
+            "window_handle": 1444488,
+            "url_host": "chatgpt.com",
+            "composer_focused": True,
+            "composer_name": "Message ChatGPT",
+        }
+        completed = SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+        with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"):
+            with patch("bridge_capabilities.subprocess.run", return_value=completed) as run:
+                _focus_active_chatgpt_composer(1444488, launched_chatgpt_url=True)
+
+        script = run.call_args.args[0][-1]
+        self.assertIn("$launchedChatGPTUrl = $true", script)
+        self.assertNotIn("$launchedChatGPTUrl = true ", script)
+        self.assertNotIn("-eq \"true\"", script)
+
+
+    def test_focus_fails_closed_when_active_window_is_not_chatgpt(self):
+        from types import SimpleNamespace
+        from bridge_capabilities import _focus_active_chatgpt_composer
+
+        completed = SimpleNamespace(returncode=1, stdout="", stderr="ACTIVE_WINDOW_NOT_CHATGPT; host=example.com")
+        with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"):
+            with patch("bridge_capabilities.subprocess.run", return_value=completed):
+                with self.assertRaisesRegex(CapabilityError, "active_chatgpt_composer_focus_failed"):
+                    _focus_active_chatgpt_composer(1444488)
+
+    def test_focus_rejects_malformed_uia_result(self):
+        from types import SimpleNamespace
+        from bridge_capabilities import _focus_active_chatgpt_composer
+
+        completed = SimpleNamespace(returncode=0, stdout="not-json", stderr="")
+        with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"):
+            with patch("bridge_capabilities.subprocess.run", return_value=completed):
+                with self.assertRaisesRegex(CapabilityError, "active_chatgpt_uia_invalid_result"):
+                    _focus_active_chatgpt_composer(1444488)
+    def test_text_is_not_sent_when_active_composer_cannot_be_verified(self):
+        import ctypes
+        from types import SimpleNamespace
+
+        class FakeUser32:
+            def GetForegroundWindow(self):
+                return 1444488
+            def IsWindow(self, hwnd):
+                return hwnd == 1444488
+            def GetWindowTextW(self, hwnd, buffer, length):
+                buffer.value = "ChatGPT - Google Chrome"
+                return len(buffer.value)
+
+        fake_user32 = FakeUser32()
+        with patch("bridge_capabilities.os.name", "nt"):
+            with patch.object(ctypes, "windll", SimpleNamespace(user32=fake_user32), create=True):
+                with patch("bridge_capabilities._focus_active_chatgpt_composer", side_effect=CapabilityError("not verified")):
+                    with patch("bridge_capabilities._send_text_then_enter") as send_text:
+                        with self.assertRaisesRegex(CapabilityError, "not verified"):
+                            desktop_action({"action": "type_text_and_enter", "text": "EVA focus test"}, auto_approve=True)
+        send_text.assert_not_called()
+
+
+class NewChatGPTWindowActionTests(unittest.TestCase):
+    def test_new_window_paste_reuses_clipboard_delay_and_enter_sequence(self):
+        import base64
+        import json
+        from types import SimpleNamespace
+        from bridge_capabilities import _paste_text_then_enter
+
+        value = "EVA test: novi prozor, tekst i Enter."
+        payload = {
+            "target_hwnd": 1444488,
+            "pasted": True,
+            "enter_sent_after_paste": True,
+        }
+        completed = SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+        with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"):
+            with patch("bridge_capabilities.subprocess.run", return_value=completed) as run:
+                result = _paste_text_then_enter(value, 1444488)
+
+        script = run.call_args.args[0][-1]
+        self.assertIn("$shell.SendKeys('^v')", script)
+        self.assertIn("Start-Sleep -Milliseconds 700", script)
+        self.assertIn("$shell.SendKeys('{ENTER}')", script)
+        self.assertIn(base64.b64encode(value.encode("utf-8")).decode("ascii"), script)
+        self.assertLess(script.index("$shell.SendKeys('^v')"), script.index("Start-Sleep -Milliseconds 700"))
+        self.assertLess(script.index("Start-Sleep -Milliseconds 700"), script.index("$shell.SendKeys('{ENTER}')"))
+        self.assertEqual(result, (len(value.encode("utf-16-le")) // 2, 2))
+
+
+    def test_new_window_action_uses_existing_verified_text_and_enter_sequence(self):
+        import ctypes
+        from types import SimpleNamespace
+
+        class FakeUser32:
+            def GetForegroundWindow(self):
+                return 1444488
+            def IsWindow(self, hwnd):
+                return hwnd == 1444488
+            def GetWindowTextW(self, hwnd, buffer, length):
+                buffer.value = "ChatGPT - Google Chrome"
+                return len(buffer.value)
+
+        fake_user32 = FakeUser32()
+        with patch("bridge_capabilities.os.name", "nt"):
+            with patch.object(ctypes, "windll", SimpleNamespace(user32=fake_user32), create=True):
+                with patch("bridge_capabilities._open_new_chatgpt_window", return_value=1444488) as open_window:
+                    with patch("bridge_capabilities._focus_active_chatgpt_composer", return_value={
+                        "composer_focused": True, "composer_name": "Message ChatGPT", "url_host": "chatgpt.com"
+                    }) as focus:
+                        with patch("bridge_capabilities._paste_text_then_enter", return_value=(18, 2)) as send:
+                            result = desktop_action({
+                                "action": "open_new_chatgpt_window_and_send",
+                                "text": "EVA test: novi prozor, tekst i Enter."
+                            }, auto_approve=True)
+
+        open_window.assert_called_once_with()
+        focus.assert_called_once_with(1444488, launched_chatgpt_url=True)
+        send.assert_called_once()
+        self.assertEqual(send.call_args.args[0], "EVA test: novi prozor, tekst i Enter.")
+        self.assertEqual(send.call_args.args[-1], 1444488)
+        self.assertTrue(result["enter_sent_after_text"])
+        self.assertTrue(result["composer_focused"])
+        self.assertEqual(result["target_hwnd"], 1444488)
+
+    def test_new_window_action_does_not_send_if_new_window_is_not_foreground(self):
+        import ctypes
+        from types import SimpleNamespace
+
+        class FakeUser32:
+            def GetForegroundWindow(self):
+                return 777
+            def IsWindow(self, hwnd):
+                return True
+            def GetWindowTextW(self, hwnd, buffer, length):
+                buffer.value = "Other window"
+                return len(buffer.value)
+
+        fake_user32 = FakeUser32()
+        with patch("bridge_capabilities.os.name", "nt"):
+            with patch.object(ctypes, "windll", SimpleNamespace(user32=fake_user32), create=True):
+                with patch("bridge_capabilities._open_new_chatgpt_window", return_value=1444488):
+                    with patch("bridge_capabilities._focus_active_chatgpt_composer") as focus:
+                        with patch("bridge_capabilities._paste_text_then_enter") as send:
+                            with self.assertRaisesRegex(CapabilityError, "new_chatgpt_window_not_foreground"):
+                                desktop_action({
+                                    "action": "open_new_chatgpt_window_and_send",
+                                    "text": "EVA foreground safety test"
+                                }, auto_approve=True)
+        focus.assert_not_called()
+        send.assert_not_called()
+
+
+
+    def test_open_new_window_launches_fixed_chatgpt_url_in_new_window_mode(self):
+        import json
+        from types import SimpleNamespace
+        from bridge_capabilities import _open_new_chatgpt_window
+
+        completed = SimpleNamespace(
+            returncode=0,
+            stdout=json.dumps({"hwnd": 1444488, "pid": 5000, "title": "ChatGPT - Google Chrome", "foreground": True}),
+            stderr=""
+        )
+        with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"):
+            with patch("bridge_capabilities.subprocess.run", return_value=completed) as run:
+                hwnd = _open_new_chatgpt_window()
+
+        self.assertEqual(hwnd, 1444488)
+        script = run.call_args.args[0][-1]
+        self.assertIn("--new-window", script)
+        self.assertIn("https://chatgpt.com/", script)
+        self.assertIn("Get-ChromeWindows", script)
+        self.assertIn("ChatGPT", script)
+        self.assertIn("NEW_CHATGPT_WINDOW_TITLE_NOT_DETECTED_WITHIN_45_SECONDS", script)
+        self.assertIn("Start-Sleep -Seconds 5", script)
+        self.assertIn("SetForegroundWindow", script)
+        self.assertEqual(run.call_args.kwargs["timeout"], 65)
+
+
+    def test_open_new_window_rejects_non_chatgpt_title_even_with_valid_hwnd(self):
+        import json
+        from types import SimpleNamespace
+        from bridge_capabilities import _open_new_chatgpt_window
+
+        completed = SimpleNamespace(
+            returncode=0,
+            stdout=json.dumps({"hwnd": 1444488, "pid": 5000, "title": "New Tab - Google Chrome", "foreground": True}),
+            stderr=""
+        )
+        with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"):
+            with patch("bridge_capabilities.subprocess.run", return_value=completed):
+                with self.assertRaisesRegex(CapabilityError, "new_chatgpt_window_invalid_result"):
+                    _open_new_chatgpt_window()
 
 if __name__ == "__main__":
     unittest.main()

@@ -432,6 +432,297 @@ def _send_virtual_key(user32: Any, key: str, keys: dict[str, int], ctypes_module
     return sent
 
 
+
+def _focus_active_chatgpt_composer(hwnd: int, *, launched_chatgpt_url: bool = False) -> dict[str, Any]:
+    """Focus the composer inside the already-foreground ChatGPT Chrome window."""
+    if type(hwnd) is not int or hwnd <= 0:
+        raise CapabilityError("desktop_target_window_invalid")
+    powershell = shutil.which("powershell.exe") or shutil.which("powershell")
+    if not powershell:
+        raise CapabilityError("active_chatgpt_uia_powershell_not_found")
+
+    script = r"""
+$launchedChatGPTUrl = __LAUNCHED_CHATGPT_URL__
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class EvaForegroundWindowCheck {
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetForegroundWindow();
+}
+'@
+$targetHwnd = [IntPtr]([long]__TARGET_HWND__)
+if ([EvaForegroundWindowCheck]::GetForegroundWindow() -ne $targetHwnd) {
+    throw 'ACTIVE_WINDOW_CHANGED_BEFORE_UIA'
+}
+$root = [System.Windows.Automation.AutomationElement]::FromHandle($targetHwnd)
+if ($null -eq $root) { throw 'ACTIVE_WINDOW_UIA_ROOT_NOT_FOUND' }
+$window = $root.Current
+$editCondition = New-Object System.Windows.Automation.PropertyCondition(
+    [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+    [System.Windows.Automation.ControlType]::Edit
+)
+$edits = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $editCondition)
+$url = $null
+$composerMatches = @()
+$editSummary = @()
+for ($i = 0; $i -lt $edits.Count; $i++) {
+    $element = $edits.Item($i)
+    try {
+        $p = $element.Current
+        # Identify the address bar by its ValuePattern URL, independent of UI language.
+        try {
+            $valuePattern = $element.GetCurrentPattern(
+                [System.Windows.Automation.ValuePattern]::Pattern
+            )
+            $candidateUrl = [string]$valuePattern.Current.Value
+            $candidateUri = $null
+            if ([Uri]::TryCreate($candidateUrl, [UriKind]::Absolute, [ref]$candidateUri) -and
+                $candidateUri.Host -in @('chatgpt.com', 'chat.openai.com')) {
+                $url = $candidateUrl
+                continue
+            }
+        } catch { }
+        $editSummary += [pscustomobject]@{
+            Name = [string]$p.Name
+            AutomationId = [string]$p.AutomationId
+            ClassName = [string]$p.ClassName
+            IsOffscreen = [bool]$p.IsOffscreen
+        }
+        $isComposer = (
+            $p.Name -match '(?i)(message|ask anything|send a message|prompt|pitajte chatgpt|posalji poruku|posaljite poruku|upisite poruku|poruka chatgpt)' -or
+            $p.AutomationId -match '(?i)(prompt-textarea|composer|message-input|chat-input)'
+        )
+        if ($isComposer -and $p.IsEnabled -and $p.IsKeyboardFocusable -and -not $p.IsOffscreen) {
+            $composerMatches += $element
+        }
+    } catch { }
+}
+if (-not $launchedChatGPTUrl -and [string]::IsNullOrWhiteSpace($url)) {
+    $details = ($editSummary | ConvertTo-Json -Compress -Depth 3)
+    throw "ACTIVE_CHATGPT_URL_NOT_VERIFIED; edit_controls=$details"
+}
+if ($launchedChatGPTUrl) {
+    $proc = Get-Process -Id $window.ProcessId -ErrorAction Stop
+    if ($proc.ProcessName -ne 'chrome') { throw 'NEW_WINDOW_PROCESS_NOT_CHROME' }
+    $urlHost = 'chatgpt.com'
+} else {
+    try { $uri = [Uri]$url } catch { throw 'ACTIVE_CHATGPT_URL_INVALID' }
+    if ($uri.Host -notin @('chatgpt.com', 'chat.openai.com')) {
+        throw "ACTIVE_WINDOW_NOT_CHATGPT; host=$($uri.Host)"
+    }
+    $urlHost = $uri.Host
+}
+if ($composerMatches.Count -ne 1) {
+    $details = ($editSummary | ConvertTo-Json -Compress -Depth 3)
+    throw "CHATGPT_COMPOSER_NOT_UNIQUE; matches=$($composerMatches.Count); edit_controls=$details"
+}
+$composer = $composerMatches[0]
+$composer.SetFocus()
+Start-Sleep -Milliseconds 150
+$focused = [System.Windows.Automation.AutomationElement]::FocusedElement
+if ($null -eq $focused) { throw 'CHATGPT_COMPOSER_FOCUS_NOT_CONFIRMED' }
+$f = $focused.Current
+$focusedMatches = (
+    $f.Name -match '(?i)(message|ask anything|send a message|prompt|pitajte chatgpt|posalji poruku|posaljite poruku|upisite poruku|poruka chatgpt)' -or
+    $f.AutomationId -match '(?i)(prompt-textarea|composer|message-input|chat-input)'
+)
+if ($f.ProcessId -ne $window.ProcessId -or
+    $f.ControlType -ne [System.Windows.Automation.ControlType]::Edit -or
+    -not $focusedMatches) {
+    throw 'CHATGPT_COMPOSER_FOCUS_NOT_CONFIRMED'
+}
+if ([EvaForegroundWindowCheck]::GetForegroundWindow() -ne $targetHwnd) {
+    throw 'ACTIVE_WINDOW_CHANGED_AFTER_UIA_FOCUS'
+}
+[pscustomobject]@{
+    window_title = [string]$window.Name
+    process_id = [uint32]$window.ProcessId
+    window_handle = [long]$targetHwnd
+    url_host = [string]$urlHost
+    composer_name = [string]$f.Name
+    composer_automation_id = [string]$f.AutomationId
+    composer_focused = $true
+} | ConvertTo-Json -Compress -Depth 4
+"""
+    script = script.replace("__TARGET_HWND__", str(hwnd))
+    script = script.replace("__LAUNCHED_CHATGPT_URL__", "$true" if launched_chatgpt_url else "$false")
+    try:
+        completed = subprocess.run(
+            [
+                powershell, "-NoProfile", "-NonInteractive",
+                "-ExecutionPolicy", "Bypass", "-Command", script,
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=20,
+            check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise CapabilityError("active_chatgpt_uia_timeout") from exc
+    except OSError as exc:
+        raise CapabilityError("active_chatgpt_uia_launch_failed") from exc
+    if completed.returncode != 0:
+        detail = (completed.stderr or completed.stdout or "").strip()
+        detail = re.sub(r"\s+", " ", detail)[:900]
+        raise CapabilityError(
+            "active_chatgpt_composer_focus_failed"
+            + (f":{detail}" if detail else "")
+        )
+    try:
+        result = json.loads(completed.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError) as exc:
+        raise CapabilityError("active_chatgpt_uia_invalid_result") from exc
+    if result.get("window_handle") != hwnd or result.get("composer_focused") is not True:
+        raise CapabilityError("active_chatgpt_uia_target_mismatch")
+    return result
+
+
+
+def _open_new_chatgpt_window() -> int:
+    """Open ChatGPT in a new Chrome window using the previously proven HWND/title workflow."""
+    powershell = shutil.which("powershell.exe") or shutil.which("powershell")
+    if not powershell:
+        raise CapabilityError("new_chatgpt_powershell_not_found")
+    script = r"""
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class EvaKnownWindowLauncher {
+    public class WindowInfo {
+        public IntPtr Handle;
+        public uint ProcessId;
+        public string Title;
+    }
+    public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+    [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hWnd, int command);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int maxCount);
+    public static WindowInfo[] GetChromeWindows(uint[] chromeProcessIds) {
+        var allowed = new HashSet<uint>(chromeProcessIds);
+        var result = new List<WindowInfo>();
+        EnumWindows(delegate(IntPtr hWnd, IntPtr lParam) {
+            if (!IsWindowVisible(hWnd)) return true;
+            uint pid;
+            GetWindowThreadProcessId(hWnd, out pid);
+            if (!allowed.Contains(pid)) return true;
+            var title = new StringBuilder(512);
+            GetWindowText(hWnd, title, title.Capacity);
+            result.Add(new WindowInfo { Handle = hWnd, ProcessId = pid, Title = title.ToString() });
+            return true;
+        }, IntPtr.Zero);
+        return result.ToArray();
+    }
+}
+'@
+function Get-ChromeWindows {
+    $chromePids = @(Get-Process -Name chrome -ErrorAction SilentlyContinue |
+        ForEach-Object { [uint32]$_.Id })
+    if ($chromePids.Count -eq 0) { return @() }
+    return @([EvaKnownWindowLauncher]::GetChromeWindows([uint32[]]$chromePids))
+}
+$before = @(Get-ChromeWindows)
+$beforeHandles = @{}
+foreach ($window in $before) { $beforeHandles[$window.Handle.ToInt64()] = $true }
+$programFilesX86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
+$chromeCandidates = @(
+    (Get-Command chrome.exe -ErrorAction SilentlyContinue |
+        Select-Object -ExpandProperty Source -ErrorAction SilentlyContinue),
+    "$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
+    "$programFilesX86\Google\Chrome\Application\chrome.exe",
+    "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe"
+) | Where-Object { $_ -and (Test-Path -LiteralPath $_) }
+$chromeExe = $chromeCandidates | Select-Object -First 1
+if (-not $chromeExe) { throw 'CHROME_EXECUTABLE_NOT_FOUND' }
+Start-Process -FilePath $chromeExe -ArgumentList @('--new-window', 'https://chatgpt.com/')
+Write-Output 'CHROME_NEW_WINDOW_LAUNCHED'
+$target = $null
+# Proven launcher sequence: detect a NEW top-level Chrome HWND whose actual title reports ChatGPT.
+for ($i = 0; $i -lt 45 -and -not $target; $i++) {
+    Start-Sleep -Seconds 1
+    $after = @(Get-ChromeWindows)
+    $newWindows = @($after | Where-Object {
+        -not $beforeHandles.ContainsKey($_.Handle.ToInt64())
+    })
+    $target = $newWindows |
+        Where-Object { $_.Title -match 'ChatGPT' } |
+        Select-Object -First 1
+}
+if (-not $target) { throw 'NEW_CHATGPT_WINDOW_TITLE_NOT_DETECTED_WITHIN_45_SECONDS' }
+# Keep the prior launcher's page-stabilization delay and re-identify the same HWND.
+Start-Sleep -Seconds 5
+$stable = @(Get-ChromeWindows) |
+    Where-Object { $_.Handle -eq $target.Handle -and $_.Title -match 'ChatGPT' } |
+    Select-Object -First 1
+if (-not $stable) { throw 'NEW_CHATGPT_WINDOW_NOT_STABLE_AFTER_LOAD' }
+$target = $stable
+if ([EvaKnownWindowLauncher]::IsIconic($target.Handle)) {
+    [void][EvaKnownWindowLauncher]::ShowWindowAsync($target.Handle, 9)
+}
+[void][EvaKnownWindowLauncher]::SetForegroundWindow($target.Handle)
+Start-Sleep -Seconds 1
+if ([EvaKnownWindowLauncher]::GetForegroundWindow() -ne $target.Handle) {
+    throw 'NEW_CHATGPT_WINDOW_COULD_NOT_BE_SET_FOREGROUND'
+}
+Start-Sleep -Seconds 3
+$stableAgain = @(Get-ChromeWindows) |
+    Where-Object { $_.Handle -eq $target.Handle -and $_.Title -match 'ChatGPT' } |
+    Select-Object -First 1
+if (-not $stableAgain -or [EvaKnownWindowLauncher]::GetForegroundWindow() -ne $target.Handle) {
+    throw 'NEW_CHATGPT_WINDOW_LOST_IDENTITY_OR_FOREGROUND'
+}
+[pscustomobject]@{
+    hwnd = $target.Handle.ToInt64()
+    pid = [uint32]$target.ProcessId
+    title = [string]$target.Title
+    foreground = $true
+} | ConvertTo-Json -Compress -Depth 3
+"""
+    try:
+        done = subprocess.run(
+            [powershell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=65, check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise CapabilityError("new_chatgpt_window_timeout") from exc
+    except OSError as exc:
+        raise CapabilityError("new_chatgpt_window_launch_failed") from exc
+    if done.returncode != 0:
+        detail = re.sub(r"\s+", " ", (done.stderr or done.stdout or "").strip())[:700]
+        raise CapabilityError("new_chatgpt_window_failed" + (f":{detail}" if detail else ""))
+    try:
+        result = json.loads(done.stdout.strip().splitlines()[-1])
+        hwnd, pid = result.get("hwnd"), result.get("pid")
+        title = result.get("title")
+    except (ValueError, IndexError, AttributeError) as exc:
+        raise CapabilityError("new_chatgpt_window_invalid_result") from exc
+    if (
+        type(hwnd) is not int or hwnd <= 0 or type(pid) is not int or pid <= 0
+        or not isinstance(title, str) or "chatgpt" not in title.lower()
+        or result.get("foreground") is not True
+    ):
+        raise CapabilityError("new_chatgpt_window_invalid_result")
+    return hwnd
+
 def _send_text_then_enter(
     user32: Any, value: str, keys: dict[str, int], ctypes_module: Any,
     expected_hwnd: int,
@@ -449,6 +740,77 @@ def _send_text_then_enter(
     enter_events = _send_virtual_key(user32, "ENTER", keys, ctypes_module)
     return text_units, enter_events
 
+def _paste_text_then_enter(value: str, expected_hwnd: int) -> tuple[int, int]:
+    """Use the proven clipboard-paste + delayed Enter sequence in the new ChatGPT window."""
+    powershell = shutil.which("powershell.exe") or shutil.which("powershell")
+    if not powershell:
+        raise CapabilityError("new_chatgpt_paste_powershell_not_found")
+    encoded_text = base64.b64encode(value.encode("utf-8")).decode("ascii")
+    script = r"""
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class EvaPasteForegroundCheck {
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetForegroundWindow();
+}
+'@
+$targetHwnd = [IntPtr]([long]__TARGET_HWND__)
+if ([EvaPasteForegroundCheck]::GetForegroundWindow() -ne $targetHwnd) {
+    throw 'NEW_CHATGPT_FOCUS_CHANGED_BEFORE_PASTE'
+}
+$text = [System.Text.Encoding]::UTF8.GetString(
+    [Convert]::FromBase64String('__TEXT_BASE64__')
+)
+Set-Clipboard -Value $text
+$shell = New-Object -ComObject WScript.Shell
+$shell.SendKeys('^v')
+Start-Sleep -Milliseconds 700
+if ([EvaPasteForegroundCheck]::GetForegroundWindow() -ne $targetHwnd) {
+    throw 'NEW_CHATGPT_FOCUS_CHANGED_BEFORE_ENTER'
+}
+$shell.SendKeys('{ENTER}')
+Start-Sleep -Milliseconds 150
+if ([EvaPasteForegroundCheck]::GetForegroundWindow() -ne $targetHwnd) {
+    throw 'NEW_CHATGPT_FOCUS_CHANGED_AFTER_ENTER'
+}
+[pscustomobject]@{
+    target_hwnd = [long]$targetHwnd
+    pasted = $true
+    enter_sent_after_paste = $true
+} | ConvertTo-Json -Compress -Depth 3
+"""
+    script = script.replace("__TARGET_HWND__", str(expected_hwnd))
+    script = script.replace("__TEXT_BASE64__", encoded_text)
+    try:
+        completed = subprocess.run(
+            [powershell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=20, check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise CapabilityError("new_chatgpt_paste_timeout") from exc
+    except OSError as exc:
+        raise CapabilityError("new_chatgpt_paste_launch_failed") from exc
+    if completed.returncode != 0:
+        detail = re.sub(r"\s+", " ", (completed.stderr or completed.stdout or "").strip())[:700]
+        raise CapabilityError("new_chatgpt_paste_failed" + (f":{detail}" if detail else ""))
+    try:
+        result = json.loads(completed.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError) as exc:
+        raise CapabilityError("new_chatgpt_paste_invalid_result") from exc
+    if (
+        result.get("target_hwnd") != expected_hwnd
+        or result.get("pasted") is not True
+        or result.get("enter_sent_after_paste") is not True
+    ):
+        raise CapabilityError("new_chatgpt_paste_invalid_result")
+    return len(value.encode("utf-16-le")) // 2, 2
+
+
 def desktop_action(
     parameters: dict[str, Any], *, auto_approve: bool = False,
 ) -> dict[str, Any]:
@@ -457,6 +819,7 @@ def desktop_action(
     action = parameters["action"]
     allowed = {
         "inspect_active_window": {"action"},
+        "open_new_chatgpt_window_and_send": {"action", "text"},
         "click": {"action", "x", "y"},
         "press_key": {"action", "key"},
         "type_text": {"action", "text"},
@@ -481,7 +844,7 @@ def desktop_action(
             raise CapabilityError("invalid_desktop_coordinates")
     elif action == "press_key" and parameters["key"] not in keys:
         raise CapabilityError("desktop_key_not_allowed")
-    elif action in {"type_text", "type_text_and_enter"}:
+    elif action in {"type_text", "type_text_and_enter", "open_new_chatgpt_window_and_send"}:
         value = parameters["text"]
         if not isinstance(value, str) or len(value) > 1000:
             raise CapabilityError("invalid_desktop_text")
@@ -503,6 +866,7 @@ def desktop_action(
     foreground_after_action = foreground_before_action
     focus_restore_return = None
     input_events_sent = None
+    composer_info = None
     if action == "click":
         if not user32.SetCursorPos(x, y):
             raise CapabilityError("desktop_click_failed")
@@ -515,6 +879,18 @@ def desktop_action(
         if user32.GetForegroundWindow() != hwnd:
             raise CapabilityError("desktop_target_focus_changed_before_key")
         input_events_sent = _send_virtual_key(user32, key, keys, ctypes)
+    elif action == "open_new_chatgpt_window_and_send":
+        # Open a separate Chrome window, leaving all existing windows untouched.
+        hwnd = _open_new_chatgpt_window()
+        if not user32.IsWindow(hwnd) or user32.GetForegroundWindow() != hwnd:
+            raise CapabilityError("new_chatgpt_window_not_foreground")
+        title_buffer = ctypes.create_unicode_buffer(512)
+        user32.GetWindowTextW(hwnd, title_buffer, len(title_buffer))
+        foreground_before_action = hwnd
+        composer_info = _focus_active_chatgpt_composer(int(hwnd), launched_chatgpt_url=True)
+        if user32.GetForegroundWindow() != hwnd:
+            raise CapabilityError("new_chatgpt_window_focus_changed")
+        text_units, input_events_sent = _paste_text_then_enter(value, int(hwnd))
     elif action in {"type_text", "type_text_and_enter"}:
         # Do not activate a stale HWND. SendInput is delivered to whichever
         # window is foreground, so fail closed if the active target changed.
@@ -523,6 +899,12 @@ def desktop_action(
         if user32.GetForegroundWindow() != hwnd:
             raise CapabilityError("desktop_target_focus_changed_before_text")
         if action == "type_text_and_enter":
+            # Focus only the composer inside the window that is foreground now.
+            # Do not activate or select another Chrome window; fail closed if
+            # this exact window is not a verified ChatGPT page with one composer.
+            composer_info = _focus_active_chatgpt_composer(int(hwnd))
+            if user32.GetForegroundWindow() != hwnd:
+                raise CapabilityError("desktop_target_focus_changed_after_composer_focus")
             text_units, input_events_sent = _send_text_then_enter(
                 user32, value, keys, ctypes, hwnd
             )
@@ -538,8 +920,11 @@ def desktop_action(
         "foreground_after_action": int(foreground_after_action) if foreground_after_action else None,
         "focus_restore_return": focus_restore_return,
         "input_events_sent": input_events_sent,
-        "text_units_sent": text_units if action in {"type_text", "type_text_and_enter"} else None,
-        "enter_sent_after_text": action == "type_text_and_enter" and input_events_sent == 2,
+        "text_units_sent": text_units if action in {"type_text", "type_text_and_enter", "open_new_chatgpt_window_and_send"} else None,
+        "enter_sent_after_text": action in {"type_text_and_enter", "open_new_chatgpt_window_and_send"} and input_events_sent == 2,
+        "composer_focused": bool(composer_info and composer_info.get("composer_focused")),
+        "composer_name": composer_info.get("composer_name") if composer_info else None,
+        "active_url_host": composer_info.get("url_host") if composer_info else None,
         "completed": True,
     }
 

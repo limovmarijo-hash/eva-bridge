@@ -111,6 +111,7 @@ def validate_task(raw: str) -> dict[str, Any]:
         action = parameters.get("action")
         shapes = {
             "inspect_active_window": {"action"},
+            "open_new_chatgpt_window_and_send": {"action", "text"},
             "click": {"action", "x", "y"},
             "press_key": {"action", "key"},
             "type_text": {"action", "text"},

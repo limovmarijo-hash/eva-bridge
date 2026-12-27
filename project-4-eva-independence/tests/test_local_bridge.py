@@ -167,6 +167,32 @@ class LocalBridgeValidationTests(unittest.TestCase):
                 parameters={"action": "screenshot_and_upload"},
             ))
 
+    def test_accepts_new_chatgpt_window_and_send_desktop_action(self):
+        task = validate_task(self.make_task(
+            schema_version=2,
+            operation="desktop_action",
+            parameters={
+                "action": "open_new_chatgpt_window_and_send",
+                "text": "EVA test: novi prozor, tekst i Enter.",
+            },
+        ))
+        self.assertEqual(
+            task["parameters"]["action"],
+            "open_new_chatgpt_window_and_send",
+        )
+
+    def test_rejects_extra_parameters_for_new_chatgpt_window_action(self):
+        with self.assertRaisesRegex(BridgeError, "desktop_action_not_allowed"):
+            validate_task(self.make_task(
+                schema_version=2,
+                operation="desktop_action",
+                parameters={
+                    "action": "open_new_chatgpt_window_and_send",
+                    "text": "EVA test",
+                    "url": "https://example.com",
+                },
+            ))
+
 
     def test_rejects_new_capability_under_protocol_v1(self):
         params = {
