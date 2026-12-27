@@ -54,7 +54,24 @@ The local EVA Bridge downloaded the matching daily USD-M `bookDepth` archives fo
 
 This is only a transfer-integrity result. It does not show that the bands are fresh or internally consistent. A read-only local parser is queued to test ZIP CRC, the four-column schema, 30-second cadence, 2,880 snapshots, band completeness, per-band distinct depth/notional and notional-to-depth ratios, cumulative monotonicity, and near-mid bid/ask crossing.
 
-## 5. Current scope and next action
+## 5. Forward-only route to real-time L2 capture
+
+Although historical full L2 is not publicly archived, Binance documents a public USD-M Futures diff-depth stream and a REST depth snapshot:
+- WebSocket diff updates: `<symbol>@depth@500ms` or `<symbol>@depth@100ms` on `wss://fstream.binance.com`;
+- REST snapshot: `GET https://fapi.binance.com/fapi/v1/depth?symbol=BTCUSDT&limit=1000` (symbol substituted per instrument);
+- stream fields include event time `E`, transaction time `T`, first/final update IDs `U/u`, previous-event final ID `pu`, and bid/ask level updates `b/a`.
+
+Binance's local-book procedure is strict: buffer stream events, fetch the snapshot, discard obsolete events, apply the first event that bridges the snapshot's `lastUpdateId`, then require each subsequent event's `pu` to equal the previous event's `u`. If continuity breaks, discard the local book and resynchronize from a new snapshot. Quantities are absolute level quantities; zero removes a price level.
+
+Important view distinction: the standard diff-depth stream excludes Retail Price Improvement (RPI) orders. Binance separately documents an `@rpiDepth@500ms` stream that includes RPI orders. Since aggTrades can include RPI activity without a special tag, standard depth and aggTrades are not automatically a like-for-like view. Keep standard and RPI streams separate until their snapshot/update semantics and merge rules are validated.
+
+This is a forward-only collection opportunity; it cannot recreate the missing 2026-12-26 historical L2. A future collector should be read-only, start with the lower-load 500ms stream, preserve raw events plus local receive timestamps, use bounded memory and daily append-only files, and stop/resync on any `pu` continuity break. No collector, scheduled task, or background process has been enabled in this checkpoint.
+
+Official documentation:
+- USD-M Futures diff-depth and RPI streams: `https://developers.binance.com/docs/derivatives/usds-margined-futures/websocket-market-streams/Diff-Book-Depth-Streams`
+- Correct local order-book synchronization: `https://developers.binance.com/docs/derivatives/usds-margined-futures/websocket-market-streams/How-to-manage-a-local-order-book-correctly`
+
+## 6. Current scope and next action
 A local Bridge ingest for BTCUSDT and SOLUSDT USD-M aggTrades for 2026-12-26 is underway on a separate checkpoint. That trade archive must pass content validation before strategy work proceeds.
 
 Next independent data task: probe the matching 2026-12-26 `bookDepth` archives for BTCUSDT and SOLUSDT. Treat this strictly as percentage-band data. Do not merge it with aggTrades or promote it to a synchronized L2 feed until timestamps, coverage, band health, and limitations are verified.
