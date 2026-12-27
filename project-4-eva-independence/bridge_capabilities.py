@@ -548,6 +548,7 @@ def desktop_action(
     foreground_after_action = foreground_before_action
     focus_restore_return = None
     input_events_sent = None
+    composer_info = None
     if action == "click":
         if not user32.SetCursorPos(x, y):
             raise CapabilityError("desktop_click_failed")
