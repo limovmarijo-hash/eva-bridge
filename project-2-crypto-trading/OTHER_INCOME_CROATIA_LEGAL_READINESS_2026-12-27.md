@@ -50,7 +50,7 @@ Praktična posljedica: ako pilot bude pružen hrvatskom poslovnom subjektu nakon
 
 Službeni izvori:
 - https://porezna.gov.hr/fiskalizacija/bezgotovinski-racuni/eracun
-- https://porezna.gov.hr/fiskalizacija/bezgotovinskih-racuni/bezgotovinski-racuni-uvod
+- https://porezna.gov.hr/fiskalizacija/bezgotovinski-racuni/bezgotovinski-racuni-uvod
 - https://porezna-uprava.gov.hr/UserDocsImages/Fiskalizacija/Letci/Fiskalizacija%202.0.pdf
 
 ## 4. Registracija i dopušteni opseg usluge
