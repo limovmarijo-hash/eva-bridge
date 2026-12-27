@@ -295,6 +295,9 @@ class ActivationConsumer:
             if self._receipt_exists(event_id):
                 continue
             previous = state["events"].get(event_id)
+            recover_claim = False
+            correlation_id = None
+            claim = None
             if previous:
                 previous_status = previous.get("status")
                 if previous_status in {"response_received", "submitted_attempted", "failed"}:
@@ -334,14 +337,79 @@ class ActivationConsumer:
                         })
                     self._publish_receipt(receipt)
                     continue
-                if previous_status in {"claimed", "expired"}:
-                    if previous_status == "claimed":
+                if previous_status == "claimed":
+                    # New-format claims are known to precede the UI launch.
+                    # They can be resumed safely while launch_started_at is absent.
+                    prior_correlation = previous.get("correlation_id")
+                    if (
+                        previous.get("consumer_version") == 2
+                        and not previous.get("launch_started_at")
+                        and isinstance(prior_correlation, str)
+                        and prior_correlation
+                    ):
+                        recover_claim = True
+                        correlation_id = prior_correlation
+                        claim = previous
+                    else:
                         logging.warning(
                             "activation_claim_uncertain event=%s correlation=%s claimed_at=%s; automatic replay suppressed",
-                            event_id, previous.get("correlation_id"), previous.get("claimed_at"),
+                            event_id, prior_correlation, previous.get("claimed_at"),
+                        )
+                        continue
+                elif previous_status == "launch_started":
+                    # A process may have crashed after the UI launcher persisted
+                    # the response but before the consumer committed its state.
+                    response_file = self.prompt_file.with_name(f"gpt-response-{event_id}.json")
+                    try:
+                        recovered = json.loads(response_file.read_text(encoding="utf-8"))
+                    except (OSError, json.JSONDecodeError):
+                        recovered = None
+                    recovered_text = recovered.get("response_text") if isinstance(recovered, dict) else None
+                    correlation = previous.get("correlation_id")
+                    if (
+                        isinstance(recovered, dict)
+                        and type(recovered.get("schema_version")) is int
+                        and recovered.get("schema_version") == 1
+                        and recovered.get("correlation_id") == correlation
+                        and isinstance(recovered_text, str)
+                        and bool(recovered_text.strip())
+                        and len(recovered_text) <= 30_000
+                    ):
+                        recovered_text = recovered_text.strip()
+                        response_hash = hashlib.sha256(recovered_text.encode("utf-8")).hexdigest()
+                        recorded = dt.datetime.now(dt.timezone.utc).isoformat()
+                        recovered_claim = dict(previous)
+                        recovered_claim.update({
+                            "status": "response_received",
+                            "submitted_at": recovered.get("submitted_at", recorded),
+                            "response_received_at": recovered.get("captured_at", recorded),
+                            "recorded_at": recorded,
+                            "response_verified": True,
+                            "response_sha256": response_hash,
+                            "response_text": recovered_text,
+                        })
+                        state["events"][event_id] = recovered_claim
+                        _atomic_json(self.state_file, state)
+                        self._publish_receipt({
+                            "schema_version": 1,
+                            "event_id": event_id,
+                            "correlation_id": correlation,
+                            "status": "response_received",
+                            "recorded_at": recorded,
+                            "response_received_at": recovered_claim["response_received_at"],
+                            "response_sha256": response_hash,
+                            "response_text": recovered_text,
+                        })
+                    else:
+                        logging.warning(
+                            "activation_launch_uncertain event=%s correlation=%s; no correlated response, automatic replay suppressed",
+                            event_id, correlation,
                         )
                     continue
-                logging.error(
+                elif previous_status == "expired":
+                    continue
+                else:
+                    logging.error(
                     "activation_state_unknown event=%s status=%s; automatic replay suppressed",
                     event_id, previous_status,
                 )
@@ -358,15 +426,17 @@ class ActivationConsumer:
                 _atomic_json(self.state_file, state)
                 continue
 
-            correlation_id = str(uuid.uuid4())
-            claim = {
-                "status": "claimed",
-                "correlation_id": correlation_id,
-                "claimed_at": now.isoformat(),
-                "note": "A crash after claim is treated as uncertain; automatic replay is disabled.",
-            }
-            state["events"][event_id] = claim
-            _atomic_json(self.state_file, state)
+            if not recover_claim:
+                correlation_id = str(uuid.uuid4())
+                claim = {
+                    "status": "claimed",
+                    "consumer_version": 2,
+                    "correlation_id": correlation_id,
+                    "claimed_at": now.isoformat(),
+                    "note": "Safe to resume only until the durable launch_started marker is written.",
+                }
+                state["events"][event_id] = claim
+                _atomic_json(self.state_file, state)
 
             prompt = build_activation_prompt(event, correlation_id)
             self.prompt_file.parent.mkdir(parents=True, exist_ok=True)
@@ -375,6 +445,13 @@ class ActivationConsumer:
             # Remove any stale response before starting a new activation. If this
             # cannot be done, do not risk accepting a response from an earlier event.
             response_file.unlink(missing_ok=True)
+            claim.update({
+                "status": "launch_started",
+                "launch_started_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+                "consumer_version": 2,
+            })
+            state["events"][event_id] = claim
+            _atomic_json(self.state_file, state)
             try:
                 output = _run([
                     "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
