@@ -375,9 +375,14 @@ class Relay:
 
     def task_paths(self) -> list[str]:
         listing = git(self.path, "ls-tree", "-r", "--name-only", f"origin/{self.request_branch}")
+        # The v2 relay stores tasks under the request branch's directory:
+        # requests-v2/<task_id>.json (not tasks/<task_id>.json).
+        task_pattern = re.compile(
+            rf"{re.escape(self.request_branch)}/[a-f0-9]{{32}}\\.json"
+        )
         return sorted(
             item for item in listing.splitlines()
-            if re.fullmatch(r"tasks/[a-f0-9]{32}\.json", item)
+            if task_pattern.fullmatch(item)
         )
 
     def result_exists(self, task_id: str) -> bool:
