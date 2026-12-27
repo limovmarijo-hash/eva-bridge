@@ -30,7 +30,8 @@ def synthetic_rows() -> list[dict[str, str]]:
     """Return fixed fictional rows, including three deliberately bad cases."""
     return [
         {"datum": "2026-11-03", "oznaka_naloga": "N-100", "kategorija": "servis", "opis": "Izmisljena stavka A", "iznos_eur": "120.00"},
-        {"datum": "2026-11-03", "oznaka_naloga": "N-100", "kategorija": "servis", "opis": "Moguci duplikat A", "iznos_eur": "120.00"},
+        {"datum": "2026-11-03", "oznaka_naloga": "N-100", "kategorija": "servis", "opis": "Izmisljena stavka A", "iznos_eur": "120.00"},
+        {"datum": "2026-11-03", "oznaka_naloga": "N-100", "kategorija": "materijal", "opis": "Dodatna stavka istog naloga", "iznos_eur": "25.00"},
         {"datum": "2026-11-18", "oznaka_naloga": "N-101", "kategorija": "materijal", "opis": "Prazan iznos", "iznos_eur": ""},
         {"datum": "31-11-2026", "oznaka_naloga": "N-102", "kategorija": "ostalo", "opis": "Neispravan datum", "iznos_eur": "15.00"},
         {"datum": "2026-12-02", "oznaka_naloga": "N-103", "kategorija": "servis", "opis": "Izmisljena stavka B", "iznos_eur": "80.50"},
@@ -59,7 +60,7 @@ def process_csv(source: Path, cleaned: Path, summary: Path) -> dict[str, int]:
     """Normalize safe fields and produce a summary excluding every flagged row."""
     totals: dict[str, Decimal] = defaultdict(Decimal)
     counts: dict[str, int] = defaultdict(int)
-    seen_ids: set[str] = set()
+    seen_fingerprints: set[tuple[str, str, str, str, str]] = set()
     output: list[dict[str, str]] = []
     flagged = 0
 
@@ -88,10 +89,20 @@ def process_csv(source: Path, cleaned: Path, summary: Path) -> dict[str, int]:
                 issues.append("NEDOSTAJE_ILI_NEISPRAVAN_IZNOS")
             if not normalized_id:
                 issues.append("NEDOSTAJE_OZNAKA_NALOGA")
-            elif normalized_id in seen_ids:
+
+            # A repeated order ID can represent legitimate multiple line items.
+            # Exclude only a repeated normalized full-row fingerprint.
+            fingerprint = (
+                normalized_date,
+                normalized_id,
+                (raw.get("kategorija") or "").strip().casefold(),
+                (raw.get("opis") or "").strip().casefold(),
+                str(amount) if amount is not None else raw_amount.casefold(),
+            )
+            if fingerprint in seen_fingerprints:
                 issues.append("MOGUCI_DUPLIKAT")
             else:
-                seen_ids.add(normalized_id)
+                seen_fingerprints.add(fingerprint)
 
             if issues:
                 flagged += 1
