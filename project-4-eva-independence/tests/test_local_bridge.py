@@ -227,7 +227,8 @@ class RelayBranchConfigurationTests(unittest.TestCase):
             calls = [call.args[1:] for call in fake_git.call_args_list]
             self.assertTrue(any(any("refs/heads/requests-v2:refs/remotes/origin/requests-v2" in str(arg) for arg in args) for args in calls))
             self.assertTrue(any(any("refs/heads/results-v2:refs/remotes/origin/results-v2" in str(arg) for arg in args) for args in calls))
-            self.assertTrue(any(args[-1] == "results-v2" for args in calls))
+            self.assertTrue(any(args[-3:] == ("merge", "--ff-only", "origin/results-v2") for args in calls))
+            self.assertFalse(any(args and args[0] == "pull" for args in calls))
 
     def test_rejects_unsafe_relay_branch_names(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -246,6 +247,22 @@ class RelayBranchConfigurationTests(unittest.TestCase):
             )
             relay = Relay(root, "origin", "requests-v2", "results-v2")
             self.assertTrue(relay.local_result_exists(task_id))
+
+    def test_git_failure_logs_sanitized_stderr(self):
+        from subprocess import CompletedProcess
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            with patch("eva_local_bridge._run", return_value=CompletedProcess(
+                args=["git"], returncode=128, stdout="", stderr="fatal: unable to access https://user:token@example.invalid/repo"
+            )):
+                with self.assertLogs("eva_local_bridge", level="ERROR") as captured:
+                    with self.assertRaisesRegex(BridgeError, "git_operation_failed"):
+                        from eva_local_bridge import git
+                        git(Path(temp), "fetch", "origin")
+        message = " ".join(captured.output)
+        self.assertIn("git_command_failed", message)
+        self.assertIn("[redacted]", message)
+        self.assertNotIn("user:token", message)
 
     def test_local_result_with_wrong_task_id_is_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
