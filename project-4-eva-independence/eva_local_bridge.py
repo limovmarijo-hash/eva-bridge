@@ -197,6 +197,15 @@ def _run(
 def git(repo: Path, *args: str, timeout: int = 90) -> str:
     completed = _run(["git", "-C", str(repo), *args], timeout=timeout)
     if completed.returncode:
+        command = args[0] if args else "unknown"
+        detail = (completed.stderr or completed.stdout or "").strip()
+        detail = re.sub(r"https?://[^/@\s]+@", "https://[redacted]@", detail)
+        detail = re.sub(r"(?i)(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})", "[redacted]", detail)
+        detail = re.sub(r"\s+", " ", detail)[:500]
+        logging.getLogger("eva_local_bridge").error(
+            "git_command_failed command=%s exit_code=%s detail=%s",
+            command, completed.returncode, detail or "no_stderr",
+        )
         raise BridgeError("git_operation_failed")
     return completed.stdout.strip()
 
@@ -323,18 +332,57 @@ class Relay:
             raise BridgeError("relay_repository_not_initialized")
 
     def refresh(self) -> None:
-        git(self.path, "fetch", "--no-tags", self.remote,
-            f"+refs/heads/{self.request_branch}:refs/remotes/origin/{self.request_branch}")
-        git(self.path, "fetch", "--no-tags", self.remote,
-            f"+refs/heads/{self.result_branch}:refs/remotes/origin/{self.result_branch}")
+        request_ref = f"refs/heads/{self.request_branch}:refs/remotes/origin/{self.request_branch}"
+        result_ref = f"refs/heads/{self.result_branch}:refs/remotes/origin/{self.result_branch}"
+        git(self.path, "fetch", "--no-tags", self.remote, f"+{request_ref}")
+        git(self.path, "fetch", "--no-tags", self.remote, f"+{result_ref}")
         git(self.path, "switch", self.result_branch)
-        git(self.path, "pull", "--ff-only", self.remote, self.result_branch)
+        remote_result = f"origin/{self.result_branch}"
+        try:
+            git(self.path, "merge", "--ff-only", remote_result)
+        except BridgeError:
+            # Preserve local result commits whose earlier push failed.
+            try:
+                git(self.path, "rebase", remote_result)
+            except BridgeError:
+                _run(["git", "-C", str(self.path), "rebase", "--abort"], timeout=20)
+                raise
+
+    def local_result_exists(self, task_id: str) -> bool:
+        target = self.path / "results" / f"{task_id}.json"
+        if not target.is_file():
+            return False
+        try:
+            value = json.loads(target.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            raise BridgeError("local_result_invalid") from None
+        if not isinstance(value, dict) or value.get("task_id") != task_id:
+            raise BridgeError("local_result_task_mismatch")
+        return True
+
+    def _push_result_branch(self) -> None:
+        try:
+            git(self.path, "push", self.remote, self.result_branch)
+        except BridgeError:
+            refspec = f"+refs/heads/{self.result_branch}:refs/remotes/origin/{self.result_branch}"
+            git(self.path, "fetch", "--no-tags", self.remote, refspec)
+            try:
+                git(self.path, "rebase", f"origin/{self.result_branch}")
+                git(self.path, "push", self.remote, self.result_branch)
+            except BridgeError:
+                _run(["git", "-C", str(self.path), "rebase", "--abort"], timeout=20)
+                raise
 
     def task_paths(self) -> list[str]:
         listing = git(self.path, "ls-tree", "-r", "--name-only", f"origin/{self.request_branch}")
+        # The v2 relay stores tasks under the request branch's directory:
+        # requests-v2/<task_id>.json (not tasks/<task_id>.json).
+        task_pattern = re.compile(
+            rf"{re.escape(self.request_branch)}/[a-f0-9]{{32}}\.json"
+        )
         return sorted(
             item for item in listing.splitlines()
-            if re.fullmatch(r"tasks/[a-f0-9]{32}\.json", item)
+            if task_pattern.fullmatch(item)
         )
 
     def result_exists(self, task_id: str) -> bool:
@@ -380,11 +428,7 @@ class Relay:
             raise BridgeError("handoff_stage_check_failed")
         if staged.returncode == 1:
             git(self.path, "commit", "-m", f"Publish EVA development handoff {event_id}")
-        try:
-            git(self.path, "push", self.remote, self.result_branch)
-        except BridgeError:
-            git(self.path, "pull", "--rebase", self.remote, self.result_branch)
-            git(self.path, "push", self.remote, self.result_branch)
+        self._push_result_branch()
 
     def flush_handoff_outbox(self, outbox: Path) -> int:
         if not outbox.is_dir():
@@ -504,20 +548,31 @@ class Relay:
                     )
         return imported
 
-    def publish_result(self, task_id: str, value: dict[str, Any]) -> None:
+    def publish_result(self, task_id: str, value: dict[str, Any] | None) -> None:
         results_dir = self.path / "results"
         results_dir.mkdir(exist_ok=True)
         target = results_dir / f"{task_id}.json"
-        temporary = target.with_suffix(".tmp")
-        temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        os.replace(temporary, target)
+        if target.exists():
+            # A local result is durable evidence that the operation already ran.
+            # Preserve it and retry publication; never repeat a desktop action.
+            self.local_result_exists(task_id)
+        else:
+            if value is None:
+                raise BridgeError("local_result_missing")
+            temporary = target.with_suffix(".tmp")
+            temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            os.replace(temporary, target)
         git(self.path, "add", "--", f"results/{task_id}.json")
-        git(self.path, "commit", "-m", f"Record local bridge result {task_id}")
-        try:
-            git(self.path, "push", self.remote, self.result_branch)
-        except BridgeError:
-            git(self.path, "pull", "--rebase", self.remote, self.result_branch)
-            git(self.path, "push", self.remote, self.result_branch)
+        staged = _run(
+            ["git", "-C", str(self.path), "diff", "--cached", "--quiet", "--", f"results/{task_id}.json"],
+            timeout=20,
+        )
+        if staged.returncode == 1:
+            git(self.path, "commit", "-m", f"Record local bridge result {task_id}")
+        elif staged.returncode != 0:
+            raise BridgeError("result_stage_check_failed")
+        self._push_result_branch()
+
 
 
 def acquire_lock(path: Path):
@@ -579,6 +634,10 @@ def main(argv: list[str] | None = None) -> int:
                 for task_path in relay.task_paths():
                     task_id = Path(task_path).stem
                     if relay.result_exists(task_id):
+                        continue
+                    if relay.local_result_exists(task_id):
+                        relay.publish_result(task_id, None)
+                        logger.info("task_result_recovered id=%s", task_id)
                         continue
                     try:
                         task = validate_task(relay.read_task(task_path))

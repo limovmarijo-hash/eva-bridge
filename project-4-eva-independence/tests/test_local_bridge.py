@@ -227,12 +227,152 @@ class RelayBranchConfigurationTests(unittest.TestCase):
             calls = [call.args[1:] for call in fake_git.call_args_list]
             self.assertTrue(any(any("refs/heads/requests-v2:refs/remotes/origin/requests-v2" in str(arg) for arg in args) for args in calls))
             self.assertTrue(any(any("refs/heads/results-v2:refs/remotes/origin/results-v2" in str(arg) for arg in args) for args in calls))
-            self.assertTrue(any(args[-1] == "results-v2" for args in calls))
+            self.assertTrue(any(args[-3:] == ("merge", "--ff-only", "origin/results-v2") for args in calls))
+            self.assertFalse(any(args and args[0] == "pull" for args in calls))
+
+    def test_task_paths_reads_v2_requests_branch_directory(self):
+        from unittest.mock import patch
+        task_id = "f1a9c2d7e4b64830a5c9d1e7f2b60384"
+        listing = "\n".join([
+            f"requests-v2/{task_id}.json",
+            f"tasks/{task_id}.json",
+            f"requests-v2/{'g' * 32}.json",
+            "requests-v2/README.md",
+            f"other-branch/{task_id}.json",
+        ])
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            with patch("eva_local_bridge.git", return_value=listing):
+                self.assertEqual(relay.task_paths(), [f"requests-v2/{task_id}.json"])
+
+    def test_task_paths_escapes_configured_branch_name(self):
+        from unittest.mock import patch
+        task_id = "a" * 32
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            relay = Relay(root, "origin", "feature/requests-v2", "results-v2")
+            with patch("eva_local_bridge.git", return_value=f"feature/requests-v2/{task_id}.json"):
+                self.assertEqual(relay.task_paths(), [f"feature/requests-v2/{task_id}.json"])
 
     def test_rejects_unsafe_relay_branch_names(self):
         with tempfile.TemporaryDirectory() as temp:
             with self.assertRaisesRegex(BridgeError, "invalid_relay_branch"):
                 Relay(Path(temp), "origin", "../requests", "results")
+
+    def test_local_result_is_detected_before_task_reexecution(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            (root / "results").mkdir()
+            task_id = "f" * 32
+            (root / "results" / f"{task_id}.json").write_text(
+                json.dumps({"task_id": task_id, "status": "success"}),
+                encoding="utf-8",
+            )
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            self.assertTrue(relay.local_result_exists(task_id))
+
+    def test_git_failure_logs_sanitized_stderr(self):
+        from subprocess import CompletedProcess
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            with patch("eva_local_bridge._run", return_value=CompletedProcess(
+                args=["git"], returncode=128, stdout="", stderr="fatal: unable to access https://user:token@example.invalid/repo"
+            )):
+                with self.assertLogs("eva_local_bridge", level="ERROR") as captured:
+                    with self.assertRaisesRegex(BridgeError, "git_operation_failed"):
+                        from eva_local_bridge import git
+                        git(Path(temp), "fetch", "origin")
+        message = " ".join(captured.output)
+        self.assertIn("git_command_failed", message)
+        self.assertIn("[redacted]", message)
+        self.assertNotIn("user:token", message)
+
+    def test_local_result_with_wrong_task_id_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            (root / "results").mkdir()
+            task_id = "f" * 32
+            (root / "results" / f"{task_id}.json").write_text(
+                json.dumps({"task_id": "e" * 32}),
+                encoding="utf-8",
+            )
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            with self.assertRaisesRegex(BridgeError, "local_result_task_mismatch"):
+                relay.local_result_exists(task_id)
+
+
+class RelayGitRecoveryIntegrationTests(unittest.TestCase):
+    def test_failed_result_push_is_recovered_without_rewriting_result(self):
+        import subprocess
+        from unittest.mock import patch
+
+        def run_git(cwd, *args):
+            return subprocess.run(
+                ["git", *args], cwd=cwd, check=True,
+                text=True, capture_output=True,
+            )
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            remote = root / "relay.git"
+            work = root / "bridge"
+            run_git(root, "init", "--bare", str(remote))
+            run_git(root, "init", str(work))
+            run_git(work, "config", "user.name", "Bridge Test")
+            run_git(work, "config", "user.email", "bridge-test@example.invalid")
+            run_git(work, "remote", "add", "origin", str(remote))
+
+            run_git(work, "switch", "--orphan", "results-v2")
+            (work / "README.md").write_text("results\n", encoding="utf-8")
+            run_git(work, "add", "README.md")
+            run_git(work, "commit", "-m", "Initialize results")
+            run_git(work, "push", "-u", "origin", "results-v2")
+
+            run_git(work, "switch", "--orphan", "requests-v2")
+            (work / "README.md").write_text("requests\n", encoding="utf-8")
+            run_git(work, "add", "README.md")
+            run_git(work, "commit", "-m", "Initialize requests")
+            run_git(work, "push", "-u", "origin", "requests-v2")
+            run_git(work, "switch", "results-v2")
+
+            relay = Relay(work, "origin", "requests-v2", "results-v2")
+            task_id = "a" * 32
+            result = {"schema_version": 1, "task_id": task_id, "status": "success"}
+            with patch.object(relay, "_push_result_branch", side_effect=BridgeError("simulated_push_failure")):
+                with self.assertRaisesRegex(BridgeError, "simulated_push_failure"):
+                    relay.publish_result(task_id, result)
+
+            local_record = (work / "results" / f"{task_id}.json").read_text(encoding="utf-8")
+            self.assertTrue(relay.local_result_exists(task_id))
+
+            # A later poll must publish the existing record, not replace it or rerun the task.
+            relay.publish_result(task_id, None)
+            self.assertEqual(
+                (work / "results" / f"{task_id}.json").read_text(encoding="utf-8"),
+                local_record,
+            )
+            remote_record = run_git(
+                root, "--git-dir", str(remote), "show", f"results-v2:results/{task_id}.json"
+            ).stdout
+            self.assertEqual(json.loads(remote_record), result)
+
+            other = root / "other-clone"
+            run_git(root, "clone", str(remote), str(other))
+            run_git(other, "config", "user.name", "Remote Writer")
+            run_git(other, "config", "user.email", "remote-writer@example.invalid")
+            run_git(other, "switch", "results-v2")
+            (other / "external.txt").write_text("remote update\n", encoding="utf-8")
+            run_git(other, "add", "external.txt")
+            run_git(other, "commit", "-m", "Advance remote results")
+            run_git(other, "push", "origin", "results-v2")
+
+            relay.refresh()
+            self.assertTrue((work / "external.txt").is_file())
 
 
 class LocalBridgeResponseImportTests(unittest.TestCase):
