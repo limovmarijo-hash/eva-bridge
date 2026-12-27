@@ -127,7 +127,6 @@ class ActivationConsumer:
             raise BridgeError("invalid_activation_result_branch")
         self.result_branch = result_branch
         self.remote_ref = f"refs/remotes/{self.remote}/{self.result_branch}"
-        self.remote_ref = f"{self.remote}/{self.result_branch}"
         if not (self.relay_repo / ".git").is_dir():
             raise BridgeError("activation_relay_not_initialized")
         if not self.activation_script.is_file():
