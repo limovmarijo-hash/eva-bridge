@@ -21,17 +21,38 @@ Exact official archive paths:
 
 Exact sidecars were fetched from the corresponding archive URLs with `.CHECKSUM` appended. Both local SHA-256 values exactly match the published sidecar values.
 
+## Content validation — format correction
+A first parser attempt confirmed `ZIP CRC = PASS` for both archives, but flagged `COLUMN_COUNT_7` because that first draft incorrectly assumed eight columns. This was a parser assumption error, not evidence of damaged data.
+
+The official Binance Public Data README specifies that USD-M Futures aggTrades archives contain **seven** columns:
+1. aggregate trade ID;
+2. price;
+3. quantity;
+4. first underlying trade ID;
+5. last underlying trade ID;
+6. timestamp;
+7. buyer-is-maker flag.
+
+The same official source's USD-M example uses a 13-digit millisecond timestamp. Do not copy the Spot eight-column layout or the Spot microsecond timestamp rule into this futures parser.
+
+Source: `https://github.com/binance/binance-public-data/blob/master/README.md`
+
+A corrected seven-column parser has been queued through the local Bridge. Its result must be inspected before row counts, ID continuity, or full-day coverage are treated as verified.
+
 ## Verification boundary
-**Verified:** the two archive files were fetched successfully and their SHA-256 digests match the official sidecars.
+**Verified:**
+- both ZIPs downloaded;
+- both SHA-256 values match official sidecars;
+- ZIP CRC/member integrity test passed for both archives;
+- the observed CSV row width is seven fields for both archives;
+- official documentation independently confirms the seven-field USD-M layout.
 
-**Not yet verified at this checkpoint:**
-- ZIP CRC/member integrity;
-- CSV schema and row counts;
-- aggregate ID monotonicity, duplicates, or gaps;
-- timestamp units and full UTC-day coverage;
+**Still pending:**
+- complete row counts;
+- aggregate ID monotonicity, duplicates, and gaps;
+- timestamp monotonicity and full UTC-day coverage;
+- final corrected-parser status;
 - synchronization with any L2 order-book dataset.
-
-A follow-up read-only parser task was queued through Bridge to perform ZIP CRC and CSV structural checks. Its result must be inspected before any dataset is promoted beyond checksum-verified status.
 
 ## Research restrictions
 - These are trade-only aggTrades. They do not establish L2 order-flow imbalance, microprice, queue position, or maker-fill probability.
@@ -41,10 +62,10 @@ A follow-up read-only parser task was queued through Bridge to perform ZIP CRC a
 - Do not silently fill ID/time gaps or infer complete coverage from a valid checksum.
 
 ## Next gate
-1. Confirm ZIP CRC and CSV schema for both archives.
+1. Inspect the corrected seven-column parser result.
 2. Record row counts, first/last aggregate IDs, ID gaps/duplicates, timestamp unit, and first/last UTC timestamp.
 3. If any structural issue appears, mark the relevant symbol/date for review rather than silently repairing it.
 4. Only then identify an independently documented synchronized L2 source; until that exists, keep research limited to trade-flow observations.
 5. Preserve the existing Project 2 code and all PAPER-only guardrails.
 
-**Status:** both archive checksums verified; content validation and L2 acquisition remain pending.
+**Status:** both archive checksums and ZIP CRCs verified; official seven-column schema confirmed; full row/ID/time validation and L2 acquisition remain pending.
