@@ -378,7 +378,7 @@ class Relay:
         # The v2 relay stores tasks under the request branch's directory:
         # requests-v2/<task_id>.json (not tasks/<task_id>.json).
         task_pattern = re.compile(
-            rf"{re.escape(self.request_branch)}/[a-f0-9]{{32}}\\.json"
+            rf"{re.escape(self.request_branch)}/[a-f0-9]{{32}}\.json"
         )
         return sorted(
             item for item in listing.splitlines()
