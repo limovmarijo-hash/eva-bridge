@@ -24,9 +24,9 @@ $Git = $GitCommand.Source
 # Immutable, reviewed commit containing the combined new-window + existing text/Enter flow.
 $SourceCommit = "f3b9050dbc2815489416fb6a4ab9f1579d2c0140"
 $Files = @(
-    @{ Name = "bridge_capabilities.py"; BlobSha = "5eac4d3305218710ffcc6fbed46637f53eccb77a" },
-    @{ Name = "eva_local_bridge.py"; BlobSha = "c86437e8a8c916183cb89db17474cd5cec0bcc4c" },
-    @{ Name = "test_bridge_capabilities.py"; BlobSha = "e6c9486fc3cbd987590966cf0deed6a4ed6cfd8a" }
+    @{ Name = "bridge_capabilities.py"; Path = "bridge_capabilities.py"; BlobSha = "5eac4d3305218710ffcc6fbed46637f53eccb77a" },
+    @{ Name = "eva_local_bridge.py"; Path = "eva_local_bridge.py"; BlobSha = "c86437e8a8c916183cb89db17474cd5cec0bcc4c" },
+    @{ Name = "test_bridge_capabilities.py"; Path = "tests/test_bridge_capabilities.py"; BlobSha = "e6c9486fc3cbd987590966cf0deed6a4ed6cfd8a" }
 )
 
 $Work = Join-Path $env:TEMP ("eva-staging-update-" + [Guid]::NewGuid().ToString("N"))
@@ -37,7 +37,7 @@ $PreviousPythonPath = $env:PYTHONPATH
 try {
     foreach ($item in $Files) {
         $target = Join-Path $Work $item.Name
-        $url = "https://raw.githubusercontent.com/limovmarijo-hash/eva-bridge/$SourceCommit/project-4-eva-independence/$($item.Name)"
+        $url = "https://raw.githubusercontent.com/limovmarijo-hash/eva-bridge/$SourceCommit/project-4-eva-independence/$($item.Path)"
         Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $target
         if (-not (Test-Path -LiteralPath $target -PathType Leaf)) {
             throw "Preuzimanje $($item.Name) nije uspjelo."
