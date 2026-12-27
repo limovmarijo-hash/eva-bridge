@@ -62,3 +62,20 @@ A useful demand signal is confirmation of a recurring task, current workaround, 
 
 ## Evidence statement
 Public pages demonstrate that these businesses operate booking, administrative and reporting workflows. They do not prove that any particular business needs this service, that its data is exported to spreadsheets, that it will share data, or that it would pay. No outreach, customer work, registration, purchase, or revenue occurred.
+
+
+## Recheck of the first-ranked candidate — 2026-12-28
+
+The current public Heros Plus pages show a more developed reporting/platform offer than the initial screen alone captured:
+- its rental-management page explicitly describes availability-calendar management, deposit/payment processing with owner reports, guest communications, and advertising through Booking.com, Expedia and Airbnb;
+- its home page promotes the HomeRent booking platform;
+- its Croatian property-maintenance page describes monthly property inspections with detailed reports, owner reporting and financial/administrative management.
+
+Sources:
+- https://herosplus.hr/rental-management/
+- https://herosplus.hr/
+- https://herosplus.hr/hr/odrzavanje-nekretnina/
+
+**Updated decision:** keep Heros Plus as a possible *problem-interview* candidate, but downgrade it as a first service-pilot prospect until a distinct, recurring manual CSV/export task is confirmed. The public evidence does not establish that it uses spreadsheets manually or that it needs external cleanup. Do not pitch a generic dashboard/reporting service that overlaps its existing offer. Any interview question must be narrow and neutral: whether one anonymised operational export still requires repetitive manual cleanup or combining. No guest, payment, bank, tax, accounting, or owner-identifiable data may be requested.
+
+The initial top-three list (Heros Plus, Dalmatian Property Management, Horizon Holiday Residences) is therefore not yet a qualified lead list. The next prospect screen should look for smaller seasonal operators with observable multi-channel booking/availability workflows but without an explicitly advertised owner-reporting platform. This remains desk research only; no business has been contacted.
