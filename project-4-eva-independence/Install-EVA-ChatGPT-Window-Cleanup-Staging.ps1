@@ -22,9 +22,9 @@ if (-not $PythonCommand -or -not $GitCommand) {
 
 $Python = $PythonCommand.Source
 $Git = $GitCommand.Source
-$SourceCommit = "2b40fab96147fa16d31799ef9f08efe43a090110"
-$SourceBlobSha = "b10f0b845fafa7abe60bbee734eb6f6ad20d800a"
-$TestBlobSha = "59c08027f8e17c942abf3c96f2abaf1dcb4b7699"
+$SourceCommit = "53505d6e92befa03cf27effc59b987ef1b175e6f"
+$SourceBlobSha = "cf6d971b54d4aa3bfccdac9107e1aebb6d86f716"
+$TestBlobSha = "f754af1eaf8869ba0f45fc9ed41c837159af32c4"
 
 $Work = Join-Path $env:TEMP ("eva-window-cleanup-" + [Guid]::NewGuid().ToString("N"))
 $Backup = Join-Path $Base ("Backups\WindowCleanup-" + (Get-Date -Format "yyyyMMdd-HHmmss"))
