@@ -552,7 +552,7 @@ if ([EvaForegroundWindowCheck]::GetForegroundWindow() -ne $targetHwnd) {
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=12,
+            timeout=20,
             check=False,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
