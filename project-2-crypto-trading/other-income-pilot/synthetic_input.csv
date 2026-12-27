@@ -1,0 +1,10 @@
+datum;oznaka_naloga;kategorija;opis;iznos_eur
+2026-12-01;N-001;Usluga;Servis;120,00
+02.12.2026;N-002;Materijal;Dijelovi;45,50
+2026-12-03;N-002;Usluga;Mogući duplikat;80,00
+31.02.2026;N-004;Ostalo;Neispravan datum;20,00
+2026-12-05;N-005;Usluga;Prazan iznos;
+2026-12-06;N-006;Materijal;Decimalna točka;12.75
+2026-12-07;N-007;Usluga;Europski zapis tisućice;1.234,56
+;N-008;Ostalo;Prazan datum;15,00
+2026-12-09;N-009;Usluga;Povrat;-5,00
