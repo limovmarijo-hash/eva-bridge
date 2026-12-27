@@ -78,3 +78,19 @@ Time se čuva više različitih stavki istog naloga, dok se identičan ponovljen
 Promjena koda i testa:
 - `937e45d2bd758e1b281bee242a12a610ef7a9f16` — ispravak prepoznavanja duplikata;
 - `722cd03059fdd7a8a3233a04fef2c67638e4fcae` — regresijski test višestavčanog naloga.
+
+
+## Izvršena izolirana provjera testova — 27.12.2026.
+
+Nakon dohvaćanja aktualnih datoteka iz grane, testni paket je pokrenut u zasebnom privremenom Python okruženju (ne na korisnikovu Windows računalu):
+- 5/5 testova prošlo;
+- obuhvaćeni su sintetički demo, duplikat nasuprot legitimnoj drugoj stavci istog naloga, neizmijenjenost izvora, odbijanje neočekivane sheme, prazan ulaz te novi slučaj iznosa s dijelom centa;
+- rezultat: OK, bez korištenja stvarnih klijentskih podataka.
+
+Tijekom pregleda otkriven je rizik tihog zaokruživanja iznosa s više od dvije značajne decimale. Implementacija je dopunjena tako da se takav iznos označi za ručnu provjeru i sačuva u izvornom tekstualnom obliku, umjesto da se uključi u zbroj nakon zaokruživanja.
+
+Git potvrde na istraživačkoj grani:
+- 36e5555a8152cc783a5938c5c958382f98143719 — odbijanje tihog zaokruživanja iznosa;
+- 740fea755ba9354b170d1d4d2fc4f8e42b2d6b89 — regresijski test za iznos 1.005 EUR.
+
+Ograničenje: ovo je prolaz izoliranog testnog paketa nad dohvaćenim sadržajem grane, a ne provjera na lokalnom Windows računalu, niti puni test svih projekata. XLSX izvoz i stvarni rad s klijentskim datotekama još nisu implementirani/provedeni. Sljedeći korak ostaje zasebno planiranje XLSX podrške uz očuvanje CSV ponašanja; prije stvarne naplate i dalje vrijede sve pravne i operativne kontrolne točke iz zasebnog dokumenta.
