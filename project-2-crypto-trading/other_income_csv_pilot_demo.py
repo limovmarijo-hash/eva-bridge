@@ -136,6 +136,70 @@ def process_csv(source: Path, cleaned: Path, summary: Path) -> dict[str, int]:
     return {"ukupno_redova": len(output), "oznaceno_za_provjeru": flagged, "ukljuceno_u_sazetak": sum(counts.values())}
 
 
+def export_xlsx(cleaned: Path, summary: Path, destination: Path) -> None:
+    """Export the two CSV outputs to a review-friendly workbook.
+
+    Text from the source is explicitly stored as text to prevent spreadsheet
+    formula interpretation. Only validated numeric amounts are written as numbers.
+    """
+    try:
+        from openpyxl import Workbook
+        from openpyxl.styles import Font
+    except ImportError as exc:
+        raise RuntimeError("Za XLSX izvoz potreban je paket openpyxl.") from exc
+
+    def read_rows(path: Path) -> tuple[list[str], list[dict[str, str]]]:
+        with path.open("r", encoding="utf-8-sig", newline="") as handle:
+            reader = csv.DictReader(handle)
+            return list(reader.fieldnames or ()), list(reader)
+
+    cleaned_fields, cleaned_rows = read_rows(cleaned)
+    summary_fields, summary_rows = read_rows(summary)
+    workbook = Workbook()
+    cleaned_sheet = workbook.active
+    cleaned_sheet.title = "Ocisceno"
+    summary_sheet = workbook.create_sheet("Sazetak")
+
+    def populate(sheet, fields: list[str], rows: list[dict[str, str]], numeric_fields: set[str]) -> None:
+        sheet.append(fields)
+        for cell in sheet[1]:
+            cell.font = Font(bold=True)
+        for row in rows:
+            values = []
+            for field in fields:
+                raw = row.get(field, "")
+                if field in numeric_fields and raw:
+                    values.append(float(Decimal(raw)))
+                else:
+                    values.append(raw)
+            sheet.append(values)
+            for column_index, field in enumerate(fields, start=1):
+                cell = sheet.cell(row=sheet.max_row, column=column_index)
+                if field not in numeric_fields:
+                    cell.data_type = "s"
+                elif field in {"iznos_eur", "ukupno_eur"}:
+                    cell.number_format = "0.00"
+        sheet.freeze_panes = "A2"
+        sheet.auto_filter.ref = sheet.dimensions
+        for column in sheet.columns:
+            letter = column[0].column_letter
+            width = max((len(str(cell.value or "")) for cell in column), default=10)
+            sheet.column_dimensions[letter].width = min(max(width + 2, 12), 42)
+
+    populate(cleaned_sheet, cleaned_fields, cleaned_rows, {"izvorni_red"} )
+    # Amounts on flagged rows remain text; only OK rows become numeric cells.
+    amount_column = cleaned_fields.index("iznos_eur") + 1 if "iznos_eur" in cleaned_fields else None
+    status_column = cleaned_fields.index("status") + 1 if "status" in cleaned_fields else None
+    if amount_column and status_column:
+        for row_index, row in enumerate(cleaned_rows, start=2):
+            if row.get("status") == "OK" and row.get("iznos_eur"):
+                cleaned_sheet.cell(row=row_index, column=amount_column).value = float(Decimal(row["iznos_eur"]))
+                cleaned_sheet.cell(row=row_index, column=amount_column).number_format = "0.00"
+    populate(summary_sheet, summary_fields, summary_rows, {"broj_ukljucenih_redova", "ukupno_eur"})
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    workbook.save(destination)
+
+
 def run_demo(output_dir: Path) -> dict[str, int]:
     source = output_dir / "ulaz_sinteticki.csv"
     cleaned = output_dir / "izlaz_ocisceno.csv"
@@ -147,8 +211,16 @@ def run_demo(output_dir: Path) -> dict[str, int]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, default=Path("demo_csv_pilot"))
+    parser.add_argument("--xlsx-output", type=Path, help="Neobavezna putanja za Excel izvještaj (.xlsx)")
     args = parser.parse_args()
     result = run_demo(args.output_dir)
+    if args.xlsx_output:
+        export_xlsx(
+            args.output_dir / "izlaz_ocisceno.csv",
+            args.output_dir / "sazetak_po_mjesecu.csv",
+            args.xlsx_output,
+        )
+        print(f"XLSX izvještaj: {args.xlsx_output}")
     print("Samo sintetički podaci; izvorna datoteka ostaje neizmijenjena.")
     for key, value in result.items():
         print(f"{key}: {value}")
