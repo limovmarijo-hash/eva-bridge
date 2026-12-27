@@ -122,3 +122,18 @@ The first technical demonstrator is deliberately narrower than the future offer:
 - The demonstrator is not bookkeeping, tax advice, audit, or a production-ready client-data processor.
 
 The next acceptance gate is a local Bridge run of the unit tests and synthetic sample, followed by verification of the generated CSV/JSON outputs. Only after that should the offer be considered technically demonstrated; demand and Croatian legal/tax readiness remain separate gates.
+
+
+## Local synthetic CSV test result — 2026-12-28
+
+The standard-library CSV demonstrator and its tests were fetched from this research branch and executed through the user's local EVA Bridge staging environment.
+
+- Bridge task: `91e8f74c6b6d4a0f8a5c1e2d3f4b6071`
+- Result: `status=success`, `exit_code=0`, duration 2.388 seconds.
+- Unit tests: 3/3 passed.
+- Synthetic input rows: 9; cleaned output rows: 9 (none deleted).
+- Issues reported: 4 (one duplicate ID, one invalid date, one blank date, one blank amount).
+- All valid amount values: €1,522.81; monthly total using only rows with both valid date and amount: €1,487.81.
+- Output directory: `%LOCALAPPDATA%\EVA\Project2-OtherIncome-Pilot-2026-12-28\output`.
+
+This verifies the small CSV CLI path and its stated synthetic rules in the local Python 3.14 environment. It does not replace the earlier independently verified XLSX demonstration, add XLSX support to this CLI, establish demand, or make the service ready for real customer data. No outreach or paid work occurred.
