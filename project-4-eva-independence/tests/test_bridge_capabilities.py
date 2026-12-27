@@ -336,6 +336,7 @@ class ActiveChatGPTComposerTests(unittest.TestCase):
         self.assertIn("1444488", script)
         self.assertIn("GetForegroundWindow", script)
         self.assertIn("chatgpt.com", script)
+        self.assertIn("PREVIOUS_CHATGPT_URL_NOT_VERIFIED_BEFORE_LAUNCH", script)
         self.assertIn("composer.SetFocus()", script)
         self.assertNotIn("SetForegroundWindow", script)
         self.assertEqual(run.call_args.kwargs["timeout"], 20)
