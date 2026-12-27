@@ -109,3 +109,16 @@ Izolirana provjera aktualnog koda i testova u privremenom Python okruženju: 6/6
 
 
 Dodatna provjera naredbenog retka: CLI je pokrenut s opcijom --xlsx-output u zasebnom privremenom direktoriju. Proces je završio s kodom 0 i stvorio XLSX datoteku (6.188 bajtova); ulazni skup bio je isključivo sintetički. Ovo potvrđuje osnovni CLI put u ovom izoliranom okruženju, ne lokalnu instalaciju korisnika.
+
+
+## Prototype boundary — 2026-12-28
+
+The first technical demonstrator is deliberately narrower than the future offer:
+- CSV input only (semicolon delimiter by default); XLSX import/export is not implemented or advertised yet.
+- Standard-library Python only; no paid service, subscription, API key, or external data transfer.
+- Synthetic sample data only; no real client files or personal data.
+- Original rows and values are preserved; duplicate IDs are flagged, not deleted; invalid dates/amounts remain visible and are not guessed.
+- Monthly/category totals include only rows with both valid dates and valid amounts.
+- The demonstrator is not bookkeeping, tax advice, audit, or a production-ready client-data processor.
+
+The next acceptance gate is a local Bridge run of the unit tests and synthetic sample, followed by verification of the generated CSV/JSON outputs. Only after that should the offer be considered technically demonstrated; demand and Croatian legal/tax readiness remain separate gates.
