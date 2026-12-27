@@ -94,3 +94,15 @@ Git potvrde na istraživačkoj grani:
 - 740fea755ba9354b170d1d4d2fc4f8e42b2d6b89 — regresijski test za iznos 1.005 EUR.
 
 Ograničenje: ovo je prolaz izoliranog testnog paketa nad dohvaćenim sadržajem grane, a ne provjera na lokalnom Windows računalu, niti puni test svih projekata. XLSX izvoz i stvarni rad s klijentskim datotekama još nisu implementirani/provedeni. Sljedeći korak ostaje zasebno planiranje XLSX podrške uz očuvanje CSV ponašanja; prije stvarne naplate i dalje vrijede sve pravne i operativne kontrolne točke iz zasebnog dokumenta.
+
+
+## Neobavezni XLSX izvještaj — 27.12.2026.
+
+Nakon što je CSV jezgra prošla izolirane testove, dodan je neobavezni Excel izvoz:
+- dvije radne tablice: Ocisceno i Sazetak;
+- zaglavlja, zamrznuti prvi red, filtri i prilagođene širine stupaca;
+- samo validirani iznosi i sažeci pretvaraju se u numeričke ćelije; iznosi označeni za provjeru ostaju tekst;
+- tekst iz izvora izričito se zapisuje kao tekstualna ćelija, uključujući vrijednosti koje počinju znakom jednakosti, kako se ne bi izvršavale kao formule;
+- XLSX je neobavezna CLI mogućnost i zahtijeva besplatni Python paket openpyxl; CSV postupak ostaje osnovni i ne zahtijeva taj paket.
+
+Izolirana provjera aktualnog koda i testova u privremenom Python okruženju: 6/6 testova prošlo, uključujući provjeru da tekst nalik Excel formuli ostaje tekst, valjani iznos postaje numerička ćelija, a iznos s dijelom centa ostaje tekst za ručnu provjeru. To nije lokalni test na korisnikovu računalu. XLSX izvoz još nije validiran s različitim verzijama Excela/LibreOffice niti sa stvarnim klijentskim datotekama.
