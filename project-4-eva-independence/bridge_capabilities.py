@@ -926,7 +926,6 @@ public static class EvaPreviousChatGPTWindowCleanup {
 $newHandle = [IntPtr]([long]__NEW_HWND__)
 $oldHandle = [IntPtr]([long]__PREVIOUS_HWND__)
 [uint32]$expectedPid = [uint32]__PREVIOUS_PID__
-$expectedTitle = [string]::Concat('__PREVIOUS_TITLE__')
 # Allow ChatGPT to process Enter and confirm the new window is still foreground.
 Start-Sleep -Milliseconds 700
 if (-not [EvaPreviousChatGPTWindowCleanup]::IsWindow($newHandle) -or
@@ -957,7 +956,6 @@ $oldTitle = New-Object System.Text.StringBuilder 512
 [void][EvaPreviousChatGPTWindowCleanup]::GetWindowText($oldHandle, $oldTitle, $oldTitle.Capacity)
 if ($oldClass.ToString() -ne 'Chrome_WidgetWin_1' -or
     $actualPid -ne $expectedPid -or
-    $oldTitle.ToString() -ne $expectedTitle -or
     -not (Get-Process -Id $actualPid -ErrorAction SilentlyContinue | Where-Object ProcessName -eq 'chrome')) {
     throw 'PREVIOUS_CHATGPT_WINDOW_IDENTITY_CHANGED'
 }
@@ -988,7 +986,6 @@ $closed = -not [EvaPreviousChatGPTWindowCleanup]::IsWindow($oldHandle)
     script = script.replace("__NEW_HWND__", str(new_hwnd))
     script = script.replace("__PREVIOUS_HWND__", str(previous_hwnd))
     script = script.replace("__PREVIOUS_PID__", str(previous_pid))
-    script = script.replace("__PREVIOUS_TITLE__", previous_title.replace("'", "''"))
     try:
         completed = subprocess.run(
             [
