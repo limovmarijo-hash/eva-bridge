@@ -633,7 +633,7 @@ class NewChatGPTWindowActionTests(unittest.TestCase):
         self.assertIn("ValuePattern", script)
         self.assertIn("chatgpt.com", script)
         self.assertIn("previous_window", script)
-        self.assertIn("previous_hwnd", script)
+        self.assertIn("$previousWindow", script)
         self.assertIn("ChatGPT", script)
         self.assertIn("NEW_CHATGPT_WINDOW_TITLE_NOT_DETECTED_WITHIN_45_SECONDS", script)
         self.assertIn("Start-Sleep -Seconds 5", script)
