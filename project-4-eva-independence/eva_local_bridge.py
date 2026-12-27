@@ -199,9 +199,9 @@ def git(repo: Path, *args: str, timeout: int = 90) -> str:
     if completed.returncode:
         command = args[0] if args else "unknown"
         detail = (completed.stderr or completed.stdout or "").strip()
-        detail = re.sub(r"https?://[^/@\\s]+@", "https://[redacted]@", detail)
+        detail = re.sub(r"https?://[^/@\s]+@", "https://[redacted]@", detail)
         detail = re.sub(r"(?i)(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})", "[redacted]", detail)
-        detail = re.sub(r"\\s+", " ", detail)[:500]
+        detail = re.sub(r"\s+", " ", detail)[:500]
         logging.getLogger("eva_local_bridge").error(
             "git_command_failed command=%s exit_code=%s detail=%s",
             command, completed.returncode, detail or "no_stderr",
@@ -555,7 +555,7 @@ class Relay:
             if value is None:
                 raise BridgeError("local_result_missing")
             temporary = target.with_suffix(".tmp")
-            temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+            temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
             os.replace(temporary, target)
         git(self.path, "add", "--", f"results/{task_id}.json")
         staged = _run(
