@@ -73,6 +73,33 @@ Sources:
 - Binance USD-M Futures compressed/aggregate trades documentation: `https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Compressed-Aggregate-Trades-List`
 - Binance Public Data README: `https://github.com/binance/binance-public-data/blob/master/README.md`
 
+## Independent daily-kline reconciliation
+
+The official USD-M Futures 1d Kline archives for the same date were also downloaded and checksum-verified; their ZIP CRC and 12-column CSV structure passed. Their daily OHLCV/trade-count fields provide an independent aggregate cross-check.
+
+| Comparison | BTCUSDT | SOLUSDT |
+|---|---:|---:|
+| Kline archive bytes | 356 | 348 |
+| Kline SHA-256 | `9f2e2da16dde733649ff8ba8f21c0ba2b82c0690e1943566b168afb7e51378bc` | `ded3bb600ba558c0fc643e0b2ada45ead1969299ac13cebfb19151a5bb887442` |
+| Kline daily base volume | 148,395.709 BTC | 10,297,320.02 SOL |
+| aggTrades base quantity | 148,395.709 BTC | 10,297,320.02 SOL |
+| Base-volume difference | 0 | 0 |
+| Kline quote volume | 7,311,433,541.08630 USDT | 619,243,950.769000 USDT |
+| aggTrades quote notional | 7,311,433,541.0863 USDT | 619,243,950.7690 USDT |
+| Quote-volume difference | 0 | 0 |
+| Kline taker-buy base volume | 74,001.936 BTC | 4,966,363.32 SOL |
+| aggTrades buyer-aggressor base quantity | 74,001.936 BTC | 4,966,363.32 SOL |
+| Taker-buy base difference | 0 | 0 |
+| Kline taker-buy quote volume | 3,645,936,505.29470 USDT | 298,595,272.887700 USDT |
+| aggTrades buyer-aggressor quote notional | 3,645,936,505.2947 USDT | 298,595,272.8877 USDT |
+| Taker-buy quote difference | 0 | 0 |
+
+All four key totals match exactly for both symbols: total base volume, total quote volume, taker-buy base volume, and taker-buy quote volume. This is a strong independent validation of the daily aggTrades volume and aggressor-side mapping for this date.
+
+The Kline raw trade count is 3,192,754 BTC and 903,240 SOL, while the sum of aggTrades `last_trade_id - first_trade_id + 1` ranges is 3,192,877 and 903,248 respectively. The count differences are 123 and 8. They are not interpreted as missing volume because the daily volume and taker-buy totals match exactly; the ID-range width is not assumed to be equivalent to Kline's trade-count field. Binance's aggTrades documentation also states that insurance-fund and ADL trades are excluded, and RPI activity is aggregated without a special tag. Keep the ID-count difference as a documented semantic caveat, not a fabricated repair.
+
+This remains a one-day data-integrity check, not a predictive result, backtest, PnL, or proof of a tradable edge.
+
 ## Research restrictions
 - These are trade-only aggTrades. They do not establish L2 order-flow imbalance, microprice, queue position, or maker-fill probability.
 - No backtest, markout, PnL, or profitability conclusion was run or claimed.
@@ -87,4 +114,4 @@ Sources:
 4. Only after these checks decide whether this date is suitable for a small offline PAPER research experiment.
 5. Preserve the existing Project 2 code and all PAPER-only guardrails.
 
-**Status:** BTCUSDT and SOLUSDT 2026-12-26 USD-M aggTrades are checksum-verified and have passed corrected ZIP/CSV/aggregate-ID/time structural validation. Descriptive flow metrics are computed; underlying raw trade-ID gaps remain unexplained but are not presumed to be missing market trades. The matching bookDepth quality probe remains pending.
+**Status:** BTCUSDT and SOLUSDT 2026-12-26 USD-M aggTrades are checksum-verified, structurally validated, and exactly reconciled to daily Kline base/quote and taker-buy volumes. Descriptive flow metrics are computed. Underlying ID-count semantics remain documented but do not indicate missing volume. The matching bookDepth percentage-band samples also passed their stated quality checks; they are not full L2.
