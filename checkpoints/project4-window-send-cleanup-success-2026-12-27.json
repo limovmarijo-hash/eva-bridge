@@ -1,0 +1,41 @@
+{
+  "checkpoint_schema": 1,
+  "checkpoint_name": "Project 4 - last known good ChatGPT window send and cleanup",
+  "checkpoint_date": "2026-12-27",
+  "status": "verified_runtime_success",
+  "source_branch": "eva/chatgpt-window-reuse-cleanup-2026-12-27",
+  "checkpoint_branch": "checkpoint/project4-window-send-cleanup-success-2026-12-27",
+  "test": {
+    "task_id": "bd25188248e210007d45ae2d1f0b67a4",
+    "repository": "limovmarijo-hash/eva-local-bridge",
+    "request_branch": "requests-v2",
+    "result_branch": "results-v2",
+    "result_path": "results/bd25188248e210007d45ae2d1f0b67a4.json",
+    "status": "success",
+    "completed_at": "2026-12-27T12:06:32.044719+00:00",
+    "duration_seconds": 16.782,
+    "target_hwnd": 1573752,
+    "previous_window_hwnd": 1507642,
+    "enter_sent_after_text": true,
+    "text_units_sent": 283,
+    "composer_focused": true,
+    "previous_window_found": true,
+    "previous_window_close_requested": true,
+    "previous_window_closed": true,
+    "window_cleanup_success": true,
+    "completed": true
+  },
+  "verified_behavior": [
+    "A new ChatGPT window was opened.",
+    "The complete test message was entered and submitted with Enter.",
+    "The prior ChatGPT window was found and closed.",
+    "The new active window remained the active target."
+  ],
+  "preservation_rules": [
+    "Do not modify main as part of this checkpoint.",
+    "Do not overwrite the stable Bridge.",
+    "Use this checkpoint branch as the rollback reference for the window send/cleanup implementation.",
+    "Before restoring, compare the local staging files with this branch and verify the exact deployed code; the runtime result does not itself contain a code commit SHA."
+  ],
+  "evidence_note": "The EVA Local Bridge result confirms the successful runtime behavior. It does not independently identify the exact local staging source commit or prove the total number of ChatGPT windows before and after."
+}
