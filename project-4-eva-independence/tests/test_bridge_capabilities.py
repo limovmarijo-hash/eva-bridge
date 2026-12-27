@@ -477,6 +477,42 @@ class NewChatGPTWindowActionTests(unittest.TestCase):
         self.assertTrue(result["previous_window_closed"])
         self.assertTrue(result["window_cleanup_success"])
 
+    def test_cleanup_failure_does_not_turn_successful_enter_into_retryable_failure(self):
+        import ctypes
+        from types import SimpleNamespace
+
+        class FakeUser32:
+            def GetForegroundWindow(self):
+                return 1444488
+            def IsWindow(self, hwnd):
+                return hwnd == 1444488
+            def GetWindowTextW(self, hwnd, buffer, length):
+                buffer.value = "ChatGPT - Google Chrome"
+                return len(buffer.value)
+
+        fake_user32 = FakeUser32()
+        with patch("bridge_capabilities.os.name", "nt"):
+            with patch.object(ctypes, "windll", SimpleNamespace(user32=fake_user32), create=True):
+                with patch("bridge_capabilities._open_new_chatgpt_window", return_value=1444488):
+                    with patch("bridge_capabilities._focus_active_chatgpt_composer", return_value={
+                        "composer_focused": True, "composer_name": "Message ChatGPT", "url_host": "chatgpt.com"
+                    }):
+                        with patch("bridge_capabilities._paste_text_then_enter", return_value=(18, 2)):
+                            with patch(
+                                "bridge_capabilities._close_previous_chatgpt_window",
+                                side_effect=CapabilityError("previous_chatgpt_cleanup_failed"),
+                            ):
+                                result = desktop_action({
+                                    "action": "open_new_chatgpt_window_and_send",
+                                    "text": "EVA cleanup failure safety test",
+                                }, auto_approve=True)
+
+        self.assertTrue(result["enter_sent_after_text"])
+        self.assertTrue(result["completed"])
+        self.assertFalse(result["window_cleanup_success"])
+        self.assertEqual(result["window_cleanup_error"], "previous_chatgpt_cleanup_failed")
+
+
     def test_new_window_action_does_not_send_if_new_window_is_not_foreground(self):
         import ctypes
         from types import SimpleNamespace
