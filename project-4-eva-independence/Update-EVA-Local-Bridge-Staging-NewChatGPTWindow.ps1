@@ -27,7 +27,8 @@ $Files = @(
     @{ Name = "bridge_capabilities.py"; Path = "bridge_capabilities.py"; BlobSha = "28ec0de7aa0f40dba20c02022a32ba8ac19119cd" },
     @{ Name = "eva_local_bridge.py"; Path = "eva_local_bridge.py"; BlobSha = "0287cce110fa6ce7612a06cdca91cc58b954a4ab" },
     @{ Name = "test_bridge_capabilities.py"; Path = "tests/test_bridge_capabilities.py"; BlobSha = "1b3c106e143cf8455807685f2a92298ffbf74bf8" },
-    @{ Name = "test_local_bridge.py"; Path = "tests/test_local_bridge.py"; BlobSha = "5f8c5a30a2292610850613e5d903661032c327e1" }
+    @{ Name = "test_local_bridge.py"; Path = "tests/test_local_bridge.py"; BlobSha = "5f8c5a30a2292610850613e5d903661032c327e1" },
+    @{ Name = "development_handoff.py"; Path = "development_handoff.py"; BlobSha = "0a10d6aa15f5deed68f7b9793165a18798db25a0" }
 )
 
 $Work = Join-Path $env:TEMP ("eva-staging-update-" + [Guid]::NewGuid().ToString("N"))
