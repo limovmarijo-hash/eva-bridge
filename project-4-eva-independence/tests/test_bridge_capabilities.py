@@ -461,7 +461,7 @@ class NewChatGPTWindowActionTests(unittest.TestCase):
         open_window.assert_called_once_with()
         focus.assert_called_once_with(1444488, launched_chatgpt_url=True)
         send.assert_called_once()
-        self.assertEqual(send.call_args.args[1], "EVA test: novi prozor, tekst i Enter.")
+        self.assertEqual(send.call_args.args[0], "EVA test: novi prozor, tekst i Enter.")
         self.assertEqual(send.call_args.args[-1], 1444488)
         self.assertTrue(result["enter_sent_after_text"])
         self.assertTrue(result["composer_focused"])
