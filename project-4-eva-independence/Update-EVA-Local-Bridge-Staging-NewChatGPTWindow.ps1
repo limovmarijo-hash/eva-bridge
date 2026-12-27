@@ -22,11 +22,11 @@ $Python = $PythonCommand.Source
 $Git = $GitCommand.Source
 
 # Immutable, reviewed commit containing the combined new-window + existing text/Enter flow.
-$SourceCommit = "f3b9050dbc2815489416fb6a4ab9f1579d2c0140"
+$SourceCommit = "6f8d2f492d1b93ff00aa40b08f77a7e9251781bd"
 $Files = @(
-    @{ Name = "bridge_capabilities.py"; Path = "bridge_capabilities.py"; BlobSha = "5eac4d3305218710ffcc6fbed46637f53eccb77a" },
+    @{ Name = "bridge_capabilities.py"; Path = "bridge_capabilities.py"; BlobSha = "28ec0de7aa0f40dba20c02022a32ba8ac19119cd" },
     @{ Name = "eva_local_bridge.py"; Path = "eva_local_bridge.py"; BlobSha = "c86437e8a8c916183cb89db17474cd5cec0bcc4c" },
-    @{ Name = "test_bridge_capabilities.py"; Path = "tests/test_bridge_capabilities.py"; BlobSha = "e6c9486fc3cbd987590966cf0deed6a4ed6cfd8a" }
+    @{ Name = "test_bridge_capabilities.py"; Path = "tests/test_bridge_capabilities.py"; BlobSha = "1b3c106e143cf8455807685f2a92298ffbf74bf8" }
 )
 
 $Work = Join-Path $env:TEMP ("eva-staging-update-" + [Guid]::NewGuid().ToString("N"))
