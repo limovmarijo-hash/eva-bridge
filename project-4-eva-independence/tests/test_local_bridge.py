@@ -233,7 +233,7 @@ class RelayBranchConfigurationTests(unittest.TestCase):
     def test_task_paths_reads_v2_requests_branch_directory(self):
         from unittest.mock import patch
         task_id = "f1a9c2d7e4b64830a5c9d1e7f2b60384"
-        listing = "\\n".join([
+        listing = "\n".join([
             f"requests-v2/{task_id}.json",
             f"tasks/{task_id}.json",
             f"requests-v2/{'g' * 32}.json",
