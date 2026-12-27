@@ -57,6 +57,27 @@ class SyntheticCsvPilotTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "CSV stupci"):
                 process_csv(source, output / "clean.csv", output / "summary.csv")
 
+    def test_fractional_cent_amount_is_flagged_not_rounded(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            source = output / "fractional_cent.csv"
+            with source.open("w", encoding="utf-8-sig", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=INPUT_FIELDS)
+                writer.writeheader()
+                writer.writerow({
+                    "datum": "2026-11-01",
+                    "oznaka_naloga": "N-200",
+                    "kategorija": "test",
+                    "opis": "Iznos s dijelom centa",
+                    "iznos_eur": "1.005",
+                })
+            result = process_csv(source, output / "clean.csv", output / "summary.csv")
+            self.assertEqual(result["oznaceno_za_provjeru"], 1)
+            with (output / "clean.csv").open(encoding="utf-8-sig", newline="") as handle:
+                cleaned = list(csv.DictReader(handle))
+            self.assertIn("NEDOSTAJE_ILI_NEISPRAVAN_IZNOS", cleaned[0]["status"])
+            self.assertEqual(cleaned[0]["iznos_eur"], "1.005")
+
     def test_empty_input_produces_header_only_outputs(self):
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary)
