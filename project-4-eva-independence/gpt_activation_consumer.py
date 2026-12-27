@@ -410,10 +410,10 @@ class ActivationConsumer:
                     continue
                 else:
                     logging.error(
-                    "activation_state_unknown event=%s status=%s; automatic replay suppressed",
-                    event_id, previous_status,
-                )
-                continue
+                        "activation_state_unknown event=%s status=%s; automatic replay suppressed",
+                        event_id, previous_status,
+                    )
+                    continue
             try:
                 event = self._read_event(path)
             except BridgeError as exc:
