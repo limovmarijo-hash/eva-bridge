@@ -37,7 +37,10 @@ class CapabilityPathTests(unittest.TestCase):
             outside = root.parent / (root.name + "-outside")
             outside.mkdir()
             try:
-                (root / "link").symlink_to(outside, target_is_directory=True)
+                try:
+                    (root / "link").symlink_to(outside, target_is_directory=True)
+                except (OSError, NotImplementedError) as exc:
+                    self.skipTest(f"Symlinks are unavailable for this Windows user: {exc}")
                 with self.assertRaises(CapabilityError):
                     _safe_target(root, "link/file.txt")
             finally:
