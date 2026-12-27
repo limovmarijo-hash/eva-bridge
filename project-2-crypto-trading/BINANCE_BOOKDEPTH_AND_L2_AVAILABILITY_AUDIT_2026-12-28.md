@@ -54,7 +54,26 @@ The local EVA Bridge downloaded the matching daily USD-M `bookDepth` archives fo
 
 This is only a transfer-integrity result. It does not show that the bands are fresh or internally consistent. A read-only local parser is queued to test ZIP CRC, the four-column schema, 30-second cadence, 2,880 snapshots, band completeness, per-band distinct depth/notional and notional-to-depth ratios, cumulative monotonicity, and near-mid bid/ask crossing.
 
-## 5. Forward-only route to real-time L2 capture
+## 5. Same-date bookDepth quality probe — first pass
+
+The local parser task `f88e5d43e2d148f79f4c20e2c6fca1a1` completed successfully at the process level (`exit_code=0`). Its data-quality classification remains `REVIEW_REQUIRED` because the initial cadence test required every adjacent timestamp to differ by exactly 30 seconds.
+
+Confirmed for **both BTCUSDT and SOLUSDT** on 2026-12-26:
+- SHA-256 matches official sidecar; ZIP CRC passes.
+- CSV header is `timestamp,percentage,depth,notional`.
+- 34,560 rows = 2,880 unique snapshots × 12 expected percentage bands.
+- All 12 bands are present: -5, -4, -3, -2, -1, -0.2, +0.2, +1, +2, +3, +4, +5.
+- No missing/extra bands per snapshot and no duplicate timestamp-band pairs.
+- No cumulative depth/notional monotonicity violations.
+- No crossed near-mid snapshots under the tested +0.2/-0.2 notional-to-depth comparison.
+- No band is frozen under the conservative test of 100 or fewer distinct notional/depth ratios; BTC bands have 2,859–2,880 distinct ratios and SOL bands 2,873–2,879.
+- First timestamp is 00:00:02 UTC and last is 23:59:30 UTC, within the requested UTC day.
+
+The exact-30-second test counted 865 non-30-second intervals for each symbol despite exactly 2,880 snapshots and matching full-day endpoints. This must be understood before calling cadence complete; a separate task is measuring the actual interval distribution. The result is not yet a full pass, and no depth feature has been promoted into the strategy.
+
+The reported September frozen-band defect is **not observed** in these two symbols on this one date under the tested distinct-ratio criterion. This does not invalidate the open issue or guarantee other dates/symbols are healthy.
+
+## 6. Forward-only route to real-time L2 capture
 
 Although historical full L2 is not publicly archived, Binance documents a public USD-M Futures diff-depth stream and a REST depth snapshot:
 - WebSocket diff updates: `<symbol>@depth@500ms` or `<symbol>@depth@100ms` on `wss://fstream.binance.com`;
