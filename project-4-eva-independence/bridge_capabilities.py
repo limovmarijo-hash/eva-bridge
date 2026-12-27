@@ -678,7 +678,7 @@ if ($previousWindow) {
         }
     }
     if ([string]::IsNullOrWhiteSpace($previousChatGPTUrl)) {
-        $previousWindow = $null
+        throw 'PREVIOUS_CHATGPT_URL_NOT_VERIFIED_BEFORE_LAUNCH'
     }
 }
 $beforeHandles = @{}
