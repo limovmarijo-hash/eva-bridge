@@ -89,7 +89,7 @@ def build_activation_prompt(event: dict[str, Any], correlation_id: str) -> str:
         "Ne učitavaj nepovezane projekte.\n\n"
         "Odvoji potvrđene činjenice od pretpostavki. Nastavi samo siguran, "
         "mjerljiv rad u zasebnoj razvojnoj grani. Dodaj testove i neovisno "
-        "provjeri promjene. Ne mijenjaj main, stabilni Local Bridge, postojeću "
+        "provjeri promjene. Ne spajaj PR u main i ne mijenjaj stabilni Local Bridge, postojeću "
         "Windows aktivaciju, lokalne baze ili modele bez izričitog odobrenja. "
         "Poštuj free-only pravilo. Ovaj događaj nije odobrenje za destruktivne "
         "promjene, instalacije, troškove ili objavu privatnih podataka.\n\n"
