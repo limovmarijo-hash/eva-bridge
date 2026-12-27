@@ -864,6 +864,8 @@ public static class EvaPreviousChatGPTWindowCleanup {
 }
 '@
 $newHandle = [IntPtr]([long]__NEW_HWND__)
+# Allow ChatGPT to process the Enter submission before retiring the old window.
+Start-Sleep -Milliseconds 700
 if (-not [EvaPreviousChatGPTWindowCleanup]::IsWindow($newHandle) -or
     -not [EvaPreviousChatGPTWindowCleanup]::IsWindowVisible($newHandle) -or
     [EvaPreviousChatGPTWindowCleanup]::GetForegroundWindow() -ne $newHandle) {
