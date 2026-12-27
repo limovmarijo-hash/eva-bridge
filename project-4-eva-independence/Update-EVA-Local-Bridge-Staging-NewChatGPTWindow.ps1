@@ -22,11 +22,11 @@ $Python = $PythonCommand.Source
 $Git = $GitCommand.Source
 
 # Immutable, reviewed commit containing the combined new-window + existing text/Enter flow.
-$SourceCommit = "f7f703650e8574f172bbc7b27f8ac280b7d44905"
+$SourceCommit = "cd751fb8e97264f9cb054e8222f2abe442a20efc"
 $Files = @(
     @{ Name = "bridge_capabilities.py"; Path = "bridge_capabilities.py"; BlobSha = "982c78f03b04ea4ee9d27e9d69f41ec2fd8aca05" },
     @{ Name = "eva_local_bridge.py"; Path = "eva_local_bridge.py"; BlobSha = "0287cce110fa6ce7612a06cdca91cc58b954a4ab" },
-    @{ Name = "test_bridge_capabilities.py"; Path = "tests/test_bridge_capabilities.py"; BlobSha = "f810cb74a7b663ec6312fd6aed42455e62c11718" },
+    @{ Name = "test_bridge_capabilities.py"; Path = "tests/test_bridge_capabilities.py"; BlobSha = "45298f759d00df02dd593883303b43d3d3ae0dcb" },
     @{ Name = "test_local_bridge.py"; Path = "tests/test_local_bridge.py"; BlobSha = "5f8c5a30a2292610850613e5d903661032c327e1" },
     @{ Name = "development_handoff.py"; Path = "development_handoff.py"; BlobSha = "0a10d6aa15f5deed68f7b9793165a18798db25a0" }
 )
