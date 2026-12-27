@@ -1,0 +1,51 @@
+# Project 2 — Binance bookDepth and true L2 availability audit
+Date checked: 2026-12-28 (Europe/Zagreb)  
+Branch: `research/project2-data-ingest-2026-12-28`
+
+## Executive finding
+Do not describe Binance Vision `bookDepth` as a true historical L2 order book. It is a coarse percentage-band depth export. Binance's public-data repository collaborator stated on 2026-10-06 that historical L2 data and its download script are no longer provided; USD-M `bookTicker` history ends on 2024-03-30. A separate open issue reports a semantic defect in USD-M daily `bookDepth` exports since 2026-09-03: near-mid ask bands can freeze while published checksums still match.
+
+This means:
+- the official free public archive is not a current full-L2 source;
+- `bookDepth` may still be a limited coarse-liquidity input, but only after per-date/per-symbol quality checks;
+- it cannot support price-level reconstruction, queue position, true L2 OFI, or level-by-level execution replay.
+
+## 1. Official Binance repository evidence
+
+### Historical L2 no longer provided
+Binance Public Data issue #371 contains a collaborator response dated 2026-10-06 stating that historical order-book L2 data and its download script are no longer provided. The same response states that USD-M `bookTicker` history ends 2024-03-30 (COIN-M ends 2024-10-14), and that there is no public order-book data before 2023-05.
+
+Source: https://github.com/binance/binance-public-data/issues/371
+
+### USD-M bookDepth archive quality issue
+Binance Public Data issue #496 remains open in the repository at the time of this check. It reports that, since approximately 2026-09-03 12:00 UTC, the nearest ask-side percentage bands in USD-M daily `bookDepth` exports have frozen values for entire days. The report covers multiple symbols and notes that the delivered ZIPs still match their published SHA-256 checksums. Thus, checksum validity did not detect the semantic archive defect.
+
+The issue describes 2,880 nominal daily snapshots at 30-second cadence and recommends measuring distinct `notional/depth` values per percentage band. It documents very low distinct-value counts in affected ask bands and internally inconsistent/crossed snapshots.
+
+Source: https://github.com/binance/binance-public-data/issues/496
+
+## 2. Dataset semantics
+The public `bookDepth` family is percentage-band depth, not a sequence of individual bid/ask price levels and incremental level updates. Its fields are documented in public archive examples as timestamp, percentage band, depth, and notional. This is useful only as a coarse summary of resting liquidity around the mid-price.
+
+It does not provide:
+- individual price levels and quantities;
+- incremental depth updates needed to rebuild a historical order book;
+- queue priority or queue position;
+- reliable level-by-level fill simulation;
+- proof of the exchange book's state between 30-second snapshots.
+
+## 3. Decision for Project 2
+1. Keep the primary research path strictly PAPER and non-commercial as already defined by the current Binance Vision licence audit.
+2. Do not claim or label `bookDepth` as L2.
+3. Do not use it to calculate true L2 OFI, microprice, queue position, or maker-fill probability.
+4. A one-day same-date `bookDepth` probe may be used only to test whether a coarse depth-band feature is viable. It must include checksum, ZIP CRC, expected 30-second timestamp coverage, per-band row counts, distinct depth/notional/price-ratio counts, and detection of frozen bands.
+5. A checksum match is necessary but not sufficient. If the nearest ask bands are frozen or snapshots are internally inconsistent, mark that symbol/date unusable for those features.
+6. Do not use paid data, paid APIs, account whitelisting, or trading keys to work around the absence of public historical L2.
+7. Do not promote third-party L2 vendors as a solution until their price, free-tier limits, licence, historical coverage, raw schema, and receive/publication timestamp provenance have been independently verified.
+
+## 4. Current scope and next action
+A local Bridge ingest for BTCUSDT and SOLUSDT USD-M aggTrades for 2026-12-26 is underway on a separate checkpoint. That trade archive must pass content validation before strategy work proceeds.
+
+Next independent data task: probe the matching 2026-12-26 `bookDepth` archives for BTCUSDT and SOLUSDT. Treat this strictly as percentage-band data. Do not merge it with aggTrades or promote it to a synchronized L2 feed until timestamps, coverage, band health, and limitations are verified.
+
+**Status:** true historical Binance L2 is not available from the current public archive path; `bookDepth` is a potentially useful but defect-prone coarse depth-band source, pending a same-date local probe.
