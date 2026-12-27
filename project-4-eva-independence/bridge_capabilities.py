@@ -1024,7 +1024,6 @@ $closed = -not [EvaPreviousChatGPTWindowCleanup]::IsWindow($oldHandle)
     if result["previous_found"] and (
         result.get("previous_hwnd") != previous_hwnd
         or result.get("previous_pid") != previous_pid
-        or result.get("previous_title") != previous_title
     ):
         raise CapabilityError("previous_chatgpt_cleanup_invalid_result")
     return result
