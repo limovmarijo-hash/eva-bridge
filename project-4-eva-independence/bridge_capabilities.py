@@ -586,7 +586,7 @@ if ([EvaForegroundWindowCheck]::GetForegroundWindow() -ne $targetHwnd) {
 
 
 
-def _open_new_chatgpt_window() -> tuple[int, int | None]:
+def _open_new_chatgpt_window() -> tuple[int, dict[str, Any] | None]:
     """Open ChatGPT in a new Chrome window using the previously proven HWND/title workflow."""
     powershell = shutil.which("powershell.exe") or shutil.which("powershell")
     if not powershell:
@@ -594,6 +594,8 @@ def _open_new_chatgpt_window() -> tuple[int, int | None]:
     script = r"""
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
 Add-Type -TypeDefinition @'
 using System;
 using System.Collections.Generic;
@@ -648,6 +650,37 @@ $foregroundBefore = [EvaKnownWindowLauncher]::GetForegroundWindow()
 $previousWindow = $before | Where-Object {
     $_.Handle -eq $foregroundBefore -and $_.ClassName -eq 'Chrome_WidgetWin_1'
 } | Select-Object -First 1
+# Verify the pre-launch foreground window is actually on ChatGPT while it is still foreground.
+if ($previousWindow) {
+    $previousRoot = [System.Windows.Automation.AutomationElement]::FromHandle($foregroundBefore)
+    $previousChatGPTUrl = $null
+    if ($previousRoot) {
+        $editCondition = New-Object System.Windows.Automation.PropertyCondition(
+            [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+            [System.Windows.Automation.ControlType]::Edit
+        )
+        $previousEdits = $previousRoot.FindAll(
+            [System.Windows.Automation.TreeScope]::Descendants, $editCondition
+        )
+        for ($i = 0; $i -lt $previousEdits.Count; $i++) {
+            try {
+                $valuePattern = $previousEdits.Item($i).GetCurrentPattern(
+                    [System.Windows.Automation.ValuePattern]::Pattern
+                )
+                $candidateUrl = [string]$valuePattern.Current.Value
+                $candidateUri = $null
+                if ([Uri]::TryCreate($candidateUrl, [UriKind]::Absolute, [ref]$candidateUri) -and
+                    $candidateUri.Host -in @('chatgpt.com', 'chat.openai.com')) {
+                    $previousChatGPTUrl = $candidateUrl
+                    break
+                }
+            } catch { }
+        }
+    }
+    if ([string]::IsNullOrWhiteSpace($previousChatGPTUrl)) {
+        $previousWindow = $null
+    }
+}
 $beforeHandles = @{}
 foreach ($window in $before) { $beforeHandles[$window.Handle.ToInt64()] = $true }
 $programFilesX86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
@@ -702,9 +735,13 @@ if (-not $stableAgain -or [EvaKnownWindowLauncher]::GetForegroundWindow() -ne $t
     pid = [uint32]$target.ProcessId
     title = [string]$target.Title
     foreground = $true
-    previous_hwnd = if ($previousWindow) { $previousWindow.Handle.ToInt64() } else { $null }
-    previous_pid = if ($previousWindow) { [uint32]$previousWindow.ProcessId } else { $null }
-    previous_title = if ($previousWindow) { [string]$previousWindow.Title } else { $null }
+    previous_window = if ($previousWindow) {
+        @{
+            hwnd = $previousWindow.Handle.ToInt64()
+            pid = [uint32]$previousWindow.ProcessId
+            title = [string]$previousWindow.Title
+        }
+    } else { $null }
 } | ConvertTo-Json -Compress -Depth 3
 """
     try:
@@ -725,7 +762,7 @@ if (-not $stableAgain -or [EvaKnownWindowLauncher]::GetForegroundWindow() -ne $t
         result = json.loads(done.stdout.strip().splitlines()[-1])
         hwnd, pid = result.get("hwnd"), result.get("pid")
         title = result.get("title")
-        previous_hwnd = result.get("previous_hwnd")
+        previous_window = result.get("previous_window")
     except (ValueError, IndexError, AttributeError) as exc:
         raise CapabilityError("new_chatgpt_window_invalid_result") from exc
     if (
@@ -733,16 +770,20 @@ if (-not $stableAgain -or [EvaKnownWindowLauncher]::GetForegroundWindow() -ne $t
         or not isinstance(title, str) or "chatgpt" not in title.lower()
         or result.get("foreground") is not True
         or (
-            previous_hwnd is not None
+            previous_window is not None
             and (
-                type(previous_hwnd) is not int
-                or previous_hwnd <= 0
-                or previous_hwnd == hwnd
+                not isinstance(previous_window, dict)
+                or type(previous_window.get("hwnd")) is not int
+                or previous_window["hwnd"] <= 0
+                or previous_window["hwnd"] == hwnd
+                or type(previous_window.get("pid")) is not int
+                or previous_window["pid"] <= 0
+                or not isinstance(previous_window.get("title"), str)
             )
         )
     ):
         raise CapabilityError("new_chatgpt_window_invalid_result")
-    return hwnd, previous_hwnd
+    return hwnd, previous_window
 
 def _send_text_then_enter(
     user32: Any, value: str, keys: dict[str, int], ctypes_module: Any,
@@ -834,12 +875,12 @@ if ([EvaPasteForegroundCheck]::GetForegroundWindow() -ne $targetHwnd) {
 
 
 def _close_previous_chatgpt_window(
-    new_hwnd: int, previous_hwnd: int | None,
+    new_hwnd: int, previous_window: dict[str, Any] | None,
 ) -> dict[str, Any]:
-    """Close only the exact pre-launch foreground window, after verifying its ChatGPT URL."""
+    """Close the exact pre-launch foreground ChatGPT window after identity revalidation."""
     if type(new_hwnd) is not int or new_hwnd <= 0:
         raise CapabilityError("previous_chatgpt_cleanup_invalid_new_window")
-    if previous_hwnd is None:
+    if previous_window is None:
         return {
             "new_hwnd": new_hwnd,
             "new_foreground": True,
@@ -850,10 +891,16 @@ def _close_previous_chatgpt_window(
             "close_requested": False,
             "previous_closed": True,
         }
+    if not isinstance(previous_window, dict):
+        raise CapabilityError("previous_chatgpt_cleanup_invalid_previous_window")
+    previous_hwnd = previous_window.get("hwnd")
+    previous_pid = previous_window.get("pid")
+    previous_title = previous_window.get("title")
     if (
-        type(previous_hwnd) is not int
-        or previous_hwnd <= 0
+        type(previous_hwnd) is not int or previous_hwnd <= 0
         or previous_hwnd == new_hwnd
+        or type(previous_pid) is not int or previous_pid <= 0
+        or not isinstance(previous_title, str)
     ):
         raise CapabilityError("previous_chatgpt_cleanup_invalid_previous_window")
     powershell = shutil.which("powershell.exe") or shutil.which("powershell")
@@ -862,8 +909,6 @@ def _close_previous_chatgpt_window(
     script = r"""
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
-Add-Type -AssemblyName UIAutomationClient
-Add-Type -AssemblyName UIAutomationTypes
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -880,17 +925,14 @@ public static class EvaPreviousChatGPTWindowCleanup {
 '@
 $newHandle = [IntPtr]([long]__NEW_HWND__)
 $oldHandle = [IntPtr]([long]__PREVIOUS_HWND__)
+[uint32]$expectedPid = [uint32]__PREVIOUS_PID__
+$expectedTitle = [string]::Concat('__PREVIOUS_TITLE__')
 # Allow ChatGPT to process Enter and confirm the new window is still foreground.
 Start-Sleep -Milliseconds 700
 if (-not [EvaPreviousChatGPTWindowCleanup]::IsWindow($newHandle) -or
     -not [EvaPreviousChatGPTWindowCleanup]::IsWindowVisible($newHandle) -or
     [EvaPreviousChatGPTWindowCleanup]::GetForegroundWindow() -ne $newHandle) {
     throw 'NEW_CHATGPT_WINDOW_NOT_SAFE_TO_PRESERVE'
-}
-$newClass = New-Object System.Text.StringBuilder 256
-[void][EvaPreviousChatGPTWindowCleanup]::GetClassName($newHandle, $newClass, $newClass.Capacity)
-if ($newClass.ToString() -ne 'Chrome_WidgetWin_1') {
-    throw 'NEW_WINDOW_IS_NOT_CHROME'
 }
 if ($oldHandle -eq $newHandle) { throw 'PREVIOUS_WINDOW_EQUALS_NEW_WINDOW' }
 if (-not [EvaPreviousChatGPTWindowCleanup]::IsWindow($oldHandle) -or
@@ -907,41 +949,20 @@ if (-not [EvaPreviousChatGPTWindowCleanup]::IsWindow($oldHandle) -or
     } | ConvertTo-Json -Compress -Depth 3
     exit 0
 }
-[uint32]$oldPid = 0
-[void][EvaPreviousChatGPTWindowCleanup]::GetWindowThreadProcessId($oldHandle, [ref]$oldPid)
+[uint32]$actualPid = 0
+[void][EvaPreviousChatGPTWindowCleanup]::GetWindowThreadProcessId($oldHandle, [ref]$actualPid)
 $oldClass = New-Object System.Text.StringBuilder 256
 $oldTitle = New-Object System.Text.StringBuilder 512
 [void][EvaPreviousChatGPTWindowCleanup]::GetClassName($oldHandle, $oldClass, $oldClass.Capacity)
 [void][EvaPreviousChatGPTWindowCleanup]::GetWindowText($oldHandle, $oldTitle, $oldTitle.Capacity)
 if ($oldClass.ToString() -ne 'Chrome_WidgetWin_1' -or
-    -not (Get-Process -Id $oldPid -ErrorAction SilentlyContinue | Where-Object ProcessName -eq 'chrome')) {
-    throw 'PREVIOUS_WINDOW_IS_NOT_CHROME'
+    $actualPid -ne $expectedPid -or
+    $oldTitle.ToString() -ne $expectedTitle -or
+    -not (Get-Process -Id $actualPid -ErrorAction SilentlyContinue | Where-Object ProcessName -eq 'chrome')) {
+    throw 'PREVIOUS_CHATGPT_WINDOW_IDENTITY_CHANGED'
 }
-# Do not rely on the browser title: active conversation titles often omit "ChatGPT".
-# Verify the previous window's address bar actually points to ChatGPT.
-$oldRoot = [System.Windows.Automation.AutomationElement]::FromHandle($oldHandle)
-if ($null -eq $oldRoot) { throw 'PREVIOUS_CHATGPT_UIA_ROOT_NOT_FOUND' }
-$editCondition = New-Object System.Windows.Automation.PropertyCondition(
-    [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
-    [System.Windows.Automation.ControlType]::Edit
-)
-$edits = $oldRoot.FindAll([System.Windows.Automation.TreeScope]::Descendants, $editCondition)
-$verifiedChatGPTUrl = $false
-for ($i = 0; $i -lt $edits.Count; $i++) {
-    try {
-        $element = $edits.Item($i)
-        $valuePattern = $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
-        $candidateUrl = [string]$valuePattern.Current.Value
-        $candidateUri = $null
-        if ([Uri]::TryCreate($candidateUrl, [UriKind]::Absolute, [ref]$candidateUri) -and
-            $candidateUri.Host -in @('chatgpt.com', 'chat.openai.com')) {
-            $verifiedChatGPTUrl = $true
-            break
-        }
-    } catch { }
-}
-if (-not $verifiedChatGPTUrl) { throw 'PREVIOUS_WINDOW_CHATGPT_URL_NOT_VERIFIED' }
-# Revalidate both HWNDs immediately before graceful WM_CLOSE.
+# The old window's ChatGPT URL was verified while it was foreground, before launch.
+# Revalidate both exact HWNDs, then request graceful close; never kill Chrome.
 if (-not [EvaPreviousChatGPTWindowCleanup]::IsWindow($newHandle) -or
     [EvaPreviousChatGPTWindowCleanup]::GetForegroundWindow() -ne $newHandle -or
     -not [EvaPreviousChatGPTWindowCleanup]::IsWindow($oldHandle) -or
@@ -958,7 +979,7 @@ $closed = -not [EvaPreviousChatGPTWindowCleanup]::IsWindow($oldHandle)
     new_foreground = ([EvaPreviousChatGPTWindowCleanup]::GetForegroundWindow() -eq $newHandle)
     previous_found = $true
     previous_hwnd = $oldHandle.ToInt64()
-    previous_pid = [uint32]$oldPid
+    previous_pid = [uint32]$actualPid
     previous_title = [string]$oldTitle.ToString()
     close_requested = [bool]$sent
     previous_closed = [bool]$closed
@@ -966,6 +987,8 @@ $closed = -not [EvaPreviousChatGPTWindowCleanup]::IsWindow($oldHandle)
 """
     script = script.replace("__NEW_HWND__", str(new_hwnd))
     script = script.replace("__PREVIOUS_HWND__", str(previous_hwnd))
+    script = script.replace("__PREVIOUS_PID__", str(previous_pid))
+    script = script.replace("__PREVIOUS_TITLE__", previous_title.replace("'", "''"))
     try:
         completed = subprocess.run(
             [
@@ -976,7 +999,7 @@ $closed = -not [EvaPreviousChatGPTWindowCleanup]::IsWindow($oldHandle)
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=20,
+            timeout=15,
             check=False,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
@@ -1003,7 +1026,8 @@ $closed = -not [EvaPreviousChatGPTWindowCleanup]::IsWindow($oldHandle)
         raise CapabilityError("previous_chatgpt_cleanup_invalid_result")
     if result["previous_found"] and (
         result.get("previous_hwnd") != previous_hwnd
-        or result.get("previous_hwnd") == new_hwnd
+        or result.get("previous_pid") != previous_pid
+        or result.get("previous_title") != previous_title
     ):
         raise CapabilityError("previous_chatgpt_cleanup_invalid_result")
     return result
@@ -1080,7 +1104,7 @@ def desktop_action(
         input_events_sent = _send_virtual_key(user32, key, keys, ctypes)
     elif action == "open_new_chatgpt_window_and_send":
         # Open a separate Chrome window, leaving all existing windows untouched.
-        hwnd, previous_hwnd = _open_new_chatgpt_window()
+        hwnd, previous_window = _open_new_chatgpt_window()
         if not user32.IsWindow(hwnd) or user32.GetForegroundWindow() != hwnd:
             raise CapabilityError("new_chatgpt_window_not_foreground")
         title_buffer = ctypes.create_unicode_buffer(512)
@@ -1091,7 +1115,7 @@ def desktop_action(
             raise CapabilityError("new_chatgpt_window_focus_changed")
         text_units, input_events_sent = _paste_text_then_enter(value, int(hwnd))
         try:
-            window_cleanup = _close_previous_chatgpt_window(int(hwnd), previous_hwnd)
+            window_cleanup = _close_previous_chatgpt_window(int(hwnd), previous_window)
         except CapabilityError as exc:
             # The message has already been submitted. Report cleanup failure
             # without turning a successful send into a retryable task failure.
