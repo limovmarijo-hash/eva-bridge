@@ -17,22 +17,23 @@ class SyntheticCsvPilotTests(unittest.TestCase):
             result = run_demo(output)
 
             self.assertEqual(result, {
-                "ukupno_redova": 5,
+                "ukupno_redova": 6,
                 "oznaceno_za_provjeru": 3,
-                "ukljuceno_u_sazetak": 2,
+                "ukljuceno_u_sazetak": 3,
             })
 
             with (output / "izlaz_ocisceno.csv").open(encoding="utf-8-sig", newline="") as handle:
                 cleaned = list(csv.DictReader(handle))
             self.assertEqual(cleaned[0]["status"], "OK")
             self.assertEqual(cleaned[1]["status"], "MOGUCI_DUPLIKAT")
-            self.assertEqual(cleaned[2]["status"], "NEDOSTAJE_ILI_NEISPRAVAN_IZNOS")
-            self.assertEqual(cleaned[3]["status"], "NEISPRAVAN_DATUM")
+            self.assertEqual(cleaned[2]["status"], "OK")  # same order ID, distinct line item
+            self.assertEqual(cleaned[3]["status"], "NEDOSTAJE_ILI_NEISPRAVAN_IZNOS")
+            self.assertEqual(cleaned[4]["status"], "NEISPRAVAN_DATUM")
 
             with (output / "sazetak_po_mjesecu.csv").open(encoding="utf-8-sig", newline="") as handle:
                 summary = list(csv.DictReader(handle))
             self.assertEqual(summary, [
-                {"mjesec": "2026-11", "broj_ukljucenih_redova": "1", "ukupno_eur": "120.00"},
+                {"mjesec": "2026-11", "broj_ukljucenih_redova": "2", "ukupno_eur": "145.00"},
                 {"mjesec": "2026-12", "broj_ukljucenih_redova": "1", "ukupno_eur": "80.50"},
             ])
 
