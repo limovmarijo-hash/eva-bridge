@@ -50,3 +50,23 @@ Nije pokrenuta nova aktivacija niti instalacijski skript.
 
 ## 7. Sljedeći kontrolirani korak
 Pričekati popravak u zasebnoj razvojnoj grani, zatim ponovno pregledati diff, regresijske testove i CI. Nakon toga zasebno procijeniti staging instalaciju; ne dirati poznatu dobru desetominutnu aktivaciju. Ako se identitet starog prozora ne može dokazati u trenutku zatvaranja, sigurniji ishod je ne zatvarati ga.
+
+
+## 8. Dodatna pasivna provjera kontinuiteta — šest uzastopnih ciklusa
+
+Nakon izrade ove kontrolne točke pregledani su odgovarajući zahtjevi na `requests-v2` i rezultati na `results-v2`. Za svih šest task ID-eva zahtjev i rezultat podudaraju se, a rezultat navodi `status=success`, `enter_sent_after_text=true`, `composer_focused=true`, `window_cleanup_success=true` i 859 poslanih tekstualnih jedinica:
+
+| UTC vrijeme zahtjeva | Task ID | Završetak UTC | Trajanje (s) | Rezultat |
+|---|---|---|---:|---|
+| 22:01 | `1a6998cfcd2c455289aa439d88969542` | 22:01:31 | 16,890 | success |
+| 22:11 | `9ded609222394d2981a427af53600cea` | 22:11:27 | 17,124 | success |
+| 22:21 | `8b2c497fd8d547daac80c3855b5259a1` | 22:21:47 | 16,823 | success |
+| 22:31 | `b23e5c99811740eca2dfd4411d37f0c9` | 22:31:41 | 16,915 | success |
+| 22:41 | `0229188615cb4b31a6f0dcc24edb8c9f` | 22:41:27 | 16,742 | success |
+| 22:51 | `21efbc048d654f719a834f287ad4c9c4` | 22:51:28 | 18,635 | success |
+
+To je snažniji dokaz ponovljivosti nego jedan izolirani ciklus: šest uzastopnih rezultata u razmacima od deset minuta ima jednaka ključna polja uspjeha. I dalje je to dokaz zabilježenih Bridge zahtjeva/rezultata, ne izravan nadzor Task Schedulera ili jamstvo budućih ciklusa.
+
+Za korisnikov ID `21efbc048d654f719a834f287ad4c9c4` potvrđen je i puni rezultat: 859 tekstualnih jedinica, Enter nakon teksta, composer fokusiran, novi prozor ostao foreground, prethodni prozor zatvoren, trajanje 18,635 s.
+
+Ova provjera bila je isključivo čitanje GitHub zapisa. Nije dodan novi zadatak, nije izvršena aktivacija iz ove sesije i nije diran lokalni raspored.
