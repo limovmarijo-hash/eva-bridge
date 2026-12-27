@@ -446,5 +446,28 @@ class NewChatGPTWindowActionTests(unittest.TestCase):
         send.assert_not_called()
 
 
+
+    def test_open_new_window_launches_fixed_chatgpt_url_in_new_window_mode(self):
+        import json
+        from types import SimpleNamespace
+        from bridge_capabilities import _open_new_chatgpt_window
+
+        completed = SimpleNamespace(
+            returncode=0,
+            stdout=json.dumps({"hwnd": 1444488, "pid": 5000}),
+            stderr=""
+        )
+        with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"):
+            with patch("bridge_capabilities.subprocess.run", return_value=completed) as run:
+                hwnd = _open_new_chatgpt_window()
+
+        self.assertEqual(hwnd, 1444488)
+        script = run.call_args.args[0][-1]
+        self.assertIn("--new-window", script)
+        self.assertIn("https://chatgpt.com/", script)
+        self.assertIn("NEW_CHROME_WINDOW_NOT_FOUND_OR_NOT_FOREGROUND", script)
+        self.assertEqual(run.call_args.kwargs["timeout"], 55)
+
+
 if __name__ == "__main__":
     unittest.main()
