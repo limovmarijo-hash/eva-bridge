@@ -913,6 +913,8 @@ def _close_previous_chatgpt_window(
     script = r"""
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -963,8 +965,37 @@ if ($oldClass.ToString() -ne 'Chrome_WidgetWin_1' -or
     -not (Get-Process -Id $actualPid -ErrorAction SilentlyContinue | Where-Object ProcessName -eq 'chrome')) {
     throw 'PREVIOUS_CHATGPT_WINDOW_IDENTITY_CHANGED'
 }
-# The old window's ChatGPT URL was verified while it was foreground, before launch.
-# Revalidate both exact HWNDs, then request graceful close; never kill Chrome.
+# Re-read the current URL from this exact old HWND immediately before close.
+# No title fallback is permitted: inaccessible or ambiguous URL means no cleanup.
+$oldRoot = [System.Windows.Automation.AutomationElement]::FromHandle($oldHandle)
+if (-not $oldRoot) { throw 'PREVIOUS_CHATGPT_URL_UNAVAILABLE_BEFORE_CLOSE' }
+$oldElements = $oldRoot.FindAll(
+    [System.Windows.Automation.TreeScope]::Descendants,
+    [System.Windows.Automation.Condition]::TrueCondition
+)
+$observedUrls = @{}
+for ($i = 0; $i -lt $oldElements.Count; $i++) {
+    try {
+        $valuePattern = $oldElements.Item($i).GetCurrentPattern(
+            [System.Windows.Automation.ValuePattern]::Pattern
+        )
+        $candidateUrl = [string]$valuePattern.Current.Value
+        $candidateUri = $null
+        if ([Uri]::TryCreate($candidateUrl, [UriKind]::Absolute, [ref]$candidateUri) -and
+            $candidateUri.Scheme -in @('http', 'https')) {
+            $observedUrls[$candidateUri.AbsoluteUri] = $true
+        }
+    } catch { }
+}
+if ($observedUrls.Count -ne 1) {
+    throw 'PREVIOUS_CHATGPT_URL_NOT_VERIFIED_BEFORE_CLOSE'
+}
+$activeUri = [Uri]($observedUrls.Keys | Select-Object -First 1)
+if ($activeUri.Scheme -ne 'https' -or
+    $activeUri.Host -notin @('chatgpt.com', 'chat.openai.com')) {
+    throw 'PREVIOUS_CHATGPT_URL_NOT_VERIFIED_BEFORE_CLOSE'
+}
+# Revalidate both exact HWNDs after UI Automation and immediately before WM_CLOSE.
 if (-not [EvaPreviousChatGPTWindowCleanup]::IsWindow($newHandle) -or
     [EvaPreviousChatGPTWindowCleanup]::GetForegroundWindow() -ne $newHandle -or
     -not [EvaPreviousChatGPTWindowCleanup]::IsWindow($oldHandle) -or
