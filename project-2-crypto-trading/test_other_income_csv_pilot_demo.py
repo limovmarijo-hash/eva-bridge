@@ -1,0 +1,77 @@
+import csv
+import tempfile
+import unittest
+from pathlib import Path
+
+from other_income_csv_pilot_demo import (
+    INPUT_FIELDS,
+    process_csv,
+    run_demo,
+)
+
+
+class SyntheticCsvPilotTests(unittest.TestCase):
+    def test_demo_flags_duplicate_blank_amount_and_invalid_date(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            result = run_demo(output)
+
+            self.assertEqual(result, {
+                "ukupno_redova": 5,
+                "oznaceno_za_provjeru": 3,
+                "ukljuceno_u_sazetak": 2,
+            })
+
+            with (output / "izlaz_ocisceno.csv").open(encoding="utf-8-sig", newline="") as handle:
+                cleaned = list(csv.DictReader(handle))
+            self.assertEqual(cleaned[0]["status"], "OK")
+            self.assertEqual(cleaned[1]["status"], "MOGUCI_DUPLIKAT")
+            self.assertEqual(cleaned[2]["status"], "NEDOSTAJE_ILI_NEISPRAVAN_IZNOS")
+            self.assertEqual(cleaned[3]["status"], "NEISPRAVAN_DATUM")
+
+            with (output / "sazetak_po_mjesecu.csv").open(encoding="utf-8-sig", newline="") as handle:
+                summary = list(csv.DictReader(handle))
+            self.assertEqual(summary, [
+                {"mjesec": "2026-11", "broj_ukljucenih_redova": "1", "ukupno_eur": "120.00"},
+                {"mjesec": "2026-12", "broj_ukljucenih_redova": "1", "ukupno_eur": "80.50"},
+            ])
+
+    def test_source_file_is_not_modified(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            run_demo(output)
+            source_before = (output / "ulaz_sinteticki.csv").read_bytes()
+            process_csv(
+                output / "ulaz_sinteticki.csv",
+                output / "izlaz_ocisceno.csv",
+                output / "sazetak_po_mjesecu.csv",
+            )
+            self.assertEqual((output / "ulaz_sinteticki.csv").read_bytes(), source_before)
+
+    def test_rejects_unexpected_schema(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            source = output / "bad.csv"
+            source.write_text("datum,iznos_eur\n2026-11-01,2.00\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "CSV stupci"):
+                process_csv(source, output / "clean.csv", output / "summary.csv")
+
+    def test_empty_input_produces_header_only_outputs(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            source = output / "empty.csv"
+            with source.open("w", encoding="utf-8-sig", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=INPUT_FIELDS)
+                writer.writeheader()
+            result = process_csv(source, output / "clean.csv", output / "summary.csv")
+            self.assertEqual(result, {
+                "ukupno_redova": 0,
+                "oznaceno_za_provjeru": 0,
+                "ukljuceno_u_sazetak": 0,
+            })
+            with (output / "summary.csv").open(encoding="utf-8-sig", newline="") as handle:
+                self.assertEqual(list(csv.DictReader(handle)), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
