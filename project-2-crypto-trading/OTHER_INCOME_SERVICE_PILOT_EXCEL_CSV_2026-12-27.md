@@ -58,5 +58,12 @@ Ne postavljati cijenu napamet. Prvo napraviti sintetički demonstracijski primje
 ## Mjerila odluke
 Nastaviti samo ako nekoliko razgovora potvrdi isti konkretan problem i barem jedan sugovornik zatraži detaljnu ponudu. Prije prihvaćanja plaćanja provjeriti odgovarajući oblik registracije, porezne obveze, doprinose, izdavanje računa i pravila zaštite podataka u Hrvatskoj. Ako nema potvrđene potrebe, promijeniti nišu ili obustaviti ovu hipotezu.
 
-## Sljedeći tehnički zadatak
-Izraditi sintetički CSV s namjerno ubačenim duplikatom, praznim iznosom i neispravnim datumom; zatim napraviti očišćeni XLSX/CSV i kontrolni sažetak. Svaki rezultat mora biti moguće reproducirati iz istog ulaza, bez ručnog prepravljanja brojki.
+## Tehnički demo — stanje 2026-12-27
+- Dodan je `other_income_csv_pilot_demo.py`: iz istog determinističkog sintetičkog skupa izrađuje ulazni CSV, očišćenu kopiju i mjesečni CSV sažetak.
+- Namjerno su uključeni mogući duplikat, prazan iznos i neispravan datum. Takvi redovi ostaju u očišćenom izlazu s oznakom za provjeru; ne brišu se niti se nepoznate vrijednosti popunjavaju.
+- Mjesečni sažetak uključuje samo redove bez oznaka za provjeru, uz broj uključenih redova i zbroj. To je konzervativno pravilo demonstracije, ne knjigovodstvena obrada.
+- Dodan je `test_other_income_csv_pilot_demo.py` s četiri testa: označavanje anomalija, neizmijenjenost izvora, odbijanje neočekivane sheme i prazan ulaz.
+- Oba datoteke ponovno su dohvaćene s grane i potvrđeni su njihovi Git blob SHA-ovi. Izvršavanje testova nije potvrđeno: dostupno izvršno okruženje nije moglo razriješiti `raw.githubusercontent.com`, a za ovaj repozitorij nije pronađen push CI run za taj commit. Stoga se testovi vode kao napisani, ali neizvršeni.
+- XLSX izlaz još nije implementiran; trenutna verzija je CSV-only. Nije korištena stvarna korisnička ili klijentska datoteka, nije kontaktiran nijedan poslovni subjekt i nije ostvarena zarada.
+
+Sljedeći tehnički korak: izvršiti testove u pouzdanom Python okruženju, zatim po potrebi dodati XLSX izvoz tek nakon potvrde ponašanja CSV jezgre.
