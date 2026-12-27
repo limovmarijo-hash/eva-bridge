@@ -381,5 +381,70 @@ class ActiveChatGPTComposerTests(unittest.TestCase):
                             desktop_action({"action": "type_text_and_enter", "text": "EVA focus test"}, auto_approve=True)
         send_text.assert_not_called()
 
+
+class NewChatGPTWindowActionTests(unittest.TestCase):
+    def test_new_window_action_uses_existing_verified_text_and_enter_sequence(self):
+        import ctypes
+        from types import SimpleNamespace
+
+        class FakeUser32:
+            def GetForegroundWindow(self):
+                return 1444488
+            def IsWindow(self, hwnd):
+                return hwnd == 1444488
+            def GetWindowTextW(self, hwnd, buffer, length):
+                buffer.value = "ChatGPT - Google Chrome"
+                return len(buffer.value)
+
+        fake_user32 = FakeUser32()
+        with patch("bridge_capabilities.os.name", "nt"):
+            with patch.object(ctypes, "windll", SimpleNamespace(user32=fake_user32), create=True):
+                with patch("bridge_capabilities._open_new_chatgpt_window", return_value=1444488) as open_window:
+                    with patch("bridge_capabilities._focus_active_chatgpt_composer", return_value={
+                        "composer_focused": True, "composer_name": "Message ChatGPT", "url_host": "chatgpt.com"
+                    }) as focus:
+                        with patch("bridge_capabilities._send_text_then_enter", return_value=(18, 2)) as send:
+                            result = desktop_action({
+                                "action": "open_new_chatgpt_window_and_send",
+                                "text": "EVA test: novi prozor, tekst i Enter."
+                            }, auto_approve=True)
+
+        open_window.assert_called_once_with()
+        focus.assert_called_once_with(1444488, launched_chatgpt_url=True)
+        send.assert_called_once()
+        self.assertEqual(send.call_args.args[1], "EVA test: novi prozor, tekst i Enter.")
+        self.assertEqual(send.call_args.args[-1], 1444488)
+        self.assertTrue(result["enter_sent_after_text"])
+        self.assertTrue(result["composer_focused"])
+        self.assertEqual(result["target_hwnd"], 1444488)
+
+    def test_new_window_action_does_not_send_if_new_window_is_not_foreground(self):
+        import ctypes
+        from types import SimpleNamespace
+
+        class FakeUser32:
+            def GetForegroundWindow(self):
+                return 777
+            def IsWindow(self, hwnd):
+                return True
+            def GetWindowTextW(self, hwnd, buffer, length):
+                buffer.value = "Other window"
+                return len(buffer.value)
+
+        fake_user32 = FakeUser32()
+        with patch("bridge_capabilities.os.name", "nt"):
+            with patch.object(ctypes, "windll", SimpleNamespace(user32=fake_user32), create=True):
+                with patch("bridge_capabilities._open_new_chatgpt_window", return_value=1444488):
+                    with patch("bridge_capabilities._focus_active_chatgpt_composer") as focus:
+                        with patch("bridge_capabilities._send_text_then_enter") as send:
+                            with self.assertRaisesRegex(CapabilityError, "new_chatgpt_window_not_foreground"):
+                                desktop_action({
+                                    "action": "open_new_chatgpt_window_and_send",
+                                    "text": "EVA foreground safety test"
+                                }, auto_approve=True)
+        focus.assert_not_called()
+        send.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
