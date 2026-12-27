@@ -30,11 +30,20 @@ Zadatak `4509f94455d7dc34784bf6736c3b72ee` izvršen je s `status=success`, `exit
 
 Staging Bridge log sadrži uspješna izvršenja desetominutne aktivacije u nizu, uključujući 23:31, 23:41, 23:51, 00:01, 00:11, 00:21 i 00:31 (lokalno vrijeme). Ovaj niz je dokaz zabilježenih izvršenja, ne jamstvo buduće neprekidne dostupnosti.
 
-## 2. Važno odstupanje koje se ne smije prikriti
+## 2. Važno odstupanje: stari dvosatni zadatak je omogućen
 
-Stari dvosatni zadatak, koji je ranije određen kao zadatak koji treba ostaviti netaknutim i zanemariti, u ovom read-only očitanju nije bio prikazan kao `Disabled`: stanje mu je bilo `Ready`, posljednji rezultat `1`, a sljedeće izvršavanje prikazano za 02:00.
+Read-only zadatak `10079b4f3efa7ea04def1bb80069870b` uspješno je izvršio detaljnu provjeru definicije starog dvosatnog zadatka (`exit_code=0`):
+- `Enabled = true`;
+- stanje Task Schedulera: `Ready`;
+- okidač: dnevni, s početnom granicom 2026-11-25 00:00;
+- ponavljanje: `PT2H`, trajanje `P1D`;
+- posljednji rezultat: `1`;
+- sljedeće izvršavanje: 02:00;
+- akcija: Windows PowerShell pokreće postojeću skriptu `EVA-Main.ps1`.
 
-To je nesklad između ranije namjere ("neaktivan") i trenutačnog očitanja rasporeda. Nije promijenjen, zaustavljen, pokrenut ni obrisan. Izričito pravilo očuvanja ostaje na snazi: ne dirati taj zadatak. Prije bilo kakvog budućeg zahvata potreban je zaseban dokaz o njegovu okidaču i akciji; samo stanje `Ready` i vrijeme sljedećeg izvršavanja ne dokazuju što će akcija učiniti.
+Dakle, nije riječ samo o nejasnom stanju `Ready`: zadatak je izričito omogućen i ima aktivan dvosatni raspored. To je stvarno odstupanje od ranije zabilježene namjere da stari zadatak ostane neaktivan.
+
+**Nije promijenjen, zaustavljen, pokrenut ni obrisan.** Ranije izričito pravilo da ga se ne dira ostaje na snazi. Ovaj nalaz se ne smije prešutjeti, ali sam po sebi ne daje dopuštenje za promjenu. Do zasebne odluke treba ga ostaviti netaknutim i ne oslanjati se na pretpostavku da je neaktivan.
 
 ## 3. Pouka o protokolu Bridgea
 
@@ -43,7 +52,7 @@ Prvi pokušaj read-only dijagnostike poslan je sa `schema_version=1` i odbijen j
 ## 4. Što nije učinjeno
 
 - Nije mijenjan desetominutni zadatak, njegov raspored, skripta ni konfiguracija.
-- Nije mijenjan stari dvosatni zadatak.
+- Nije mijenjan stari dvosatni zadatak, unatoč nalazu da je omogućen.
 - Nije restartan Bridge, Consumer, Chrome ni računalo.
 - Nije mijenjan `main`, nije spojen PR i nije instaliran nijedan neprovjereni patch.
 - Nisu čitane niti kopirane baze, tokeni, vjerodajnice ili privatni podaci.
@@ -53,14 +62,18 @@ Prvi pokušaj read-only dijagnostike poslan je sa `schema_version=1` i odbijen j
 
 Glavna stabilna funkcionalnost desetominutne aktivacije ima svježu potvrdu uspješnog slanja i svježe očitanje Task Schedulera. Zato se ne radi dodatni test slanja niti promjena automatizacije.
 
-Sljedeći najmanje rizičan korak jest samo pročitati definiciju starog dvosatnog zadatka (Enabled, okidač, ponavljanje i akcija) te usporediti je s ranijom namjerom, bez pokretanja ili izmjene zadatka. Zatim provjeriti sljedeći očekivani desetominutni ciklus samo preko postojećih logova/rezultata. Ne mijenjati ništa dok se ne utvrdi stvarno ponašanje.
+Sljedeći najmanje rizičan korak jest:
+1. nastaviti provjeravati desetominutni ciklus samo kroz postojeće logove i rezultate;
+2. zadržati staru dvosatnu definiciju nepromijenjenom;
+3. prije bilo kakve izmjene razmotriti sukob između ranije namjere i potvrđenog `Enabled=true` rasporeda; ne izvršavati legacy akciju radi testa.
 
-## 6. Kriteriji zatvaranja ciklusa
+## 6. Kriteriji ciklusa
 
 - Uspješna aktivacija potvrđena je strukturiranim Bridge rezultatom.
 - Desetominutni raspored i staging procesi provjereni su read-only putem lokalnog Bridgea.
-- Nesklad starog dvosatnog zadatka zabilježen je otvoreno, bez prikrivanja i bez neovlaštene promjene.
+- Definicija starog dvosatnog zadatka provjerena je do okidača i akcije; otkriveno je da je omogućen.
+- Nesklad je zabilježen otvoreno, bez prikrivanja i bez neovlaštene promjene.
 - Stabilne funkcionalnosti i poznata dobra kontrolna točka ostale su netaknute.
-- Sve tvrdnje o lokalnom stanju ograničene su na vrijeme i podatke konkretnog očitanja.
+- Sve tvrdnje o lokalnom stanju ograničene su na vrijeme i podatke konkretnih očitanja.
 
-**Status ciklusa:** djelomično dovršen; sljedeća read-only provjera starog dvosatnog zadatka ostaje otvorena.
+**Status ciklusa:** provjera definicije dovršena; nesklad starog dvosatnog rasporeda ostaje otvoren, a stabilna desetominutna aktivacija nije dirana.
