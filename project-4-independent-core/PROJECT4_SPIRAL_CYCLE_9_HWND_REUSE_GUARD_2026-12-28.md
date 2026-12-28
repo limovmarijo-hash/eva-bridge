@@ -82,6 +82,8 @@ Sljedeća zakazana aktivacija u 04:51:01 (+01:00), task `a65141212e994507b143004
 - prethodni HWND pronađen i zatvoren; `window_cleanup_success=true`.
 Dvije uzastopne zakazane aktivacije (04:41 i 04:51) tako su potvrđene nakon ciklusa pregleda. 
 
+**Važna granica kontinuiteta:** obje potvrde koriste akciju `open_new_chatgpt_window_and_send`: novi prozor otvara se na općem hostu `chatgpt.com), a prethodni prozor se zatvara. To potvrđuje automatsko slanje prompta, ali samo po sebi **ne dokazuje nastavak istog razgovora/thread-a**. Budući da je postojeća desetominutna procedura označena kao stabilna i zaštićena, u ovom ciklusu nije mijenjana. Zahtjev "isti razgovor" ostaje zasebna, neispunjena/neprovjerena projektna stavka; ne smije se proglasiti riješenim na temelju ovih uspješnih desktop receipts.
+
 Nijedna datoteka lokalnog Bridgea, stabilni zadatak, staging instalacija ni desetominutni raspored nije mijenjan ovim ciklusom. Novi kod nije instaliran na računalo.
 
 Odvojena legacy skripta `Close-Eva-OldChatGPTWindows.ps1` nije mijenjana ni pokretana; ne poistovjećivati je s novom provjerom točnog HWND-a.
