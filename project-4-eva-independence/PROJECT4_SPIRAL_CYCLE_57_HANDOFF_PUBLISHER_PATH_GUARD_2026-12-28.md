@@ -30,7 +30,11 @@ Nakon zaštite `Relay.publish_result` u ciklusu 56, isti pregled je primijenjen 
 - Bridge source commit: `2633dcb89614c7ef64ee51405b0fab9143e372e8`.
 - Bridge blob: `a6a33a989cf5aa481b9c81dcc00e7981f9d3ccdb`.
 - Installer je pin-an na taj immutable commit/blob.
-- Regresije provjeravaju da neispravan događaj ne dođe do Git/filesystem operacija, da se linked direktorij odbije i da unaprijed postavljeni temp symlink ne bude praćen.
-- Exact-head CI rezultat upisati tek nakon GitHub Actions provjere. Hosted CI ne dokazuje Lenovo round-trip ili stvarnu ChatGPT aktivaciju.
+- Regresije provjeravaju da neispravan događaj ne dođe do Git/filesystem operacija, da se linked direktorij i linked ciljna datoteka odbiju te da unaprijed postavljeni temp symlink ne bude praćen.
+- Završni code/test head: `5fb8f5dc5eba8bae1f64326a26bd2f47929ce50d`.
+- GitHub Actions run [52400956952](https://github.com/limovmarijo-hash/eva-bridge/actions/runs/52400956952): **SUCCESS, 6/6 jobs**.
+- Python 3.10–3.14: svih 330 Project 4 testova prošlo na svakoj verziji (7 postojećih platformskih preskakanja); CLI syntax checks prošli.
+- Windows: `test_local_bridge.py` prošao 51/51 test; PowerShell 7 i Windows PowerShell 5.1 parsing prošli.
+- Hosted CI ne dokazuje Lenovo round-trip ili stvarnu ChatGPT aktivaciju.
 
-**Status:** Draft; čeka exact-head CI.
+**Status:** Draft; exact-head code/test CI uspješan; nema mergea.
