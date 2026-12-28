@@ -580,5 +580,73 @@ class GPTResponseInboxTests(unittest.TestCase):
             self.assertEqual(list(external.glob("*.json")), [external_receipt])
 
 
+    def test_rejects_real_symlinked_ancestor_before_reading(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            external_parent = root / "external-parent"
+            external_inbox = external_parent / "inbox"
+            external_inbox.mkdir(parents=True)
+            event_id = "f" * 32
+            receipt_text = json.dumps(self.make_receipt(event_id))
+            external_receipt = external_inbox / f"{event_id}.json"
+            external_receipt.write_text(receipt_text, encoding="utf-8")
+
+            linked_parent = root / "linked-parent"
+            try:
+                linked_parent.symlink_to(external_parent, target_is_directory=True)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"directory symlinks unavailable on this runner: {exc}")
+
+            inbox = linked_parent / "inbox"
+            with self.assertRaisesRegex(
+                ValueError, "response_inbox_path_link_rejected"
+            ):
+                load_pending_responses(inbox)
+
+            self.assertTrue(linked_parent.is_symlink())
+            self.assertEqual(external_receipt.read_text(encoding="utf-8"), receipt_text)
+            self.assertEqual(list(external_inbox.glob("*.json")), [external_receipt])
+
+
+    def test_rejects_windows_junction_ancestor_before_reading(self):
+        if os.name != "nt":
+            self.skipTest("Windows junction behavior is tested on Windows only")
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            external_parent = root / "external-parent"
+            external_inbox = external_parent / "inbox"
+            external_inbox.mkdir(parents=True)
+            event_id = "9" * 32
+            receipt_text = json.dumps(self.make_receipt(event_id))
+            external_receipt = external_inbox / f"{event_id}.json"
+            external_receipt.write_text(receipt_text, encoding="utf-8")
+
+            linked_parent = root / "linked-parent"
+            command = (
+                "$ErrorActionPreference = 'Stop'; "
+                + f"New-Item -ItemType Junction -Path '{linked_parent}' "
+                + f"-Target '{external_parent}' | Out-Null"
+            )
+            result = subprocess.run(
+                ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if result.returncode != 0 or not linked_parent.exists():
+                self.skipTest(f"junction creation unavailable: {result.stderr or result.stdout}")
+
+            inbox = linked_parent / "inbox"
+            with self.assertRaisesRegex(
+                ValueError, "response_inbox_path_link_rejected"
+            ):
+                load_pending_responses(inbox)
+
+            self.assertTrue(linked_parent.exists())
+            self.assertEqual(external_receipt.read_text(encoding="utf-8"), receipt_text)
+            self.assertEqual(list(external_inbox.glob("*.json")), [external_receipt])
+
+
 if __name__ == "__main__":
     unittest.main()
