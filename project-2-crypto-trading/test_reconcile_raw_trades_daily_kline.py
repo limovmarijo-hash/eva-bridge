@@ -14,6 +14,7 @@ from reconcile_raw_trades_daily_kline import (
     ArchiveValidationError,
     KLINE_HEADER,
     RAW_HEADER,
+    read_daily_kline,
     reconcile,
     summarize_raw_trades,
     write_report_exclusive,
@@ -206,6 +207,20 @@ class RawTradesDailyKlineTests(unittest.TestCase):
                 ArchiveValidationError, "RAW_ARCHIVE_MEMBER_IDENTITY_MISMATCH"
             ):
                 summarize_raw_trades(archive, sidecar, DAY, expected_symbol="BTCUSDT")
+
+    def test_rejects_kline_zip_member_not_matching_archive_identity(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = root / "BTCUSDT-1d-2026-12-22.zip"
+            sidecar = write_zip(
+                archive,
+                "different-symbol-1d-2026-12-22.csv",
+                kline_rows(),
+            )
+            with self.assertRaisesRegex(
+                ArchiveValidationError, "KLINE_ARCHIVE_MEMBER_IDENTITY_MISMATCH"
+            ):
+                read_daily_kline(archive, sidecar, DAY, expected_symbol="BTCUSDT")
 
     def test_exact_raw_trade_and_kline_reconciliation(self):
         with tempfile.TemporaryDirectory() as temp:
