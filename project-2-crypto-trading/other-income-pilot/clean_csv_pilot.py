@@ -81,6 +81,17 @@ def _write_csv(path: Path, fieldnames: list[str], rows: list[dict[str, Any]]) ->
 def clean_csv(input_path: Path, output_dir: Path, delimiter: str = ";") -> dict[str, Any]:
     input_path = input_path.resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
+    output_dir = output_dir.resolve()
+    output_paths = tuple(
+        output_dir / name for name in ("cleaned.csv", "issues.csv", "summary.json")
+    )
+    for output_path in output_paths:
+        # Resolve aliases and also detect hard links: writing any output over
+        # the source would violate the pilot's source-preservation guarantee.
+        if output_path.resolve() == input_path or (
+            output_path.exists() and output_path.samefile(input_path)
+        ):
+            raise ValueError("input_output_path_collision")
     input_hash = hashlib.sha256(input_path.read_bytes()).hexdigest()
 
     with input_path.open("r", encoding="utf-8-sig", newline="") as handle:
