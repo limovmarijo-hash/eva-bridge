@@ -1,0 +1,217 @@
+from __future__ import annotations
+
+import datetime as dt
+import json
+import unittest
+
+from staging_bridge_task_relay import RelayProtocolError, StagingBridgeTaskRelay
+
+
+class MemoryGit:
+    def __init__(self):
+        self.files = {}
+        self.writes = []
+
+    def read(self, branch, path):
+        return self.files.get((branch, path))
+
+    def create(self, branch, path, payload):
+        key = (branch, path)
+        if key in self.files:
+            raise FileExistsError(path)
+        self.files[key] = payload
+        self.writes.append(key)
+
+
+class StagingBridgeTaskRelayTests(unittest.TestCase):
+    def setUp(self):
+        self.git = MemoryGit()
+        self.now = dt.datetime.now(dt.timezone.utc)
+        self.relay = StagingBridgeTaskRelay(
+            request_branch="requests-v2",
+            result_branch="results-v2",
+            read_file=self.git.read,
+            create_file=self.git.create,
+            now=lambda: self.now,
+        )
+        self.task_id = "a" * 32
+
+    def task(self, **overrides):
+        value = {
+            "schema_version": 2,
+            "task_id": self.task_id,
+            "created_at": self.now.isoformat(),
+            "expires_at": (self.now + dt.timedelta(minutes=5)).isoformat(),
+            "operation": "health_check",
+            "parameters": {},
+        }
+        value.update(overrides)
+        return value
+
+    def result(self, **overrides):
+        value = {
+            "schema_version": 1,
+            "task_id": self.task_id,
+            "operation": "health_check",
+            "status": "success",
+            "completed_at": (self.now + dt.timedelta(seconds=1)).isoformat(),
+            "result": {"bridge_version": "0.4.0", "passed": True},
+        }
+        value.update(overrides)
+        return json.dumps(value)
+
+    def test_submit_writes_only_configured_staging_request_branch(self):
+        receipt = self.relay.submit(self.task())
+        self.assertEqual(receipt["status"], "queued")
+        self.assertEqual(self.git.writes, [("requests-v2", f"tasks/{self.task_id}.json")])
+        self.assertNotIn(("requests", f"tasks/{self.task_id}.json"), self.git.files)
+        self.assertNotIn(("results", f"tasks/{self.task_id}.json"), self.git.files)
+
+    def test_identical_duplicate_submission_is_idempotent(self):
+        first = self.relay.submit(self.task())
+        second = self.relay.submit(self.task())
+        self.assertEqual(first, second)
+        self.assertEqual(len(self.git.writes), 1)
+
+    def test_conflicting_duplicate_is_rejected_without_overwrite(self):
+        self.relay.submit(self.task())
+        original = self.git.read("requests-v2", f"tasks/{self.task_id}.json")
+        with self.assertRaisesRegex(RelayProtocolError, "task_id_conflict"):
+            self.relay.submit(self.task(operation="ollama_list"))
+        self.assertEqual(self.git.read("requests-v2", f"tasks/{self.task_id}.json"), original)
+        self.assertEqual(len(self.git.writes), 1)
+
+    def test_concurrent_identical_create_is_idempotent(self):
+        def create_race(branch, path, payload):
+            self.git.files[(branch, path)] = payload
+            raise FileExistsError(path)
+        relay = StagingBridgeTaskRelay(
+            request_branch="requests-v2", result_branch="results-v2",
+            read_file=self.git.read, create_file=create_race, now=lambda: self.now,
+        )
+        self.assertEqual(relay.submit(self.task())["status"], "queued")
+
+    def test_concurrent_conflicting_create_is_rejected(self):
+        def create_race(branch, path, payload):
+            self.git.files[(branch, path)] = json.dumps(self.task(operation="ollama_list"))
+            raise FileExistsError(path)
+        relay = StagingBridgeTaskRelay(
+            request_branch="requests-v2", result_branch="results-v2",
+            read_file=self.git.read, create_file=create_race, now=lambda: self.now,
+        )
+        with self.assertRaisesRegex(RelayProtocolError, "task_id_conflict"):
+            relay.submit(self.task())
+
+    def test_rejects_default_stable_branches(self):
+        for request, result in (
+            ("requests", "results-v2"),
+            ("requests-v2", "results"),
+            ("results", "requests"),
+            ("main", "results-v2"),
+            ("requests-v2", "main"),
+            ("master", "results-v2"),
+        ):
+            with self.subTest(request=request, result=result):
+                with self.assertRaisesRegex(RelayProtocolError, "staging_branches_required"):
+                    StagingBridgeTaskRelay(
+                        request_branch=request, result_branch=result,
+                        read_file=self.git.read, create_file=self.git.create,
+                    )
+
+    def test_rejects_same_or_unsafe_branch_names(self):
+        for request, result in (("same", "same"), ("../requests-v2", "results-v2"), ("requests..v2", "results-v2")):
+            with self.subTest(request=request, result=result):
+                with self.assertRaisesRegex(RelayProtocolError, "staging_branches_required"):
+                    StagingBridgeTaskRelay(
+                        request_branch=request, result_branch=result,
+                        read_file=self.git.read, create_file=self.git.create,
+                    )
+
+    def test_requires_schema_v2_and_valid_bridge_task(self):
+        with self.assertRaisesRegex(RelayProtocolError, "invalid_task"):
+            self.relay.submit(self.task(parameters={"command": "whoami"}))
+        with self.assertRaisesRegex(RelayProtocolError, "schema_v2_required"):
+            self.relay.submit(self.task(schema_version=1))
+
+    def test_missing_result_is_queued_not_completed(self):
+        self.relay.submit(self.task())
+        self.assertEqual(self.relay.get_status(self.task_id), {"status": "queued", "task_id": self.task_id})
+
+    def test_expired_missing_result_is_not_reported_as_queued(self):
+        self.relay.submit(self.task())
+        self.now += dt.timedelta(minutes=6)
+        self.assertEqual(self.relay.get_status(self.task_id), {"status": "expired", "task_id": self.task_id})
+
+    def test_success_requires_same_task_and_operation_and_exact_schema(self):
+        self.relay.submit(self.task())
+        self.git.files[("results-v2", f"results/{self.task_id}.json")] = self.result()
+        self.assertEqual(self.relay.get_status(self.task_id)["status"], "success")
+        self.git.files[("results-v2", f"results/{self.task_id}.json")] = self.result(task_id="b" * 32)
+        with self.assertRaisesRegex(RelayProtocolError, "result_task_id_mismatch"):
+            self.relay.get_status(self.task_id)
+        self.git.files[("results-v2", f"results/{self.task_id}.json")] = self.result(operation="ollama_list")
+        with self.assertRaisesRegex(RelayProtocolError, "result_operation_mismatch"):
+            self.relay.get_status(self.task_id)
+        self.git.files[("results-v2", f"results/{self.task_id}.json")] = self.result(extra="unexpected")
+        with self.assertRaisesRegex(RelayProtocolError, "invalid_success_result_schema"):
+            self.relay.get_status(self.task_id)
+
+    def test_error_result_is_terminal_and_not_success(self):
+        self.relay.submit(self.task())
+        error = {
+            "schema_version": 1, "task_id": self.task_id,
+            "operation": "rejected_or_failed", "status": "error",
+            "completed_at": (self.now + dt.timedelta(seconds=1)).isoformat(),
+            "error_code": "desktop_action_not_allowed",
+        }
+        self.git.files[("results-v2", f"results/{self.task_id}.json")] = json.dumps(error)
+        status = self.relay.get_status(self.task_id)
+        self.assertEqual(status["status"], "error")
+        self.assertEqual(status["error_code"], "desktop_action_not_allowed")
+
+    def test_rejects_malformed_and_unknown_results(self):
+        self.relay.submit(self.task())
+        path = ("results-v2", f"results/{self.task_id}.json")
+        for raw, expected in (("{", "invalid_result_json"), (json.dumps({"status": "done"}), "invalid_result_schema")):
+            with self.subTest(raw=raw):
+                self.git.files[path] = raw
+                with self.assertRaisesRegex(RelayProtocolError, expected):
+                    self.relay.get_status(self.task_id)
+
+    def test_rejects_result_timestamp_outside_task_lifetime(self):
+        self.relay.submit(self.task())
+        late = self.now + dt.timedelta(minutes=6)
+        self.git.files[("results-v2", f"results/{self.task_id}.json")] = self.result(completed_at=late.isoformat())
+        with self.assertRaisesRegex(RelayProtocolError, "result_timestamp_out_of_range"):
+            self.relay.get_status(self.task_id)
+
+    def test_wait_returns_timeout_without_fabricating_completion(self):
+        self.relay.submit(self.task())
+        ticks = iter([0.0, 0.0, 0.6, 1.1])
+        def monotonic():
+            return next(ticks)
+        slept = []
+        def sleep(seconds):
+            slept.append(seconds)
+        status = self.relay.wait_for_result(
+            self.task_id, timeout_seconds=1, poll_interval=0.5,
+            monotonic=monotonic, sleep=sleep,
+        )
+        self.assertEqual(status, {"status": "timeout", "task_id": self.task_id})
+        self.assertEqual(slept, [0.5, 0.4])
+
+    def test_wait_returns_bridge_confirmed_result(self):
+        self.relay.submit(self.task())
+        self.git.files[("results-v2", f"results/{self.task_id}.json")] = self.result()
+        status = self.relay.wait_for_result(self.task_id, timeout_seconds=0)
+        self.assertEqual(status["status"], "success")
+
+    def test_rejects_invalid_poll_timing_and_task_ids(self):
+        with self.assertRaisesRegex(RelayProtocolError, "invalid_poll_timing"):
+            self.relay.wait_for_result(self.task_id, timeout_seconds=601)
+        with self.assertRaisesRegex(RelayProtocolError, "invalid_task_id"):
+            self.relay.get_status("../results/escape")
+
+
+if __name__ == "__main__":
+    unittest.main()
