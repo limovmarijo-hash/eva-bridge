@@ -129,7 +129,22 @@ class StagingBridgeTaskRelay:
             raise RelayProtocolError("task_not_found")
         task = self._decode_object(raw_task, "stored_task_invalid")
         try:
-            validated = validate_task(self._canonical(task))
+            created = parse_utc(task.get("created_at"))
+            expires = parse_utc(task.get("expires_at"))
+            now = self._now().astimezone(dt.timezone.utc)
+            if (
+                created > now + dt.timedelta(minutes=5)
+                or expires <= created
+                or expires - created > dt.timedelta(hours=24)
+            ):
+                raise RelayProtocolError("stored_task_invalid")
+            # Reuse the Bridge's strict schema/operation validator while
+            # neutralizing only its wall-clock expiry check. Original task
+            # timestamps are independently checked above and below.
+            validation_copy = dict(task)
+            validation_copy["created_at"] = now.isoformat()
+            validation_copy["expires_at"] = (now + dt.timedelta(hours=1)).isoformat()
+            validated = validate_task(self._canonical(validation_copy))
         except (BridgeError, TypeError, ValueError):
             raise RelayProtocolError("stored_task_invalid") from None
         if validated["task_id"] != task_id or validated["schema_version"] != 2:
@@ -137,7 +152,7 @@ class StagingBridgeTaskRelay:
 
         raw_result = self._read_file(self.result_branch, result_path)
         if raw_result is None:
-            expired = parse_utc(validated["expires_at"]) <= self._now().astimezone(dt.timezone.utc)
+            expired = expires <= now
             return {"status": "expired" if expired else "queued", "task_id": task_id}
 
         result = self._decode_object(raw_result, "invalid_result_json")
