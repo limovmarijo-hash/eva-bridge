@@ -720,5 +720,45 @@ class GPTResponseInboxTests(unittest.TestCase):
             self.assertEqual(list(external_inbox.glob("*.json")), [external_receipt])
 
 
+    def test_rejects_windows_junction_inbox_root_before_acknowledging(self):
+        if os.name != "nt":
+            self.skipTest("Windows junction behavior is tested on Windows only")
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            external = root / "external-inbox"
+            external.mkdir()
+            event_id = "c" * 32
+            receipt_text = json.dumps(self.make_receipt(event_id))
+            external_receipt = external / f"{event_id}.json"
+            external_receipt.write_text(receipt_text, encoding="utf-8")
+
+            inbox = root / "inbox"
+            command = (
+                "$ErrorActionPreference = 'Stop'; "
+                + f"New-Item -ItemType Junction -Path '{inbox}' "
+                + f"-Target '{external}' | Out-Null"
+            )
+            result = subprocess.run(
+                ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if result.returncode != 0 or not inbox.exists():
+                self.skipTest(f"junction creation unavailable: {result.stderr or result.stdout}")
+
+            source = inbox / f"{event_id}.json"
+            with self.assertRaisesRegex(
+                ValueError, "response_inbox_path_link_rejected"
+            ):
+                acknowledge_responses(inbox, [source])
+
+            self.assertTrue(inbox.exists())
+            self.assertEqual(external_receipt.read_text(encoding="utf-8"), receipt_text)
+            self.assertFalse((external / "processed").exists())
+            self.assertEqual(list(external.glob("*.json")), [external_receipt])
+
+
 if __name__ == "__main__":
     unittest.main()
