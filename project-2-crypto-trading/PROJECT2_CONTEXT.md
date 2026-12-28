@@ -165,3 +165,25 @@
 - Branch commits: pilot brief initial `4465e6bde6b1507505ff2d365a92460257fafca5`; updated brief with demo verification `c031b95d2b782873afafa67d7213d169ae65f727`; bilingual offer/rubric `a2dd756e09a537b524b14f18a4bbfd50347bdab8`. Both documents were re-fetched after write and their expected content confirmed. `main` was not changed.
 - No customer outreach, paid work, business registration, purchase, or revenue occurred. No price is asserted. Next action is a manual, permission-based validation only after identifying appropriate public business contacts; no automated outreach.
 - Official business-context sources: European Commission 2026 Croatia Country Report https://economy-finance.ec.europa.eu/economic-surveillance-eu-member-states/country-pages-including-country-reports/country-report-croatia_en ; AmCham Croatia 2026 survey https://www.amcham.hr/storage/upload/gen_ebooks/AmCham---Survey-of-the-business-environment-in-croatia-2026-164534.pdf ; Enterprise Europe Network Croatian Excel/VBA/reporting service listing https://een.ec.europa.eu/partnering-opportunities/croatian-it-craft-offers-database-development-excelvba-automation-data ; Upwork current freelancer fee range 0–15% https://support.upwork.com/hc/en-us/articles/211062538-Learn-about-the-Freelancer-Service-Fee.
+
+
+## Research run — 2026-12-28 (verified USD-M sample and alternative-income prototype)
+
+### Crypto data intake
+- Exact Binance USD-M daily BTCUSDT/SOLUSDT aggTrades for 2026-12-26 were downloaded locally, SHA-256 and ZIP CRC checked, and passed schema/ID/time validation. Their base volume, quote volume, taker-buy base volume and taker-buy quote volume match the independent official daily Kline totals exactly for both symbols.
+- The matching 2026-12-26 bookDepth percentage-band archives passed a separate structural check: 2,880 snapshots per symbol, 12 bands per snapshot, no missing/duplicate bands, monotonicity violations, crossed near-mid snapshots or frozen/low-variation bands under the defined test. Cadence jitter is 25–35 seconds around a 30-second mean. This is coarse percentage-band depth, not full price-level L2.
+- A two-day extension for 2026-12-24 and 2026-12-25 passed SHA-256, ZIP CRC, schema, aggTrade-ID continuity, timestamp monotonicity and row validation for both symbols (four archives total). One incomplete BTC 2026-12-25 download from the first timed-out attempt failed SHA/ZIP checks and was rejected; a clean separate retry passed. Do not use the rejected partial file.
+- Daily Kline archives for 2026-12-24/25 passed published SHA-256 checks; ZIP/CSV checks and exact volume/taker-buy reconciliation are queued as a separate validation gate.
+- Detailed records: BINANCE_BOOKDEPTH_AND_L2_AVAILABILITY_AUDIT_2026-12-28.md; BINANCE_UM_AGGTRADES_CHECKSUM_PROBE_2026-12-26.md; BINANCE_UM_AGGTRADES_EXTENDED_SAMPLE_2026-12-24_25.md; DATA_TRACK_SELECTION_2026-12-27.md (updated).
+- Next: finish 24/25 Kline reconciliation; if exact, extend to at least seven closed days of aggTrades plus 1m Klines, then run descriptive and causal PAPER-only flow tests. No profitability or edge claim. No true historical L2 source has been validated; do not claim OFI, microprice, queue position or maker fills from percentage bands.
+
+### Alternative-income pilot
+- Kept the earlier synthetic XLSX demonstration intact. Added a separate standard-library CSV CLI with conservative date/amount parsing, duplicate/invalid-value flags, source SHA-256 and spreadsheet-formula neutralization.
+- Pinned-commit local Bridge run passed 5/5 unit tests. Synthetic nine-row input was preserved; four quality issues were flagged; monthly total was €1,487.81. A separate formula-payload test neutralized four risky cells.
+- Neither LibreOffice nor a registered Excel COM class is installed, so actual spreadsheet-application import behavior remains unverified. Do not use real customer data or claim production readiness.
+- Re-screened Heros Plus; its public reporting and HomeRent platform make a generic reporting pitch a poor first fit. Added a desk-research screen of small seasonal boat-rental operators (VITO, Sibinium, WooHoo, Tisno Rent) as interview hypotheses for anonymised vessel-occupancy reporting. Public workflows do not prove manual spreadsheet pain or willingness to pay. No outreach or customer data collection occurred.
+- Details are on separate research branch research/project2-other-income-pilot-2026-12-28: OTHER_INCOME_SERVICE_PILOT_EXCEL_CSV_2026-12-27.md; OTHER_INCOME_CSV_FORMULA_INJECTION_SAFETY_NOTE_2026-12-28.md; OTHER_INCOME_NAUTICAL_MICROBUSINESS_SCREEN_2026-12-28.md; OTHER_INCOME_PROSPECT_SCREEN_2026-12-27.md.
+
+### Controls unchanged
+- PAPER/historical only. No live orders, funded activity, trading permissions, paid data, or strategy promotion.
+- No existing strategy, stable Project 2 artifact, or main branch was overwritten or merged.
