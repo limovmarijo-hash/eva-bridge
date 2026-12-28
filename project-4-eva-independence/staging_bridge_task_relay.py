@@ -82,6 +82,28 @@ class StagingBridgeTaskRelay:
         def reject_nonstandard_constant(value: str) -> Any:
             raise RelayProtocolError(error_code)
 
+        # Enforce a portable nesting ceiling before invoking the platform's
+        # JSON decoder. Decoder recursion limits differ across Python versions.
+        depth = 0
+        in_string = False
+        escaped = False
+        for char in raw:
+            if in_string:
+                if escaped:
+                    escaped = False
+                elif char == "\\\\":
+                    escaped = True
+                elif char == '"':
+                    in_string = False
+            elif char == '"':
+                in_string = True
+            elif char in "[{":
+                depth += 1
+                if depth > 256:
+                    raise RelayProtocolError(error_code)
+            elif char in "]}":
+                depth -= 1
+
         try:
             value = json.loads(
                 raw,
