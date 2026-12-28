@@ -497,6 +497,80 @@ class LocalBridgeOperationTests(unittest.TestCase):
                 fake_git.assert_not_called()
             self.assertFalse((root / "results").exists())
 
+    def test_publish_result_rejects_symlinked_results_directory(self):
+        task_id = "a" * 32
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            outside = root / "outside"
+            outside.mkdir()
+            try:
+                (root / "results").symlink_to(outside, target_is_directory=True)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"directory symlinks are unavailable: {exc}")
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            value = {
+                "schema_version": 1, "task_id": task_id,
+                "operation": "health_check", "status": "success",
+                "completed_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+                "result": {},
+            }
+            with patch("eva_local_bridge.git") as fake_git:
+                with self.assertRaisesRegex(BridgeError, "unsafe_results_directory"):
+                    relay.publish_result(task_id, value)
+                fake_git.assert_not_called()
+            self.assertEqual(list(outside.iterdir()), [])
+
+    def test_publish_result_rejects_junction_results_directory(self):
+        from unittest.mock import patch as mock_patch
+        task_id = "c" * 32
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            value = {
+                "schema_version": 1, "task_id": task_id,
+                "operation": "health_check", "status": "success",
+                "completed_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+                "result": {},
+            }
+            with mock_patch.object(Path, "is_junction", create=True, return_value=True):
+                with patch("eva_local_bridge.git") as fake_git:
+                    with self.assertRaisesRegex(BridgeError, "unsafe_results_directory"):
+                        relay.publish_result(task_id, value)
+                    fake_git.assert_not_called()
+            self.assertFalse((root / "results").exists())
+
+    def test_publish_result_does_not_follow_preplanted_temp_symlink(self):
+        task_id = "b" * 32
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            results = root / "results"
+            results.mkdir()
+            outside = root / "outside.txt"
+            outside.write_text("unchanged", encoding="utf-8")
+            planted = results / f"{task_id}.tmp"
+            try:
+                planted.symlink_to(outside)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"file symlinks are unavailable: {exc}")
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            value = {
+                "schema_version": 1, "task_id": task_id,
+                "operation": "health_check", "status": "success",
+                "completed_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+                "result": {"passed": True},
+            }
+            with patch("eva_local_bridge.git"):
+                relay.publish_result(task_id, value)
+            published = results / f"{task_id}.json"
+            self.assertTrue(published.is_file())
+            self.assertFalse(published.is_symlink())
+            self.assertTrue(planted.is_symlink())
+            self.assertEqual(outside.read_text(encoding="utf-8"), "unchanged")
+            self.assertEqual(json.loads(published.read_text(encoding="utf-8"))["task_id"], task_id)
+
     def test_publish_result_replaces_oversized_utf8_payload_with_bounded_error(self):
         from eva_local_bridge import MAX_RESULT_BYTES
         task_id = "a" * 32
