@@ -7,7 +7,7 @@ position/funding arithmetic only; it does not prove fill completeness or venue
 settlement ordering.
 """
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, localcontext
 from typing import Iterable
 
 @dataclass(frozen=True)
@@ -50,6 +50,34 @@ def _decimal(value, name: str) -> Decimal:
         raise ValueError(f"{name} must be finite")
     return out
 
+def _exact_precision(left: Decimal, right: Decimal) -> int:
+    """Precision sufficient for an exact finite Decimal addition."""
+    min_exponent = min(left.as_tuple().exponent, right.as_tuple().exponent)
+    max_adjusted = max(left.adjusted(), right.adjusted())
+    return max(1, max_adjusted - min_exponent + 2)
+
+
+def _add_exact(left: Decimal, right: Decimal) -> Decimal:
+    """Add without rounding or changing the caller's Decimal context."""
+    with localcontext() as context:
+        context.prec = _exact_precision(left, right)
+        return left + right
+
+
+def _multiply_exact(left: Decimal, right: Decimal) -> Decimal:
+    """Multiply finite Decimals exactly without changing the caller's context."""
+    with localcontext() as context:
+        context.prec = max(1, len(left.as_tuple().digits) + len(right.as_tuple().digits))
+        return left * right
+
+
+def _is_multiple_of_step(quantity: Decimal, step: Decimal) -> bool:
+    """Check lot divisibility with integer ratios, independent of Decimal precision."""
+    q_num, q_den = quantity.as_integer_ratio()
+    s_num, s_den = step.as_integer_ratio()
+    return (q_num * s_den) % (q_den * s_num) == 0
+
+
 def _timestamp(value, name):
     if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
         raise ValueError(f"{name} must be a positive integer")
@@ -74,7 +102,7 @@ def replay_funding_positions(instrument_specs: Iterable[InstrumentSpec],
         if key not in specs:
             raise ValueError(f"missing instrument spec for {key}")
         qty = _decimal(value, name)
-        if qty % specs[key] != 0:
+        if not _is_multiple_of_step(qty, specs[key]):
             raise ValueError(f"{name} is not a multiple of instrument quantity_step")
         return qty
 
@@ -130,11 +158,11 @@ def replay_funding_positions(instrument_specs: Iterable[InstrumentSpec],
                 raise ValueError("fill timestamp equals settlement; ordering ambiguous")
             if f.event_ms > s.settlement_ms:
                 break
-            if f.reduce_only and (qty == 0 or qty * delta >= 0 or abs(delta) > abs(qty)):
+            if f.reduce_only and (qty == 0 or qty.is_signed() == delta.is_signed() or abs(delta) > abs(qty)):
                 raise ValueError("reduce-only fill would increase or reverse position")
-            qty += delta
+            qty = _add_exact(qty, delta)
             applied += 1
-        cashflow = -(qty * mark * rate)
+        cashflow = _multiply_exact(_multiply_exact(qty, mark), rate).copy_negate()
         rows.append({"venue": s.venue, "symbol": s.symbol,
                      "settlement_ms": s.settlement_ms,
                      "signed_quantity_base": qty,
