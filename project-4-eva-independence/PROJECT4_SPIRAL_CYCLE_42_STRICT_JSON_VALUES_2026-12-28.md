@@ -33,7 +33,9 @@ Ekstremna dubina ugniježđenja može izazvati `RecursionError`; protokolna gran
 ## 5. Verifikacija
 
 - Prvi CI na headu `e956cd500c4ba9d19e4dd93f92dcb7aa98fdbee2` potvrdio je da su regresije za NaN/Infinity/`1e999` prošle, ali je test dubine 1.200 razina bio preslab: Python 3.12 ga je valjano parsirao. Taj test nije dokazivao obradu `RecursionError`.
-- Test je pooštren na 10.000 razina; lokalna neovisna provjera Pythonova JSON dekodera pokazala je da ta dubina reproducira `RecursionError`. Potrebna je nova puna CI provjera točnog heada.
+- Pokušaj s 10.000 razina i dalje je prolazio na Pythonu 3.14, što je pokazalo da se ne smijemo oslanjati na različite interne granice dekodera. Umjesto toga uvedena je eksplicitna, prenosiva granica od 256 razina prije parsiranja.
+- Dodana je regresija da se zagrade unutar JSON stringova ne računaju kao strukturno ugniježđenje. Neovisnim pregledom ispravljen je i escape-sken koji mora prepoznati jedan obrnuti slash prije navodnika.
+- Potrebna je nova puna CI provjera točnog završnog heada.
 - Hosted testovi ne dokazuju lokalni Bridge dispatch niti stvarnu ChatGPT aktivaciju.
 
 ## 6. Sljedeći gate
