@@ -45,6 +45,57 @@ class CleanCsvPilotTests(unittest.TestCase):
         self.assertFalse(changed)
         self.assertEqual(safe, "ordinary text")
 
+    def test_full_width_formula_prefixes_are_neutralized(self):
+        cases = ("＝1+1", "＋SUM(1,1)", "－cmd", "＠SUM(A1:A2)",
+                 "  ＝1+1", "\u00a0＋1+1", "\ufeff＠cmd")
+        for value in cases:
+            with self.subTest(value=value):
+                safe, changed = neutralize_for_spreadsheet(value)
+                self.assertTrue(changed, value)
+                self.assertEqual(safe, "'" + value)
+
+    def test_full_width_payloads_are_neutralized_in_every_untrusted_text_field(self):
+        formula_sample = (
+            "datum;oznaka_naloga;kategorija;opis;iznos_eur\\n"
+            "＝2026-12-01;＠REF;＋SUM(1,1);－cmd;＝1+1\\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "full_width_input.csv"
+            source.write_text(formula_sample, encoding="utf-8")
+            output = root / "out"
+            summary = clean_csv(source, output)
+
+            with (output / "cleaned.csv").open(encoding="utf-8", newline="") as handle:
+                row = next(csv.DictReader(handle, delimiter=";"))
+
+            for field, prefix in (
+                ("datum", "＝"), ("oznaka_naloga", "＠"),
+                ("kategorija", "＋"), ("opis", "－"), ("iznos_eur", "＝"),
+            ):
+                self.assertTrue(row[field].startswith("'" + prefix), field)
+            self.assertEqual(
+                set(row["neutralized_fields"].split(";")),
+                {"datum", "oznaka_naloga", "kategorija", "opis", "iznos_eur"},
+            )
+            self.assertEqual(summary["formula_neutralized_cells"], 5)
+
+    def test_valid_negative_numeric_amount_is_not_neutralized(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "negative_amount.csv"
+            source.write_text(
+                "datum;oznaka_naloga;kategorija;opis;iznos_eur\\n"
+                "2026-12-01;N-NEG;Povrat;Povrat;-5,00\\n",
+                encoding="utf-8",
+            )
+            output = root / "out"
+            clean_csv(source, output)
+            with (output / "cleaned.csv").open(encoding="utf-8", newline="") as handle:
+                row = next(csv.DictReader(handle, delimiter=";"))
+            self.assertEqual(row["iznos_eur"], "-5,00")
+            self.assertNotIn("iznos_eur", row["neutralized_fields"].split(";"))
+
     def test_sample_preserves_rows_and_flags_without_deleting(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
