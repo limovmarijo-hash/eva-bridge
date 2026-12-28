@@ -29,7 +29,11 @@ Testovi simuliraju junction semantiku preko `Path.is_junction` na točnoj rodite
 - Polazni ciklus 60 head: `96d01ae7e48225d4ef8266de4d3471a914c0267e`.
 - Test commit: `69a0885bc762b47add62ec0c213ddc7cd45455e7`.
 - Dvije nove regresije dodane su u `project-4-eva-independence/tests/test_local_bridge.py`.
-- Exact-head CI rezultat upisati tek nakon završetka svih poslova.
-- Ne proglašavati ciklus verificiranim prije provjere CI-ja.
+- Exact-head code/test head: `96479aab2f2652e6e518606a8014149a38310b57`.
+- GitHub Actions run `52403337902`: **SUCCESS, 6/6 poslova**.
+- Python 3.10–3.14 unit-test i compile poslovi prošli.
+- Windows `test_local_bridge.py`: **66/66 testova OK**; PowerShell 7 i Windows PowerShell 5.1 sintaktičke provjere prošle.
+- Novi junction-ancestor testovi izvršeni su u Windows jobu; nisu preskočeni.
+- Hosted CI potvrđuje testne ugovore, ne Lenovo runtime niti race-free filesystem sandbox.
 
-**Status:** Draft; čeka exact-head hosted CI.
+**Status:** Draft; exact-head code/test CI uspješan; nema mergea.
