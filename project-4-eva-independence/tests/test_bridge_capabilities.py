@@ -370,7 +370,12 @@ class ActiveChatGPTComposerTests(unittest.TestCase):
         self.assertIn("ControlType]::Edit", script)
         self.assertIn("ACTIVE_CHATGPT_THREAD_OMNIBOX_NOT_UNIQUE", script)
         self.assertIn("ACTIVE_CHATGPT_THREAD_ROUTE_NOT_VERIFIED", script)
+        self.assertIn("ACTIVE_CHATGPT_THREAD_WINDOW_IDENTITY_INVALID", script)
+        self.assertIn("ACTIVE_CHATGPT_THREAD_CHANGED_DURING_FOCUS", script)
+        self.assertIn("Chrome_WidgetWin_1", script)
         self.assertIn(r"^/c/([A-Za-z0-9_-]{16,80})/?$", script)
+        self.assertLess(script.index("$composer.SetFocus()"), script.index("$finalOmniboxes ="))
+        self.assertLess(script.index("$finalOmniboxes ="), script.index("[pscustomobject]@{"))
         self.assertNotIn("SetForegroundWindow", script)
 
     def test_existing_thread_focus_rejects_missing_or_malformed_thread_id(self):
