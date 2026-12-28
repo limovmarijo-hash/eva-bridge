@@ -165,10 +165,16 @@ class GPTResponseInboxTests(unittest.TestCase):
             event_ids = [letter * 32 for letter in "abcdef"]
             for minute, event_id in enumerate(event_ids):
                 receipt = self.make_receipt(event_id)
-                receipt["response_received_at"] = (
-                    dt.datetime(2026, 12, 28, 10, minute, tzinfo=dt.timezone.utc)
-                    .isoformat()
-                )
+                # Mix the accepted UTC forms and fractional seconds so ordering
+                # is chronological, not merely lexical string ordering.
+                receipt["response_received_at"] = [
+                    "2026-12-28T10:00:00Z",
+                    "2026-12-28T10:00:00.100000+00:00",
+                    "2026-12-28T10:00:00.200000Z",
+                    "2026-12-28T10:00:00.300000+00:00",
+                    "2026-12-28T10:00:00.400000Z",
+                    "2026-12-28T10:00:00.500000+00:00",
+                ][minute]
                 (inbox / f"{event_id}.json").write_text(
                     json.dumps(receipt), encoding="utf-8"
                 )
