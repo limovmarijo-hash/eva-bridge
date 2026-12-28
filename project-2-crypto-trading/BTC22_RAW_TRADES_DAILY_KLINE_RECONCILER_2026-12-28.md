@@ -43,12 +43,7 @@ Nine regression tests cover:
 - trade outside the UTC day;
 - invalid maker flag.
 
-GitHub Actions run 52235345843 completed successfully:
-- Python 3.10: compile + 9/9 tests PASS;
-- Python 3.11: compile + 8/8 tests PASS;
-- Python 3.12: compile + 8/8 tests PASS;
-- Python 3.13: compile + 8/8 tests PASS;
-- Python 3.14: compile + 8/8 tests PASS.
+GitHub Actions run 52235345843 completed successfully. Independent inspection of all five job logs confirms **9/9 tests passed on each** of Python 3.10, 3.11, 3.12, 3.13 and 3.14 (45 test executions total). Compilation also passed on all five versions.
 
 ## Real-data execution gate
 
