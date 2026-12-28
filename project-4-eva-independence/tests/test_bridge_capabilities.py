@@ -505,7 +505,7 @@ class ExistingThreadContinuationActionTests(unittest.TestCase):
         self.assertTrue(result["same_thread"])
         self.assertEqual(result["thread_id"], thread_id)
         self.assertTrue(result["enter_sent_after_text"])
-        self.assertIsNone(result["window_cleanup_success"])
+        self.assertNotIn("window_cleanup_success", result)
 
     def test_continue_action_does_not_send_when_thread_cannot_be_verified(self):
         import ctypes
