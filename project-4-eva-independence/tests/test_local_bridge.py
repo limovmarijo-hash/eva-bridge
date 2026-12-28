@@ -1,5 +1,7 @@
 import datetime as dt
+import hashlib
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -461,6 +463,107 @@ class LocalBridgeResponseImportTests(unittest.TestCase):
 
 
 class LocalBridgeOperationTests(unittest.TestCase):
+    def make_handoff_event(self):
+        now = dt.datetime.now(dt.timezone.utc)
+        task_id = "cycle57-task"
+        event_id = hashlib.sha256(
+            ("eva.task.completed:" + task_id).encode("utf-8")
+        ).hexdigest()[:32]
+        return {
+            "schema_version": 1,
+            "event_id": event_id,
+            "event_type": "eva.task.completed",
+            "created_at": now.isoformat(),
+            "expires_at": (now + dt.timedelta(hours=1)).isoformat(),
+            "task": {
+                "task_id": task_id,
+                "objective": "Verify handoff publisher path safety",
+                "summary": "Synthetic regression event for Project 4.",
+                "status": "completed",
+                "completed_steps": 1,
+            },
+            "source": {"project": "Project 4", "component": "autonomous_loop"},
+        }
+
+    def test_publish_handoff_event_rejects_invalid_event_before_git_or_filesystem(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            event = self.make_handoff_event()
+            event["event_id"] = "../escape"
+            with patch("eva_local_bridge._run") as fake_run, patch("eva_local_bridge.git") as fake_git:
+                with self.assertRaisesRegex(BridgeError, "invalid_handoff_event_id"):
+                    relay.publish_handoff_event(event)
+                fake_run.assert_not_called()
+                fake_git.assert_not_called()
+            self.assertFalse((root / "events").exists())
+            self.assertFalse((root / "escape.json").exists())
+
+    def test_publish_handoff_event_rejects_symlinked_events_directory(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            outside = root / "outside"
+            outside.mkdir()
+            try:
+                (root / "events").symlink_to(outside, target_is_directory=True)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"directory symlinks are unavailable: {exc}")
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            event = self.make_handoff_event()
+            completed = subprocess.CompletedProcess([], 1, "", "")
+            with patch("eva_local_bridge._run", return_value=completed), patch("eva_local_bridge.git") as fake_git:
+                with self.assertRaisesRegex(BridgeError, "unsafe_events_directory"):
+                    relay.publish_handoff_event(event)
+                fake_git.assert_not_called()
+            self.assertEqual(list(outside.iterdir()), [])
+
+    def test_publish_handoff_event_does_not_follow_preplanted_temp_symlink(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            events = root / "events"
+            events.mkdir()
+            event = self.make_handoff_event()
+            outside = root / "outside.txt"
+            outside.write_text("unchanged", encoding="utf-8")
+            planted = events / f"{event['event_id']}.tmp"
+            try:
+                planted.symlink_to(outside)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"file symlinks are unavailable: {exc}")
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            def fake_run(args, **kwargs):
+                if "cat-file" in args:
+                    return subprocess.CompletedProcess(args, 1, "", "")
+                if "diff" in args:
+                    return subprocess.CompletedProcess(args, 1, "", "")
+                return subprocess.CompletedProcess(args, 0, "", "")
+            with patch("eva_local_bridge._run", side_effect=fake_run), patch("eva_local_bridge.git"):
+                relay.publish_handoff_event(event)
+            target = events / f"{event['event_id']}.json"
+            self.assertTrue(target.is_file())
+            self.assertFalse(target.is_symlink())
+            self.assertTrue(planted.is_symlink())
+            self.assertEqual(outside.read_text(encoding="utf-8"), "unchanged")
+            self.assertEqual(json.loads(target.read_text(encoding="utf-8"))["event_id"], event["event_id"])
+
+    def test_publish_handoff_event_rejects_junctioned_events_directory(self):
+        from unittest.mock import patch as mock_patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            event = self.make_handoff_event()
+            completed = subprocess.CompletedProcess([], 1, "", "")
+            with mock_patch.object(Path, "is_junction", create=True, return_value=True):
+                with patch("eva_local_bridge._run", return_value=completed), patch("eva_local_bridge.git") as fake_git:
+                    with self.assertRaisesRegex(BridgeError, "unsafe_events_directory"):
+                        relay.publish_handoff_event(event)
+                    fake_git.assert_not_called()
+            self.assertFalse((root / "events").exists())
+
     def test_publish_result_rejects_unsafe_task_id_before_filesystem_write(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
