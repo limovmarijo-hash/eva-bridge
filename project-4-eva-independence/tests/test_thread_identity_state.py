@@ -367,3 +367,47 @@ class ThreadIdentityStateTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_rejects_windows_junction_at_state_leaf_on_save_and_load(self):
+        if os.name != "nt":
+            self.skipTest("Windows junction behavior is tested on Windows only")
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            real_target = root / "real-target"
+            real_target.mkdir()
+            existing_state = real_target / "existing.json"
+            saved = save_confirmed_thread_state(
+                existing_state,
+                thread_id="0123456789abcdef0123456789abcdef",
+                receipt=self.make_receipt(event_id="8" * 32),
+            )
+            junction_leaf = root / "state-junction"
+            command = (
+                "$ErrorActionPreference = 'Stop'; "
+                + f"New-Item -ItemType Junction -Path '{junction_leaf}' "
+                + f"-Target '{real_target}' | Out-Null"
+            )
+            result = subprocess.run(
+                ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if result.returncode != 0 or not junction_leaf.exists():
+                self.skipTest(f"junction creation unavailable: {result.stderr or result.stdout}")
+
+            with self.assertRaisesRegex(
+                ThreadIdentityStateError, "state_path_symlink_rejected"
+            ):
+                save_confirmed_thread_state(
+                    junction_leaf,
+                    thread_id="0123456789abcdef0123456789abcdef",
+                    receipt=self.make_receipt(event_id="7" * 32),
+                )
+            with self.assertRaisesRegex(
+                ThreadIdentityStateError, "state_path_symlink_rejected"
+            ):
+                load_confirmed_thread_state(junction_leaf)
+            self.assertEqual(load_confirmed_thread_state(existing_state), saved)
