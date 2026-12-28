@@ -381,6 +381,27 @@ class ActiveChatGPTComposerTests(unittest.TestCase):
         self.assertLess(script.index("$finalOmniboxes ="), script.rindex("[pscustomobject]@{"))
         self.assertNotIn("SetForegroundWindow", script)
 
+    def test_existing_thread_focus_rejects_a_different_expected_thread_id(self):
+        import json
+        from types import SimpleNamespace
+        from bridge_capabilities import _focus_active_chatgpt_composer
+
+        payload = {
+            "window_handle": 1444488,
+            "url_host": "chatgpt.com",
+            "thread_id": "ffffffffffffffffffffffffffffffff",
+            "composer_focused": True,
+            "composer_name": "Message ChatGPT",
+        }
+        completed = SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+        with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"):
+            with patch("bridge_capabilities.subprocess.run", return_value=completed):
+                with self.assertRaisesRegex(CapabilityError, "active_chatgpt_thread_id_mismatch"):
+                    _focus_active_chatgpt_composer(
+                        1444488, require_existing_thread=True,
+                        expected_thread_id="0123456789abcdef0123456789abcdef",
+                    )
+
     def test_existing_thread_focus_rejects_missing_or_malformed_thread_id(self):
         import json
         from types import SimpleNamespace
@@ -500,6 +521,19 @@ class ExistingThreadContinuationActionTests(unittest.TestCase):
         self.assertNotIn("thread_id", result)
         self.assertNotIn("same_thread", result)
 
+
+    def test_continue_action_rejects_invalid_expected_thread_id_before_approval(self):
+        import ctypes
+        from types import SimpleNamespace
+
+        with patch("bridge_capabilities.os.name", "nt"):
+            with patch.object(ctypes, "windll", SimpleNamespace(user32=object()), create=True):
+                with self.assertRaisesRegex(CapabilityError, "expected_chatgpt_thread_id_invalid"):
+                    desktop_action({
+                        "action": "continue_existing_chatgpt_thread_and_send",
+                        "text": "Nastavi postojeći razgovor.",
+                        "expected_thread_id": "not-a-thread-id",
+                    }, auto_approve=True)
 
     def test_continue_action_reuses_active_thread_without_open_or_cleanup(self):
         import ctypes
