@@ -62,11 +62,13 @@ def _validate_thread_id(value: Any) -> str:
     return value
 
 
-def _validate_receipt(receipt: Any, now: dt.datetime) -> tuple[str, str, str, dt.datetime]:
+def _validate_receipt(receipt: Any, now: dt.datetime, expected_thread_id: str) -> tuple[str, str, str, dt.datetime]:
     if not isinstance(receipt, dict):
         raise ThreadIdentityStateError("confirmed_response_receipt_required")
     if type(receipt.get("schema_version")) is not int or receipt.get("schema_version") != 1 or receipt.get("status") != "response_received":
         raise ThreadIdentityStateError("response_not_confirmed")
+    if _validate_thread_id(receipt.get("thread_id")) != expected_thread_id:
+        raise ThreadIdentityStateError("receipt_thread_id_mismatch")
     event_id = receipt.get("event_id")
     if not isinstance(event_id, str) or not _HEX32_RE.fullmatch(event_id):
         raise ThreadIdentityStateError("invalid_receipt_event_id")
@@ -104,7 +106,7 @@ def save_confirmed_thread_state(
     """Atomically save a thread ID only when backed by a valid response receipt."""
     current = _utc_now(now)
     thread_id = _validate_thread_id(thread_id)
-    event_id, correlation_id, response_hash, confirmed_at = _validate_receipt(receipt, current)
+    event_id, correlation_id, response_hash, confirmed_at = _validate_receipt(receipt, current, thread_id)
     state = {
         "schema_version": SCHEMA_VERSION,
         "thread_id": thread_id,
