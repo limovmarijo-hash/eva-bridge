@@ -4,6 +4,7 @@ import argparse
 import csv
 import hashlib
 import json
+import os
 import re
 from collections import Counter, defaultdict
 from datetime import date, datetime
