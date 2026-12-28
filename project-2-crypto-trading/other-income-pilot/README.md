@@ -27,3 +27,15 @@ python -m unittest -v
 - The script uses only the Python standard library.
 
 This is not bookkeeping, tax advice, audit, or a production-ready client-data processor. It is not ready for real customer data. Before any real client work, establish the applicable Croatian legal/tax route, data-processing roles, security controls, retention/deletion policy, and a lawful basis for processing. Do not accept sensitive or unnecessary personal data.
+
+
+## Nautical occupancy prototype — synthetic only
+
+A separate prototype calculates booked/available days per vessel and month from two strict, anonymised CSV inputs. It does not modify the generic cleanup CLI.
+
+```powershell
+python nautical_occupancy_report.py --availability nautical_availability_synthetic.csv --bookings nautical_bookings_synthetic.csv --output-dir nautical_output
+python -m unittest -v test_nautical_occupancy_report.py
+```
+
+The output directory must be empty. Input headers and order are strict; extra columns (including guest/contact/payment fields) are rejected. Date intervals are start-inclusive/end-exclusive. Confirmed bookings count toward occupied days; cancelled bookings and inquiries are counted separately. Overlaps are flagged and each calendar day is counted once. Bookings outside the declared season are flagged and excluded. The prototype uses synthetic data only and is not approved for real customer data.
