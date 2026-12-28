@@ -1046,7 +1046,8 @@ class LocalBridgeOperationTests(unittest.TestCase):
 
     def test_health_check_returns_only_non_sensitive_summary(self):
         with tempfile.TemporaryDirectory() as temp:
-            result = run_operation("health_check", Path(temp))
+            with patch("eva_local_bridge.platform.system", return_value="Windows"):
+                result = run_operation("health_check", Path(temp))
         self.assertIn("python_version", result)
         self.assertIn("platform", result)
         self.assertNotIn("username", result)
