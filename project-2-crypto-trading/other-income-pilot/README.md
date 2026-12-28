@@ -24,6 +24,7 @@ python -m unittest -v
 - Monthly/category totals include only rows with both a valid date and a valid amount.
 - Untrusted text beginning with \`=\`, \`+\`, \`-\`, or \`@\` after leading whitespace, or beginning with tab/CR/LF, is prefixed with an apostrophe in spreadsheet-facing CSV output. Valid parsed numeric amounts and dates are not altered.
 - This is a mitigation, not a guarantee for every spreadsheet importer. Verify behavior in the target Excel/LibreOffice version before any real client delivery.
+- Output directories are rejected when their path traverses an existing symlink or Windows junction, or contains lexical `..` traversal. This is a defensive preflight, not a race-free filesystem sandbox.
 - The script uses only the Python standard library.
 
 This is not bookkeeping, tax advice, audit, or a production-ready client-data processor. It is not ready for real customer data. Before any real client work, establish the applicable Croatian legal/tax route, data-processing roles, security controls, retention/deletion policy, and a lawful basis for processing. Do not accept sensitive or unnecessary personal data.

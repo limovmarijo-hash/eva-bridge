@@ -1,5 +1,6 @@
 import csv
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -255,6 +256,79 @@ class CleanCsvPilotTests(unittest.TestCase):
                 self.assertEqual(source.read_bytes(), original_bytes)
                 self.assertEqual(alias.read_bytes(), original_bytes)
                 self.assertTrue(os.path.samefile(source, alias))
+
+
+    def test_rejects_symlinked_output_directory_and_ancestor(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "synthetic_input.csv"
+            source.write_text(SAMPLE, encoding="utf-8")
+            target = root / "target"
+            target.mkdir()
+            linked_output = root / "linked-output"
+            try:
+                linked_output.symlink_to(target, target_is_directory=True)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"directory symlinks unavailable: {exc}")
+
+            with self.assertRaisesRegex(
+                ValueError, "output_directory_path_link_rejected"
+            ):
+                clean_csv(source, linked_output)
+            self.assertEqual(list(target.iterdir()), [])
+
+            linked_parent = root / "linked-parent"
+            linked_parent.symlink_to(target, target_is_directory=True)
+            with self.assertRaisesRegex(
+                ValueError, "output_directory_path_link_rejected"
+            ):
+                clean_csv(source, linked_parent / "nested-output")
+            self.assertEqual(list(target.iterdir()), [])
+
+    def test_rejects_output_directory_traversal(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "synthetic_input.csv"
+            source.write_text(SAMPLE, encoding="utf-8")
+            target = root / "victim"
+            target.mkdir()
+            redirected = root / "child" / ".." / "victim"
+            with self.assertRaisesRegex(
+                ValueError, "output_directory_path_traversal_rejected"
+            ):
+                clean_csv(source, redirected)
+            self.assertEqual(list(target.iterdir()), [])
+
+    def test_rejects_windows_junction_output_directory(self):
+        if os.name != "nt":
+            self.skipTest("Windows junction behavior is tested on Windows only")
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "synthetic_input.csv"
+            source.write_text(SAMPLE, encoding="utf-8")
+            target = root / "external-output"
+            target.mkdir()
+            junction = root / "junction-output"
+            command = (
+                "$ErrorActionPreference = 'Stop'; "
+                + f"New-Item -ItemType Junction -Path '{junction}' "
+                + f"-Target '{target}' | Out-Null"
+            )
+            result = subprocess.run(
+                ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if result.returncode != 0 or not junction.exists():
+                self.skipTest(f"junction creation unavailable: {result.stderr or result.stdout}")
+
+            with self.assertRaisesRegex(
+                ValueError, "output_directory_path_link_rejected"
+            ):
+                clean_csv(source, junction)
+            self.assertEqual(list(target.iterdir()), [])
 
 
 if __name__ == "__main__":
