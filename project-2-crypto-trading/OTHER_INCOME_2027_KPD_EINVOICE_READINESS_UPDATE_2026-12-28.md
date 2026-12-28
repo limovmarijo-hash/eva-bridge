@@ -47,3 +47,14 @@ Službeni izvori:
 ## 4. Sljedeći korak
 
 Prije komercijalne odluke zatražiti službenu potvrdu za konkretan opis usluge i KPD stavku, a paralelno zadržati besplatni MIKROeRAČUN kao moguću opciju za eRačune ako se kasnije utvrdi da su ispunjeni uvjeti korištenja. Ne uvoditi plaćene alate ili pretplate.
+
+
+## 5. Neovisna provjera službenih izvora — 28.12.2026.
+
+Ponovno je otvorena izvorna Odluka DZS-a u NN 119/2026, objavljena 19.10.2026. (https://narodne-novine.nn.hr/clanci/sluzbeni/2026_10_119_1423.html). Članak 2. izričito određuje početak primjene 1.1.2027. U dijelu koji mijenja odjeljak 63 navedene su promjene 63.10.2, brisanje 63.10.20 i uvođenje 63.10.21/63.10.22 te brisanje 63.10.3/63.10.31/63.10.32; oznaka 63.10.11 nije navedena među promjenama.
+
+Izvorna Odluka KPD 2025 (NN 151/2024) izričito definira 63.10.11 kao „Usluge obrade podataka”: https://narodne-novine.nn.hr/clanci/sluzbeni/full/2024_12_151_2491.html. DZS-ov KLASUS sada prikazuje verziju „KPD 2025 novi” s datumom početka 01.01.2027. i navodi obje odluke kao pravni temelj: https://web.dzs.hr/app/klasus/ClassificationVersionFrm.aspx?id=19680808.
+
+**Zaključak ostaje ograničen:** tekstualno je potvrđeno da se 63.10.11 ne mijenja u navedenoj tablici izmjena. Time nije potvrđeno da je ta oznaka konačno odgovarajuća za konkretnu uslugu čišćenja/normalizacije tablica; za to je i dalje potrebna provjera opisa stvarne isporuke s DZS-om/Poreznom upravom.
+
+MIKROeRAČUN: Porezna uprava je 21.10.2026. potvrdila da je izdavanje i fiskalizacija eRačuna već puštena u produkciju za korisnike koji nisu u registru PDV-a i nisu javni naručitelji: https://porezna.gov.hr/fiskalizacija/bezgotovinski-racuni/bezgotovinski-racuni-novosti/o/korisinicma-aplikacije-mikroeracun. To potvrđuje raspoloživost objavljene funkcionalnosti, ali ne i podobnost bilo koje konkretne osobe ili poslovnog modela.
