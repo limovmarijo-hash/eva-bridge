@@ -457,6 +457,8 @@ using System.Runtime.InteropServices;
 public static class EvaForegroundWindowCheck {
     [DllImport("user32.dll")]
     public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder name, int maxCount);
 }
 '@
 $targetHwnd = [IntPtr]([long]__TARGET_HWND__)
@@ -466,6 +468,15 @@ if ([EvaForegroundWindowCheck]::GetForegroundWindow() -ne $targetHwnd) {
 $root = [System.Windows.Automation.AutomationElement]::FromHandle($targetHwnd)
 if ($null -eq $root) { throw 'ACTIVE_WINDOW_UIA_ROOT_NOT_FOUND' }
 $window = $root.Current
+if ($requireExistingThread) {
+    $chromeProcess = Get-Process -Id $window.ProcessId -ErrorAction Stop
+    $className = New-Object System.Text.StringBuilder 256
+    [void][EvaForegroundWindowCheck]::GetClassName($targetHwnd, $className, $className.Capacity)
+    if ($chromeProcess.ProcessName -ne 'chrome' -or
+        $className.ToString() -ne 'Chrome_WidgetWin_1') {
+        throw 'ACTIVE_CHATGPT_THREAD_WINDOW_IDENTITY_INVALID'
+    }
+}
 $editCondition = New-Object System.Windows.Automation.PropertyCondition(
     [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
     [System.Windows.Automation.ControlType]::Edit
@@ -585,6 +596,38 @@ if ($f.ProcessId -ne $window.ProcessId -or
 }
 if ([EvaForegroundWindowCheck]::GetForegroundWindow() -ne $targetHwnd) {
     throw 'ACTIVE_WINDOW_CHANGED_AFTER_UIA_FOCUS'
+}
+if ($requireExistingThread) {
+    # Revalidate the exact thread after focusing the composer and before returning.
+    $finalOmniboxes = $root.FindAll(
+        [System.Windows.Automation.TreeScope]::Descendants,
+        $omniboxCondition
+    )
+    if ($finalOmniboxes.Count -ne 1) {
+        throw 'ACTIVE_CHATGPT_THREAD_OMNIBOX_CHANGED_DURING_FOCUS'
+    }
+    try {
+        $finalValuePattern = $finalOmniboxes.Item(0).GetCurrentPattern(
+            [System.Windows.Automation.ValuePattern]::Pattern
+        )
+        $finalUrl = [string]$finalValuePattern.Current.Value
+        $finalUri = [Uri]$finalUrl
+        $finalMatch = [regex]::Match(
+            $finalUri.AbsolutePath,
+            '^/c/([A-Za-z0-9_-]{16,80})/?$'
+        )
+    } catch {
+        throw 'ACTIVE_CHATGPT_THREAD_URL_CHANGED_DURING_FOCUS'
+    }
+    if ($finalUri.Scheme -ne 'https' -or
+        $finalUri.Host -notin @('chatgpt.com', 'chat.openai.com') -or
+        -not $finalMatch.Success -or
+        $finalMatch.Groups[1].Value -ne $threadId) {
+        throw 'ACTIVE_CHATGPT_THREAD_CHANGED_DURING_FOCUS'
+    }
+    if ([EvaForegroundWindowCheck]::GetForegroundWindow() -ne $targetHwnd) {
+        throw 'ACTIVE_WINDOW_CHANGED_AFTER_THREAD_REVALIDATION'
+    }
 }
 [pscustomobject]@{
     window_title = [string]$window.Name
