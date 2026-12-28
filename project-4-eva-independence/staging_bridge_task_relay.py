@@ -110,7 +110,7 @@ class StagingBridgeTaskRelay:
                 object_pairs_hook=reject_duplicate_keys,
                 parse_constant=reject_nonstandard_constant,
             )
-        except (json.JSONDecodeError, TypeError, RecursionError):
+        except (json.JSONDecodeError, TypeError, RecursionError, ValueError):
             raise RelayProtocolError(error_code) from None
         if not isinstance(value, dict):
             raise RelayProtocolError(error_code)
