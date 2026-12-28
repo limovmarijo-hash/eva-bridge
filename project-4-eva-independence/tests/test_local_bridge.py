@@ -519,6 +519,29 @@ class LocalBridgeOperationTests(unittest.TestCase):
                 fake_git.assert_not_called()
             self.assertEqual(list(outside.iterdir()), [])
 
+    def test_publish_handoff_event_rejects_symlinked_target(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            events = root / "events"
+            events.mkdir()
+            event = self.make_handoff_event()
+            outside = root / "outside.json"
+            outside.write_text("unchanged", encoding="utf-8")
+            target = events / f"{event['event_id']}.json"
+            try:
+                target.symlink_to(outside)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"file symlinks are unavailable: {exc}")
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            completed = subprocess.CompletedProcess([], 1, "", "")
+            with patch("eva_local_bridge._run", return_value=completed), patch("eva_local_bridge.git") as fake_git:
+                with self.assertRaisesRegex(BridgeError, "unsafe_handoff_target"):
+                    relay.publish_handoff_event(event)
+                fake_git.assert_not_called()
+            self.assertTrue(target.is_symlink())
+            self.assertEqual(outside.read_text(encoding="utf-8"), "unchanged")
+
     def test_publish_handoff_event_does_not_follow_preplanted_temp_symlink(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
