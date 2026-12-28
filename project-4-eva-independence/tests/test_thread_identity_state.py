@@ -327,9 +327,13 @@ class ThreadIdentityStateTests(unittest.TestCase):
             real_parent.mkdir()
             linked_parent = root / "junction"
 
-            command = f'mklink /J "{linked_parent}" "{real_parent}"'
+            command = (
+                "$ErrorActionPreference = 'Stop'; "
+                + f"New-Item -ItemType Junction -Path '{linked_parent}' "
+                + f"-Target '{real_parent}' | Out-Null"
+            )
             result = subprocess.run(
-                ["cmd.exe", "/c", command],
+                ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command],
                 capture_output=True,
                 text=True,
                 check=False,
