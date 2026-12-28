@@ -6,9 +6,9 @@ Neovisna provjera najnovijeg draft PR-a #37 nakon osvježavanja testova za XLSX 
 ## Provjereno stanje
 - PR #37: `research/project2-xlsx-safety-refresh-2026-12-28`, draft, otvoren.
 - Bazna grana: `research/project2-data-ingest-2026-12-28`, commit `98c21d4b3de5dd356376cea09b14bfaf4d2fbb97`.
-- Head commit pregledan: `d59724d18f4e834f6c03171ef78e90b400b95ff9`.
+- Head commit pregledan: `ed3f6347d6966e8faa8b44399f419fdb4420f788` (završni evidencijski commit; testni sadržaj naslijeđen iz prethodnog testnog commita na istoj PR grani).
 - Izmjene PR-a ograničene su na testnu datoteku i GitHub Actions workflow; produkcijski kod nije promijenjen.
-- Workflow run `52200821819` završen je SUCCESS za Python 3.10, 3.11, 3.12, 3.13 i 3.14. Svaka matrica instalirala je openpyxl i izvršila sintetičke pilot testove.
+- Workflow run `52205403872` za završni head commit završen je SUCCESS za Python 3.10, 3.11, 3.12, 3.13 i 3.14. Svaka matrica instalirala je openpyxl i izvršila sintetičke pilot testove.
 - Testni slučajevi obuhvaćaju formula-prefikse ASCII i full-width znakova, tabulator/CR/LF/početne razmake, tekst u svim tekstualnim stupcima, odsutnost XLSX formula i očuvanje valjanog negativnog iznosa kao numeričke ćelije.
 
 ## Neovisna statička provjera
