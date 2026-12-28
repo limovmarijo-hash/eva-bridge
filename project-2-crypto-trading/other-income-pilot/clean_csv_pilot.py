@@ -63,7 +63,7 @@ def parse_amount(value: str) -> Decimal:
 def neutralize_for_spreadsheet(value: str) -> tuple[str, bool]:
     """Prefix risky untrusted text with an apostrophe for spreadsheet-facing CSV."""
     text = "" if value is None else str(value)
-    probe = text.lstrip(" \t\r\n")
+    probe = text.lstrip(" \t\r\n\u00a0\ufeff")
     if (probe and probe[0] in "=+-@") or (text and text[0] in "\t\r\n"):
         return "'" + text, True
     return text, False
