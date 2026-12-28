@@ -184,13 +184,19 @@ def build_report(availability_path: Path, bookings_path: Path, output_dir: Path,
                 current += timedelta(days=1)
 
     conflict_days: dict[str, set[date]] = defaultdict(set)
+    overlap_pairs: dict[str, set[tuple[int, int]]] = defaultdict(set)
     for vessel, days in occupied_days.items():
         for day, row_numbers in days.items():
             if len(row_numbers) > 1:
                 conflict_days[vessel].add(day)
-                for row_number in row_numbers:
-                    related = ",".join(str(n) for n in row_numbers if n != row_number)
-                    add_issue(row_number, "overlapping_confirmed_bookings", related)
+                ordered = sorted(set(row_numbers))
+                for index, row_number in enumerate(ordered):
+                    for related_row in ordered[index + 1:]:
+                        overlap_pairs[vessel].add((row_number, related_row))
+    for pairs in overlap_pairs.values():
+        for first_row, second_row in sorted(pairs):
+            add_issue(first_row, "overlapping_confirmed_bookings", str(second_row))
+            add_issue(second_row, "overlapping_confirmed_bookings", str(first_row))
 
     monthly_rows: list[dict[str, Any]] = []
     for vessel, (season_start, season_end) in sorted(availability.items()):
