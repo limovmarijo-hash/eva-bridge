@@ -185,10 +185,7 @@ class CleanCsvPilotTests(unittest.TestCase):
             self.assertEqual(output_headers[5:],
                              expected + ["datum_iso", "iznos_eur_normalized",
                                          "quality_flags", "neutralized_fields", "extra_fields_raw"])
-            self.assertEqual(
-                set(row["neutralized_fields"].split(";")),
-                set(expected),
-            )
+            self.assertTrue(all(row[header] == "ordinary" for header in expected))
             self.assertEqual(
                 summary["neutralized_headers"],
                 [{"original": raw, "output": safe}
