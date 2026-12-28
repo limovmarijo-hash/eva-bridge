@@ -30,6 +30,13 @@ To je protokolni rubni slučaj; nije dokaz da se dogodio u lokalnom radu.
 - Integracijski test koristi stvarni `LocalBridgeRelay.publish_result`, staging relay validator i privremeni filesystem.
 - Hosted CI ne dokazuje Lenovo round-trip ili stvarnu ChatGPT aktivaciju.
 
-## 5. Sljedeći korak
+
+## 5. CI nalaz i korekcija staging installera
+
+Prvi CI pokušaj na PR #115 izvršio je 319 testova na Pythonu 3.12: 318 su prošla, a jedini pad bio je očekivana provjera integriteta instalacijskog pina. Nova Bridge datoteka promijenila je Git blob SHA, ali staging installer još je pin-ao prethodni blob. Windows job prošao je sve provjere, uključujući Windows PowerShell 5.1.
+
+Korigiran je samo immutable installer pin: izvorni commit `a5b192f8c86d0c55bf7c5eba5f265275d8bf134f`, Bridge blob `f8149218b5df4d4622f40defcdfa8f4f2f921103`. Blob `bridge_capabilities.py` na tom istom commit-u nepromijenjen je i potvrđeno odgovara postojećem pinu. Potrebna je nova CI provjera na ažuriranom headu; raniji neuspjeh se ne prikazuje kao prolaz.
+
+## 6. Sljedeći korak
 
 Provjeriti točan CI head i, ako prođe, zadržati Draft. Daljnji ciklus pokrenuti samo na temelju nove konkretne protokolne razlike.
