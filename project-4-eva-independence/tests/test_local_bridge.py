@@ -1073,7 +1073,12 @@ class LocalBridgeOperationTests(unittest.TestCase):
                 "import unittest\nclass T(unittest.TestCase):\n def test_ok(self): self.assertTrue(True)\n",
                 encoding="utf-8",
             )
-            result = run_operation("run_project_tests", root)
+            completed = subprocess.CompletedProcess(
+                [], 0, "Ran 1 test in 0.001s\\n\\nOK\\n", ""
+            )
+            with patch("eva_local_bridge._run", return_value=completed) as fake_run:
+                result = run_operation("run_project_tests", root)
+                fake_run.assert_called_once()
             self.assertFalse((root / "tests" / "__pycache__").exists())
         self.assertTrue(result["passed"])
         self.assertEqual(result["tests_run"], 1)
