@@ -205,7 +205,7 @@ class RawTradesDailyKlineTests(unittest.TestCase):
             with self.assertRaisesRegex(
                 ArchiveValidationError, "RAW_ARCHIVE_MEMBER_IDENTITY_MISMATCH"
             ):
-                summarize_raw_trades(archive, sidecar, DAY)
+                summarize_raw_trades(archive, sidecar, DAY, expected_symbol="BTCUSDT")
 
     def test_exact_raw_trade_and_kline_reconciliation(self):
         with tempfile.TemporaryDirectory() as temp:
