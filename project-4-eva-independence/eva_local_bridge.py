@@ -617,7 +617,12 @@ class Relay:
                         handle.write("\n")
                         handle.flush()
                         os.fsync(handle.fileno())
+                    target_is_junction = getattr(target, "is_junction", None)
+                    if target.is_symlink() or (callable(target_is_junction) and target_is_junction()):
+                        raise BridgeError("unsafe_response_target")
                     if target.exists():
+                        if not target.is_file():
+                            raise BridgeError("unsafe_response_target")
                         existing = _strict_json_object(target.read_text(encoding="utf-8"), "gpt_response_inbox_conflict")
                         if existing != receipt:
                             raise BridgeError("gpt_response_inbox_conflict")
