@@ -108,3 +108,6 @@ U redu su čekanja ostali zadaci za preuzimanje/validaciju Projekta 2 i read-onl
 
 
 Dodatna provjera u 00:25 UTC: grana `results-v2` još uvijek pokazuje posljednju potvrdu u 00:22:38 UTC (preuzimanje 23.12.). Zahtjev za 22.12. i read-only audit `3b8f2e5837daa4f62d76fe82ad1e6de5` i dalje nemaju rezultat. Stanje je zato `PENDING / NOT VERIFIED`, a ne potvrđeni kvar. Nema intervencije na stabilnoj aktivaciji.
+
+
+U 00:26 UTC stanje se nije promijenilo: posljednja potvrda na `results-v2` ostaje 00:22:38 UTC, a zahtjev za 22.12. još nema rezultat iako je prošao njegov predviđeni rok od 180 sekundi. Read-only audit `3b8f2e5837daa4f62d76fe82ad1e6de5` također nema rezultat. To povećava sumnju na zastoj reda zadataka ili nedovršeni PowerShell proces, ali uzrok nije potvrđen. Nema ovlasti ni tehničkog dokaza za sigurno ponovno pokretanje; stabilna aktivacija ostaje netaknuta, a posljednja potvrđena aktivacija je peta.
