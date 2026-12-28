@@ -62,3 +62,18 @@ A useful demand signal is confirmation of a recurring task, current workaround, 
 
 ## Evidence statement
 Public pages demonstrate that these businesses operate booking, administrative and reporting workflows. They do not prove that any particular business needs this service, that its data is exported to spreadsheets, that it will share data, or that it would pay. No outreach, customer work, registration, purchase, or revenue occurred.
+
+
+## Revalidation of top three — 2026-12-28
+
+This is a desk-only refresh of the public pages; no company was contacted and no message was sent.
+
+1. **Heros Plus — strongest initial interview candidate.** Its current rental-management page explicitly lists an availability calendar, guest enquiries, deposit/payment processing, and reports to owners. It confirms the operational workflow, but also makes clear that guest and payment data are present. Any future pilot must remain limited to aggregate/anonymised availability or booking counts; never accept guest identifiers, payment records, deposit details, or account access. [Official rental-management page](https://herosplus.hr/rental-management/).
+   - Neutral question: “When preparing owner updates, do you ever export an anonymised booking/availability summary into Excel and manually tidy it, or is that step already fully automated?”
+2. **Dalmatian Property Management — relevant workflow, tighter exclusion.** Its current rental-services page confirms management of guest enquiries/bookings and preparation of income/expense accounts for VAT reporting/bookkeepers. The latter is explicitly outside this pilot. Only a separate, anonymised operational occupancy/booking export could be in scope; no VAT, income/expense, bill-payment, or bookkeeping records. Public rental-services page: [official source](https://dalmatianpropertymanagement.com/service/rental-services/); public contact page: [official contact](https://dalmatianpropertymanagement.com/contact/).
+   - Neutral question: “Separate from VAT and bookkeeping, is there a recurring need to combine anonymised occupancy or booking exports for operational planning?”
+3. **Horizon Holiday Residences — relevant workflow but higher saturation risk.** Its current site advertises booking/communication, owner reports, seasonal pricing, and performance monitoring, and describes its approach as using innovative technological solutions. This strengthens the workflow signal but also suggests existing systems may already cover the need. [Official site](https://www.hhr.hr/en/).
+   - Neutral question: “Do your existing systems already produce all owner and performance reports, or is there a separate recurring manual export/cleanup step outside those systems?”
+
+### Updated screening conclusion
+Heros Plus remains the clearest first interview hypothesis, but not a proven lead. Dalmatian Property Management should only be considered for a strictly non-financial, anonymised operations-only discussion. Horizon Holiday Residences should be deprioritised if its current systems already automate the reports. Do not send these questions, submit contact forms, call, or otherwise initiate outreach automatically. A public contact channel is not consent. The next action remains a no-send desk review until outreach is explicitly authorised.
