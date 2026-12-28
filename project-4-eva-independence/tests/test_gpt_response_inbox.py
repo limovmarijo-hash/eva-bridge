@@ -155,5 +155,44 @@ class GPTResponseInboxTests(unittest.TestCase):
             )
 
 
+    def test_batches_more_than_five_receipts_oldest_first_without_stranding_older_receipts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            inbox = root / "inbox"
+            inbox.mkdir()
+            state_path = root / "state" / "thread.json"
+
+            event_ids = [letter * 32 for letter in "abcdef"]
+            for minute, event_id in enumerate(event_ids):
+                receipt = self.make_receipt(event_id)
+                receipt["response_received_at"] = (
+                    dt.datetime(2026, 12, 28, 10, minute, tzinfo=dt.timezone.utc)
+                    .isoformat()
+                )
+                (inbox / f"{event_id}.json").write_text(
+                    json.dumps(receipt), encoding="utf-8"
+                )
+
+            first_batch = persist_confirmed_thread_identity(inbox, state_path)
+            self.assertEqual(first_batch, 5)
+            self.assertEqual(
+                load_confirmed_thread_state(state_path)["receipt_event_id"],
+                event_ids[4],
+            )
+            self.assertTrue((inbox / f"{event_ids[5]}.json").is_file())
+
+            second_batch = persist_confirmed_thread_identity(inbox, state_path)
+            self.assertEqual(second_batch, 1)
+            self.assertEqual(
+                load_confirmed_thread_state(state_path)["receipt_event_id"],
+                event_ids[5],
+            )
+            self.assertEqual(
+                len(list((inbox / "processed").glob("*.json"))),
+                6,
+            )
+            self.assertEqual(load_pending_responses(inbox), ([], []))
+
+
 if __name__ == "__main__":
     unittest.main()
