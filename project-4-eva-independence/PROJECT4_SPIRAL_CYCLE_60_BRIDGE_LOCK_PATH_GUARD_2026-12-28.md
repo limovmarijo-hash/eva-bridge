@@ -30,8 +30,8 @@ Pregled `acquire_lock` otkrio je da se roditeljski direktorij lock datoteke nije
 - Bridge source commit: `0dd2cb502fe8fd1dc56e5a1adfd7004e2351eaeb`.
 - Bridge blob: `1e3fe1ab747962459d5b325b9d7d9943a913bdb3`.
 - Installer je pin-an na taj immutable commit/blob.
-- Završni code/test head: `0dd2cb502fe8fd1dc56e5a1adfd7004e2351eaeb`.
+- Production Bridge code head: `0dd2cb502fe8fd1dc56e5a1adfd7004e2351eaeb`; final CI workflow head: `c81ea4cfbbfc1c5716f3f333cdae351aacb5567c`.
 - Testovi provjeravaju da se linked/non-regular lock putanje ne koriste, da se zamijenjeni lock ne briše i da se PID izvan OS raspona tretira kao stale. Health summary i test agregiranja child unittest izlaza izolirani su od sporih Windows WMI/subprocess poziva kako bi testovi ostali deterministički.
-- CI pokušaji otkrili su Windows WMI/subprocess latenciju u testovima sažetka, Windows PermissionError za direktorij na lock file putanji te PowerShell interpolacijsku sintaksnu grešku u novoj exit-code dijagnostici. Prva dva problema su izolirana/ispravljena; PowerShell zapis je korigiran uporabom `${pattern}`. Hosted CI ne dokazuje Lenovo runtime round-trip.
+- CI pokušaji otkrili su Windows WMI/subprocess latenciju u testovima sažetka, Windows PermissionError za direktorij na lock file putanji te PowerShell interpolacijsku sintaksnu grešku u novoj exit-code dijagnostici. Testni ulazi i produkcijski Windows error path su ispravljeni; PowerShell zapis je korigiran uporabom `${pattern}`. Dijagnostička Windows test petlja prenesena je i u baznu granu PR #123 (commit `dc0e0092477fc1b45fcfadbb4a39cbcbb3f3fab3`). Novi exact-head CI rezultat za PR #125 još nije potvrđen. Hosted CI ne dokazuje Lenovo runtime round-trip.
 
 **Status:** Draft; čeka exact-head CI.
