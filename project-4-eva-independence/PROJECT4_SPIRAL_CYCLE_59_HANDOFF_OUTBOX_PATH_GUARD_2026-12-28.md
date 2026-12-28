@@ -29,7 +29,11 @@ Pregled `Relay.flush_handoff_outbox` pokazao je da outbox direktorij i pojedina�
 - Bridge source commit: `ed58ca4a99199f31c10046be37a49e0e3d9a25b9`.
 - Bridge blob: `1ab880a1dbcab1f5d428a834665ee44e97f193ec`.
 - Installer je pin-an na taj immutable commit/blob.
-- Testovi provjeravaju da se linked outbox/file ne čita niti uklanja te da se izmijenjena stavka ne briše nakon publish pokušaja.
-- Exact-head CI rezultat upisati tek nakon GitHub Actions provjere. Hosted CI ne dokazuje Lenovo round-trip ili stvarnu ChatGPT aktivaciju.
+- Testovi provjeravaju valjan publish/remove, linked outbox/file odbijanje i očuvanje izmijenjene stavke nakon publish pokušaja.
+- Završni code/test head: `9e270f9aadd341fc29101e8c950f52f8fbe6e535`.
+- GitHub Actions run [52401451457](https://github.com/limovmarijo-hash/eva-bridge/actions/runs/52401451457): **SUCCESS, 6/6 jobs**.
+- Python 3.10–3.14: svih 341 Project 4 testova prošlo na svakoj verziji (7 postojećih platformski uvjetovanih preskakanja); CLI syntax checks prošli.
+- Windows: `test_local_bridge.py` prošao 62/62 testa; PowerShell 7 i Windows PowerShell 5.1 parsing prošli.
+- Hosted CI ne dokazuje Lenovo round-trip ili stvarnu ChatGPT aktivaciju.
 
-**Status:** Draft; čeka exact-head CI.
+**Status:** Draft; exact-head code/test CI uspješan; nema mergea.
