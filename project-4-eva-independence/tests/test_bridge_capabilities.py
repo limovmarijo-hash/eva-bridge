@@ -571,6 +571,18 @@ class NewChatGPTWindowActionTests(unittest.TestCase):
         self.assertIn("'omnibox'", script)
         self.assertIn("$omniboxes.Count -ne 1", script)
         self.assertIn("$omniboxProperties.ProcessId -ne $expectedPid", script)
+        # Re-read the exact old HWND's PID, class and visibility after UIA and
+        # before WM_CLOSE, so an HWND recycled during the UIA call is not closed.
+        final_pid_check = script.index("GetWindowThreadProcessId($oldHandle, [ref]$finalOldPid)")
+        final_class_check = script.index("GetClassName($oldHandle, $finalOldClass, $finalOldClass.Capacity)")
+        close_call = script.index("$sent = [EvaPreviousChatGPTWindowCleanup]::PostMessage")
+        self.assertLess(script.index("$candidateUrl = [string]$valuePattern.Current.Value"), final_pid_check)
+        self.assertLess(final_pid_check, final_class_check)
+        self.assertLess(final_class_check, close_call)
+        self.assertIn("$finalOldPid -ne $expectedPid", script)
+        self.assertIn("$finalOldClass.ToString() -ne 'Chrome_WidgetWin_1'", script)
+        self.assertIn("IsWindowVisible($oldHandle)", script[final_pid_check:close_call])
+        self.assertIn("$finalOldProcess.ProcessName -ne 'chrome'", script)
         self.assertIn("ControlType]::Edit", script)
         self.assertIn("ValuePattern", script)
         self.assertNotIn("$oldRoot.FindAll(\n    [System.Windows.Automation.TreeScope]::Descendants,\n    [System.Windows.Automation.Condition]::TrueCondition", script)
