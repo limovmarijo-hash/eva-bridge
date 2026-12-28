@@ -44,6 +44,14 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run Project 4 unit tests on Windows (junction coverage)
+        shell: pwsh
+        working-directory: project-4-eva-independence
+        run: |
+          python -m unittest discover -s tests -v
       - name: Parse handoff PowerShell scripts
         shell: pwsh
         run: |
