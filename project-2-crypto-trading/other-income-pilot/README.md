@@ -46,4 +46,4 @@ The output directory must be empty. Input headers and order are strict; extra co
 
 ## Pseudonymous vessel-code guard — 2026-12-28
 
-The isolated privacy-guard branch now accepts only operator-generated `V` + 3–5 digit vessel codes in both input files. Free-text vessel names, registration-like strings and formula-like codes are rejected as `invalid_vessel_code`. The local verification statement above applies to the earlier pinned commit only; the new privacy-guard branch still requires its own exact-head CI result before it can be called verified.
+The isolated privacy-guard branch now accepts only operator-generated `V` + 3–5 digit vessel codes in both input files. Free-text vessel names, registration-like strings and formula-like codes are rejected as `invalid_vessel_code`. The original local verification statement above applies to its earlier pinned commit. The privacy-guard code/test head `c7d6771531eaf29cb3790b307b950a507ca99dce` passed GitHub Actions run `52230746157`: compilation plus all 8 nautical regression tests on Python 3.10, 3.11, 3.12, 3.13 and 3.14 (5/5 jobs). This verifies synthetic tests only, not legal anonymisation or real-customer readiness.
