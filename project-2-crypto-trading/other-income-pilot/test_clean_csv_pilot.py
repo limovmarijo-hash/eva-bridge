@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from clean_csv_pilot import clean_csv, parse_amount, parse_date
+from clean_csv_pilot import clean_csv, neutralize_for_spreadsheet, parse_amount, parse_date
 
 
 SAMPLE = """datum;oznaka_naloga;kategorija;opis;iznos_eur
@@ -35,6 +35,16 @@ class CleanCsvPilotTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_amount("")
 
+    def test_formula_neutralization_prefixes(self):
+        cases = ("=HYPERLINK(1)", "+SUM(1,1)", "-cmd", "@SUM(A1:A2)", "  =1+1", "\t=1+1", "\r@cmd")
+        for value in cases:
+            safe, changed = neutralize_for_spreadsheet(value)
+            self.assertTrue(changed, value)
+            self.assertTrue(safe.startswith("'"), value)
+        safe, changed = neutralize_for_spreadsheet("ordinary text")
+        self.assertFalse(changed)
+        self.assertEqual(safe, "ordinary text")
+
     def test_sample_preserves_rows_and_flags_without_deleting(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -65,10 +75,39 @@ class CleanCsvPilotTests(unittest.TestCase):
             self.assertEqual(cleaned[3]["datum_iso"], "")
             self.assertEqual(cleaned[4]["iznos_eur"], "")
             self.assertEqual(cleaned[4]["iznos_eur_normalized"], "")
+            self.assertEqual(cleaned[8]["iznos_eur"], "-5,00")  # valid negative amount stays numeric
 
             with (output / "issues.csv").open(encoding="utf-8", newline="") as handle:
                 issues = list(csv.DictReader(handle, delimiter=";"))
             self.assertEqual(len(issues), 4)
+
+    def test_formula_payloads_are_neutralized_in_cleaned_and_issues_csv(self):
+        formula_sample = (
+            "datum;oznaka_naloga;kategorija;opis;iznos_eur\n"
+            "2026-12-01;@REF;=HYPERLINK(1);  =1+1;=HYPERLINK(1)\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "formula_input.csv"
+            source.write_text(formula_sample, encoding="utf-8")
+            output = root / "out"
+            summary = clean_csv(source, output)
+
+            with (output / "cleaned.csv").open(encoding="utf-8", newline="") as handle:
+                row = next(csv.DictReader(handle, delimiter=";"))
+            self.assertTrue(row["oznaka_naloga"].startswith("'@"))
+            self.assertTrue(row["kategorija"].startswith("'="))
+            self.assertTrue(row["opis"].startswith("'  ="))
+            self.assertTrue(row["iznos_eur"].startswith("'="))
+            self.assertIn("oznaka_naloga", row["neutralized_fields"])
+            self.assertEqual(summary["formula_neutralized_cells"], 4)
+
+            with (output / "issues.csv").open(encoding="utf-8", newline="") as handle:
+                issues = list(csv.DictReader(handle, delimiter=";"))
+            amount_issue = next(item for item in issues if item["field"] == "iznos_eur")
+            self.assertTrue(amount_issue["original_value"].startswith("'="))
+            self.assertEqual(amount_issue["neutralized_for_spreadsheet"], "true")
+            self.assertEqual(len(amount_issue["original_value_sha256"]), 64)
 
 
 if __name__ == "__main__":
