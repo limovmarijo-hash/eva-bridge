@@ -112,8 +112,8 @@ class CleanCsvPilotTests(unittest.TestCase):
 
     def test_unicode_formula_prefixes_are_neutralized_in_exported_csv_files(self):
         formula_sample = (
-            "datum;oznaka_naloga;kategorija;opis;iznos_eur\\n"
-            "\\u2003=2026-12-01;\\u202f=@REF;\\u3000=HYPERLINK(1);\\u205f=1+1;\\u2007=1+1\\n"
+            "datum;oznaka_naloga;kategorija;opis;iznos_eur\n"
+            "\u2003=2026-12-01;\u202f=@REF;\u3000=HYPERLINK(1);\u205f=1+1;\u2007=1+1\n"
         )
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
