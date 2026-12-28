@@ -50,8 +50,8 @@ class StagingBridgeTaskRelay:
             or ".." in request_branch
             or ".." in result_branch
             or request_branch == result_branch
-            or request_branch == "requests"
-            or result_branch == "results"
+            or request_branch in {"main", "master", "requests", "results"}
+            or result_branch in {"main", "master", "requests", "results"}
         ):
             raise RelayProtocolError("staging_branches_required")
         if not callable(read_file) or not callable(create_file):
