@@ -325,7 +325,7 @@ class RawTradesDailyKlineTests(unittest.TestCase):
             rows[1][6] = str(START_MS + 86_399_998)
             paths[2].unlink()
             paths[3].unlink()
-            paths[3] = write_zip(paths[2], "kline.csv", rows)
+            paths[3] = write_zip(paths[2], "BTCUSDT-1d-2026-12-22.csv", rows)
             with self.assertRaisesRegex(ArchiveValidationError, "KLINE_UTC_DAY_BOUNDS"):
                 reconcile(*paths, DAY)
 
@@ -336,7 +336,7 @@ class RawTradesDailyKlineTests(unittest.TestCase):
             rows[1][0] = str(START_MS + 86_400_000)
             paths[2].unlink()
             paths[3].unlink()
-            paths[3] = write_zip(paths[2], "kline.csv", rows)
+            paths[3] = write_zip(paths[2], "BTCUSDT-1d-2026-12-22.csv", rows)
             with self.assertRaisesRegex(ArchiveValidationError, "KLINE_UTC_DAY_BOUNDS"):
                 reconcile(*paths, DAY)
 
