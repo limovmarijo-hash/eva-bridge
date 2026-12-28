@@ -175,7 +175,7 @@
 - A two-day extension for 2026-12-24 and 2026-12-25 passed SHA-256, ZIP CRC, schema, aggTrade-ID continuity, timestamp monotonicity and row validation for both symbols (four archives total). One incomplete BTC 2026-12-25 download from the first timed-out attempt failed SHA/ZIP checks and was rejected; a clean separate retry passed. Do not use the rejected partial file.
 - Daily Kline archives for 2026-12-24/25 passed published SHA-256 checks; ZIP/CSV checks and exact volume/taker-buy reconciliation are queued as a separate validation gate.
 - Detailed records: BINANCE_BOOKDEPTH_AND_L2_AVAILABILITY_AUDIT_2026-12-28.md; BINANCE_UM_AGGTRADES_CHECKSUM_PROBE_2026-12-26.md; BINANCE_UM_AGGTRADES_EXTENDED_SAMPLE_2026-12-24_25.md; DATA_TRACK_SELECTION_2026-12-27.md (updated).
-- Next: finish 24/25 Kline reconciliation; if exact, extend to at least seven closed days of aggTrades plus 1m Klines, then run descriptive and causal PAPER-only flow tests. No profitability or edge claim. No true historical L2 source has been validated; do not claim OFI, microprice, queue position or maker fills from percentage bands.
+- Next: extend to at least seven closed days of aggTrades plus 1m Klines, then run descriptive and causal PAPER-only flow tests. No profitability or edge claim. No true historical L2 source has been validated; do not claim OFI, microprice, queue position or maker fills from percentage bands.
 
 ### Alternative-income pilot
 - Kept the earlier synthetic XLSX demonstration intact. Added a separate standard-library CSV CLI with conservative date/amount parsing, duplicate/invalid-value flags, source SHA-256 and spreadsheet-formula neutralization.
