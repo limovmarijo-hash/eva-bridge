@@ -68,6 +68,8 @@ def _thread_from_url(observed_url: Any) -> tuple[str, str]:
         or port not in {None, 443}
         or parsed.username is not None
         or parsed.password is not None
+        or "?" in observed_url
+        or "#" in observed_url
         or parsed.query
         or parsed.fragment
     ):
