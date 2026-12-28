@@ -47,7 +47,7 @@ Worksheet dimensions after round-trip:
 - No production code, live trading logic, customer data, or default branch was changed.
 
 ## Next verification gates
-1. <u>Completed:</u> synthetic pilot CI passed on current PR #37 head `0fe3b878feb19bb93a350a69634f858e9085e90a`, workflow run `52206525687`, across Python 3.10–3.14.
+1. **Completed:** synthetic pilot CI passed on current PR #37 head `0fe3b878feb19bb93a350a69634f858e9085e90a`, workflow run `52206525687`, across Python 3.10–3.14.
 2. Perform an equivalent open/save/reopen check in Microsoft Excel when that application is available.
 3. Keep CSV spreadsheet-safety status explicitly unresolved until a source-preserving neutralization policy and regression suite are verified.
 
