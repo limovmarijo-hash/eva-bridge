@@ -17,7 +17,7 @@ AVAILABILITY_FIELDS = ("vessel_code", "season_start", "season_end_exclusive")
 BOOKING_FIELDS = ("vessel_code", "start_date", "end_date_exclusive", "status")
 STATUSES = {"confirmed", "cancelled", "inquiry"}
 # Require an operator-generated pseudonymous code, never a vessel name or registration.
-VESSEL_CODE_PATTERN = re.compile(r"V[0-9]{3,5}\\Z")
+VESSEL_CODE_PATTERN = re.compile(r"V[0-9]{3,5}\Z")
 REPORT_FIELDS = (
     "vessel_code", "month", "available_days", "booked_days", "utilization_pct",
     "confirmed_booking_starts", "cancelled_booking_starts", "inquiry_starts",
