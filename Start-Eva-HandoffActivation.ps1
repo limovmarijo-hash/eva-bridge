@@ -147,6 +147,51 @@ function Get-ChatGPTDocumentText {
   return $Builder.ToString()
 }
 
+function Get-ConfirmedChatGPTThreadId {
+  param(
+    [System.Windows.Automation.AutomationElement]$Root,
+    [IntPtr]$WindowHandle,
+    [uint32]$ExpectedProcessId
+  )
+  if (-not [EvaHandoffWin32]::IsWindow($WindowHandle)) { throw 'CONFIRMED_THREAD_WINDOW_DISAPPEARED' }
+  [uint32]$ActualProcessId = 0
+  [void][EvaHandoffWin32]::GetWindowThreadProcessId($WindowHandle, [ref]$ActualProcessId)
+  $WindowClass = New-Object System.Text.StringBuilder 256
+  [void][EvaHandoffWin32]::GetClassName($WindowHandle, $WindowClass, $WindowClass.Capacity)
+  if ($ActualProcessId -ne $ExpectedProcessId -or $WindowClass.ToString() -ne 'Chrome_WidgetWin_1') {
+    throw 'CONFIRMED_THREAD_WINDOW_IDENTITY_CHANGED'
+  }
+  $ChromeProcess = Get-Process -Id $ActualProcessId -ErrorAction Stop
+  if ($ChromeProcess.ProcessName -ne 'chrome') { throw 'CONFIRMED_THREAD_PROCESS_INVALID' }
+  $OmniboxCondition = New-Object System.Windows.Automation.PropertyCondition(
+    [System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'omnibox'
+  )
+  $Omniboxes = $Root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $OmniboxCondition)
+  if ($Omniboxes.Count -ne 1) { throw 'CONFIRMED_THREAD_OMNIBOX_NOT_UNIQUE' }
+  $Omnibox = $Omniboxes.Item(0)
+  $Properties = $Omnibox.Current
+  if ($Properties.ProcessId -ne $ExpectedProcessId -or
+      $Properties.ControlType -ne [System.Windows.Automation.ControlType]::Edit) {
+    throw 'CONFIRMED_THREAD_OMNIBOX_INVALID'
+  }
+  $ValuePattern = $null
+  if (-not $Omnibox.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$ValuePattern)) {
+    throw 'CONFIRMED_THREAD_URL_UNAVAILABLE'
+  }
+  $Address = [string]$ValuePattern.Current.Value
+  $ParsedUri = $null
+  if (-not [Uri]::TryCreate($Address, [UriKind]::Absolute, [ref]$ParsedUri) -or
+      $ParsedUri.Scheme -ne 'https' -or
+      $ParsedUri.Host -notin @('chatgpt.com', 'chat.openai.com')) {
+    throw 'CONFIRMED_THREAD_URL_NOT_VERIFIED'
+  }
+  $RouteMatch = [regex]::Match($ParsedUri.AbsolutePath, '^/c/([A-Za-z0-9_-]{16,80})/?')
+  if (-not $RouteMatch.Success -or $RouteMatch.Length -ne $ParsedUri.AbsolutePath.Length) {
+    throw 'CONFIRMED_THREAD_ROUTE_NOT_VERIFIED'
+  }
+  return $RouteMatch.Groups[1].Value
+}
+
 while ([DateTime]::UtcNow -lt $Deadline) {
   Start-Sleep -Seconds 2
   $PageText = Get-ChatGPTDocumentText -Root $RootElement
@@ -166,6 +211,7 @@ if ([String]::IsNullOrWhiteSpace($CapturedResponse)) {
 }
 
 Start-Sleep -Seconds 2
+$ThreadIdBeforeCapture = Get-ConfirmedChatGPTThreadId -Root $RootElement -WindowHandle $Stable.Handle -ExpectedProcessId ([uint32]$Stable.ProcessId)
 $PageText = Get-ChatGPTDocumentText -Root $RootElement
 $BeginAt = $PageText.LastIndexOf($BeginMarker, [StringComparison]::Ordinal)
 $EndAt = if ($BeginAt -ge 0) { $PageText.IndexOf($EndMarker, $BeginAt + $BeginMarker.Length, [StringComparison]::Ordinal) } else { -1 }
@@ -178,9 +224,15 @@ if ([String]::IsNullOrWhiteSpace($CapturedResponse) -or $CapturedResponse.Length
   Write-Output 'EVA_GPT_HANDOFF_RESPONSE_PENDING'
   exit 0
 }
+$ThreadIdAfterCapture = Get-ConfirmedChatGPTThreadId -Root $RootElement -WindowHandle $Stable.Handle -ExpectedProcessId ([uint32]$Stable.ProcessId)
+if ($ThreadIdBeforeCapture -ne $ThreadIdAfterCapture) {
+  Write-Output 'EVA_GPT_HANDOFF_RESPONSE_PENDING'
+  exit 0
+}
 
 $ResponseEnvelope = [ordered]@{
   schema_version = 1
+  thread_id = $ThreadIdAfterCapture
   correlation_id = $CorrelationId
   submitted_at = $SubmittedAt
   captured_at = [DateTime]::UtcNow.ToString('o')

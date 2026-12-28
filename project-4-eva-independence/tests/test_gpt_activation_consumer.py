@@ -70,6 +70,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 response_path.write_text(json.dumps({
                     "schema_version": 1,
                     "correlation_id": correlation,
+                    "thread_id": "0123456789abcdef0123456789abcdef",
                     "captured_at": dt.datetime.now(dt.timezone.utc).isoformat(),
                     "response_text": "Verified test response",
                 }), encoding="utf-8")
@@ -81,6 +82,7 @@ class ActivationConsumerTests(unittest.TestCase):
             self.assertEqual(state["events"][event["event_id"]]["response_text"], "Verified test response")
             self.assertEqual(receipts[0]["status"], "response_received")
             self.assertEqual(receipts[0]["response_text"], "Verified test response")
+            self.assertEqual(receipts[0]["thread_id"], "0123456789abcdef0123456789abcdef")
             self.assertTrue((root / "prompt.txt").exists())
 
 
@@ -113,6 +115,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 response_path.write_text(json.dumps({
                     "schema_version": 1,
                     "correlation_id": correlation,
+                    "thread_id": "0123456789abcdef0123456789abcdef",
                     "submitted_at": now,
                     "captured_at": now,
                     "response_text": "Durably captured despite launcher exit",
@@ -127,6 +130,7 @@ class ActivationConsumerTests(unittest.TestCase):
             self.assertTrue(record["response_verified"])
             self.assertEqual(receipts[0]["status"], "response_received")
             self.assertEqual(receipts[0]["response_text"], "Durably captured despite launcher exit")
+            self.assertEqual(receipts[0]["thread_id"], "0123456789abcdef0123456789abcdef")
 
     def test_response_with_wrong_correlation_is_not_accepted(self):
         event = self.event()
@@ -351,6 +355,49 @@ class ActivationConsumerTests(unittest.TestCase):
             state = json.loads((root / "state.json").read_text(encoding="utf-8"))
             self.assertEqual(state["events"][event["event_id"]]["status"], "expired")
             self.assertEqual(run.call_count, 1)
+
+
+    def test_missing_or_malformed_thread_id_is_not_accepted(self):
+        for thread_id in (None, "bad thread id"):
+            event = self.event()
+            with self.subTest(thread_id=thread_id), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                relay = root / "relay"
+                relay.mkdir()
+                (relay / ".git").mkdir()
+                script = root / "activate.ps1"
+                script.write_text("# test double", encoding="utf-8")
+                consumer = ActivationConsumer(
+                    relay_repo=relay, state_file=root / "state.json",
+                    prompt_file=root / "prompt.txt", activation_script=script,
+                )
+                state = {"schema_version": 1, "events": {}}
+                consumer._state = lambda: state
+                consumer._refresh = lambda: None
+                consumer._receipt_exists = lambda event_id: False
+                consumer._event_paths = lambda: [f"events/{event['event_id']}.json"]
+                consumer._read_event = lambda path: event
+                receipts = []
+                consumer._publish_receipt = receipts.append
+
+                def fake_activation(args, timeout=60):
+                    response_path = Path(args[args.index("-ResponseFile") + 1])
+                    correlation = args[args.index("-CorrelationId") + 1]
+                    payload = {
+                        "schema_version": 1,
+                        "correlation_id": correlation,
+                        "captured_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+                        "response_text": "Must not be accepted without a valid thread ID",
+                    }
+                    if thread_id is not None:
+                        payload["thread_id"] = thread_id
+                    response_path.write_text(json.dumps(payload), encoding="utf-8")
+                    return "EVA_GPT_HANDOFF_SUBMITTED\\nEVA_GPT_HANDOFF_RESPONSE_RECEIVED"
+
+                with patch("gpt_activation_consumer._run", side_effect=fake_activation):
+                    self.assertEqual(consumer.process_one(), "submitted_attempted")
+                self.assertNotIn("response_text", state["events"][event["event_id"]])
+                self.assertEqual(receipts[0]["status"], "submitted_attempted")
 
 if __name__ == "__main__":
     unittest.main()
