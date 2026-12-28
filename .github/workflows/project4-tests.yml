@@ -51,11 +51,23 @@ jobs:
         shell: pwsh
         working-directory: project-4-eva-independence
         run: |
-          python -m unittest discover -s tests -p "test_thread_identity_state.py" -v
-          python -m unittest discover -s tests -p "test_gpt_response_inbox.py" -v
-          python -m unittest discover -s tests -p "test_strict_json_contract_parity.py" -v
-          python -m unittest discover -s tests -p "test_staging_bridge_task_relay.py" -v
-          python -m unittest discover -s tests -p "test_local_bridge.py" -v
+          $patterns = @(
+            "test_thread_identity_state.py",
+            "test_gpt_response_inbox.py",
+            "test_strict_json_contract_parity.py",
+            "test_staging_bridge_task_relay.py",
+            "test_local_bridge.py"
+          )
+          foreach ($pattern in $patterns) {
+            Write-Host "Running $pattern"
+            python -m unittest discover -s tests -p $pattern -v
+            $testExitCode = $LASTEXITCODE
+            Write-Host "Exit code for ${pattern}: $testExitCode"
+            if ($testExitCode -ne 0) {
+              exit $testExitCode
+            }
+          }
+          exit 0
       - name: Parse handoff PowerShell scripts
         shell: pwsh
         run: |

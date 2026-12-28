@@ -623,6 +623,93 @@ class LocalBridgeOperationTests(unittest.TestCase):
             "source": {"project": "Project 4", "component": "autonomous_loop"},
         }
 
+    def test_flush_handoff_outbox_publishes_and_removes_valid_event(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            outbox = root / "outbox"
+            outbox.mkdir()
+            event = self.make_handoff_event()
+            source = outbox / f"{event['event_id']}.json"
+            source.write_text(json.dumps(event), encoding="utf-8")
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            with patch.object(relay, "publish_handoff_event") as publish:
+                self.assertEqual(relay.flush_handoff_outbox(outbox), 1)
+                publish.assert_called_once_with(event)
+            self.assertFalse(source.exists())
+
+    def test_flush_handoff_outbox_rejects_symlinked_directory(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            outside = root / "outside"
+            outside.mkdir()
+            event = self.make_handoff_event()
+            source = outside / f"{event['event_id']}.json"
+            source.write_text(json.dumps(event), encoding="utf-8")
+            outbox = root / "outbox"
+            try:
+                outbox.symlink_to(outside, target_is_directory=True)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"directory symlinks are unavailable: {exc}")
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            with patch.object(relay, "publish_handoff_event") as publish:
+                with self.assertRaisesRegex(BridgeError, "unsafe_handoff_outbox"):
+                    relay.flush_handoff_outbox(outbox)
+                publish.assert_not_called()
+            self.assertTrue(source.is_file())
+
+    def test_flush_handoff_outbox_rejects_junctioned_directory(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            outbox = root / "outbox"
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            with patch.object(Path, "is_junction", create=True, return_value=True):
+                with patch.object(relay, "publish_handoff_event") as publish:
+                    with self.assertRaisesRegex(BridgeError, "unsafe_handoff_outbox"):
+                        relay.flush_handoff_outbox(outbox)
+                    publish.assert_not_called()
+            self.assertFalse(outbox.exists())
+
+    def test_flush_handoff_outbox_rejects_symlinked_event_file(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            outbox = root / "outbox"
+            outbox.mkdir()
+            event = self.make_handoff_event()
+            outside = root / "outside.json"
+            outside.write_text(json.dumps(event), encoding="utf-8")
+            source = outbox / f"{event['event_id']}.json"
+            try:
+                source.symlink_to(outside)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"file symlinks are unavailable: {exc}")
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            with patch.object(relay, "publish_handoff_event") as publish:
+                self.assertEqual(relay.flush_handoff_outbox(outbox), 0)
+                publish.assert_not_called()
+            self.assertTrue(source.is_symlink())
+            self.assertEqual(outside.read_text(encoding="utf-8"), json.dumps(event))
+
+    def test_flush_handoff_outbox_keeps_file_changed_during_publish(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            outbox = root / "outbox"
+            outbox.mkdir()
+            event = self.make_handoff_event()
+            source = outbox / f"{event['event_id']}.json"
+            source.write_text(json.dumps(event), encoding="utf-8")
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            def mutate_source(_event):
+                source.write_text('{"changed":true}', encoding="utf-8")
+            with patch.object(relay, "publish_handoff_event", side_effect=mutate_source):
+                self.assertEqual(relay.flush_handoff_outbox(outbox), 0)
+            self.assertTrue(source.is_file())
+            self.assertEqual(source.read_text(encoding="utf-8"), '{"changed":true}')
+
     def test_publish_handoff_event_rejects_invalid_event_before_git_or_filesystem(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

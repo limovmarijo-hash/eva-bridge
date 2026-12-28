@@ -480,16 +480,46 @@ class Relay:
             git(self.path, "push", self.remote, self.result_branch)
 
     def flush_handoff_outbox(self, outbox: Path) -> int:
-        if not outbox.is_dir():
+        outbox_is_junction = getattr(outbox, "is_junction", None)
+        if outbox.is_symlink() or (callable(outbox_is_junction) and outbox_is_junction()):
+            raise BridgeError("unsafe_handoff_outbox")
+        if not outbox.exists():
             return 0
+        if not outbox.is_dir() or outbox.resolve().parent != outbox.parent.resolve():
+            raise BridgeError("unsafe_handoff_outbox")
+
         published = 0
         for path in sorted(outbox.glob("*.json"))[:100]:
             try:
+                path_is_junction = getattr(path, "is_junction", None)
+                if (
+                    path.is_symlink()
+                    or (callable(path_is_junction) and path_is_junction())
+                    or not path.is_file()
+                    or path.resolve().parent != outbox.resolve()
+                ):
+                    raise BridgeError("unsafe_handoff_outbox_file")
+                before = path.lstat()
                 raw = path.read_text(encoding="utf-8")
                 event = validate_handoff_event(raw)
                 if path.stem != event["event_id"]:
                     raise BridgeError("handoff_filename_mismatch")
                 self.publish_handoff_event(event)
+                path_is_junction = getattr(path, "is_junction", None)
+                if (
+                    path.is_symlink()
+                    or (callable(path_is_junction) and path_is_junction())
+                    or not path.is_file()
+                    or path.resolve().parent != outbox.resolve()
+                ):
+                    raise BridgeError("unsafe_handoff_outbox_file")
+                after = path.lstat()
+                if (
+                    before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns
+                ) != (
+                    after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns
+                ):
+                    raise BridgeError("handoff_outbox_file_changed")
                 path.unlink()
                 published += 1
             except Exception as exc:
