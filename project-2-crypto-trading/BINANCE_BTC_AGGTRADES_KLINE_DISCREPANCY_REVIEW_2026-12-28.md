@@ -75,7 +75,7 @@ The complete non-zero net ranges are only at UTC day edges:
 | 22 Dec 23:59 | −3.295 BTC | −158,226.55900 USDT | −3.295 BTC | −158,226.55900 USDT | buyer |
 | 23 Dec 00:00 | +3.295 BTC | +158,226.55900 USDT | +3.295 BTC | +158,226.55900 USDT | buyer |
 
-Every other contiguous BTC mismatch range has a net sum of zero across its minutes. The largest individual-minute differences often appear as equal-and-opposite adjacent-minute pairs (for example BTC 21 Dec 16:49/16:50 and BTC 22 Dec 03:59/04:00). This is consistent with minute-bucket reassignment; it is not evidence of missing total volume.
+Across BTC 20–23, 380 of 386 contiguous mismatch ranges (98.45%) have zero net difference across all four measures; only six ranges carry residuals, all at the UTC day edges listed above. For SOL, all 106 of 106 contiguous mismatch ranges across 20–23 have zero net difference. Every other contiguous BTC mismatch range has a net sum of zero across its minutes. The largest individual-minute differences often appear as equal-and-opposite adjacent-minute pairs (for example BTC 21 Dec 16:49/16:50 and BTC 22 Dec 03:59/04:00). This is consistent with minute-bucket reassignment; it is not evidence of missing total volume.
 
 A SOLUSDT control run, task `20261228040401000000000000000000`, also returned `DAILY_DELTA_LOCALIZED` despite exact daily reconciliation. It found 44, 55, 65 and 63 mismatched minutes on 20–23 Dec, respectively, but **zero non-zero contiguous-range sums on every date**. Its largest minute differences also form equal-and-opposite adjacent-minute pairs (e.g. SOL 20 Dec 14:01/14:02: −377.12/+377.12 SOL). This shows that minute-level allocation differences are not unique to BTC and can cancel fully within each day.
 
