@@ -34,6 +34,10 @@ class CleanCsvPilotTests(unittest.TestCase):
             parse_amount("1,234.56")
         with self.assertRaises(ValueError):
             parse_amount("")
+        with self.assertRaisesRegex(ValueError, "amount_out_of_range"):
+            parse_amount("1000000000000000000")
+        with self.assertRaisesRegex(ValueError, "amount_out_of_range"):
+            parse_amount("-999999999999999999999")
 
     def test_formula_neutralization_prefixes(self):
         cases = ("=HYPERLINK(1)", "+SUM(1,1)", "-cmd", "@SUM(A1:A2)", "  =1+1", "\t=1+1", "\r@cmd", "\u00a0=1+1", "\ufeff=1+1")
