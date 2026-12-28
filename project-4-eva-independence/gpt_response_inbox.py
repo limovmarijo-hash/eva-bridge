@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from thread_identity_state import save_confirmed_thread_state
+from thread_identity_state import ThreadIdentityStateError, save_confirmed_thread_state
 
 
 def load_pending_responses(inbox: Path) -> tuple[list[dict[str, str]], list[Path]]:
@@ -63,10 +63,17 @@ def load_pending_responses(inbox: Path) -> tuple[list[dict[str, str]], list[Path
     # by filename can persist a newer thread-state receipt while leaving an
     # older pending receipt behind; the monotonic state store would then reject
     # that older receipt forever on the next poll.
-    ordered = sorted(
-        zip(responses, paths),
-        key=lambda item: item[0]["response_received_at"],
-    )[:5]
+    def receipt_time(item: tuple[dict[str, str], Path]) -> dt.datetime:
+        raw = item[0]["response_received_at"]
+        try:
+            parsed = dt.datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ThreadIdentityStateError("invalid_confirmation_timestamp") from exc
+        if parsed.tzinfo is None or parsed.utcoffset() != dt.timedelta(0):
+            raise ThreadIdentityStateError("timestamp_must_be_utc")
+        return parsed.astimezone(dt.timezone.utc)
+
+    ordered = sorted(zip(responses, paths), key=receipt_time)[:5]
     return [item[0] for item in ordered], [item[1] for item in ordered]
 
 
