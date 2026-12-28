@@ -19,12 +19,12 @@ Pregled javno pozivljive metode `Relay.publish_result` pokazao je da je task ID 
 ## 3. Granice
 
 - Naslagano na PR #117; nema promjena na `main` i nema mergea.
-- Promjena je ograničena na validaciju ulaza metode, dva regresijska testa i ovu evidenciju.
+- Promjena obuhvaća validaciju ulaza metode, dva regresijska testa, immutable staging installer source-commit/blob pin i ovu evidenciju.
 - Nema lokalne instalacije, ActivationConsumera, stabilnog Bridgea ili desetominutne aktivacije.
 - Bez tajni, plaćenih servisa ili financijskih aktivnosti.
 
 ## 4. Verifikacija
 
-CI mora proći na točnom završnom headu. Testovi trebaju dokazati odbijanje prije bilo kakve filesystem ili Git operacije. Hosted CI ne dokazuje Lenovo round-trip ili stvarnu ChatGPT aktivaciju.
+Prvi CI pokušaj na headu `ab34e9a4bc499049082b46172ae306ccfc9864b8` otkrio je zastarjeli installer blob pin (`f8149218...`) nakon izmjene Bridgea. Pin je ažuriran na immutable source commit `3d3eb4bd20c33f8b41d4fafa3ea2e213fbdb5bf9` i novi blob `8c8e80f9f7a5bf3fcc9ddb474a0a5a2af39fb65a`. Potreban je novi exact-head CI. Testovi trebaju dokazati odbijanje prije filesystem/Git operacije i da installer pin odgovara stvarnom Bridge blobu. Hosted CI ne dokazuje Lenovo round-trip ili stvarnu ChatGPT aktivaciju.
 
-**Status:** Draft; čeka exact-head CI.
+**Status:** Draft; installer pin je ispravljen, čeka ponovljeni exact-head CI.
