@@ -1,4 +1,5 @@
 import csv
+from decimal import Decimal
 import os
 import subprocess
 import tempfile
