@@ -748,22 +748,79 @@ class Relay:
 
 
 def acquire_lock(path: Path):
-    path.parent.mkdir(parents=True, exist_ok=True)
+    parent = path.parent
+    parent_is_junction = getattr(parent, "is_junction", None)
+    if parent.is_symlink() or (callable(parent_is_junction) and parent_is_junction()):
+        raise BridgeError("unsafe_lock_directory")
+    try:
+        parent.mkdir(parents=True, exist_ok=True)
+        if (
+            parent.is_symlink()
+            or (callable(parent_is_junction) and parent_is_junction())
+            or not parent.is_dir()
+            or parent.resolve().parent != parent.parent.resolve()
+        ):
+            raise BridgeError("unsafe_lock_directory")
+    except BridgeError:
+        raise
+    except OSError:
+        raise BridgeError("unsafe_lock_directory") from None
+
+    path_is_junction = getattr(path, "is_junction", None)
+    if path.is_symlink() or (callable(path_is_junction) and path_is_junction()):
+        raise BridgeError("unsafe_lock_file")
     try:
         fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
         os.write(fd, str(os.getpid()).encode("ascii"))
         return fd
+    except PermissionError:
+        if path.is_symlink() or (callable(path_is_junction) and path_is_junction()):
+            raise BridgeError("unsafe_lock_file") from None
+        if path.exists() and not path.is_file():
+            raise BridgeError("lock_path_not_regular_file") from None
+        raise BridgeError("lock_file_unavailable") from None
     except FileExistsError:
+        if path.is_symlink() or (callable(path_is_junction) and path_is_junction()):
+            raise BridgeError("unsafe_lock_file")
+        if not path.is_file():
+            raise BridgeError("lock_path_not_regular_file")
         try:
-            pid = int(path.read_text(encoding="ascii").strip())
-            os.kill(pid, 0)
-        except (ValueError, OSError, ProcessLookupError):
+            before = path.lstat()
+            raw_pid = path.read_text(encoding="ascii").strip()
+            after = path.lstat()
+        except (OSError, UnicodeDecodeError):
+            raise BridgeError("bridge_already_running") from None
+        identity_before = (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns)
+        identity_after = (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns)
+        if identity_before != identity_after:
+            raise BridgeError("lock_file_changed")
+        try:
+            pid = int(raw_pid)
+        except ValueError:
+            pid = 0
+        if pid > 0:
             try:
-                path.unlink()
-            except OSError:
+                os.kill(pid, 0)
+            except ProcessLookupError:
                 pass
+            except OverflowError:
+                pass
+            except (PermissionError, OSError):
+                raise BridgeError("bridge_already_running") from None
+            else:
+                raise BridgeError("bridge_already_running")
+        try:
+            current = path.lstat()
+        except OSError:
             return acquire_lock(path)
-        raise BridgeError("bridge_already_running")
+        identity_current = (current.st_dev, current.st_ino, current.st_size, current.st_mtime_ns)
+        if identity_current != identity_after:
+            raise BridgeError("lock_file_changed")
+        try:
+            path.unlink()
+        except OSError:
+            raise BridgeError("bridge_already_running") from None
+        return acquire_lock(path)
 
 
 def main(argv: list[str] | None = None) -> int:

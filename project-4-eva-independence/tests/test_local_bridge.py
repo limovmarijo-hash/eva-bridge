@@ -1,4 +1,5 @@
 import datetime as dt
+import os
 import hashlib
 import json
 import subprocess
@@ -14,6 +15,7 @@ from eva_local_bridge import (
     validate_task,
     validate_handoff_event,
     Relay,
+    acquire_lock,
 )
 
 
@@ -463,6 +465,102 @@ class LocalBridgeResponseImportTests(unittest.TestCase):
 
 
 class LocalBridgeOperationTests(unittest.TestCase):
+    def test_acquire_lock_rejects_symlinked_parent(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            outside = root / "outside"
+            outside.mkdir()
+            parent = root / "locks"
+            try:
+                parent.symlink_to(outside, target_is_directory=True)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"directory symlinks are unavailable: {exc}")
+            with self.assertRaisesRegex(BridgeError, "unsafe_lock_directory"):
+                acquire_lock(parent / "bridge.lock")
+            self.assertEqual(list(outside.iterdir()), [])
+
+    def test_acquire_lock_rejects_junctioned_parent(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            parent = root / "locks"
+            with patch.object(Path, "is_junction", create=True, return_value=True):
+                with self.assertRaisesRegex(BridgeError, "unsafe_lock_directory"):
+                    acquire_lock(parent / "bridge.lock")
+            self.assertFalse(parent.exists())
+
+    def test_acquire_lock_rejects_symlinked_lock_file(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            parent = root / "locks"
+            parent.mkdir()
+            outside = root / "outside.txt"
+            outside.write_text("not a pid", encoding="ascii")
+            lock = parent / "bridge.lock"
+            try:
+                lock.symlink_to(outside)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"file symlinks are unavailable: {exc}")
+            with self.assertRaisesRegex(BridgeError, "unsafe_lock_file"):
+                acquire_lock(lock)
+            self.assertEqual(outside.read_text(encoding="ascii"), "not a pid")
+
+    def test_acquire_lock_rejects_directory_at_lock_file_path(self):
+        with tempfile.TemporaryDirectory() as temp:
+            lock = Path(temp) / "bridge.lock"
+            lock.mkdir()
+            with self.assertRaisesRegex(BridgeError, "lock_path_not_regular_file"):
+                acquire_lock(lock)
+
+    def test_acquire_lock_replaces_stale_invalid_lock(self):
+        with tempfile.TemporaryDirectory() as temp:
+            lock = Path(temp) / "bridge.lock"
+            lock.parent.mkdir(parents=True, exist_ok=True)
+            lock.write_text("not-a-pid", encoding="ascii")
+            fd = acquire_lock(lock)
+            try:
+                self.assertEqual(lock.read_text(encoding="ascii"), str(os.getpid()))
+            finally:
+                os.close(fd)
+                lock.unlink(missing_ok=True)
+
+    def test_acquire_lock_replaces_out_of_range_stale_pid(self):
+        with tempfile.TemporaryDirectory() as temp:
+            lock = Path(temp) / "bridge.lock"
+            lock.write_text("999999999999999999999999999999999999", encoding="ascii")
+            with patch("eva_local_bridge.os.kill", side_effect=OverflowError):
+                fd = acquire_lock(lock)
+            try:
+                self.assertEqual(lock.read_text(encoding="ascii"), str(os.getpid()))
+            finally:
+                os.close(fd)
+                lock.unlink(missing_ok=True)
+
+    def test_acquire_lock_preserves_active_lock(self):
+        with tempfile.TemporaryDirectory() as temp:
+            lock = Path(temp) / "bridge.lock"
+            lock.parent.mkdir(parents=True, exist_ok=True)
+            lock.write_text(str(os.getpid()), encoding="ascii")
+            with self.assertRaisesRegex(BridgeError, "bridge_already_running"):
+                acquire_lock(lock)
+            self.assertEqual(lock.read_text(encoding="ascii"), str(os.getpid()))
+
+    def test_acquire_lock_does_not_remove_lock_changed_during_stale_check(self):
+        with tempfile.TemporaryDirectory() as temp:
+            lock = Path(temp) / "bridge.lock"
+            lock.parent.mkdir(parents=True, exist_ok=True)
+            lock.write_text("99999999", encoding="ascii")
+            original_read_text = Path.read_text
+            def mutate_after_read(path_obj, *args, **kwargs):
+                value = original_read_text(path_obj, *args, **kwargs)
+                if path_obj == lock:
+                    path_obj.write_text(str(os.getpid()), encoding="ascii")
+                return value
+            with patch.object(Path, "read_text", new=mutate_after_read):
+                with patch("eva_local_bridge.os.kill", side_effect=ProcessLookupError):
+                    with self.assertRaisesRegex(BridgeError, "lock_file_changed"):
+                        acquire_lock(lock)
+            self.assertEqual(lock.read_text(encoding="ascii"), str(os.getpid()))
+
     def make_response_receipt(self, event_id="d" * 32):
         response_text = "Verified synthetic GPT response."
         now = dt.datetime.now(dt.timezone.utc).isoformat()
@@ -948,7 +1046,8 @@ class LocalBridgeOperationTests(unittest.TestCase):
 
     def test_health_check_returns_only_non_sensitive_summary(self):
         with tempfile.TemporaryDirectory() as temp:
-            result = run_operation("health_check", Path(temp))
+            with patch("eva_local_bridge.platform.system", return_value="Windows"):
+                result = run_operation("health_check", Path(temp))
         self.assertIn("python_version", result)
         self.assertIn("platform", result)
         self.assertNotIn("username", result)
@@ -974,7 +1073,12 @@ class LocalBridgeOperationTests(unittest.TestCase):
                 "import unittest\nclass T(unittest.TestCase):\n def test_ok(self): self.assertTrue(True)\n",
                 encoding="utf-8",
             )
-            result = run_operation("run_project_tests", root)
+            completed = subprocess.CompletedProcess(
+                [], 0, "Ran 1 test in 0.001s\n\nOK\n", ""
+            )
+            with patch("eva_local_bridge._run", return_value=completed) as fake_run:
+                result = run_operation("run_project_tests", root)
+                fake_run.assert_called_once()
             self.assertFalse((root / "tests" / "__pycache__").exists())
         self.assertTrue(result["passed"])
         self.assertEqual(result["tests_run"], 1)
