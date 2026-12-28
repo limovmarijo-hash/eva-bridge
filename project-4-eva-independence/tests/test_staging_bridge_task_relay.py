@@ -216,18 +216,28 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
                 with self.assertRaisesRegex(RelayProtocolError, "invalid_result_json"):
                     self.relay.get_status(self.task_id)
 
-    def test_rejects_excessively_nested_json_without_leaking_recursion_error(self):
+    def test_rejects_json_nesting_over_portable_limit(self):
         self.relay.submit(self.task())
         path = ("results-v2", f"results/{self.task_id}.json")
         completed = (self.now + dt.timedelta(seconds=1)).isoformat()
         raw = (
             '{"schema_version":1,"task_id":"' + self.task_id
             + '","operation":"health_check","status":"success","completed_at":"'
-            + completed + '","result":{"nested":' + '[' * 10000 + '0' + ']' * 10000 + '}}'
+            + completed + '","result":{"nested":' + '[' * 257 + '0' + ']' * 257 + '}}'
         )
         self.git.files[path] = raw
         with self.assertRaisesRegex(RelayProtocolError, "invalid_result_json"):
             self.relay.get_status(self.task_id)
+
+    def test_brackets_inside_json_strings_do_not_count_as_nesting(self):
+        self.relay.submit(self.task())
+        path = ("results-v2", f"results/{self.task_id}.json")
+        raw = self.result().replace(
+            '"passed": true',
+            '"passed": true, "text": "' + '[' * 300 + ']"',
+        )
+        self.git.files[path] = raw
+        self.assertEqual(self.relay.get_status(self.task_id)["status"], "success")
 
     def test_wait_returns_timeout_without_fabricating_completion(self):
         self.relay.submit(self.task())
