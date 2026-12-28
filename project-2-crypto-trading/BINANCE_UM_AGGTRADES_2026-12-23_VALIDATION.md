@@ -10,8 +10,8 @@ Both official daily aggTrades archives passed published SHA-256, ZIP CRC, seven-
 
 | Symbol | ZIP bytes | SHA-256 | CSV rows | aggTrade-ID gaps/regressions | Timestamp regressions | Underlying ID gaps | Underlying overlaps |
 |---|---:|---|---:|---:|---:|---:|---:|
-| BTCUSDT | 25,762,063 | 4c23856c2fd43a6d932a01f2e891b819fb1551d9e8d1d6b7ef31a1cb4a7c7c24 | 2,125,824 | 0 / 0 | 0 | 355 | 0 |
-| SOLUSDT | 3,160,165 | 780c4857e390b2a1c17d79b5a97b0ed7c5c6e7c2dfe8bbcb1d5e0c58d3f3c9c0 | 214,360 | 0 / 0 | 0 | 98 | 0 |
+| BTCUSDT | 25,762,063 | 4c23856c2cd73c5caeb3f2d51f1ab3a075bba678a4bbf8803faa41641c96abe6 | 2,125,824 | 0 / 0 | 0 | 355 | 0 |
+| SOLUSDT | 3,160,165 | 780c4857e63fe3ce23cd72447a4e47409fbe785c33e4fb0177a02aff936811d6 | 214,360 | 0 / 0 | 0 | 98 | 0 |
 
 ## Descriptive flow totals
 
