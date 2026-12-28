@@ -26,6 +26,7 @@ The standalone raw-trades and Kline parser functions accepted an `expected_symbo
 - Code commit: `f346082e587c56b2ea9d1465483ad7da195c5ba2`.
 - Regression test commit: `a814fa6940772b07fab5bdb2be758e7f8cf4b2b5`.
 - Workflow trigger commit: `6da494a06be0ddeb001228c8f02d4814cd1a884a`.
-- Exact-head hosted CI is pending; do not treat the change as verified until the PR-head workflow passes.
+- Exact-head GitHub Actions run `52412064012`: **SUCCESS, 6/6 jobs** — Python 3.10–3.14 and Windows report-path regression job.
+- The new raw/Kline expected-symbol regressions passed on all five Python versions; Windows regression job passed.
 
 **Status:** Draft development work; no merge to `main`.
