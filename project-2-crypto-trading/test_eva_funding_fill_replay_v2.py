@@ -20,7 +20,7 @@ class DecimalReplayTests(unittest.TestCase):
             context.prec = 7
             r = self.run_replay(fills, self.settle(), ini)
             self.assertEqual(str(r[0]['signed_quantity_base']), expected)
-            self.assertEqual(str(r[0]['cashflow_usd']), '199999999999999999999999999999998.00000')
+            self.assertEqual(str(r[0]['cashflow_usd']), '-199999999999999999999999999999998.00000')
             self.assertEqual(context.prec, 7)
 
     def test_large_lot_divisibility_does_not_depend_on_decimal_context(self):
