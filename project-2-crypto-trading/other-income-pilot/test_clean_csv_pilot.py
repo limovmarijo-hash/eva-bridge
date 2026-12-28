@@ -215,5 +215,21 @@ class CleanCsvPilotTests(unittest.TestCase):
             self.assertTrue(row["neutralized_fields"].startswith("'"))
 
 
+    def test_rejects_output_path_collision_without_overwriting_source(self):
+        for output_name in ("cleaned.csv", "issues.csv", "summary.json"):
+            with self.subTest(output_name=output_name), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                source = root / output_name
+                source.write_text(SAMPLE, encoding="utf-8")
+                original_bytes = source.read_bytes()
+
+                with self.assertRaisesRegex(
+                    ValueError, "input_output_path_collision"
+                ):
+                    clean_csv(source, root)
+
+                self.assertEqual(source.read_bytes(), original_bytes)
+
+
 if __name__ == "__main__":
     unittest.main()
