@@ -42,7 +42,7 @@ Worksheet dimensions after round-trip:
 ## Interpretation and limits
 - This is a verified LibreOffice XLSX open/save/reopen result for this specific synthetic workbook.
 - It does not prove compatibility with Microsoft Excel, other LibreOffice versions, macros, external links, or customer workbooks.
-- It does not replace the separate formula-injection regression suite in PR #37. In particular, the later test-only commit `b38ad44e428ebb2b05e51c2da062b97e88c48c10` has no associated GitHub Actions run visible at this checkpoint; that commit's new embedded-newline regression still needs CI execution.
+- It does not replace the separate formula-injection regression suite in PR #37. The current PR head `0fe3b878feb19bb93a350a69634f858e9085e90a` has successful workflow run `52206525687` across Python 3.10, 3.11, 3.12, 3.13 and 3.14. The latest test file SHA is `d7f8cfec25cd78d7d9d626a45de549d6bb6dfec6`; it includes formula-like payloads (`=HYPERLINK(...)`, `=1+1`) and an embedded-newline payload (`safe prefix\n=1+1`) across every text column. The earlier test-only commit `b38ad44e428ebb2b05e51c2da062b97e88c48c10` is not in the current PR commit list; later commits superseded it.
 - The canonical CSV remains machine-readable output only and is not declared safe for direct spreadsheet opening.
 - No production code, live trading logic, customer data, or default branch was changed.
 
