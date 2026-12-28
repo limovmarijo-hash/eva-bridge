@@ -453,12 +453,15 @@ class Relay:
                     raise BridgeError("invalid_gpt_receipt_status")
 
                 required = common | {
-                    "response_received_at", "response_sha256", "response_text",
+                    "response_received_at", "response_sha256", "response_text", "thread_id",
                 }
                 if set(receipt) != required:
                     raise BridgeError("invalid_gpt_response_receipt")
                 if type(receipt["schema_version"]) is not int or receipt["schema_version"] != 1:
                     raise BridgeError("invalid_gpt_response_schema")
+                thread_id = receipt["thread_id"]
+                if not isinstance(thread_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{16,80}", thread_id):
+                    raise BridgeError("invalid_gpt_response_thread_id")
                 if receipt["event_id"] != event_id:
                     raise BridgeError("gpt_response_event_mismatch")
                 correlation_id = receipt["correlation_id"]
