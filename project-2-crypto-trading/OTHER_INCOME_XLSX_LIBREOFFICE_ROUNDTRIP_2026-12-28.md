@@ -45,3 +45,13 @@ The test is accepted only if the real LibreOffice conversion process exits succe
 - The additional assertions verified exactly one summary row, month `2026-11`, 14 included rows, and EUR total 17.50.
 - Evidence is limited to the tested LibreOffice build in the hosted Ubuntu runner. Microsoft Excel behavior and direct CSV spreadsheet safety remain UNVERIFIED.
 - No production code, client data, invoicing, or commercial activity was involved. Project 2 crypto research remains PAPER-only.
+
+## Expanded all-column verification — 2026-12-28 11:53 Europe/Zagreb
+
+- Project 2 PR #64 extended the synthetic acceptance test from the description field to every untrusted text column: `datum`, `oznaka_naloga`, `kategorija`, and `opis`, plus generated `status` cells.
+- Test payloads include ASCII and full-width formula prefixes, leading whitespace, actual tab/CR/LF characters, HYPERLINK-like strings, and embedded CSV quote/separator content.
+- Each tested cell is asserted to remain a string cell (not a formula cell) both immediately after XLSX export and after the real LibreOffice XLSX → ODS → XLSX save/reopen round trip.
+- A source review caught escaped backslash fixtures instead of actual control characters. The fixtures were corrected in exact head `69461465b8cc58cf906dfe3cb70cb4c4777488c8`.
+- GitHub Actions run `52289254263` on that exact head completed successfully; its LibreOffice round-trip job, compilation step and dependencies step all passed.
+- This remains synthetic test evidence for the hosted LibreOffice environment only. Microsoft Excel behavior, direct CSV spreadsheet opening, and universal formula-injection safety remain UNVERIFIED.
+- No production code, crypto strategy, client data, invoices, external uploads or commercial activity were involved. Project 2 remains PAPER-only.
