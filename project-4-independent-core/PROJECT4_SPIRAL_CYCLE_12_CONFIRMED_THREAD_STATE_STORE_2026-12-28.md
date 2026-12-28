@@ -54,3 +54,26 @@ CI potvrđuje testove i sintaksu repozitorija. Ne potvrđuje Windows UI Automati
 Sljedeći najmanje rizičan korak jest definirati i testirati producer koji u potvrđeni receipt veže thread ID iz izvora neovisnog o provjeri `expected_thread_id`. To se mora raditi samo u stagingu i bez izmjene stabilne desetominutne aktivacije. Dok takav receipt ne postoji, spremište se ne integrira u produkcijski tok.
 
 **Zaključak ciklusa 12:** lokalno spremište identiteta razgovora i testovi uspješno su dodani u izoliranu granu, a puni Project 4 CI prošao je na pet Python verzija i oba PowerShell parsera. Problem izvora thread ID-a ostaje otvoren; stabilna aktivacija ostala je netaknuta.
+
+
+## 6. Dodatna regresijska provjera — monotoni kontinuitet stanja
+
+Neovisnim pregledom funkcije spremanja uočeno je da je ranija verzija mogla prihvatiti valjan, ali vremenski stariji receipt i njime prepisati novije potvrđeno stanje. To bi moglo vratiti spremljeni identitet razgovora unatrag nakon zakašnjele ili ponovljene isporuke.
+
+U izoliranoj grani dodana je zaštita za sekvencijalne zapise:
+- stariji receipt ne može zamijeniti novije potvrđeno stanje;
+- potpuno isti receipt/event može se ponoviti idempotentno;
+- isti event ID s različitim sadržajem odbija se;
+- dva različita događaja s jednakim vremenom potvrde odbijaju se kao dvosmislen sukob;
+- noviji, zaseban i valjan receipt može zamijeniti starije stanje;
+- isteklo stanje može se osvježiti novom valjanom potvrdom, ali neispravno ili nečitljivo postojeće stanje ne prepisuje se tiho.
+
+Dodano je pet regresijskih testova. Točan testni head d892d4411b7e532c7535dde2127045aa593c738f prošao je GitHub Actions run 52235116994:
+- Python 3.10: PASS;
+- Python 3.11: PASS;
+- Python 3.12: PASS;
+- Python 3.13: PASS;
+- Python 3.14: PASS;
+- PowerShell 7 i Windows PowerShell 5.1 sintaksa: PASS.
+
+Ukupno je prošlo 232/232 testova u svakoj Python verziji (ranije 227 + 5 novih). Ovo potvrđuje sekvencijalnu logiku u testnom okruženju. Ne rješava utrku dvaju istodobnih pisaca: pozivatelj mora osigurati serijalizaciju zapisa. Ne autentificira izdavatelja receipt-a, ne dokazuje neovisno podrijetlo thread ID-a i ne potvrđuje Lenovo UIA/staging integraciju.
