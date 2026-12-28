@@ -70,6 +70,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 response_path.write_text(json.dumps({
                     "schema_version": 1,
                     "correlation_id": correlation,
+                    "thread_id": "0123456789abcdef0123456789abcdef",
                     "captured_at": dt.datetime.now(dt.timezone.utc).isoformat(),
                     "response_text": "Verified test response",
                 }), encoding="utf-8")
@@ -81,6 +82,7 @@ class ActivationConsumerTests(unittest.TestCase):
             self.assertEqual(state["events"][event["event_id"]]["response_text"], "Verified test response")
             self.assertEqual(receipts[0]["status"], "response_received")
             self.assertEqual(receipts[0]["response_text"], "Verified test response")
+            self.assertEqual(receipts[0]["thread_id"], "0123456789abcdef0123456789abcdef")
             self.assertTrue((root / "prompt.txt").exists())
 
 
@@ -113,6 +115,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 response_path.write_text(json.dumps({
                     "schema_version": 1,
                     "correlation_id": correlation,
+                    "thread_id": "0123456789abcdef0123456789abcdef",
                     "submitted_at": now,
                     "captured_at": now,
                     "response_text": "Durably captured despite launcher exit",
@@ -127,6 +130,7 @@ class ActivationConsumerTests(unittest.TestCase):
             self.assertTrue(record["response_verified"])
             self.assertEqual(receipts[0]["status"], "response_received")
             self.assertEqual(receipts[0]["response_text"], "Durably captured despite launcher exit")
+            self.assertEqual(receipts[0]["thread_id"], "0123456789abcdef0123456789abcdef")
 
     def test_response_with_wrong_correlation_is_not_accepted(self):
         event = self.event()
