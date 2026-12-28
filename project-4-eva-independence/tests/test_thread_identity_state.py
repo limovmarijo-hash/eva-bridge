@@ -42,6 +42,43 @@ class ThreadIdentityStateTests(unittest.TestCase):
             self.assertEqual(loaded["receipt_event_id"], "a" * 32)
             self.assertNotIn("response_text", loaded)
 
+    def test_rejects_symlinked_parent_on_save(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            real_parent = root / "real"
+            real_parent.mkdir()
+            linked_parent = root / "linked"
+            try:
+                linked_parent.symlink_to(real_parent, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("directory symlinks are unavailable on this host")
+            with self.assertRaisesRegex(ThreadIdentityStateError, "state_parent_symlink_rejected"):
+                save_confirmed_thread_state(
+                    linked_parent / "thread.json",
+                    thread_id="0123456789abcdef0123456789abcdef",
+                    receipt=self.make_receipt(),
+                )
+            self.assertFalse((real_parent / "thread.json").exists())
+
+    def test_rejects_symlinked_parent_on_load(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            real_parent = root / "real"
+            real_parent.mkdir()
+            actual_state = real_parent / "thread.json"
+            save_confirmed_thread_state(
+                actual_state,
+                thread_id="0123456789abcdef0123456789abcdef",
+                receipt=self.make_receipt(),
+            )
+            linked_parent = root / "linked"
+            try:
+                linked_parent.symlink_to(real_parent, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("directory symlinks are unavailable on this host")
+            with self.assertRaisesRegex(ThreadIdentityStateError, "state_parent_symlink_rejected"):
+                load_confirmed_thread_state(linked_parent / "thread.json")
+
     def test_rejects_older_receipt_replacing_newer_state(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "thread.json"
