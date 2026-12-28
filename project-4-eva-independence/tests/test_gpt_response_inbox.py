@@ -1,6 +1,8 @@
 import datetime as dt
 import hashlib
 import json
+import os
+import subprocess
 import tempfile
 import unittest
 import uuid
@@ -351,6 +353,44 @@ class GPTResponseInboxTests(unittest.TestCase):
 
             self.assertTrue(source.is_file())
             self.assertFalse(processed.exists())
+
+
+    def test_rejects_windows_junction_processed_directory(self):
+        if os.name != "nt":
+            self.skipTest("Windows junction behavior is tested on Windows only")
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            inbox = root / "inbox"
+            inbox.mkdir()
+            target = root / "redirected"
+            target.mkdir()
+            processed = inbox / "processed"
+            command = (
+                "$ErrorActionPreference = 'Stop'; "
+                + f"New-Item -ItemType Junction -Path '{processed}' "
+                + f"-Target '{target}' | Out-Null"
+            )
+            result = subprocess.run(
+                ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if result.returncode != 0 or not processed.exists():
+                self.skipTest(f"junction creation unavailable: {result.stderr or result.stdout}")
+
+            event_id = "9" * 32
+            source = inbox / f"{event_id}.json"
+            source.write_text(json.dumps(self.make_receipt(event_id)), encoding="utf-8")
+
+            with self.assertRaisesRegex(
+                ValueError, "processed_response_directory_link_rejected"
+            ):
+                acknowledge_responses(inbox, [source])
+
+            self.assertTrue(source.is_file())
+            self.assertFalse((target / source.name).exists())
 
 
 if __name__ == "__main__":
