@@ -86,11 +86,12 @@ Nisu zamjena za trade-level tok naloga ili L2 knjigu. Postojeći Spot protokol o
 
 ## Sljedeći konkretni koraci
 
-1. Proširiti uzorak na najmanje 7 zatvorenih dana aggTrades + 1m Kline za BTCUSDT i SOLUSDT.
-2. Izgraditi samo deskriptivni, vremenski usklađen trade-flow baseline i testirati ga bez lookahead-a; tri dana nisu dovoljna za zaključak o edgeu.
-3. Proučiti dostupnost pravog L2 snapshot/delta izvora odvojeno; ako nije dostupan, zadržati ograničenja i ne simulirati OFI/microprice iz percentage bands.
-4. Sačuvati ponovljivost: za svaki dodatni dan checksum, ZIP CRC, schema, vremenske granice i dnevni volumen/taker-buy cross-check.
+1. Dovršiti aggTrades za 2026-12-23, 22, 21 i 20, jedan UTC dan po jednom, tako da svih sedam dana 20–26 bude validirano za BTCUSDT i SOLUSDT.
+2. Koristiti već validiranu sedmodnevnu 1m Kline seriju kao neovisnu referencu cijene/povrata; ne pokušavati tvrditi da su 1m barovi rekonstruirani iz aggTrades identični.
+3. Tek nakon dovršetka svih aggTrades dana izgraditi deskriptivni, vremenski usklađen trade-flow baseline i testirati ga bez lookahead-a; sedam dana i dalje nije dovoljno za zaključak o edgeu.
+4. Proučiti dostupnost pravog L2 snapshot/delta izvora odvojeno; ako nije dostupan, zadržati ograničenja i ne simulirati OFI/microprice iz percentage bands.
+5. Sačuvati ponovljivost: za svaki dodatni dan checksum, ZIP CRC, schema, vremenske granice i dnevni volumen/taker-buy cross-check.
 
 ## Zaključak
 
-Prva tri dnevna USD-M aggTrades uzorka (2026-12-24/25/26) sada imaju neovisnu Kline potvrdu volumena. bookDepth uzorak je koristan samo kao gruba postotna dubina. Nema potvrđenog povijesnog punog L2 izvora i nema tržišnog/strategijskog rezultata. Postojeće strategije i PAPER postavke nisu mijenjane.
+Prva tri dnevna USD-M aggTrades uzorka (2026-12-24/25/26) sada imaju neovisnu Kline potvrdu volumena. Zasebna sedmodnevna 1m Kline serija (20–26.12.) prošla je checksum/CRC, provjeru 1.440 minuta po danu i točnu dnevnu usporedbu s 1d Kline. bookDepth uzorak je koristan samo kao gruba postotna dubina. Nema potvrđenog povijesnog punog L2 izvora i nema tržišnog/strategijskog rezultata. Postojeće strategije i PAPER postavke nisu mijenjane.
