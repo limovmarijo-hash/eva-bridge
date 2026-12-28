@@ -173,3 +173,8 @@ The exact-commit run completed successfully through the local Bridge:
 - LibreOffice was not installed in the checked environment.
 
 This verifies the Python neutralization logic and the generated CSV contents, but not yet actual Excel/LibreOffice import behavior. A separate read-only Excel COM check is queued as task `ea665f203d755d8996007889601cd9fc`. No real customer data has been used.
+
+
+### Spreadsheet application check — 2026-12-28
+
+The read-only Excel COM check (`ea665f203d755d8996007889601cd9fc`) returned `Class not registered`; LibreOffice was also not installed. Therefore the output was **not** opened in an actual Excel-compatible application on this machine. The code-level neutralization tests passed, but application-level compatibility remains unverified. Keep the CSV pilot restricted to synthetic data until a compatible spreadsheet application can be used for a controlled import test.
