@@ -463,6 +463,144 @@ class LocalBridgeResponseImportTests(unittest.TestCase):
 
 
 class LocalBridgeOperationTests(unittest.TestCase):
+    def make_response_receipt(self, event_id="d" * 32):
+        response_text = "Verified synthetic GPT response."
+        now = dt.datetime.now(dt.timezone.utc).isoformat()
+        return {
+            "schema_version": 1,
+            "event_id": event_id,
+            "correlation_id": "00000000-0000-4000-8000-000000000001",
+            "status": "response_received",
+            "recorded_at": now,
+            "response_received_at": now,
+            "response_sha256": hashlib.sha256(response_text.encode("utf-8")).hexdigest(),
+            "response_text": response_text,
+            "thread_id": "0123456789abcdef0123456789abcdef",
+        }
+
+    def fake_response_git(self, event_id, receipt):
+        listing = f"events/{event_id}.json\nactivations/{event_id}.json"
+        def fake_git(repo, *args, timeout=90):
+            if args[:3] == ("ls-tree", "-r", "--name-only"):
+                return listing
+            if args[:1] == ("show",):
+                return json.dumps(receipt)
+            raise AssertionError(args)
+        return fake_git
+
+    def test_import_gpt_responses_preserves_valid_response_round_trip(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            inbox = root / "inbox"
+            event_id = "d" * 32
+            receipt = self.make_response_receipt(event_id)
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            with patch("eva_local_bridge.git", side_effect=self.fake_response_git(event_id, receipt)):
+                imported = relay.import_gpt_responses(inbox)
+            self.assertEqual(imported, 1)
+            target = inbox / f"{event_id}.json"
+            self.assertTrue(target.is_file())
+            self.assertEqual(json.loads(target.read_text(encoding="utf-8")), receipt)
+
+    def test_import_gpt_responses_rejects_symlinked_inbox_before_receipt_read(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            outside = root / "outside"
+            outside.mkdir()
+            inbox = root / "inbox"
+            try:
+                inbox.symlink_to(outside, target_is_directory=True)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"directory symlinks are unavailable: {exc}")
+            event_id = "e" * 32
+            receipt = self.make_response_receipt(event_id)
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            with patch("eva_local_bridge.git", side_effect=self.fake_response_git(event_id, receipt)) as fake_git:
+                self.assertEqual(relay.import_gpt_responses(inbox), 0)
+                self.assertEqual(fake_git.call_count, 1)
+            self.assertEqual(list(outside.iterdir()), [])
+
+    def test_import_gpt_responses_rejects_junctioned_inbox_before_receipt_read(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            inbox = root / "inbox"
+            event_id = "f" * 32
+            receipt = self.make_response_receipt(event_id)
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            with patch.object(Path, "is_junction", create=True, return_value=True):
+                with patch("eva_local_bridge.git", side_effect=self.fake_response_git(event_id, receipt)) as fake_git:
+                    self.assertEqual(relay.import_gpt_responses(inbox), 0)
+                    self.assertEqual(fake_git.call_count, 1)
+            self.assertFalse(inbox.exists())
+
+    def test_import_gpt_responses_rejects_symlinked_processed_directory(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            inbox = root / "inbox"
+            inbox.mkdir()
+            outside = root / "outside"
+            outside.mkdir()
+            try:
+                (inbox / "processed").symlink_to(outside, target_is_directory=True)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"directory symlinks are unavailable: {exc}")
+            event_id = "1" * 32
+            receipt = self.make_response_receipt(event_id)
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            with patch("eva_local_bridge.git", side_effect=self.fake_response_git(event_id, receipt)) as fake_git:
+                self.assertEqual(relay.import_gpt_responses(inbox), 0)
+                self.assertEqual(fake_git.call_count, 1)
+            self.assertEqual(list(outside.iterdir()), [])
+
+    def test_import_gpt_responses_rejects_symlinked_target_before_receipt_read(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            inbox = root / "inbox"
+            inbox.mkdir()
+            outside = root / "outside.json"
+            outside.write_text("unchanged", encoding="utf-8")
+            event_id = "2" * 32
+            target = inbox / f"{event_id}.json"
+            try:
+                target.symlink_to(outside)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"file symlinks are unavailable: {exc}")
+            receipt = self.make_response_receipt(event_id)
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            with patch("eva_local_bridge.git", side_effect=self.fake_response_git(event_id, receipt)) as fake_git:
+                self.assertEqual(relay.import_gpt_responses(inbox), 0)
+                self.assertEqual(fake_git.call_count, 1)
+            self.assertTrue(target.is_symlink())
+            self.assertEqual(outside.read_text(encoding="utf-8"), "unchanged")
+
+    def test_import_gpt_responses_rejects_symlinked_processed_target(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            inbox = root / "inbox"
+            processed = inbox / "processed"
+            processed.mkdir(parents=True)
+            outside = root / "outside.json"
+            outside.write_text("unchanged", encoding="utf-8")
+            event_id = "3" * 32
+            processed_target = processed / f"{event_id}.json"
+            try:
+                processed_target.symlink_to(outside)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"file symlinks are unavailable: {exc}")
+            receipt = self.make_response_receipt(event_id)
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            with patch("eva_local_bridge.git", side_effect=self.fake_response_git(event_id, receipt)) as fake_git:
+                self.assertEqual(relay.import_gpt_responses(inbox), 0)
+                self.assertEqual(fake_git.call_count, 1)
+            self.assertTrue(processed_target.is_symlink())
+            self.assertEqual(outside.read_text(encoding="utf-8"), "unchanged")
+
     def make_handoff_event(self):
         now = dt.datetime.now(dt.timezone.utc)
         task_id = "cycle57-task"

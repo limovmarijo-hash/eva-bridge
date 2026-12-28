@@ -518,9 +518,37 @@ class Relay:
             if f"events/{event_id}.json" not in names:
                 continue
             target = inbox / f"{event_id}.json"
-            if target.exists() or (inbox / "processed" / target.name).exists():
-                continue
             try:
+                inbox_is_junction = getattr(inbox, "is_junction", None)
+                if inbox.is_symlink() or (callable(inbox_is_junction) and inbox_is_junction()):
+                    raise BridgeError("unsafe_response_inbox")
+                if inbox.exists() and not inbox.is_dir():
+                    raise BridgeError("unsafe_response_inbox")
+                if inbox.resolve().parent != inbox.parent.resolve():
+                    raise BridgeError("unsafe_response_inbox")
+
+                processed_dir = inbox / "processed"
+                processed_is_junction = getattr(processed_dir, "is_junction", None)
+                if (
+                    processed_dir.is_symlink()
+                    or (callable(processed_is_junction) and processed_is_junction())
+                    or (processed_dir.exists() and not processed_dir.is_dir())
+                ):
+                    raise BridgeError("unsafe_response_processed_directory")
+
+                target_is_junction = getattr(target, "is_junction", None)
+                if target.is_symlink() or (callable(target_is_junction) and target_is_junction()):
+                    raise BridgeError("unsafe_response_target")
+                processed_target = processed_dir / target.name
+                processed_target_is_junction = getattr(processed_target, "is_junction", None)
+                if (
+                    processed_target.is_symlink()
+                    or (callable(processed_target_is_junction) and processed_target_is_junction())
+                ):
+                    raise BridgeError("unsafe_processed_response_target")
+                if target.exists() or processed_target.exists():
+                    continue
+
                 receipt = _strict_json_object(git(self.path, "show", f"origin/{self.result_branch}:{relative}"), "invalid_gpt_receipt_schema")
                 if not isinstance(receipt, dict):
                     raise BridgeError("invalid_gpt_receipt_schema")
@@ -571,6 +599,17 @@ class Relay:
                 if not isinstance(receipt["response_sha256"], str) or digest != receipt["response_sha256"]:
                     raise BridgeError("gpt_response_hash_mismatch")
                 inbox.mkdir(parents=True, exist_ok=True)
+                inbox_is_junction = getattr(inbox, "is_junction", None)
+                if (
+                    inbox.is_symlink()
+                    or (callable(inbox_is_junction) and inbox_is_junction())
+                    or not inbox.is_dir()
+                    or inbox.resolve().parent != inbox.parent.resolve()
+                ):
+                    raise BridgeError("unsafe_response_inbox")
+                target_is_junction = getattr(target, "is_junction", None)
+                if target.is_symlink() or (callable(target_is_junction) and target_is_junction()):
+                    raise BridgeError("unsafe_response_target")
                 fd, temporary_name = tempfile.mkstemp(prefix=".gpt-response-", suffix=".tmp", dir=inbox)
                 try:
                     with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
@@ -578,7 +617,12 @@ class Relay:
                         handle.write("\n")
                         handle.flush()
                         os.fsync(handle.fileno())
+                    target_is_junction = getattr(target, "is_junction", None)
+                    if target.is_symlink() or (callable(target_is_junction) and target_is_junction()):
+                        raise BridgeError("unsafe_response_target")
                     if target.exists():
+                        if not target.is_file():
+                            raise BridgeError("unsafe_response_target")
                         existing = _strict_json_object(target.read_text(encoding="utf-8"), "gpt_response_inbox_conflict")
                         if existing != receipt:
                             raise BridgeError("gpt_response_inbox_conflict")
