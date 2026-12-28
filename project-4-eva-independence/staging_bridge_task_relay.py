@@ -70,8 +70,16 @@ class StagingBridgeTaskRelay:
     def _decode_object(raw: str, error_code: str) -> dict[str, Any]:
         if not isinstance(raw, str):
             raise RelayProtocolError(error_code)
+        def reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+            value: dict[str, Any] = {}
+            for key, item in pairs:
+                if key in value:
+                    raise RelayProtocolError(error_code)
+                value[key] = item
+            return value
+
         try:
-            value = json.loads(raw)
+            value = json.loads(raw, object_pairs_hook=reject_duplicate_keys)
         except (json.JSONDecodeError, TypeError):
             raise RelayProtocolError(error_code) from None
         if not isinstance(value, dict):
