@@ -20,9 +20,9 @@ SCHEMA_VERSION = 1
 MAX_STATE_BYTES = 4096
 MAX_STATE_AGE = dt.timedelta(days=7)
 MAX_FUTURE_SKEW = dt.timedelta(minutes=5)
-_THREAD_ID_RE = re.compile(r"[A-Za-z0-9_-]{16,80}\\Z")
-_HEX32_RE = re.compile(r"[a-f0-9]{32}\\Z")
-_HEX64_RE = re.compile(r"[a-f0-9]{64}\\Z")
+_THREAD_ID_RE = re.compile(r"[A-Za-z0-9_-]{16,80}\Z")
+_HEX32_RE = re.compile(r"[a-f0-9]{32}\Z")
+_HEX64_RE = re.compile(r"[a-f0-9]{64}\Z")
 _STATE_KEYS = {
     "schema_version",
     "thread_id",
@@ -65,7 +65,7 @@ def _validate_thread_id(value: Any) -> str:
 def _validate_receipt(receipt: Any, now: dt.datetime) -> tuple[str, str, str, dt.datetime]:
     if not isinstance(receipt, dict):
         raise ThreadIdentityStateError("confirmed_response_receipt_required")
-    if receipt.get("schema_version") != 1 or receipt.get("status") != "response_received":
+    if type(receipt.get("schema_version")) is not int or receipt.get("schema_version") != 1 or receipt.get("status") != "response_received":
         raise ThreadIdentityStateError("response_not_confirmed")
     event_id = receipt.get("event_id")
     if not isinstance(event_id, str) or not _HEX32_RE.fullmatch(event_id):
