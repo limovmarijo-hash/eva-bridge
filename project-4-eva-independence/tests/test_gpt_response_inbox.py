@@ -468,5 +468,33 @@ class GPTResponseInboxTests(unittest.TestCase):
             self.assertFalse(target.exists())
 
 
+    def test_rejects_real_symlinked_processed_receipt_target_before_reading(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            inbox = root / "inbox"
+            processed = inbox / "processed"
+            processed.mkdir(parents=True)
+            external = root / "external-receipt.json"
+            external.write_text("outside inbox", encoding="utf-8")
+
+            event_id = "b" * 32
+            source = inbox / f"{event_id}.json"
+            target = processed / source.name
+            source.write_text(json.dumps(self.make_receipt(event_id)), encoding="utf-8")
+            try:
+                target.symlink_to(external)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"file symlinks unavailable on this runner: {exc}")
+
+            with self.assertRaisesRegex(
+                ValueError, "response_inbox_path_link_rejected"
+            ):
+                acknowledge_responses(inbox, [source])
+
+            self.assertTrue(source.is_file())
+            self.assertTrue(target.is_symlink())
+            self.assertEqual(external.read_text(encoding="utf-8"), "outside inbox")
+
+
 if __name__ == "__main__":
     unittest.main()
