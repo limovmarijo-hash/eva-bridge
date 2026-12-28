@@ -42,6 +42,6 @@ These are trade-flow descriptions, not evidence of predictive power, profitabili
 
 ## Next validation gate
 
-The daily USD-M Kline archives for 2026-12-24 and 2026-12-25 are being acquired separately. After checksum/CRC/schema checks, compare daily base volume, quote volume and taker-buy base/quote totals against aggTrades. Only after that should this sample be considered volume-reconciled. A larger multi-week sample and out-of-sample PAPER evaluation are still required before strategy conclusions.
+The four daily USD-M Kline archives for 2026-12-24 and 2026-12-25 have now passed their published SHA-256 checks (BTC/SOL, 356/352 bytes on Dec 24; 356/350 bytes on Dec 25). ZIP CRC, CSV header/row checks and exact base/quote/taker-buy reconciliation are queued as Bridge task 7be7bb6ac5e7b34518b9669338e3cfc1. Only after that task passes should this sample be considered volume-reconciled. A larger multi-week sample and out-of-sample PAPER evaluation are still required before strategy conclusions.
 
 Constraints preserved: PAPER only; no live orders, API keys, paid data, or model/strategy promotion. bookDepth remains percentage-band data, not full historical L2.
