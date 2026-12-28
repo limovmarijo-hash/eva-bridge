@@ -152,9 +152,10 @@ def validate_symbol(root: Path, day: str, symbol: str) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--date", required=True, help="UTC date YYYY-MM-DD")
+    parser.add_argument("--input-dir", type=Path, help="Optional directory containing the two symbol ZIPs and checksum sidecars")
     args = parser.parse_args()
     day = dt.date.fromisoformat(args.date).isoformat()
-    root = Path(os.environ["LOCALAPPDATA"]) / "EVA" / "Project2-Data-Staging" / day / "aggTrades"
+    root = args.input_dir.resolve() if args.input_dir else (Path(os.environ["LOCALAPPDATA"]) / "EVA" / "Project2-Data-Staging" / day / "aggTrades")
     report = {
         "market": "Binance USD-M Futures",
         "dataset": "aggTrades",
