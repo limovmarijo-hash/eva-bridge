@@ -119,6 +119,27 @@ def save_confirmed_thread_state(
     target.parent.mkdir(parents=True, exist_ok=True)
     if target.is_symlink():
         raise ThreadIdentityStateError("state_path_symlink_rejected")
+
+    # Preserve temporal monotonicity when writes are sequential. A delayed or
+    # replayed older receipt must not roll the confirmed thread state backward.
+    # Concurrent writers still require external serialization by the caller.
+    if target.exists():
+        try:
+            previous = load_confirmed_thread_state(target, now=current)
+        except ThreadIdentityStateError as exc:
+            if str(exc) != "thread_state_stale":
+                raise
+        else:
+            if previous["receipt_event_id"] == event_id:
+                if previous == state:
+                    return previous.copy()
+                raise ThreadIdentityStateError("receipt_event_replay_conflict")
+            previous_at = _parse_utc(previous["confirmed_at"])
+            if confirmed_at < previous_at:
+                raise ThreadIdentityStateError("older_confirmation_cannot_replace_newer_state")
+            if confirmed_at == previous_at:
+                raise ThreadIdentityStateError("equal_time_confirmation_conflict")
+
     payload = (json.dumps(state, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
     if len(payload) > MAX_STATE_BYTES:
         raise ThreadIdentityStateError("state_too_large")
