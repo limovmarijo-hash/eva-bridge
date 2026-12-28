@@ -1008,7 +1008,7 @@ def desktop_action(
             text_units = _send_unicode_text(user32, value, ctypes)
     if action != "press_key":
         foreground_after_action = user32.GetForegroundWindow()
-    return {
+    result = {
         "action": action,
         "active_window_before_action": title_buffer.value,
         "target_hwnd": int(hwnd) if hwnd else None,
@@ -1021,10 +1021,12 @@ def desktop_action(
         "composer_focused": bool(composer_info and composer_info.get("composer_focused")),
         "composer_name": composer_info.get("composer_name") if composer_info else None,
         "active_url_host": composer_info.get("url_host") if composer_info else None,
-        "thread_id": composer_info.get("thread_id") if composer_info else None,
-        "same_thread": action == "continue_existing_chatgpt_thread_and_send" and bool(composer_info and composer_info.get("thread_id")),
         "completed": True,
     }
+    if action == "continue_existing_chatgpt_thread_and_send":
+        result["thread_id"] = composer_info.get("thread_id") if composer_info else None
+        result["same_thread"] = bool(composer_info and composer_info.get("thread_id"))
+    return result
 
 
 def run_capability(
