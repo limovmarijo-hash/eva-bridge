@@ -84,6 +84,7 @@ def build_thread_identity(
     response_envelope: dict[str, Any],
     observed_url: str,
     *,
+    expected_correlation_id: str,
     now: dt.datetime | None = None,
 ) -> dict[str, Any]:
     """Build identity only from a correlated, non-empty captured response and URL."""
@@ -94,6 +95,10 @@ def build_thread_identity(
     correlation_id = response_envelope.get("correlation_id")
     if not isinstance(correlation_id, str) or not UUID_RE.fullmatch(correlation_id):
         raise ThreadIdentityError("invalid_correlation_id")
+    if not isinstance(expected_correlation_id, str) or not UUID_RE.fullmatch(expected_correlation_id):
+        raise ThreadIdentityError("invalid_expected_correlation_id")
+    if correlation_id != expected_correlation_id:
+        raise ThreadIdentityError("response_correlation_id_mismatch")
     response_text = response_envelope.get("response_text")
     if not isinstance(response_text, str) or not response_text.strip() or len(response_text) > 30000:
         raise ThreadIdentityError("invalid_captured_response")
@@ -150,12 +155,16 @@ def record_thread_identity(
     response_envelope: dict[str, Any],
     observed_url: str,
     *,
+    expected_correlation_id: str,
     now: dt.datetime | None = None,
 ) -> dict[str, Any]:
     """Atomically persist the newest confirmed thread; stale evidence cannot replace it."""
     path = Path(state_path).expanduser()
     _reject_symlink_components(path)
-    record = build_thread_identity(response_envelope, observed_url, now=now)
+    record = build_thread_identity(
+        response_envelope, observed_url,
+        expected_correlation_id=expected_correlation_id, now=now,
+    )
     path.parent.mkdir(parents=True, exist_ok=True)
     _reject_symlink_components(path)
 
