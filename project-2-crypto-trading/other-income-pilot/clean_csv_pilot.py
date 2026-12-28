@@ -57,7 +57,13 @@ def parse_amount(value: str) -> Decimal:
         raise ValueError("invalid_amount_format") from exc
     if not amount.is_finite():
         raise ValueError("non_finite_amount")
-    return amount.quantize(Decimal("0.01"))
+    try:
+        cents = amount.quantize(Decimal("0.01"))
+    except InvalidOperation as exc:
+        raise ValueError("invalid_amount_precision") from exc
+    if amount != cents:
+        raise ValueError("fractional_cent_amount")
+    return cents
 
 
 def neutralize_for_spreadsheet(value: str) -> tuple[str, bool]:
