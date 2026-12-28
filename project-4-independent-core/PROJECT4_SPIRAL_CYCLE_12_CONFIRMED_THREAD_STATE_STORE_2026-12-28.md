@@ -27,6 +27,8 @@ Spremište:
 
 Modul je samostalan i nije povezan sa stabilnim launcherom, rasporedom, Bridgeom ili Consumerom.
 
+Važno ograničenje: modul provjerava strukturu, vremensku svježinu, podudaranje thread ID-a i SHA-256 odgovora, ali ne kriptografski autentificira izdavatelja receipt-a niti potpisuje lokalno stanje. Na Windowsu se ACL nasljeđuje iz roditeljske mape; posebna ACL politika nije postavljena. Zato ovo još nije samostalna sigurnosna granica i ne smije se koristiti dok producer i povjerenje u lokalni zapis ne budu zasebno dokazani.
+
 ## 3. Neovisna CI provjera
 
 Draft PR #46, CI run `52232485276`, točan head `a7589087342b8a258588090c6271cbf67b0d9852`:
