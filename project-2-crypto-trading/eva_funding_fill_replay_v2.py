@@ -158,7 +158,7 @@ def replay_funding_positions(instrument_specs: Iterable[InstrumentSpec],
                 raise ValueError("fill timestamp equals settlement; ordering ambiguous")
             if f.event_ms > s.settlement_ms:
                 break
-            if f.reduce_only and (qty == 0 or qty.is_signed() == delta.is_signed() or abs(delta) > abs(qty)):
+            if f.reduce_only and (qty == 0 or qty.is_signed() == delta.is_signed() or delta.copy_abs() > qty.copy_abs()):
                 raise ValueError("reduce-only fill would increase or reverse position")
             qty = _add_exact(qty, delta)
             applied += 1

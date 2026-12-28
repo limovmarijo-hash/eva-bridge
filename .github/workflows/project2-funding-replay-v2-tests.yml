@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - research/project2-funding-replay-v2-exact-decimal-2026-12-28
+      - research/project2-reduce-only-context-safe-2026-12-28
     paths:
       - project-2-crypto-trading/eva_funding_fill_replay_v2.py
       - project-2-crypto-trading/test_eva_funding_fill_replay_v2.py
@@ -11,6 +12,7 @@ on:
   pull_request:
     branches:
       - main
+      - research/project2-funding-replay-v2-exact-decimal-2026-12-28
     paths:
       - project-2-crypto-trading/eva_funding_fill_replay_v2.py
       - project-2-crypto-trading/test_eva_funding_fill_replay_v2.py

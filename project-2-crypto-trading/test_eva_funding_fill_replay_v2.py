@@ -69,4 +69,16 @@ class DecimalReplayTests(unittest.TestCase):
     def test_missing_instrument_spec_rejected(self):
         with self.assertRaises(ValueError): replay_funding_positions([],self.initial,[],[self.settle()])
 
+
+    def test_reduce_only_large_overclose_rejected_under_low_precision(self):
+        amount = '999999999999999999999999999999.99'
+        overclose = '-1000000000000000000000000000000.00'
+        initial = [InitialPosition('X', 'BTCUSDT', amount)]
+        fills = [FillEvent('X', 'BTCUSDT', 500, 1, overclose, True)]
+        with localcontext() as context:
+            context.prec = 7
+            with self.assertRaises(ValueError):
+                self.run_replay(fills, initial=initial)
+            self.assertEqual(context.prec, 7)
+
 if __name__ == '__main__': unittest.main()
