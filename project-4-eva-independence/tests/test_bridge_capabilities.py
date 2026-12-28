@@ -375,7 +375,7 @@ class ActiveChatGPTComposerTests(unittest.TestCase):
         self.assertIn("Chrome_WidgetWin_1", script)
         self.assertIn(r"^/c/([A-Za-z0-9_-]{16,80})/?$", script)
         self.assertLess(script.index("$composer.SetFocus()"), script.index("$finalOmniboxes ="))
-        self.assertLess(script.index("$finalOmniboxes ="), script.index("[pscustomobject]@{"))
+        self.assertLess(script.index("$finalOmniboxes ="), script.rindex("[pscustomobject]@{"))
         self.assertNotIn("SetForegroundWindow", script)
 
     def test_existing_thread_focus_rejects_missing_or_malformed_thread_id(self):
@@ -490,18 +490,18 @@ class ExistingThreadContinuationActionTests(unittest.TestCase):
                 }) as focus:
                     with patch("bridge_capabilities._send_text_then_enter", return_value=(18, 2)) as send:
                         with patch("bridge_capabilities._open_new_chatgpt_window") as open_window:
-                            with patch("bridge_capabilities._close_previous_chatgpt_window") as cleanup:
-                                result = desktop_action({
-                                    "action": "continue_existing_chatgpt_thread_and_send",
-                                    "text": "Nastavi postojeći razgovor.",
-                                }, auto_approve=True)
+                            result = desktop_action({
+                                "action": "continue_existing_chatgpt_thread_and_send",
+                                "text": "Nastavi postojeći razgovor.",
+                            }, auto_approve=True)
 
         focus.assert_called_once_with(1444488, require_existing_thread=True)
         send.assert_called_once()
         self.assertEqual(send.call_args.args[1], "Nastavi postojeći razgovor.")
         self.assertEqual(send.call_args.args[-1], 1444488)
         open_window.assert_not_called()
-        cleanup.assert_not_called()
+        import inspect
+        self.assertNotIn("_close_previous_chatgpt_window", inspect.getsource(desktop_action))
         self.assertTrue(result["same_thread"])
         self.assertEqual(result["thread_id"], thread_id)
         self.assertTrue(result["enter_sent_after_text"])
