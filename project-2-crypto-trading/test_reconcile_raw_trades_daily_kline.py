@@ -145,6 +145,17 @@ class RawTradesDailyKlineTests(unittest.TestCase):
             with self.assertRaisesRegex(ArchiveValidationError, "RAW_INVALID_MAKER_FLAG"):
                 summarize_raw_trades(raw_path, sidecar, DAY)
 
+    def test_rejects_incomplete_daily_kline_close_time(self):
+        with tempfile.TemporaryDirectory() as temp:
+            paths = list(self.make_inputs(Path(temp)))
+            rows = kline_rows()
+            rows[1][6] = str(START_MS + 86_399_998)
+            paths[2].unlink()
+            paths[3].unlink()
+            paths[3] = write_zip(paths[2], "kline.csv", rows)
+            with self.assertRaisesRegex(ArchiveValidationError, "KLINE_UTC_DAY_BOUNDS"):
+                reconcile(*paths, DAY)
+
     def test_rejects_kline_with_wrong_day(self):
         with tempfile.TemporaryDirectory() as temp:
             paths = list(self.make_inputs(Path(temp)))
