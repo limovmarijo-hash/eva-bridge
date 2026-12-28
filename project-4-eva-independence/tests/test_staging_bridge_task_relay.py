@@ -169,6 +169,34 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
         self.assertEqual(status["status"], "error")
         self.assertEqual(status["error_code"], "desktop_action_not_allowed")
 
+    def test_bridge_task_expired_error_is_reported_as_expired(self):
+        self.relay.submit(self.task())
+        self.now += dt.timedelta(minutes=6)
+        error = {
+            "schema_version": 1, "task_id": self.task_id,
+            "operation": "rejected_or_failed", "status": "error",
+            "completed_at": self.now.isoformat(),
+            "error_code": "task_expired",
+        }
+        self.git.files[("results-v2", f"results/{self.task_id}.json")] = json.dumps(error)
+        self.assertEqual(
+            self.relay.get_status(self.task_id),
+            {"status": "expired", "task_id": self.task_id},
+        )
+
+    def test_non_expiry_error_after_task_deadline_is_rejected(self):
+        self.relay.submit(self.task())
+        self.now += dt.timedelta(minutes=6)
+        error = {
+            "schema_version": 1, "task_id": self.task_id,
+            "operation": "rejected_or_failed", "status": "error",
+            "completed_at": self.now.isoformat(),
+            "error_code": "execution_failed",
+        }
+        self.git.files[("results-v2", f"results/{self.task_id}.json")] = json.dumps(error)
+        with self.assertRaisesRegex(RelayProtocolError, "result_timestamp_out_of_range"):
+            self.relay.get_status(self.task_id)
+
     def test_rejects_malformed_and_unknown_results(self):
         self.relay.submit(self.task())
         path = ("results-v2", f"results/{self.task_id}.json")
