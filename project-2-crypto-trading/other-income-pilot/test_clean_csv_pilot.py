@@ -204,6 +204,20 @@ class CleanCsvPilotTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "header_neutralization_collision"):
                 clean_csv(source, root / "out")
 
+    def test_input_cannot_be_overwritten_by_any_output_path(self):
+        for output_name in ("cleaned.csv", "issues.csv", "summary.json"):
+            with self.subTest(output_name=output_name):
+                with tempfile.TemporaryDirectory() as tmp:
+                    root = Path(tmp)
+                    source = root / output_name
+                    source.write_text(SAMPLE, encoding="utf-8")
+                    original_bytes = source.read_bytes()
+
+                    with self.assertRaisesRegex(ValueError, "input_output_path_collision"):
+                        clean_csv(source, root)
+
+                    self.assertEqual(source.read_bytes(), original_bytes)
+
 
 if __name__ == "__main__":
     unittest.main()
