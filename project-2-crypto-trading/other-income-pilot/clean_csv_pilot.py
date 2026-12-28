@@ -6,16 +6,16 @@ import hashlib
 import json
 import re
 from collections import Counter, defaultdict
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
 REQUIRED_FIELDS = ("datum", "oznaka_naloga", "kategorija", "opis", "iznos_eur")
-OUTPUT_FIELDS = ("datum_iso", "iznos_eur_normalized", "quality_flags", "extra_fields_raw")
+OUTPUT_FIELDS = ("datum_iso", "iznos_eur_normalized", "quality_flags", "neutralized_fields", "extra_fields_raw")
 
 
-def parse_date(value: str) -> datetime.date:
+def parse_date(value: str) -> date:
     text = (value or "").strip()
     if not text:
         raise ValueError("blank_date")
@@ -60,6 +60,15 @@ def parse_amount(value: str) -> Decimal:
     return amount.quantize(Decimal("0.01"))
 
 
+def neutralize_for_spreadsheet(value: str) -> tuple[str, bool]:
+    """Prefix risky untrusted text with an apostrophe for spreadsheet-facing CSV."""
+    text = "" if value is None else str(value)
+    probe = text.lstrip(" \t\r\n")
+    if (probe and probe[0] in "=+-@") or (text and text[0] in "\t\r\n"):
+        return "'" + text, True
+    return text, False
+
+
 def _write_csv(path: Path, fieldnames: list[str], rows: list[dict[str, Any]]) -> None:
     with path.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=fieldnames, delimiter=";", extrasaction="ignore")
@@ -70,8 +79,8 @@ def _write_csv(path: Path, fieldnames: list[str], rows: list[dict[str, Any]]) ->
 def clean_csv(input_path: Path, output_dir: Path, delimiter: str = ";") -> dict[str, Any]:
     input_path = input_path.resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
-
     input_hash = hashlib.sha256(input_path.read_bytes()).hexdigest()
+
     with input_path.open("r", encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle, delimiter=delimiter)
         headers = reader.fieldnames or []
@@ -91,25 +100,28 @@ def clean_csv(input_path: Path, output_dir: Path, delimiter: str = ";") -> dict[
         duplicate_order_ids: set[str] = set()
         monthly: dict[str, dict[str, Any]] = defaultdict(lambda: {"amount": Decimal("0.00"), "rows": 0})
         categories: dict[str, dict[str, Any]] = defaultdict(lambda: {"amount": Decimal("0.00"), "rows": 0})
-        valid_date_rows = 0
-        valid_amount_rows = 0
-        rows_in_monthly_totals = 0
+        valid_date_rows = valid_amount_rows = rows_in_monthly_totals = total_rows = 0
+        neutralized_cells = 0
         all_valid_amounts = Decimal("0.00")
-        total_rows = 0
 
         for row_number, row in enumerate(reader, start=2):
-            total_rows += 1
             extra_values = row.pop(None, []) or []
+            if not any((value or "").strip() for key, value in row.items() if key is not None) and not extra_values:
+                continue
+            total_rows += 1
             original = {field: (row.get(field) or "") for field in headers}
             flags: list[str] = []
 
             def add_issue(field: str, code: str, value: str) -> None:
+                safe_value, neutralized = neutralize_for_spreadsheet(value)
                 flags.append(code)
                 issues.append({
                     "row_number": row_number,
                     "field": field,
                     "code": code,
-                    "original_value": value,
+                    "original_value": safe_value,
+                    "original_value_sha256": hashlib.sha256((value or "").encode("utf-8")).hexdigest(),
+                    "neutralized_for_spreadsheet": str(neutralized).lower(),
                 })
                 issue_counts[code] += 1
 
@@ -149,10 +161,24 @@ def clean_csv(input_path: Path, output_dir: Path, delimiter: str = ";") -> dict[
                 categories[category]["rows"] += 1
                 rows_in_monthly_totals += 1
 
-            cleaned = dict(original)
+            cleaned: dict[str, Any] = {}
+            neutralized_fields: list[str] = []
+            for field in headers:
+                value = original[field]
+                # Valid dates and valid numeric amounts are intentional data, not untrusted formula text.
+                if (field == "datum" and parsed_date is not None) or (field == "iznos_eur" and parsed_amount is not None):
+                    safe_value, neutralized = value, False
+                else:
+                    safe_value, neutralized = neutralize_for_spreadsheet(value)
+                cleaned[field] = safe_value
+                if neutralized:
+                    neutralized_fields.append(field)
+                    neutralized_cells += 1
+
             cleaned["datum_iso"] = parsed_date.isoformat() if parsed_date else ""
             cleaned["iznos_eur_normalized"] = format(parsed_amount, ".2f") if parsed_amount is not None else ""
             cleaned["quality_flags"] = ";".join(flags)
+            cleaned["neutralized_fields"] = ";".join(neutralized_fields)
             cleaned["extra_fields_raw"] = json.dumps(extra_values, ensure_ascii=False) if extra_values else ""
             cleaned_rows.append(cleaned)
 
@@ -160,7 +186,10 @@ def clean_csv(input_path: Path, output_dir: Path, delimiter: str = ";") -> dict[
     issues_path = output_dir / "issues.csv"
     summary_path = output_dir / "summary.json"
     _write_csv(cleaned_path, list(headers) + list(OUTPUT_FIELDS), cleaned_rows)
-    _write_csv(issues_path, ["row_number", "field", "code", "original_value"], issues)
+    _write_csv(issues_path, [
+        "row_number", "field", "code", "original_value",
+        "original_value_sha256", "neutralized_for_spreadsheet",
+    ], issues)
 
     summary = {
         "source_file_name": input_path.name,
@@ -180,18 +209,21 @@ def clean_csv(input_path: Path, output_dir: Path, delimiter: str = ";") -> dict[
         },
         "issue_counts": dict(sorted(issue_counts.items())),
         "duplicate_order_ids": sorted(duplicate_order_ids),
+        "formula_neutralized_cells": neutralized_cells,
+        "formula_neutralization_policy": "Prefix apostrophe when untrusted text begins with =, +, -, @ after leading whitespace, or begins with tab/CR/LF. Valid parsed dates and numeric amounts remain unchanged. The source file is preserved and identified by SHA-256.",
         "output_files": ["cleaned.csv", "issues.csv", "summary.json"],
         "assumptions": {
             "accepted_date_formats": ["YYYY-MM-DD", "DD.MM.YYYY"],
             "accepted_amount_formats": ["1234", "1234.56", "1234,56", "1.234,56"],
             "duplicate_policy": "flag only; never delete automatically",
-            "invalid_value_policy": "preserve original value; leave normalized field blank; report issue",
+            "invalid_value_policy": "preserve source file; safe CSV gets a neutralized representation where needed; normalized field remains blank",
             "monthly_totals_policy": "include only rows with both valid date and valid amount",
         },
         "limitations": [
             "This is a technical data-cleaning demonstration, not bookkeeping, tax advice, audit, or financial advice.",
             "No unknown value is inferred, invented, or silently repaired.",
             "Only synthetic data should be used in this pilot.",
+            "Apostrophe neutralization is a mitigation; verify behavior in the target spreadsheet application before real client delivery.",
         ],
     }
     summary_path.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
