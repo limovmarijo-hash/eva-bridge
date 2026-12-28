@@ -62,10 +62,10 @@ $Logs = Join-Path $Base "logs"
 New-Item -ItemType Directory -Force -Path $Base,$Logs | Out-Null
 
 # Download the two reviewed source files from an immutable development commit.
-$SourceCommit = "110b0de4060fab84bf09134e328e58887dd6bf90"
+$SourceCommit = "409799c13acaaef374d75025b247cf59dfb39204"
 $SourceFiles = @(
-    @{ Name = "eva_local_bridge.py"; BlobSha = "2e739f0f35f817482247392c2fb72fb81b1288ec" },
-    @{ Name = "bridge_capabilities.py"; BlobSha = "fa143f2f238b56389c4a7587af412eb87a973a61" }
+    @{ Name = "eva_local_bridge.py"; BlobSha = "f4a1f71b421111b8c07f5bc41f01efbb71ad5a6c" },
+    @{ Name = "bridge_capabilities.py"; BlobSha = "7f974700f6bbaff7e7c1c3289af40ed6bc9638da" }
 )
 foreach ($item in $SourceFiles) {
     $target = Join-Path $Base $item.Name
