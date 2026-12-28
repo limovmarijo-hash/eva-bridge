@@ -105,3 +105,6 @@ Peta potvrđena aktivacija, zadatak `593ce19d252f4c7d8f8706c66038ce7c`, završil
 Nakon uspješnog rezultata zadatka `19e1e4dddd146c55dddf216e4f681516` u 00:20:14 UTC, do 00:22 UTC nije stigla nova potvrda na granu `results-v2`. To uključuje i zadatke koji su predani nakon toga te sljedeću očekivanu desetominutnu aktivaciju. Točan uzrok nije utvrđen: moguće je da je Bridge još zauzet preuzimanjem, da je poller zastao ili da je raspoređeni zadatak odgođen. Nema dokaza da je šest aktivacija potvrđena.
 
 U redu su čekanja ostali zadaci za preuzimanje/validaciju Projekta 2 i read-only provjera Bridge procesa `3b8f2e5837daa4f62d76fe82ad1e6de5`. Nije pokrenuto ponovno pokretanje procesa, nije mijenjan raspored, niti su dirane datoteke stabilne desetominutne aktivacije. Posljednja potvrđena aktivacija i dalje je peta, zadatak `593ce19d252f4c7d8f8706c66038ce7c`, završena u 00:11:47 UTC.
+
+
+Dodatna provjera u 00:25 UTC: grana `results-v2` još uvijek pokazuje posljednju potvrdu u 00:22:38 UTC (preuzimanje 23.12.). Zahtjev za 22.12. i read-only audit `3b8f2e5837daa4f62d76fe82ad1e6de5` i dalje nemaju rezultat. Stanje je zato `PENDING / NOT VERIFIED`, a ne potvrđeni kvar. Nema intervencije na stabilnoj aktivaciji.
