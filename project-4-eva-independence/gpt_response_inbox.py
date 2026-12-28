@@ -20,14 +20,32 @@ def _is_symlink_or_junction(path: Path) -> bool:
     return bool(is_junction()) if is_junction is not None else False
 
 
+def _reject_linked_path_components(path: Path) -> None:
+    """Reject traversal and symlink/junction components before inbox I/O.
+
+    This is a defensive preflight, not a race-free filesystem sandbox.
+    """
+    supplied = Path(os.fspath(path))
+    if os.pardir in supplied.parts:
+        raise ValueError("response_inbox_path_traversal_rejected")
+    absolute = Path(os.path.abspath(os.fspath(supplied)))
+    current = Path(absolute.anchor)
+    for component in absolute.parts[1:]:
+        current = current / component
+        if _is_symlink_or_junction(current):
+            raise ValueError("response_inbox_path_link_rejected")
+
+
 def load_pending_responses(inbox: Path) -> tuple[list[dict[str, str]], list[Path]]:
     """Load only response_received envelopes whose event ID and SHA-256 match."""
     inbox = Path(inbox).expanduser()
+    _reject_linked_path_components(inbox)
     if not inbox.is_dir():
         return [], []
     responses: list[dict[str, str]] = []
     paths: list[Path] = []
     for path in sorted(inbox.glob("*.json")):
+        _reject_linked_path_components(path)
         try:
             value: Any = json.loads(path.read_text(encoding="utf-8"))
             if not isinstance(value, dict):
@@ -88,6 +106,13 @@ def load_pending_responses(inbox: Path) -> tuple[list[dict[str, str]], list[Path
 def acknowledge_responses(inbox: Path, paths: list[Path]) -> int:
     """Move consumed responses to a durable processed folder without deleting them."""
     inbox = Path(inbox).expanduser()
+    _reject_linked_path_components(inbox)
+    # Validate every in-inbox source before creating the archive directory.
+    # A rejected linked receipt must leave the inbox untouched.
+    for source in paths:
+        source = Path(source)
+        if source.parent == inbox:
+            _reject_linked_path_components(source)
     processed = inbox / "processed"
     # Never follow a pre-existing link/junction for the archive destination.
     # Recheck after mkdir to catch a destination substituted during creation.
@@ -101,6 +126,7 @@ def acknowledge_responses(inbox: Path, paths: list[Path]) -> int:
     moved = 0
     for source in paths:
         source = Path(source)
+        _reject_linked_path_components(source)
         if not source.is_file() or source.parent != inbox:
             continue
         target = processed / source.name

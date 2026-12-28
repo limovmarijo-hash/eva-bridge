@@ -393,5 +393,57 @@ class GPTResponseInboxTests(unittest.TestCase):
             self.assertFalse((target / source.name).exists())
 
 
+    def test_rejects_linked_inbox_directory_before_reading(self):
+        with tempfile.TemporaryDirectory() as temp:
+            inbox = Path(temp) / "inbox"
+            inbox.mkdir()
+
+            with mock.patch(
+                "gpt_response_inbox._is_symlink_or_junction",
+                side_effect=lambda path: Path(path) == inbox,
+            ):
+                with self.assertRaisesRegex(
+                    ValueError, "response_inbox_path_link_rejected"
+                ):
+                    load_pending_responses(inbox)
+
+
+    def test_rejects_linked_receipt_file_before_reading(self):
+        with tempfile.TemporaryDirectory() as temp:
+            inbox = Path(temp)
+            event_id = "7" * 32
+            source = inbox / f"{event_id}.json"
+            source.write_text(json.dumps(self.make_receipt(event_id)), encoding="utf-8")
+
+            with mock.patch(
+                "gpt_response_inbox._is_symlink_or_junction",
+                side_effect=lambda path: Path(path) == source,
+            ):
+                with self.assertRaisesRegex(
+                    ValueError, "response_inbox_path_link_rejected"
+                ):
+                    load_pending_responses(inbox)
+
+
+    def test_rejects_linked_receipt_before_acknowledgement(self):
+        with tempfile.TemporaryDirectory() as temp:
+            inbox = Path(temp)
+            event_id = "8" * 32
+            source = inbox / f"{event_id}.json"
+            source.write_text(json.dumps(self.make_receipt(event_id)), encoding="utf-8")
+
+            with mock.patch(
+                "gpt_response_inbox._is_symlink_or_junction",
+                side_effect=lambda path: Path(path) == source,
+            ):
+                with self.assertRaisesRegex(
+                    ValueError, "response_inbox_path_link_rejected"
+                ):
+                    acknowledge_responses(inbox, [source])
+
+            self.assertTrue(source.is_file())
+            self.assertFalse((inbox / "processed").exists())
+
+
 if __name__ == "__main__":
     unittest.main()
