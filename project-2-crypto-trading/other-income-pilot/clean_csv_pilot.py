@@ -93,6 +93,20 @@ def clean_csv(input_path: Path, output_dir: Path, delimiter: str = ";") -> dict[
         if collisions:
             raise ValueError("input_uses_reserved_output_columns:" + ",".join(collisions))
 
+        # CSV column names are spreadsheet cells too. Neutralize untrusted
+        # headers before writing them, and reject collisions introduced by
+        # normalization rather than silently merging or overwriting columns.
+        safe_headers = [neutralize_for_spreadsheet(field)[0] for field in headers]
+        if len(safe_headers) != len(set(safe_headers)):
+            raise ValueError("header_neutralization_collision")
+        output_collisions = [field for field in OUTPUT_FIELDS if field in safe_headers]
+        if output_collisions:
+            raise ValueError(
+                "input_uses_reserved_output_columns_after_neutralization:"
+                + ",".join(output_collisions)
+            )
+        output_header_by_input = dict(zip(headers, safe_headers))
+
         cleaned_rows: list[dict[str, Any]] = []
         issues: list[dict[str, Any]] = []
         issue_counts: Counter[str] = Counter()
@@ -117,7 +131,7 @@ def clean_csv(input_path: Path, output_dir: Path, delimiter: str = ";") -> dict[
                 flags.append(code)
                 issues.append({
                     "row_number": row_number,
-                    "field": field,
+                    "field": output_header_by_input.get(field, neutralize_for_spreadsheet(field)[0]),
                     "code": code,
                     "original_value": safe_value,
                     "original_value_sha256": hashlib.sha256((value or "").encode("utf-8")).hexdigest(),
@@ -170,9 +184,10 @@ def clean_csv(input_path: Path, output_dir: Path, delimiter: str = ";") -> dict[
                     safe_value, neutralized = value, False
                 else:
                     safe_value, neutralized = neutralize_for_spreadsheet(value)
-                cleaned[field] = safe_value
+                output_field = output_header_by_input[field]
+                cleaned[output_field] = safe_value
                 if neutralized:
-                    neutralized_fields.append(field)
+                    neutralized_fields.append(output_field)
                     neutralized_cells += 1
 
             cleaned["datum_iso"] = parsed_date.isoformat() if parsed_date else ""
@@ -185,7 +200,7 @@ def clean_csv(input_path: Path, output_dir: Path, delimiter: str = ";") -> dict[
     cleaned_path = output_dir / "cleaned.csv"
     issues_path = output_dir / "issues.csv"
     summary_path = output_dir / "summary.json"
-    _write_csv(cleaned_path, list(headers) + list(OUTPUT_FIELDS), cleaned_rows)
+    _write_csv(cleaned_path, list(safe_headers) + list(OUTPUT_FIELDS), cleaned_rows)
     _write_csv(issues_path, [
         "row_number", "field", "code", "original_value",
         "original_value_sha256", "neutralized_for_spreadsheet",
@@ -210,6 +225,11 @@ def clean_csv(input_path: Path, output_dir: Path, delimiter: str = ";") -> dict[
         "issue_counts": dict(sorted(issue_counts.items())),
         "duplicate_order_ids": sorted(duplicate_order_ids),
         "formula_neutralized_cells": neutralized_cells,
+        "neutralized_headers": [
+            {"original": original, "output": safe}
+            for original, safe in zip(headers, safe_headers)
+            if original != safe
+        ],
         "formula_neutralization_policy": "Prefix apostrophe when untrusted text begins with ASCII or full-width =, +, -, @ after leading spaces, NBSP or BOM, or begins with tab/CR/LF. This remains a mitigation, not a universal guarantee. Valid parsed dates and numeric amounts remain unchanged. The source file is preserved and identified by SHA-256.",
         "output_files": ["cleaned.csv", "issues.csv", "summary.json"],
         "assumptions": {
