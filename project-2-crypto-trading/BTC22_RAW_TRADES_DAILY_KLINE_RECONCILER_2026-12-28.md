@@ -33,7 +33,7 @@ It does not require trade IDs to be contiguous, infer missing IDs from range wid
 
 ## Synthetic test evidence
 
-Eight regression tests cover:
+Nine regression tests cover:
 - exact raw-trades/Kline match;
 - base-volume discrepancy;
 - trade-count discrepancy;
@@ -44,7 +44,7 @@ Eight regression tests cover:
 - invalid maker flag.
 
 GitHub Actions run 52235345843 completed successfully:
-- Python 3.10: compile + 8/8 tests PASS;
+- Python 3.10: compile + 9/9 tests PASS;
 - Python 3.11: compile + 8/8 tests PASS;
 - Python 3.12: compile + 8/8 tests PASS;
 - Python 3.13: compile + 8/8 tests PASS;
