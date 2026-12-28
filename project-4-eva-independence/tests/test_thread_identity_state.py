@@ -15,8 +15,11 @@ from thread_identity_state import (
 
 UTC = dt.timezone.utc
 NOW = dt.datetime(2026, 12, 28, 5, 0, tzinfo=UTC)
+LATER = dt.datetime(2026, 12, 28, 5, 2, tzinfo=UTC)
 CID = "a1b2c3d4-e5f6-4789-8abc-0123456789ab"
+CID2 = "b1b2c3d4-e5f6-4789-8abc-0123456789ab"
 THREAD = "AbCdEfGhIjKlMnOpQrStUvWxYz_123456"
+THREAD2 = "ZyXwVuTsRqPoNmLkJiHgFeDcBa_654321"
 
 
 def response(**overrides):
@@ -61,6 +64,37 @@ class ThreadIdentityStateTests(unittest.TestCase):
             with self.assertRaises(ThreadIdentityError):
                 record_thread_identity(path, response(response_text=""), f"https://chatgpt.com/c/{THREAD}", now=NOW)
             self.assertEqual(load_thread_identity(path), original)
+
+    def test_stale_response_cannot_overwrite_newer_thread(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "thread.json"
+            newer = response(
+                correlation_id=CID2,
+                submitted_at="2026-12-28T05:00:00+00:00",
+                captured_at="2026-12-28T05:00:30+00:00",
+                response_text="Newer confirmed response.",
+            )
+            current = record_thread_identity(path, newer, f"https://chatgpt.com/c/{THREAD2}", now=LATER)
+            with self.assertRaisesRegex(ThreadIdentityError, "stale_thread_identity_update"):
+                record_thread_identity(path, response(), f"https://chatgpt.com/c/{THREAD}", now=LATER)
+            self.assertEqual(load_thread_identity(path), current)
+
+    def test_same_confirmed_event_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "thread.json"
+            first = record_thread_identity(path, response(), f"https://chatgpt.com/c/{THREAD}", now=NOW)
+            second = record_thread_identity(path, response(), f"https://chatgpt.com/c/{THREAD}", now=LATER)
+            self.assertEqual(second, first)
+            self.assertEqual(load_thread_identity(path), first)
+
+    def test_equal_capture_time_with_different_event_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "thread.json"
+            first = record_thread_identity(path, response(), f"https://chatgpt.com/c/{THREAD}", now=NOW)
+            competing = response(correlation_id=CID2, response_text="Different response.")
+            with self.assertRaisesRegex(ThreadIdentityError, "thread_identity_timestamp_conflict"):
+                record_thread_identity(path, competing, f"https://chatgpt.com/c/{THREAD2}", now=NOW)
+            self.assertEqual(load_thread_identity(path), first)
 
     def test_rejects_non_chatgpt_or_non_https_urls(self):
         for url in (
@@ -141,6 +175,19 @@ class ThreadIdentityStateTests(unittest.TestCase):
                 load_thread_identity(link)
             with self.assertRaises(ThreadIdentityError):
                 record_thread_identity(link, response(), f"https://chatgpt.com/c/{THREAD}", now=NOW)
+
+    def test_rejects_symlink_parent_directory_when_supported(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target_dir = root / "target"
+            target_dir.mkdir()
+            linked_dir = root / "linked"
+            try:
+                linked_dir.symlink_to(target_dir, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("directory symlink creation is not permitted in this environment")
+            with self.assertRaises(ThreadIdentityError):
+                record_thread_identity(linked_dir / "thread.json", response(), f"https://chatgpt.com/c/{THREAD}", now=NOW)
 
 
 if __name__ == "__main__":
