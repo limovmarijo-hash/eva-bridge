@@ -58,7 +58,12 @@ def parse_amount(value: str) -> Decimal:
         raise ValueError("invalid_amount_format") from exc
     if not amount.is_finite():
         raise ValueError("non_finite_amount")
-    return amount.quantize(Decimal("0.01"))
+    try:
+        return amount.quantize(Decimal("0.01"))
+    except InvalidOperation as exc:
+        # Keep oversized but syntactically valid input as a row-level issue;
+        # do not let Decimal context precision abort the entire CSV batch.
+        raise ValueError("amount_out_of_range") from exc
 
 
 def neutralize_for_spreadsheet(value: str) -> tuple[str, bool]:
