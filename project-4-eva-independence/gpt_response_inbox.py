@@ -22,6 +22,7 @@ def load_pending_responses(inbox: Path) -> tuple[list[dict[str, str]], list[Path
             if not isinstance(value, dict):
                 continue
             event_id = value.get("event_id")
+            thread_id = value.get("thread_id")
             response_text = value.get("response_text")
             if (
                 value.get("schema_version") != 1
@@ -29,6 +30,8 @@ def load_pending_responses(inbox: Path) -> tuple[list[dict[str, str]], list[Path
                 or not isinstance(event_id, str)
                 or not re.fullmatch(r"[a-f0-9]{32}", event_id)
                 or path.stem != event_id
+                or not isinstance(thread_id, str)
+                or not re.fullmatch(r"[A-Za-z0-9_-]{16,80}", thread_id)
                 or not isinstance(response_text, str)
                 or not response_text.strip()
                 or len(response_text) > 30_000
@@ -37,7 +40,11 @@ def load_pending_responses(inbox: Path) -> tuple[list[dict[str, str]], list[Path
             digest = hashlib.sha256(response_text.encode("utf-8")).hexdigest()
             if value.get("response_sha256") != digest:
                 continue
-            responses.append({"event_id": event_id, "response_text": response_text})
+            responses.append({
+                "event_id": event_id,
+                "thread_id": thread_id,
+                "response_text": response_text,
+            })
             paths.append(path)
         except (OSError, json.JSONDecodeError):
             continue

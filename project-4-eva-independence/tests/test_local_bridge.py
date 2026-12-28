@@ -274,6 +274,7 @@ class LocalBridgeResponseImportTests(unittest.TestCase):
         return {
             "schema_version": 1,
             "event_id": event_id,
+            "thread_id": "0123456789abcdef0123456789abcdef",
             "correlation_id": str(uuid.uuid4()),
             "status": "response_received",
             "recorded_at": now,
@@ -307,6 +308,34 @@ class LocalBridgeResponseImportTests(unittest.TestCase):
             stored = json.loads((root / "inbox" / f"{event_id}.json").read_text(encoding="utf-8"))
             self.assertEqual(stored, receipt)
 
+
+    def test_rejects_missing_or_malformed_thread_id(self):
+        import json
+        from unittest.mock import patch
+        event_id = "f" * 32
+        for thread_id in (None, "invalid thread id"):
+            receipt = self.make_receipt(event_id)
+            if thread_id is None:
+                receipt.pop("thread_id")
+            else:
+                receipt["thread_id"] = thread_id
+            with self.subTest(thread_id=thread_id), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                (root / ".git").mkdir()
+                relay = Relay(root, "origin")
+                listing = f"events/{event_id}.json\\nactivations/{event_id}.json"
+                def fake_git(repo, *args, timeout=90):
+                    if args[:3] == ("ls-tree", "-r", "--name-only"):
+                        return listing
+                    if args[:1] == ("show",):
+                        if args[1] == f"origin/results:activations/{event_id}.json":
+                            return json.dumps(receipt)
+                        if args[1] == f"origin/results:events/{event_id}.json":
+                            return json.dumps({"event_id": event_id})
+                    raise AssertionError(args)
+                with patch("eva_local_bridge.git", side_effect=fake_git):
+                    self.assertEqual(relay.import_gpt_responses(root / "inbox"), 0)
+                self.assertFalse((root / "inbox" / f"{event_id}.json").exists())
 
     def test_valid_failed_and_submitted_attempt_receipts_are_not_imported(self):
         import uuid
