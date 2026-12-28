@@ -574,12 +574,19 @@ class Relay:
         if len(payload.encode("utf-8")) > MAX_RESULT_BYTES:
             # Keep the queue terminal: publish a compact protocol error instead
             # of leaving an oversized result that the relay can never consume.
+            # Preserve the producer's actual completion time. A fresh
+            # publication timestamp could move an otherwise timely result
+            # past the task expiry while the fallback is being serialized.
+            try:
+                completed_at = parse_utc(value.get("completed_at")).isoformat()
+            except BridgeError:
+                completed_at = utc_now().isoformat()
             value = {
                 "schema_version": 1,
                 "task_id": task_id,
                 "operation": "rejected_or_failed",
                 "status": "error",
-                "completed_at": utc_now().isoformat(),
+                "completed_at": completed_at,
                 "error_code": "result_too_large",
             }
             payload = json.dumps(value, ensure_ascii=False, indent=2) + "\n"
