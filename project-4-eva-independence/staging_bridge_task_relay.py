@@ -64,12 +64,13 @@ class StagingBridgeTaskRelay:
 
     @staticmethod
     def _canonical(value: dict[str, Any]) -> str:
-        return json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+        return json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\\n"
 
     @staticmethod
     def _decode_object(raw: str, error_code: str) -> dict[str, Any]:
         if not isinstance(raw, str):
             raise RelayProtocolError(error_code)
+
         def reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
             value: dict[str, Any] = {}
             for key, item in pairs:
@@ -80,7 +81,10 @@ class StagingBridgeTaskRelay:
 
         try:
             value = json.loads(raw, object_pairs_hook=reject_duplicate_keys)
-        except (json.JSONDecodeError, TypeError):
+        except (json.JSONDecodeError, TypeError, RecursionError):
+            # Deeply nested untrusted JSON can exhaust the decoder's recursion
+            # limit. Normalize it to the same fail-closed protocol error rather
+            # than letting an implementation exception escape the relay.
             raise RelayProtocolError(error_code) from None
         if not isinstance(value, dict):
             raise RelayProtocolError(error_code)
@@ -114,8 +118,6 @@ class StagingBridgeTaskRelay:
         try:
             self._create_file(self.request_branch, relative, payload)
         except FileExistsError:
-            # A concurrent identical submission is safe; a different payload
-            # under the same ID is a hard conflict, never an overwrite.
             raced = self._read_file(self.request_branch, relative)
             if raced is None or self._decode_object(raced, "existing_task_invalid") != validated:
                 raise RelayProtocolError("task_id_conflict") from None
@@ -146,9 +148,6 @@ class StagingBridgeTaskRelay:
                 or expires - created > dt.timedelta(hours=24)
             ):
                 raise RelayProtocolError("stored_task_invalid")
-            # Reuse the Bridge's strict schema/operation validator while
-            # neutralizing only its wall-clock expiry check. Original task
-            # timestamps are independently checked above and below.
             validation_copy = dict(task)
             validation_clock = dt.datetime.now(dt.timezone.utc)
             validation_copy["created_at"] = validation_clock.isoformat()
