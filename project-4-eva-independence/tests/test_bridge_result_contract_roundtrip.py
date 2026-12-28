@@ -42,7 +42,7 @@ class BridgeResultContractRoundTripTests(unittest.TestCase):
             result_branch="results-v2",
             read_file=read_file,
             create_file=create_file,
-            now=lambda: now + dt.timedelta(minutes=6),
+            now=lambda: now + dt.timedelta(seconds=2),
         )
         self.assertEqual(consumer.submit(task)["status"], "queued")
 
@@ -119,7 +119,7 @@ class BridgeResultContractRoundTripTests(unittest.TestCase):
                 "result": {"text": "€" * 1_000_001},
             }
             with patch("eva_local_bridge.git"), patch(
-                "eva_local_bridge.utc_now", return_value=now + dt.timedelta(minutes=6)
+                "eva_local_bridge.utc_now", return_value=now + dt.timedelta(seconds=2)
             ):
                 producer.publish_result(task_id, oversized_success)
             status = consumer.get_status(task_id)
@@ -162,7 +162,7 @@ class BridgeResultContractRoundTripTests(unittest.TestCase):
             result_branch="results-v2",
             read_file=read_file,
             create_file=create_file,
-            now=lambda: now + dt.timedelta(seconds=2),
+            now=lambda: now + dt.timedelta(minutes=6),
         )
         self.assertEqual(consumer.submit(task)["status"], "queued")
 
@@ -179,7 +179,7 @@ class BridgeResultContractRoundTripTests(unittest.TestCase):
                 "result": {"text": "€" * 1_000_001},
             }
             with patch("eva_local_bridge.git"), patch(
-                "eva_local_bridge.utc_now", return_value=now + dt.timedelta(seconds=2)
+                "eva_local_bridge.utc_now", return_value=now + dt.timedelta(minutes=6)
             ):
                 producer.publish_result(task_id, oversized_success)
 
