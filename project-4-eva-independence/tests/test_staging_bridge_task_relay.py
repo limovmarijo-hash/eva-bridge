@@ -223,7 +223,7 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
         raw = (
             '{"schema_version":1,"task_id":"' + self.task_id
             + '","operation":"health_check","status":"success","completed_at":"'
-            + completed + '","result":{"nested":' + '[' * 1200 + '0' + ']' * 1200 + '}}'
+            + completed + '","result":{"nested":' + '[' * 10000 + '0' + ']' * 10000 + '}}'
         )
         self.git.files[path] = raw
         with self.assertRaisesRegex(RelayProtocolError, "invalid_result_json"):
