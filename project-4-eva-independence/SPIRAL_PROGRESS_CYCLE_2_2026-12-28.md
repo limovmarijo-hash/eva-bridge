@@ -111,3 +111,16 @@ Dodatna provjera u 00:25 UTC: grana `results-v2` još uvijek pokazuje posljednju
 
 
 U 00:26 UTC stanje se nije promijenilo: posljednja potvrda na `results-v2` ostaje 00:22:38 UTC, a zahtjev za 22.12. još nema rezultat iako je prošao njegov predviđeni rok od 180 sekundi. Read-only audit `3b8f2e5837daa4f62d76fe82ad1e6de5` također nema rezultat. To povećava sumnju na zastoj reda zadataka ili nedovršeni PowerShell proces, ali uzrok nije potvrđen. Nema ovlasti ni tehničkog dokaza za sigurno ponovno pokretanje; stabilna aktivacija ostaje netaknuta, a posljednja potvrđena aktivacija je peta.
+
+
+## Ažurirana provjera Bridgea — 2026-12-28 00:26:22 UTC
+
+Read-only zadatak `3b8f2e5837daa4f62d76fe82ad1e6de5` sada je dovršen (exit_code=0) i razjašnjava prethodno čekanje:
+
+- Desetominutni Windows zadatak jest pokrenut: posljednje pokretanje 01:21:21 lokalno, sljedeće 01:31:31, `LastTaskResult=0`. To potvrđuje izvršenje raspoređenog zadatka, ali još ne i cijeli desktop_action rezultat šeste aktivacije; za to i dalje čekam potvrdu na `results-v2`.
+- Staging Bridge proces je aktivan (`pythonw.exe`, PID 5364), GPT activation consumer je aktivan (`python.exe`, PID 1436).
+- PowerShell dijete Bridgea (`powershell.exe`, PID 16676; pokrenuto 00:26:14 UTC) izvršava odobreni zadatak. To objašnjava odgodu reda: Bridge nije potvrđeno zaustavljen, nego je zadatak kasnije ušao u izvršavanje.
+- Stari dvosatni zadatak ostaje netaknut: omogućen, posljednje pokretanje 00:00 lokalno, sljedeće 02:00, `LastTaskResult=1`.
+- Upit za rasporedni detalj zadatka Staging Bridge i dalje vraća null-property pogrešku. Pregledani bridge.log nije ažuriran nakon 00:06:22 UTC, pa nije aktualan dokaz.
+
+Zaključak: Bridge proces i desetominutni raspored su aktivni; red zadataka kasni. Šesta desktop aktivacija još nije proglašena uspješnom dok ne stigne njezina potvrda. Nije izvršeno ponovno pokretanje ni izmjena stabilne funkcionalnosti.
