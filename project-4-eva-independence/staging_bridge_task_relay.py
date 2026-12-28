@@ -142,8 +142,9 @@ class StagingBridgeTaskRelay:
             # neutralizing only its wall-clock expiry check. Original task
             # timestamps are independently checked above and below.
             validation_copy = dict(task)
-            validation_copy["created_at"] = now.isoformat()
-            validation_copy["expires_at"] = (now + dt.timedelta(hours=1)).isoformat()
+            validation_clock = dt.datetime.now(dt.timezone.utc)
+            validation_copy["created_at"] = validation_clock.isoformat()
+            validation_copy["expires_at"] = (validation_clock + dt.timedelta(hours=1)).isoformat()
             validated = validate_task(self._canonical(validation_copy))
         except (BridgeError, TypeError, ValueError):
             raise RelayProtocolError("stored_task_invalid") from None
