@@ -713,6 +713,37 @@ class LocalBridgeOperationTests(unittest.TestCase):
             self.assertEqual(calls[0][:3], ("ls-tree", "-r", "--name-only"))
             self.assertFalse(inbox.exists())
 
+    def test_import_gpt_responses_fails_closed_when_junction_probe_errors(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            event_id = "7" * 32
+            calls = []
+
+            def fake_git(repo, *args, timeout=90):
+                calls.append(args)
+                if args[:3] == ("ls-tree", "-r", "--name-only"):
+                    return f"events/{event_id}.json\\nactivations/{event_id}.json"
+                raise AssertionError(args)
+
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            inbox = root / "inbox"
+
+            def inaccessible(candidate):
+                if candidate == root:
+                    raise PermissionError("junction metadata unavailable")
+                return False
+
+            with patch("eva_local_bridge.git", side_effect=fake_git):
+                with patch.object(
+                    Path, "is_junction", create=True, new=inaccessible,
+                ):
+                    self.assertEqual(relay.import_gpt_responses(inbox), 0)
+
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(calls[0][:3], ("ls-tree", "-r", "--name-only"))
+            self.assertFalse(inbox.exists())
+
     def test_flush_handoff_outbox_rejects_junctioned_ancestor_directory(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
