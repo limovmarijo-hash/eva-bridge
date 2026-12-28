@@ -63,6 +63,17 @@ def verified_zip_member(archive: Path, sidecar: Path, label: str) -> tuple[str, 
         raise ArchiveValidationError(f"{label}_ZIP_INVALID") from exc
 
 
+def _archive_symbol(archive: Path, kind: str, day: str, label: str) -> str:
+    """Bind an input archive filename to the requested instrument and UTC day."""
+    match = re.fullmatch(
+        rf"(?P<symbol>[A-Z0-9]+)-{re.escape(kind)}-(?P<day>\\d{{4}}-\\d{{2}}-\\d{{2}})\\.zip",
+        archive.name,
+    )
+    if match is None or match.group("day") != day:
+        raise ArchiveValidationError(f"{label}_ARCHIVE_IDENTITY_MISMATCH")
+    return match.group("symbol")
+
+
 def _decimal(value: str, field: str, row_number: int) -> Decimal:
     try:
         result = Decimal(value)
@@ -95,7 +106,10 @@ def _subtract_exact(left: Decimal, right: Decimal) -> Decimal:
         return left - right
 
 def summarize_raw_trades(archive: Path, sidecar: Path, day: str) -> dict[str, Any]:
+    symbol = _archive_symbol(archive, "trades", day, "RAW")
     member, archive_sha = verified_zip_member(archive, sidecar, "RAW")
+    if member != f"{symbol}-trades-{day}.csv":
+        raise ArchiveValidationError("RAW_ARCHIVE_MEMBER_IDENTITY_MISMATCH")
     start = dt.datetime.combine(dt.date.fromisoformat(day), dt.time(), tzinfo=dt.timezone.utc)
     start_ms = int(start.timestamp() * 1000)
     end_ms = start_ms + 86_400_000
@@ -176,7 +190,10 @@ def summarize_raw_trades(archive: Path, sidecar: Path, day: str) -> dict[str, An
 
 
 def read_daily_kline(archive: Path, sidecar: Path, day: str) -> dict[str, Any]:
+    symbol = _archive_symbol(archive, "1d", day, "KLINE")
     member, archive_sha = verified_zip_member(archive, sidecar, "KLINE")
+    if member != f"{symbol}-1d-{day}.csv":
+        raise ArchiveValidationError("KLINE_ARCHIVE_MEMBER_IDENTITY_MISMATCH")
     start = dt.datetime.combine(dt.date.fromisoformat(day), dt.time(), tzinfo=dt.timezone.utc)
     start_ms = int(start.timestamp() * 1000)
     end_ms = start_ms + 86_400_000
@@ -214,6 +231,10 @@ def read_daily_kline(archive: Path, sidecar: Path, day: str) -> dict[str, Any]:
 
 
 def reconcile(raw_archive: Path, raw_sidecar: Path, kline_archive: Path, kline_sidecar: Path, day: str) -> dict[str, Any]:
+    raw_symbol = _archive_symbol(raw_archive, "trades", day, "RAW")
+    kline_symbol = _archive_symbol(kline_archive, "1d", day, "KLINE")
+    if raw_symbol != kline_symbol:
+        raise ArchiveValidationError("ARCHIVE_SYMBOL_MISMATCH")
     raw = summarize_raw_trades(raw_archive, raw_sidecar, day)
     kline = read_daily_kline(kline_archive, kline_sidecar, day)
     differences = {
