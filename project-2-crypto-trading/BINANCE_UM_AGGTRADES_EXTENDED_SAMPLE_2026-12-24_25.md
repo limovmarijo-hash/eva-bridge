@@ -45,3 +45,8 @@ These are trade-flow descriptions, not evidence of predictive power, profitabili
 The four daily USD-M Kline archives for 2026-12-24 and 2026-12-25 have now passed their published SHA-256 checks (BTC/SOL, 356/352 bytes on Dec 24; 356/350 bytes on Dec 25). ZIP CRC, CSV header/row checks and exact base/quote/taker-buy reconciliation are queued as Bridge task 7be7bb6ac5e7b34518b9669338e3cfc1. Only after that task passes should this sample be considered volume-reconciled. A larger multi-week sample and out-of-sample PAPER evaluation are still required before strategy conclusions.
 
 Constraints preserved: PAPER only; no live orders, API keys, paid data, or model/strategy promotion. bookDepth remains percentage-band data, not full historical L2.
+
+
+### Kline parser schema correction
+
+The first automated reconciliation attempt returned HEADER_MISMATCH for all four Kline files. A separate read-only inspection showed the files have the USD-M Futures header names `quote_volume`, `count`, `taker_buy_volume` and `taker_buy_quote_volume`; the initial parser had expected Spot-style labels. The inspected files contain one 12-column daily data row each. This was a parser expectation mismatch, not evidence of corrupted archives. A corrected USD-M-specific reconciliation is queued as Bridge task 7be7bb6ac5e7b34518b9669338e3cfc4.
