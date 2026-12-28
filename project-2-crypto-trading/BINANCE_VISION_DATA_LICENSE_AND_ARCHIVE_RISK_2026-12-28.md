@@ -64,3 +64,8 @@ Ne ponavljati 26 Dec download. Arhive BTCUSDT i SOLUSDT za 2026-12-20 sada su pr
 
 ## 5. Granica dokaza
 Ovaj dokument bilježi pregled javnih uvjeta i prijavljenih problema s arhivama. Ne potvrđuje lokalno preuzimanje, checksum, potpunost podataka, strategijski rezultat, profitabilnost, pravnu podobnost pojedinog slučaja ili aktualno stanje lokalnog EVA sustava.
+
+
+## USD-M aggTrades schema and coverage caveat
+
+The current official [USD-M Futures market-data API reference](https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/market-data) says `/fapi/v1/aggTrades` aggregates same-price/same-taking-side market fills within 100 ms. It also says RPI orders are aggregated without a distinguishing tag and insurance-fund/ADL trades are not returned. The current REST response includes `nq` (normal quantity excluding RPI), while the seven-column daily archive schema validated in this sample does not contain `nq`. Therefore the archive is not a fully tagged raw trade tape; avoid assuming complete trade-type coverage or using it to infer all market-flow categories. Kline documentation identifies bars by open time but does not state whether its trade-type inclusion exactly matches aggTrades.
