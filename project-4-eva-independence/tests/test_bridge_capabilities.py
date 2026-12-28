@@ -465,6 +465,38 @@ class ActiveChatGPTComposerTests(unittest.TestCase):
 
 
 class ExistingThreadContinuationActionTests(unittest.TestCase):
+    def test_legacy_type_text_action_keeps_its_existing_result_shape(self):
+        import ctypes
+        from types import SimpleNamespace
+
+        class FakeUser32:
+            def GetForegroundWindow(self):
+                return 1444488
+            def IsWindow(self, hwnd):
+                return hwnd == 1444488
+            def GetWindowTextW(self, hwnd, buffer, length):
+                buffer.value = "ChatGPT - Google Chrome"
+                return len(buffer.value)
+
+        fake_user32 = FakeUser32()
+        with patch("bridge_capabilities.os.name", "nt"):
+            with patch.object(ctypes, "windll", SimpleNamespace(user32=fake_user32), create=True):
+                with patch("bridge_capabilities._focus_active_chatgpt_composer", return_value={
+                    "composer_focused": True,
+                    "composer_name": "Message ChatGPT",
+                    "url_host": "chatgpt.com",
+                }):
+                    with patch("bridge_capabilities._send_text_then_enter", return_value=(18, 2)):
+                        result = desktop_action({
+                            "action": "type_text_and_enter",
+                            "text": "Legacy behavior check.",
+                        }, auto_approve=True)
+
+        self.assertTrue(result["enter_sent_after_text"])
+        self.assertNotIn("thread_id", result)
+        self.assertNotIn("same_thread", result)
+
+
     def test_continue_action_reuses_active_thread_without_open_or_cleanup(self):
         import ctypes
         from types import SimpleNamespace
