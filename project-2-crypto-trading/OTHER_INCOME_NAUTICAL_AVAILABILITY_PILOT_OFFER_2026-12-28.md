@@ -87,3 +87,12 @@ Ne slati e-poštu, ne zvati, ne slati obrasce i ne nuditi uslugu bez izričitog 
 ## 9. Sljedeći tehnički korak
 
 Napraviti odvojeni prototip i testove s potpuno sintetičkim podacima. Ne mijenjati postojeći generički CSV demonstrator niti XLSX/CSV produkcijski kod. Ako sintetički testovi ne dokažu točnost i jasne granice, promijeniti ili napustiti hipotezu prije bilo kakvog tržišnog pokušaja.
+
+
+## Prototype verification — 2026-12-28
+
+Pinned local Bridge task `20261228044540000000000000000000` ran against commit `0e2ef643442cfcddc8451a49fa74ace7a571f7e3`. All six downloaded source/fixture files matched their expected Git blob SHAs; Python 3.14 compilation passed; all 12 tests passed (7 nautical occupancy tests + 5 generic CSV-cleaner tests); the synthetic CLI demonstration completed and its output was independently parsed.
+
+Synthetic demonstration result: 2 vessels, 3 monthly rows, 2 overlap issues. Vessel V001 in July has 31 available days, 4 unique booked days, 12.90% utilization, 3 confirmed booking starts, 1 cancellation, 1 inquiry and 1 overlap-conflict day. No personal or financial fields are accepted by the strict input schema.
+
+This verifies only the prototype's synthetic logic on the local Python 3.14 environment. It does **not** establish Microsoft Excel/LibreOffice import compatibility, legal readiness, market demand, willingness to pay, or permission to process real customer data. No customer data was used and no operator was contacted.
