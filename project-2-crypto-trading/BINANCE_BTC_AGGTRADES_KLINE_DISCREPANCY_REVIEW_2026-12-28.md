@@ -108,7 +108,7 @@ The read-only archive scan completed as task `20261228041243000000000000000000`;
 
 These are candidate groups, not proof that their constituent trades straddle the boundary. The aggTrades archive exposes only one timestamp per aggregate row; the underlying raw trade timestamps are needed to establish whether IDs on either side of the boundary are combined into one 100 ms aggregate. The next verification is to inspect the raw `trades` archive for these ID ranges, after checking archive size and checksum.
 
-A HEAD-only availability check (task `20261228041925000000000000000000`) returned HTTP 200 for the required daily USD-M raw `trades` archives. Sizes: BTCUSDT 20/21/22/23 Dec = 30.31/36.04/54.37/39.20 MiB; SOLUSDT 20 Dec = 10.82 MiB; total approximately 170.74 MiB. No archive bytes were downloaded by this check. This is a manageable, free public-data control set. Download/checksum/CRC and raw trade-ID/per-minute comparison task `20261228042322000000000000000000` is queued; result pending. It will compare raw trade-ID ranges and raw per-minute totals with both aggTrades and Klines.
+A HEAD-only availability check (task `20261228041925000000000000000000`) returned HTTP 200 for the required daily USD-M raw `trades` archives. Sizes: BTCUSDT 20/21/22/23 Dec = 30.31/36.04/54.37/39.20 MiB; SOLUSDT 20 Dec = 10.82 MiB; total approximately 170.74 MiB. No archive bytes were downloaded by this check. This is a manageable, free public-data control set. Initial download task `20261228042322000000000000000000` failed at PowerShell parsing before any archive download. Corrected retry `20261228042416000000000000000000` is queued; result pending. It will compare raw trade-ID ranges and raw per-minute totals with both aggTrades and Klines.
 
 
 
