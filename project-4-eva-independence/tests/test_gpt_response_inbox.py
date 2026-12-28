@@ -496,5 +496,51 @@ class GPTResponseInboxTests(unittest.TestCase):
             self.assertEqual(external.read_text(encoding="utf-8"), "outside inbox")
 
 
+    def test_rejects_real_symlinked_inbox_root_before_reading(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            external = root / "external-inbox"
+            external.mkdir()
+            (external / f"{'c' * 32}.json").write_text(
+                json.dumps(self.make_receipt("c" * 32)), encoding="utf-8"
+            )
+            inbox = root / "inbox"
+            try:
+                inbox.symlink_to(external, target_is_directory=True)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"directory symlinks unavailable on this runner: {exc}")
+
+            with self.assertRaisesRegex(
+                ValueError, "response_inbox_path_link_rejected"
+            ):
+                load_pending_responses(inbox)
+
+            self.assertTrue(inbox.is_symlink())
+            self.assertTrue((external / f"{'c' * 32}.json").is_file())
+
+
+    def test_rejects_real_symlinked_receipt_before_reading(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            inbox = root / "inbox"
+            inbox.mkdir()
+            external = root / "external-receipt.json"
+            receipt_text = json.dumps(self.make_receipt("d" * 32))
+            external.write_text(receipt_text, encoding="utf-8")
+            source = inbox / f"{'d' * 32}.json"
+            try:
+                source.symlink_to(external)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"file symlinks unavailable on this runner: {exc}")
+
+            with self.assertRaisesRegex(
+                ValueError, "response_inbox_path_link_rejected"
+            ):
+                load_pending_responses(inbox)
+
+            self.assertTrue(source.is_symlink())
+            self.assertEqual(external.read_text(encoding="utf-8"), receipt_text)
+
+
 if __name__ == "__main__":
     unittest.main()
