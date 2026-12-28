@@ -16,6 +16,7 @@ class GPTResponseInboxTests(unittest.TestCase):
         return {
             "schema_version": 1,
             "event_id": event_id,
+            "thread_id": "0123456789abcdef0123456789abcdef",
             "correlation_id": str(uuid.uuid4()),
             "status": "response_received",
             "recorded_at": now,
@@ -34,10 +35,24 @@ class GPTResponseInboxTests(unittest.TestCase):
             responses, paths = load_pending_responses(inbox)
             self.assertEqual(len(responses), 1)
             self.assertEqual(responses[0]["event_id"], event_id)
+            self.assertEqual(responses[0]["thread_id"], "0123456789abcdef0123456789abcdef")
             self.assertEqual(acknowledge_responses(inbox, paths), 1)
             self.assertFalse((inbox / f"{event_id}.json").exists())
             self.assertTrue((inbox / "processed" / f"{event_id}.json").exists())
             self.assertEqual(load_pending_responses(inbox), ([], []))
+
+    def test_rejects_missing_or_malformed_thread_id(self):
+        for thread_id in (None, "invalid thread id"):
+            with self.subTest(thread_id=thread_id), tempfile.TemporaryDirectory() as temp:
+                inbox = Path(temp)
+                event_id = "e" * 32
+                receipt = self.make_receipt(event_id)
+                if thread_id is None:
+                    receipt.pop("thread_id")
+                else:
+                    receipt["thread_id"] = thread_id
+                (inbox / f"{event_id}.json").write_text(json.dumps(receipt), encoding="utf-8")
+                self.assertEqual(load_pending_responses(inbox), ([], []))
 
     def test_rejects_modified_response_hash(self):
         with tempfile.TemporaryDirectory() as temp:
