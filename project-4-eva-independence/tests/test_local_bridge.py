@@ -461,6 +461,42 @@ class LocalBridgeResponseImportTests(unittest.TestCase):
 
 
 class LocalBridgeOperationTests(unittest.TestCase):
+    def test_publish_result_rejects_unsafe_task_id_before_filesystem_write(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            value = {
+                "schema_version": 1, "task_id": "../escape",
+                "operation": "health_check", "status": "success",
+                "completed_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+                "result": {},
+            }
+            with patch("eva_local_bridge.git") as fake_git:
+                with self.assertRaisesRegex(BridgeError, "invalid_task_id"):
+                    relay.publish_result("../escape", value)
+                fake_git.assert_not_called()
+            self.assertFalse((root / "results").exists())
+            self.assertFalse((root / "escape.json").exists())
+
+    def test_publish_result_rejects_mismatched_task_id(self):
+        task_id = "a" * 32
+        value = {
+            "schema_version": 1, "task_id": "b" * 32,
+            "operation": "health_check", "status": "success",
+            "completed_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+            "result": {},
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            with patch("eva_local_bridge.git") as fake_git:
+                with self.assertRaisesRegex(BridgeError, "result_task_id_mismatch"):
+                    relay.publish_result(task_id, value)
+                fake_git.assert_not_called()
+            self.assertFalse((root / "results").exists())
+
     def test_publish_result_replaces_oversized_utf8_payload_with_bounded_error(self):
         from eva_local_bridge import MAX_RESULT_BYTES
         task_id = "a" * 32
