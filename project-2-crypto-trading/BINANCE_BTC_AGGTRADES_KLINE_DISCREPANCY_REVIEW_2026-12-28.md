@@ -1,8 +1,8 @@
 # BTCUSDT aggTrades vs daily Kline — discrepancy review
 
 Date: 2026-12-28
-Scope: 2026-12-21, 22 and 23 USD-M Futures
-Status: all three daily Kline files pass SHA-256, ZIP CRC, schema and UTC-day checks; BTC volume reconciliation remains REVIEW_REQUIRED. SOLUSDT reconciles on all three dates.
+Scope: 2026-12-20 through 23 USD-M Futures
+Status: all four daily Kline files pass SHA-256, ZIP CRC, schema and UTC-day checks; BTC daily reconciliation remains REVIEW_REQUIRED on each day. SOLUSDT reconciles on all four dates.
 
 ## Sign convention
 
@@ -16,6 +16,7 @@ Positive means the Kline total is greater; negative means the aggTrades total is
 
 | UTC date | Kline − aggTrades base | Kline − aggTrades quote | Taker-buy base difference | Taker-buy quote difference | Seller-side difference* | Status |
 |---|---:|---:|---:|---:|---:|---|
+| 2026-12-20 | −0.214 BTC | −9,933.51620 USDT | 0 | 0 | −0.214 BTC / −9,933.51620 USDT | REVIEW_REQUIRED |
 | 2026-12-21 | +0.194 BTC | +9,032.98220 USDT | −0.020 BTC | −900.53400 USDT | +0.214 BTC / +9,933.51620 USDT | REVIEW_REQUIRED |
 | 2026-12-22 | −3.275 BTC | −157,326.025 USDT | same as total | same as total | 0 | REVIEW_REQUIRED |
 | 2026-12-23 | +3.295 BTC | +158,226.559 USDT | same as total | same as total | 0 | REVIEW_REQUIRED |
@@ -23,6 +24,7 @@ Positive means the Kline total is greater; negative means the aggTrades total is
 *Seller-side difference is derived as total-volume difference minus taker-buy difference; it is a diagnostic decomposition, not an independent source measurement.
 
 Underlying trade-ID range diagnostics:
+- 2026-12-20: Kline trade count 4,220,905; underlying ID-range width 4,221,082; difference −177.
 - 2026-12-21: Kline trade count 5,039,586; underlying ID-range width 5,039,674; difference −88.
 - 2026-12-22: Kline trade count 7,618,201; underlying ID-range width 7,618,431; difference −230.
 - 2026-12-23: Kline trade count 5,565,483; underlying ID-range width 5,565,541; difference −58.
@@ -31,17 +33,18 @@ The ID-range width is not aggTrades row count and must not be interpreted as a d
 
 ## What this establishes
 
-1. The mismatch is not a simple constant offset: 21 Dec differs in both buyer- and seller-aggressor components; 22 and 23 Dec differences are entirely in the taker-buy component while seller-side totals match.
-2. The sign reverses between 22 and 23 Dec.
-3. The daily Kline archives themselves pass their integrity and structure checks.
-4. SOLUSDT matches all four volume measures on these dates.
-5. The official aggTrades archives pass their checksum and structural validation. A checksum pass proves the local bytes match the published archive, not that aggTrades and Kline use identical inclusion rules.
+1. The 20 Dec and 21 Dec seller-side differences are exactly equal and opposite: −0.214 BTC / −9,933.51620 USDT, then +0.214 BTC / +9,933.51620 USDT.
+2. The 21–23 Dec taker-buy differences sum exactly to zero: −0.020 − 3.275 + 3.295 = 0 BTC, with quote differences −900.53400 − 157,326.025 + 158,226.559 = 0 USDT.
+3. Across all four days (20–23 Dec), Kline-minus-aggTrades differences sum exactly to zero for total base volume, total quote volume, taker-buy base and taker-buy quote.
+4. This exact multi-day cancellation is consistent with a possible difference in daily bucket allocation, but does not prove a timestamp-boundary cause. The sign and aggressor-side patterns vary by date.
+5. The daily Kline archives themselves pass their integrity and structure checks; SOLUSDT matches all four volume measures on all four dates.
+6. The official aggTrades archives pass their checksum and structural validation. A checksum pass proves the local bytes match the published archive, not that aggTrades and Kline use identical inclusion rules.
 
-No common correction factor, interpolation or quantity scaling is justified. Keep BTC 21–23 Dec out of any volume-reconciled BTC flow baseline until the cause is understood.
+No common correction factor, interpolation or quantity scaling is justified. Daily BTC flow buckets for 20–23 Dec remain REVIEW_REQUIRED; cumulative four-day volume conservation is a useful diagnostic, not permission to use unverified intraday buckets.
 
 ## Next diagnostic
 
-After the missing 2026-12-20 archives are acquired and validated, build an isolated, read-only per-minute reconciliation for BTCUSDT 21–23 Dec:
+With the full 2026-12-20–23 archive set now checksum- and structure-validated, build an isolated, read-only per-minute reconciliation for BTCUSDT 20–23 Dec:
 - stream each aggTrades ZIP and bucket rows by UTC minute;
 - compare base/quote and buyer-aggressor base/quote totals against the corresponding 1m Kline row;
 - report only mismatch minutes, totals and the largest per-minute deltas;
