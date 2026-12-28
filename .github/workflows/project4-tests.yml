@@ -62,7 +62,7 @@ jobs:
             Write-Host "Running $pattern"
             python -m unittest discover -s tests -p $pattern -v
             $testExitCode = $LASTEXITCODE
-            Write-Host "Exit code for $pattern: $testExitCode"
+            Write-Host "Exit code for ${pattern}: $testExitCode"
             if ($testExitCode -ne 0) {
               exit $testExitCode
             }
