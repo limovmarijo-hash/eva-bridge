@@ -64,7 +64,7 @@ def neutralize_for_spreadsheet(value: str) -> tuple[str, bool]:
     """Prefix risky untrusted text with an apostrophe for spreadsheet-facing CSV."""
     text = "" if value is None else str(value)
     probe = text.lstrip(" \t\r\n\u00a0\ufeff")
-    if (probe and probe[0] in "=+-@") or (text and text[0] in "\t\r\n"):
+    if (probe and probe[0] in "=+-@＝＋－＠") or (text and text[0] in "\t\r\n"):
         return "'" + text, True
     return text, False
 
@@ -210,7 +210,7 @@ def clean_csv(input_path: Path, output_dir: Path, delimiter: str = ";") -> dict[
         "issue_counts": dict(sorted(issue_counts.items())),
         "duplicate_order_ids": sorted(duplicate_order_ids),
         "formula_neutralized_cells": neutralized_cells,
-        "formula_neutralization_policy": "Prefix apostrophe when untrusted text begins with =, +, -, @ after leading spaces, NBSP or BOM, or begins with tab/CR/LF. Valid parsed dates and numeric amounts remain unchanged. The source file is preserved and identified by SHA-256.",
+        "formula_neutralization_policy": "Prefix apostrophe when untrusted text begins with ASCII or full-width =, +, -, @ after leading spaces, NBSP or BOM, or begins with tab/CR/LF. This remains a mitigation, not a universal guarantee. Valid parsed dates and numeric amounts remain unchanged. The source file is preserved and identified by SHA-256.",
         "output_files": ["cleaned.csv", "issues.csv", "summary.json"],
         "assumptions": {
             "accepted_date_formats": ["YYYY-MM-DD", "DD.MM.YYYY"],
