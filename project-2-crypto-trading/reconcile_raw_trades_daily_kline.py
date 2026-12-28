@@ -14,7 +14,7 @@ import json
 import os
 import re
 import zipfile
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, localcontext
 from pathlib import Path
 from typing import Any
 
@@ -73,6 +73,27 @@ def _decimal(value: str, field: str, row_number: int) -> Decimal:
     return result
 
 
+
+def _exact_precision(left: Decimal, right: Decimal) -> int:
+    """Return enough significant digits for an exact finite Decimal operation."""
+    min_exponent = min(left.as_tuple().exponent, right.as_tuple().exponent)
+    max_adjusted = max(left.adjusted(), right.adjusted())
+    return max(1, max_adjusted - min_exponent + 2)
+
+
+def _add_exact(left: Decimal, right: Decimal) -> Decimal:
+    """Add finite Decimals exactly without changing the process-wide context."""
+    with localcontext() as context:
+        context.prec = _exact_precision(left, right)
+        return left + right
+
+
+def _subtract_exact(left: Decimal, right: Decimal) -> Decimal:
+    """Subtract finite Decimals exactly without changing the process-wide context."""
+    with localcontext() as context:
+        context.prec = _exact_precision(left, right)
+        return left - right
+
 def summarize_raw_trades(archive: Path, sidecar: Path, day: str) -> dict[str, Any]:
     member, archive_sha = verified_zip_member(archive, sidecar, "RAW")
     start = dt.datetime.combine(dt.date.fromisoformat(day), dt.time(), tzinfo=dt.timezone.utc)
@@ -119,12 +140,12 @@ def summarize_raw_trades(archive: Path, sidecar: Path, day: str) -> dict[str, An
                 if maker not in ("true", "false"):
                     raise ArchiveValidationError(f"RAW_INVALID_MAKER_FLAG:row={row_number}")
 
-                total_base += quantity
-                total_quote += quote_quantity
+                total_base = _add_exact(total_base, quantity)
+                total_quote = _add_exact(total_quote, quote_quantity)
                 # is_buyer_maker=false means the buyer was the taker.
                 if maker == "false":
-                    taker_buy_base += quantity
-                    taker_buy_quote += quote_quantity
+                    taker_buy_base = _add_exact(taker_buy_base, quantity)
+                    taker_buy_quote = _add_exact(taker_buy_quote, quote_quantity)
 
                 if first_id is None:
                     first_id = trade_id
@@ -196,7 +217,7 @@ def reconcile(raw_archive: Path, raw_sidecar: Path, kline_archive: Path, kline_s
     raw = summarize_raw_trades(raw_archive, raw_sidecar, day)
     kline = read_daily_kline(kline_archive, kline_sidecar, day)
     differences = {
-        field: kline[field] - raw[field]
+        field: _subtract_exact(kline[field], raw[field])
         for field in ("total_base_qty", "total_quote_qty", "taker_buy_base_qty", "taker_buy_quote_qty")
     }
     count_difference = kline["kline_trade_count"] - raw["raw_trade_count"]
