@@ -4,6 +4,7 @@ import argparse
 import csv
 import hashlib
 import json
+import re
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 from decimal import Decimal, ROUND_HALF_UP
@@ -15,6 +16,8 @@ from clean_csv_pilot import neutralize_for_spreadsheet
 AVAILABILITY_FIELDS = ("vessel_code", "season_start", "season_end_exclusive")
 BOOKING_FIELDS = ("vessel_code", "start_date", "end_date_exclusive", "status")
 STATUSES = {"confirmed", "cancelled", "inquiry"}
+# Require an operator-generated pseudonymous code, never a vessel name or registration.
+VESSEL_CODE_PATTERN = re.compile(r"V[0-9]{3,5}\Z")
 REPORT_FIELDS = (
     "vessel_code", "month", "available_days", "booked_days", "utilization_pct",
     "confirmed_booking_starts", "cancelled_booking_starts", "inquiry_starts",
@@ -111,6 +114,9 @@ def build_report(availability_path: Path, bookings_path: Path, output_dir: Path,
         if not vessel:
             add_issue(row_number, "blank_vessel_code")
             continue
+        if not VESSEL_CODE_PATTERN.fullmatch(vessel):
+            add_issue(row_number, "invalid_vessel_code")
+            continue
         if vessel in availability:
             raise ValueError(f"duplicate_vessel_availability:{vessel}")
         try:
@@ -135,6 +141,9 @@ def build_report(availability_path: Path, bookings_path: Path, output_dir: Path,
         vessel = row["vessel_code"]
         if not vessel:
             add_issue(row_number, "blank_vessel_code")
+            continue
+        if not VESSEL_CODE_PATTERN.fullmatch(vessel):
+            add_issue(row_number, "invalid_vessel_code")
             continue
         if vessel not in availability:
             add_issue(row_number, "unknown_vessel")

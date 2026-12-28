@@ -38,7 +38,14 @@ python nautical_occupancy_report.py --availability nautical_availability_synthet
 python -m unittest -v test_nautical_occupancy_report.py
 ```
 
-The output directory must be empty. Input headers and order are strict; extra columns (including guest/contact/payment fields) are rejected. Date intervals are start-inclusive/end-exclusive. Confirmed bookings count toward occupied days; cancelled bookings and inquiries are counted separately. Overlaps are flagged and each calendar day is counted once. Bookings outside the declared season are flagged and excluded. The prototype uses synthetic data only and is not approved for real customer data.
+The output directory must be empty. Input headers and order are strict; extra columns (including guest/contact/payment fields) are rejected. Vessel identifiers must be operator-generated pseudonymous codes in the form `V` plus 3–5 digits (for example `V001`); names, registration marks and arbitrary free text are rejected. The operator must keep any code-to-vessel mapping locally and must not send it with the CSV. This format check is not, by itself, a legal anonymisation guarantee. Date intervals are start-inclusive/end-exclusive. Confirmed bookings count toward occupied days; cancelled bookings and inquiries are counted separately. Overlaps are flagged and each calendar day is counted once. Bookings outside the declared season are flagged and excluded. The prototype uses synthetic data only and is not approved for real customer data.
 
 
 **Local verification (2026-12-28):** pinned commit `0e2ef643442cfcddc8451a49fa74ace7a571f7e3` passed `py_compile`, all 12 tests (7 nautical + 5 generic CSV) and the synthetic CLI demonstration on Python 3.14 via EVA Local Bridge. This does not verify Excel/LibreOffice compatibility or authorise real-data processing.
+
+
+## Pseudonymous vessel-code guard — 2026-12-28
+
+The isolated privacy-guard branch now accepts only operator-generated `V` + 3–5 digit vessel codes in both input files. Free-text vessel names, registration-like strings and formula-like codes are rejected as `invalid_vessel_code`. The original local verification statement above applies to its earlier pinned commit. The privacy-guard code/test head `c7d6771531eaf29cb3790b307b950a507ca99dce` passed GitHub Actions run `52230746157`: compilation plus all 8 nautical regression tests on Python 3.10, 3.11, 3.12, 3.13 and 3.14 (5/5 jobs). This verifies synthetic tests only, not legal anonymisation or real-customer readiness.
+
+**Boundary regression update:** head `42b878342fc2afe5ac75adcd4b1ef6d8a5f20673` adds explicit rejection tests for codes shorter/longer than the allowed range, lowercase prefixes and full-width Unicode digits. GitHub Actions run `52231100305` passed compilation and all 9 nautical regression tests on Python 3.10–3.14 (5/5 jobs). This remains synthetic-only verification.

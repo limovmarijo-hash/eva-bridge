@@ -8,22 +8,22 @@ from nautical_occupancy_report import build_report
 
 
 AVAILABILITY = """vessel_code;season_start;season_end_exclusive
-A;2026-07-01;2026-08-01
-B;2026-07-15;2026-08-02
+V001;2026-07-01;2026-08-01
+V002;2026-07-15;2026-08-02
 """
 
 BOOKINGS = """vessel_code;start_date;end_date_exclusive;status
-A;2026-07-01;2026-07-02;confirmed
-A;2026-07-02;2026-07-04;confirmed
-A;2026-07-03;2026-07-05;confirmed
-A;2026-07-10;2026-07-12;cancelled
-A;2026-07-12;2026-07-13;inquiry
-B;2026-07-31;2026-08-02;confirmed
-A;2026-08-01;2026-08-02;confirmed
-UNKNOWN;2026-07-01;2026-07-02;confirmed
-A;2026-07-15;2026-07-15;confirmed
-A;2026/07/20;2026-07-21;confirmed
-A;2026-07-20;2026-07-21;pending
+V001;2026-07-01;2026-07-02;confirmed
+V001;2026-07-02;2026-07-04;confirmed
+V001;2026-07-03;2026-07-05;confirmed
+V001;2026-07-10;2026-07-12;cancelled
+V001;2026-07-12;2026-07-13;inquiry
+V002;2026-07-31;2026-08-02;confirmed
+V001;2026-08-01;2026-08-02;confirmed
+V999;2026-07-01;2026-07-02;confirmed
+V001;2026-07-15;2026-07-15;confirmed
+V001;2026/07/20;2026-07-21;confirmed
+V001;2026-07-20;2026-07-21;pending
 """
 
 
@@ -46,7 +46,7 @@ class NauticalOccupancyReportTests(unittest.TestCase):
                 rows = list(csv.DictReader(handle, delimiter=";"))
             by_key = {(row["vessel_code"], row["month"]): row for row in rows}
 
-            a_july = by_key[("A", "2026-07")]
+            a_july = by_key[("V001", "2026-07")]
             self.assertEqual(a_july["available_days"], "31")
             self.assertEqual(a_july["booked_days"], "4")
             self.assertEqual(a_july["utilization_pct"], "12.90")
@@ -55,8 +55,8 @@ class NauticalOccupancyReportTests(unittest.TestCase):
             self.assertEqual(a_july["inquiry_starts"], "1")
             self.assertEqual(a_july["overlap_conflict_days"], "1")
 
-            b_july = by_key[("B", "2026-07")]
-            b_august = by_key[("B", "2026-08")]
+            b_july = by_key[("V002", "2026-07")]
+            b_august = by_key[("V002", "2026-08")]
             self.assertEqual(b_july["available_days"], "17")
             self.assertEqual(b_july["booked_days"], "1")
             self.assertEqual(b_july["utilization_pct"], "5.88")
@@ -89,7 +89,7 @@ class NauticalOccupancyReportTests(unittest.TestCase):
             availability.write_text(AVAILABILITY, encoding="utf-8")
             bookings.write_text(
                 "vessel_code;start_date;end_date_exclusive;status;guest_email\n"
-                "A;2026-07-01;2026-07-02;confirmed;guest@example.test\n",
+                "V001;2026-07-01;2026-07-02;confirmed;guest@example.test\n",
                 encoding="utf-8",
             )
             with self.assertRaisesRegex(ValueError, "unexpected_columns"):
@@ -102,8 +102,8 @@ class NauticalOccupancyReportTests(unittest.TestCase):
             bookings = root / "bookings.csv"
             availability.write_text(
                 "vessel_code;season_start;season_end_exclusive\n"
-                "A;2026-07-01;2026-08-01\n"
-                "A;2026-07-01;2026-08-01\n",
+                "V001;2026-07-01;2026-08-01\n"
+                "V001;2026-07-01;2026-08-01\n",
                 encoding="utf-8",
             )
             bookings.write_text(BOOKINGS, encoding="utf-8")
@@ -115,12 +115,12 @@ class NauticalOccupancyReportTests(unittest.TestCase):
             root = Path(tmp)
             bookings_text = (
                 "vessel_code;start_date;end_date_exclusive;status\n"
-                "A;2026-07-01;2026-07-02;confirmed\n"
-                "A;2026-07-01;2026-07-02;confirmed\n"
+                "V001;2026-07-01;2026-07-02;confirmed\n"
+                "V001;2026-07-01;2026-07-02;confirmed\n"
             )
             availability, bookings = self.make_inputs(
                 root,
-                "vessel_code;season_start;season_end_exclusive\nA;2026-07-01;2026-08-01\n",
+                "vessel_code;season_start;season_end_exclusive\nV001;2026-07-01;2026-08-01\n",
                 bookings_text,
             )
             output = root / "out"
@@ -131,19 +131,41 @@ class NauticalOccupancyReportTests(unittest.TestCase):
                 row = next(csv.DictReader(handle, delimiter=";"))
             self.assertEqual(row["booked_days"], "1")
 
-    def test_formula_like_vessel_code_is_neutralized_in_csv_output(self):
+    def test_formula_like_vessel_code_is_rejected_before_output(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             availability, bookings = self.make_inputs(
                 root,
-                "vessel_code;season_start;season_end_exclusive\n=HYPERLINK(1);2026-07-01;2026-07-03\n",
-                "vessel_code;start_date;end_date_exclusive;status\n=HYPERLINK(1);2026-07-01;2026-07-02;confirmed\n",
+                "vessel_code;season_start;season_end_exclusive\n"
+                "V001;2026-07-01;2026-07-03\n"
+                "=HYPERLINK(1);2026-07-01;2026-07-03\n",
+                "vessel_code;start_date;end_date_exclusive;status\n"
+                "V001;2026-07-01;2026-07-02;confirmed\n"
+                "=HYPERLINK(1);2026-07-01;2026-07-02;confirmed\n",
             )
             output = root / "out"
-            build_report(availability, bookings, output)
+            summary = build_report(availability, bookings, output)
+            self.assertEqual(summary["issue_counts"]["invalid_vessel_code"], 2)
             with (output / "monthly_report.csv").open(encoding="utf-8", newline="") as handle:
                 row = next(csv.DictReader(handle, delimiter=";"))
-            self.assertTrue(row["vessel_code"].startswith("'="))
+            self.assertEqual(row["vessel_code"], "V001")
+
+    def test_vessel_name_and_registration_like_codes_are_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            availability, bookings = self.make_inputs(
+                root,
+                "vessel_code;season_start;season_end_exclusive\n"
+                "V001;2026-07-01;2026-07-03\n"
+                "M/B Aurora;2026-07-01;2026-07-03\n",
+                "vessel_code;start_date;end_date_exclusive;status\n"
+                "V001;2026-07-01;2026-07-02;confirmed\n"
+                "ABC-123;2026-07-01;2026-07-02;confirmed\n",
+            )
+            summary = build_report(availability, bookings, root / "out")
+            self.assertEqual(summary["issue_counts"]["invalid_vessel_code"], 2)
+            self.assertEqual(summary["vessel_count"], 1)
+            self.assertEqual(summary["accepted_booking_rows"], 1)
 
     def test_inputs_are_unchanged_and_nonempty_output_is_not_overwritten(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -162,6 +184,34 @@ class NauticalOccupancyReportTests(unittest.TestCase):
             self.assertEqual(before, after)
             with self.assertRaises(FileExistsError):
                 build_report(availability, bookings, output)
+
+
+    def test_vessel_code_requires_ascii_v_and_three_to_five_digits(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            availability_text = (
+                "vessel_code;season_start;season_end_exclusive\n"
+                "V123;2026-07-01;2026-08-01\n"
+                "V12345;2026-07-01;2026-08-01\n"
+                "V12;2026-07-01;2026-08-01\n"
+                "V123456;2026-07-01;2026-08-01\n"
+                "v123;2026-07-01;2026-08-01\n"
+                "V１２３;2026-07-01;2026-08-01\n"
+            )
+            bookings_text = (
+                "vessel_code;start_date;end_date_exclusive;status\n"
+                "V123;2026-07-01;2026-07-02;confirmed\n"
+                "V12345;2026-07-01;2026-07-02;confirmed\n"
+                "V12;2026-07-01;2026-07-02;confirmed\n"
+                "V123456;2026-07-01;2026-07-02;confirmed\n"
+                "v123;2026-07-01;2026-07-02;confirmed\n"
+                "V１２３;2026-07-01;2026-07-02;confirmed\n"
+            )
+            availability, bookings = self.make_inputs(root, availability_text, bookings_text)
+            summary = build_report(availability, bookings, root / "out")
+            self.assertEqual(summary["vessel_count"], 2)
+            self.assertEqual(summary["accepted_booking_rows"], 2)
+            self.assertEqual(summary["issue_counts"]["invalid_vessel_code"], 8)
 
 
 if __name__ == "__main__":
