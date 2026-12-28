@@ -94,6 +94,16 @@ def clean_csv(input_path: Path, output_dir: Path, delimiter: str = ";") -> dict[
         if collisions:
             raise ValueError("input_uses_reserved_output_columns:" + ",".join(collisions))
 
+        safe_header_map = {
+            field: neutralize_for_spreadsheet(field)[0] for field in headers
+        }
+        safe_headers = list(safe_header_map.values())
+        if len(safe_headers) != len(set(safe_headers)):
+            raise ValueError("spreadsheet_safe_header_collision")
+        formula_neutralized_headers = sum(
+            safe_header_map[field] != field for field in headers
+        )
+
         cleaned_rows: list[dict[str, Any]] = []
         issues: list[dict[str, Any]] = []
         issue_counts: Counter[str] = Counter()
@@ -181,12 +191,16 @@ def clean_csv(input_path: Path, output_dir: Path, delimiter: str = ";") -> dict[
             cleaned["quality_flags"] = ";".join(flags)
             cleaned["neutralized_fields"] = ";".join(neutralized_fields)
             cleaned["extra_fields_raw"] = json.dumps(extra_values, ensure_ascii=False) if extra_values else ""
-            cleaned_rows.append(cleaned)
+            output_row = {
+                safe_header_map[field]: cleaned[field] for field in headers
+            }
+            output_row.update({field: cleaned[field] for field in OUTPUT_FIELDS})
+            cleaned_rows.append(output_row)
 
     cleaned_path = output_dir / "cleaned.csv"
     issues_path = output_dir / "issues.csv"
     summary_path = output_dir / "summary.json"
-    _write_csv(cleaned_path, list(headers) + list(OUTPUT_FIELDS), cleaned_rows)
+    _write_csv(cleaned_path, safe_headers + list(OUTPUT_FIELDS), cleaned_rows)
     _write_csv(issues_path, [
         "row_number", "field", "code", "original_value",
         "original_value_sha256", "neutralized_for_spreadsheet",
@@ -211,6 +225,7 @@ def clean_csv(input_path: Path, output_dir: Path, delimiter: str = ";") -> dict[
         "issue_counts": dict(sorted(issue_counts.items())),
         "duplicate_order_ids": sorted(duplicate_order_ids),
         "formula_neutralized_cells": neutralized_cells,
+        "formula_neutralized_headers": formula_neutralized_headers,
         "formula_neutralization_policy": "Prefix apostrophe when untrusted text begins with =, +, -, @ after leading Unicode whitespace or BOM, or begins with tab/CR/LF. Valid parsed dates and numeric amounts remain unchanged. The source file is preserved and identified by SHA-256.",
         "output_files": ["cleaned.csv", "issues.csv", "summary.json"],
         "assumptions": {
