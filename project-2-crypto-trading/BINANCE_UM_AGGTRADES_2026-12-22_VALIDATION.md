@@ -33,3 +33,15 @@ These totals are descriptive only. The daily Kline reconciliation is a separate 
 ## Next gate
 
 Bridge task 69bb3522d28b0c4ba4e1c70e0cdd5d73 initially ran before the structural report had been written and failed with FileNotFoundError; this was a sequencing error, not a market-data validation failure. A guarded rerun is queued as task f4699d619ae1972050fcdde0322f6a40. Do not mark the Kline reconciliation as passed until that task returns explicit zero differences.
+
+
+## Daily Kline cross-check — mixed result
+
+The guarded rerun completed successfully in Bridge task f4699d619ae1972050fcdde0322f6a40 after the aggTrades structural report existed.
+
+- SOLUSDT: all four daily volume measures match exactly; status VOLUME_RECONCILED.
+- BTCUSDT: daily Kline minus aggTrades is -3.275 BTC and -157,326.025 USDT quote; taker-buy base/quote differences are the same amounts. Kline trade count is 7,618,201 versus underlying ID-range width sum 7,618,431 (difference -230). Status KLINE_REVIEW_REQUIRED.
+
+Both archives are structurally valid. Do not modify quantities to force agreement. As with 2026-12-23 BTC, the cause is unresolved; official USD-M documentation notes insurance-fund/ADL exclusions and RPI aggregation without a distinct tag in the aggregate-trade response. These are possible source-scope factors, not a proven explanation for the exact discrepancy.
+
+Final per-symbol status for 2026-12-22: BTCUSDT STRUCTURE_PASS / KLINE_REVIEW_REQUIRED; SOLUSDT STRUCTURE_PASS / VOLUME_RECONCILED.
