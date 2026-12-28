@@ -24,6 +24,7 @@ Pregled `Relay.import_gpt_responses` potvrdio je da su inbox i `processed` direk
 ## 4. Verifikacija
 
 - Test commit: `b35e20c7ef7665dd2310744fa4178342c21b7229`.
-- Exact-head hosted CI još nije potvrđen; ne proglašavati ciklus verificiranim prije završetka svih poslova.
+- Exact-head GitHub Actions run `52412134591`: **SUCCESS, 6/6 poslova** — Python 3.10–3.14 i Windows PowerShell provjere.
+- Novi processed-target metadata-error test prošao je u Python matrici i Windows testnom poslu.
 
 **Status:** Draft razvojna grana; no merge to `main`.
