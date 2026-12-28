@@ -16,7 +16,7 @@ from typing import Any, Callable
 
 from autonomous_loop import run_autonomous_mission
 from development_handoff import enqueue_handoff
-from gpt_response_inbox import load_pending_responses, acknowledge_responses
+from gpt_response_inbox import load_pending_responses, persist_confirmed_thread_identity
 from eva_agent import (
     ApprovalGrant, ModelTaskPlanner, TaskJournal, TaskSupervisor, ToolRegistry,
     register_memory_tools,
@@ -159,6 +159,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-tasks", type=int, default=10)
     parser.add_argument("--gpt-response-inbox", type=Path, default=Path.home() / ".eva" / "project4-gpt-response-inbox")
     parser.add_argument(
+        "--thread-identity-state", type=Path,
+        default=Path.home() / ".eva" / "project4-thread-identity.json",
+        help="Provenance-checked local state for the last confirmed ChatGPT thread",
+    )
+    parser.add_argument(
         "--handoff-outbox", type=Path,
         default=Path.home() / ".eva" / "project4-handoff-outbox",
         help="Local durable outbox for privacy-filtered completed-task handoffs",
@@ -204,18 +209,30 @@ def main(argv: list[str] | None = None) -> int:
                 print(json.dumps(approval_result, ensure_ascii=False, indent=2))
                 return 2
         gpt_responses, gpt_response_paths = load_pending_responses(args.gpt_response_inbox)
-        def acknowledge_gpt_responses():
-            acknowledge_responses(args.gpt_response_inbox, gpt_response_paths)
+        # The objective selector accepts only the minimal event/text context;
+        # retain full verified receipts separately for provenance persistence.
+        gpt_responses_for_model = [
+            {"event_id": item["event_id"], "response_text": item["response_text"]}
+            for item in gpt_responses
+        ]
+        def persist_consumed_gpt_responses():
+            persist_confirmed_thread_identity(
+                args.gpt_response_inbox,
+                args.thread_identity_state,
+                paths=gpt_response_paths,
+                expected_responses=gpt_responses,
+            )
         result = run_autonomous_mission(
             supervisor, routed, args.mission,
             max_tasks_per_cycle=args.max_tasks,
             journal=journal,
             on_task_completed=lambda event: enqueue_handoff(event, args.handoff_outbox),
-            gpt_responses=gpt_responses,
-            on_gpt_responses_consumed=acknowledge_gpt_responses if gpt_responses else None,
+            gpt_responses=gpt_responses_for_model,
+            on_gpt_responses_consumed=persist_consumed_gpt_responses if gpt_responses else None,
         )
         output = result.to_dict()
         output["handoff_outbox"] = str(args.handoff_outbox.expanduser())
+        output["thread_identity_state"] = str(args.thread_identity_state.expanduser())
         output["gpt_responses_loaded"] = len(gpt_responses)
         if any(value is not None for value in approval_args):
             output["approved_and_resumed_task"] = approval_result
