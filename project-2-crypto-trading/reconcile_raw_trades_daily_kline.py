@@ -110,7 +110,9 @@ def summarize_raw_trades(
 ) -> dict[str, Any]:
     member, archive_sha = verified_zip_member(archive, sidecar, "RAW")
     if expected_symbol is not None:
-        _archive_symbol(archive, "trades", day, "RAW")
+        archive_symbol = _archive_symbol(archive, "trades", day, "RAW")
+        if archive_symbol != expected_symbol:
+            raise ArchiveValidationError("RAW_ARCHIVE_SYMBOL_MISMATCH")
         if member != f"{expected_symbol}-trades-{day}.csv":
             raise ArchiveValidationError("RAW_ARCHIVE_MEMBER_IDENTITY_MISMATCH")
     start = dt.datetime.combine(dt.date.fromisoformat(day), dt.time(), tzinfo=dt.timezone.utc)
@@ -197,7 +199,9 @@ def read_daily_kline(
 ) -> dict[str, Any]:
     member, archive_sha = verified_zip_member(archive, sidecar, "KLINE")
     if expected_symbol is not None:
-        _archive_symbol(archive, "1d", day, "KLINE")
+        archive_symbol = _archive_symbol(archive, "1d", day, "KLINE")
+        if archive_symbol != expected_symbol:
+            raise ArchiveValidationError("KLINE_ARCHIVE_SYMBOL_MISMATCH")
         if member != f"{expected_symbol}-1d-{day}.csv":
             raise ArchiveValidationError("KLINE_ARCHIVE_MEMBER_IDENTITY_MISMATCH")
     start = dt.datetime.combine(dt.date.fromisoformat(day), dt.time(), tzinfo=dt.timezone.utc)
