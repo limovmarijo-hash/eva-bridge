@@ -359,12 +359,15 @@ class ActiveChatGPTComposerTests(unittest.TestCase):
         with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"):
             with patch("bridge_capabilities.subprocess.run", return_value=completed) as run:
                 result = _focus_active_chatgpt_composer(
-                    1444488, require_existing_thread=True
+                    1444488, require_existing_thread=True,
+                    expected_thread_id=thread_id,
                 )
 
         self.assertEqual(result["thread_id"], thread_id)
         script = run.call_args.args[0][-1]
         self.assertIn("$requireExistingThread = $true", script)
+        self.assertIn("$expectedThreadId = '0123456789abcdef0123456789abcdef'", script)
+        self.assertIn("ACTIVE_CHATGPT_THREAD_ID_MISMATCH", script)
         self.assertIn("AutomationIdProperty", script)
         self.assertIn("'omnibox'", script)
         self.assertIn("ControlType]::Edit", script)
@@ -395,7 +398,8 @@ class ActiveChatGPTComposerTests(unittest.TestCase):
             with patch("bridge_capabilities.subprocess.run", return_value=completed):
                 with self.assertRaisesRegex(CapabilityError, "active_chatgpt_thread_id_invalid"):
                     _focus_active_chatgpt_composer(
-                        1444488, require_existing_thread=True
+                        1444488, require_existing_thread=True,
+                        expected_thread_id="0123456789abcdef0123456789abcdef",
                     )
 
     def test_launched_chatgpt_focus_uses_a_real_powershell_boolean(self):
@@ -525,9 +529,12 @@ class ExistingThreadContinuationActionTests(unittest.TestCase):
                             result = desktop_action({
                                 "action": "continue_existing_chatgpt_thread_and_send",
                                 "text": "Nastavi postojeći razgovor.",
+                                "expected_thread_id": thread_id,
                             }, auto_approve=True)
 
-        focus.assert_called_once_with(1444488, require_existing_thread=True)
+        focus.assert_called_once_with(
+            1444488, require_existing_thread=True, expected_thread_id=thread_id
+        )
         send.assert_called_once()
         self.assertEqual(send.call_args.args[1], "Nastavi postojeći razgovor.")
         self.assertEqual(send.call_args.args[-1], 1444488)
@@ -561,6 +568,7 @@ class ExistingThreadContinuationActionTests(unittest.TestCase):
                             desktop_action({
                                 "action": "continue_existing_chatgpt_thread_and_send",
                                 "text": "Nastavi postojeći razgovor.",
+                                "expected_thread_id": "0123456789abcdef0123456789abcdef",
                             }, auto_approve=True)
         send.assert_not_called()
 
