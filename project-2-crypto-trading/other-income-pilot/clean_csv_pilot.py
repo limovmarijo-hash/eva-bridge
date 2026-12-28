@@ -57,6 +57,8 @@ def parse_amount(value: str) -> Decimal:
         raise ValueError("invalid_amount_format") from exc
     if not amount.is_finite():
         raise ValueError("non_finite_amount")
+    if amount.copy_abs() >= Decimal("1000000000000000000"):
+        raise ValueError("amount_out_of_range")
     return amount.quantize(Decimal("0.01"))
 
 
