@@ -6,7 +6,15 @@ import unittest
 import uuid
 from pathlib import Path
 
-from gpt_response_inbox import acknowledge_responses, load_pending_responses
+from gpt_response_inbox import (
+    acknowledge_responses,
+    load_pending_responses,
+    persist_confirmed_thread_identity,
+)
+from thread_identity_state import (
+    ThreadIdentityStateError,
+    load_confirmed_thread_state,
+)
 
 
 class GPTResponseInboxTests(unittest.TestCase):
@@ -62,6 +70,45 @@ class GPTResponseInboxTests(unittest.TestCase):
             receipt["response_sha256"] = "0" * 64
             (inbox / f"{event_id}.json").write_text(json.dumps(receipt), encoding="utf-8")
             self.assertEqual(load_pending_responses(inbox), ([], []))
+
+    def test_persists_confirmed_thread_state_before_acknowledging(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            inbox = root / "inbox"
+            inbox.mkdir()
+            state_path = root / "state" / "thread.json"
+            event_id = "a" * 32
+            receipt = self.make_receipt(event_id)
+            (inbox / f"{event_id}.json").write_text(json.dumps(receipt), encoding="utf-8")
+
+            moved = persist_confirmed_thread_identity(inbox, state_path)
+
+            self.assertEqual(moved, 1)
+            state = load_confirmed_thread_state(state_path)
+            self.assertEqual(state["thread_id"], receipt["thread_id"])
+            self.assertEqual(state["receipt_event_id"], event_id)
+            self.assertNotIn("response_text", state)
+            self.assertTrue((inbox / "processed" / f"{event_id}.json").is_file())
+            self.assertEqual(persist_confirmed_thread_identity(inbox, state_path), 0)
+
+    def test_does_not_acknowledge_receipt_when_state_provenance_fails(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            inbox = root / "inbox"
+            inbox.mkdir()
+            state_path = root / "state" / "thread.json"
+            event_id = "b" * 32
+            receipt = self.make_receipt(event_id)
+            receipt["correlation_id"] = "not-a-uuid"
+            source = inbox / f"{event_id}.json"
+            source.write_text(json.dumps(receipt), encoding="utf-8")
+
+            with self.assertRaisesRegex(ThreadIdentityStateError, "invalid_receipt_correlation_id"):
+                persist_confirmed_thread_identity(inbox, state_path)
+
+            self.assertTrue(source.is_file())
+            self.assertFalse(state_path.exists())
+            self.assertFalse((inbox / "processed").exists())
 
 
 if __name__ == "__main__":
