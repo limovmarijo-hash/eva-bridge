@@ -28,8 +28,11 @@ This is especially important before the still-pending real BTC22 archive run. It
 
 ## 4. Verification
 
-- Exact-head CI result to be recorded only after the workflow completes.
-- Existing Python 3.10–3.14 matrix and Windows report-path regression job are retained.
-- Real archive reconciliation remains a separate local-staging evidence gate.
+- The first CI attempts exposed integration issues between strict ZIP member identity and lower-level parser tests, plus two fixtures that intentionally rebuilt Kline ZIPs with generic member names. The API was narrowed so strict identity binding is applied by the paired reconciler while standalone parser calls retain their prior behavior; fixtures now preserve the archive's expected member identity.
+- Final code/test head: `6fe6a2d6c4245133e0377c7d10512b6ced904ee4`.
+- Pull-request GitHub Actions run [52400593657](https://github.com/limovmarijo-hash/eva-bridge/actions/runs/52400593657): **SUCCESS, 6/6 jobs**. Matching push run [52400584701](https://github.com/limovmarijo-hash/eva-bridge/actions/runs/52400584701): **SUCCESS, 6/6 jobs**.
+- Python 3.10–3.14: compile and all 20 synthetic regression tests passed on each version.
+- Windows: all 20 report-path and archive reconciliation tests passed.
+- Real archive reconciliation remains a separate local-staging evidence gate; these runs use synthetic ZIP archives only.
 
-**Status:** Draft; exact-head CI pending.
+**Status:** Draft; exact-head code/test CI successful; no merge.
