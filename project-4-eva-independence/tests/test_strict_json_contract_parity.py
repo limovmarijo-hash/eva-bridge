@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import sys
 import unittest
 
 from eva_local_bridge import BridgeError, _strict_json_object
@@ -48,6 +49,19 @@ class StrictJsonContractParityTests(unittest.TestCase):
         for raw in cases:
             with self.subTest(raw=raw):
                 self.assert_both_reject(raw)
+
+    def test_extreme_integer_digit_limit_is_rejected_consistently(self):
+        get_limit = getattr(sys, "get_int_max_str_digits", None)
+        digit_limit = get_limit() if get_limit is not None else 0
+        # Python 3.11+ may reject oversized integer tokens during json.loads.
+        # Older runtimes (or an explicitly disabled limit) accept the same
+        # valid JSON, so assert parity in either runtime configuration.
+        digits = digit_limit + 1 if digit_limit else 5000
+        raw = '{"value":' + ('9' * digits) + '}'
+        if digit_limit:
+            self.assert_both_reject(raw)
+        else:
+            self.assert_both_accept(raw)
 
     def test_both_reject_nonstandard_and_nonfinite_numbers(self):
         for token in ("NaN", "Infinity", "-Infinity", "1e999"):
