@@ -137,3 +137,17 @@ The standard-library CSV demonstrator and its tests were fetched from this resea
 - Output directory: `%LOCALAPPDATA%\EVA\Project2-OtherIncome-Pilot-2026-12-28\output`.
 
 This verifies the small CSV CLI path and its stated synthetic rules in the local Python 3.14 environment. It does not replace the earlier independently verified XLSX demonstration, add XLSX support to this CLI, establish demand, or make the service ready for real customer data. No outreach or paid work occurred.
+
+
+## CSV formula-injection safety gate — 2026-12-28 update
+
+A prior static review identified that raw CSV text fields can be interpreted as spreadsheet formulas when opened in Excel-compatible software. The first local CSV run therefore remains a functional test only, not a safe-delivery acceptance.
+
+The v2 pilot code now:
+- prefixes spreadsheet-facing untrusted text beginning with `=`, `+`, `-`, or `@` after leading whitespace, or beginning with tab/CR/LF;
+- leaves successfully parsed dates and numeric amounts unchanged;
+- records which output fields were neutralized;
+- includes a SHA-256 for the original value in the issue log and a SHA-256 for the untouched source file;
+- adds regression tests for formula prefixes, leading whitespace, tab/CR, and valid negative numeric amounts.
+
+The updated code has been committed to this research branch. A fresh local Bridge run in a separate v2 staging directory is queued as task `91e8f74c6b6d4a0f8a5c1e2d3f4b6072`. Until that run passes and the output is checked in an Excel-compatible application, do not claim the CSV export is verified safe for spreadsheet use or use real customer data.
