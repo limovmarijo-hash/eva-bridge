@@ -111,7 +111,8 @@ class GPTResponseInboxTests(unittest.TestCase):
             self.assertFalse(state_path.exists())
             self.assertFalse((inbox / "processed").exists())
 
-    # A valid prefix may be durably saved, but no item in the batch is\n    # acknowledged when a later receipt fails provenance validation.\n    def test_batch_failure_keeps_all_receipts_pending_and_saved_prefix_idempotent(self):
+
+    def test_batch_failure_keeps_all_receipts_pending_and_saved_prefix_idempotent(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             inbox = root / "inbox"
@@ -134,6 +135,8 @@ class GPTResponseInboxTests(unittest.TestCase):
             with self.assertRaisesRegex(ThreadIdentityStateError, "invalid_receipt_correlation_id"):
                 persist_confirmed_thread_identity(inbox, state_path)
 
+            # The valid prefix may be durably saved, but no item in the batch
+            # is acknowledged when a later receipt fails provenance validation.
             state = load_confirmed_thread_state(state_path)
             self.assertEqual(state["receipt_event_id"], first_id)
             self.assertTrue(first_path.is_file())
@@ -152,6 +155,7 @@ class GPTResponseInboxTests(unittest.TestCase):
                 second_id,
             )
 
+
     def test_batches_more_than_five_receipts_oldest_first_without_stranding_older_receipts(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -162,7 +166,9 @@ class GPTResponseInboxTests(unittest.TestCase):
             event_ids = [letter * 32 for letter in "abcdef"]
             for minute, event_id in enumerate(event_ids):
                 receipt = self.make_receipt(event_id)
-                # Mix UTC forms and fractional seconds so ordering is based\n                # on actual time rather than lexical timestamp strings.\n                # Mix UTC forms and fractional seconds so ordering is based\n                # on actual time rather than lexical timestamp strings.\n                receipt["response_received_at"] = [
+                # Mix the accepted UTC forms and fractional seconds so ordering
+                # is chronological, not merely lexical string ordering.
+                receipt["response_received_at"] = [
                     "2026-12-28T10:00:00Z",
                     "2026-12-28T10:00:00.100000+00:00",
                     "2026-12-28T10:00:00.200000Z",
@@ -193,6 +199,7 @@ class GPTResponseInboxTests(unittest.TestCase):
                 6,
             )
             self.assertEqual(load_pending_responses(inbox), ([], []))
+
 
     def test_invalid_or_non_utc_timestamp_keeps_entire_batch_pending(self):
         cases = (
@@ -226,6 +233,7 @@ class GPTResponseInboxTests(unittest.TestCase):
                 self.assertFalse(state_path.exists())
                 self.assertFalse((inbox / "processed").exists())
 
+
     def test_invalid_timestamp_after_five_receipts_keeps_entire_inbox_pending(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -245,6 +253,9 @@ class GPTResponseInboxTests(unittest.TestCase):
                     json.dumps(receipt), encoding="utf-8"
                 )
 
+            # The sixth receipt is outside the five-item processing limit.
+            # It must still be validated before chronological selection; an
+            # invalid timestamp must not allow a partial state write or ack.
             with self.assertRaisesRegex(
                 ThreadIdentityStateError, "invalid_confirmation_timestamp"
             ):
@@ -256,6 +267,7 @@ class GPTResponseInboxTests(unittest.TestCase):
             )
             self.assertFalse(state_path.exists())
             self.assertFalse((inbox / "processed").exists())
+
 
     def test_equal_confirmation_timestamps_fail_closed_and_recover_after_correction(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -284,6 +296,8 @@ class GPTResponseInboxTests(unittest.TestCase):
                     now=dt.datetime(2026, 12, 28, 12, 0, tzinfo=dt.timezone.utc),
                 )
 
+            # The first receipt is durably saved, but neither source receipt is
+            # acknowledged while the second receipt conflicts at equal time.
             self.assertEqual(
                 load_confirmed_thread_state(
                     state_path,
@@ -295,7 +309,8 @@ class GPTResponseInboxTests(unittest.TestCase):
             self.assertTrue(second_path.is_file())
             self.assertFalse((inbox / "processed").exists())
 
-            # Correct the second timestamp and replay the entire batch.\n            # Correct the second timestamp and replay the entire batch.\n            second["response_received_at"] = "2026-12-28T11:00:01Z"
+            # Correct the second confirmation time and replay the whole batch.
+            second["response_received_at"] = "2026-12-28T11:00:01Z"
             second_path.write_text(json.dumps(second), encoding="utf-8")
             moved = persist_confirmed_thread_identity(
                 inbox, state_path,
@@ -313,6 +328,7 @@ class GPTResponseInboxTests(unittest.TestCase):
             self.assertTrue((inbox / "processed" / f"{first_id}.json").is_file())
             self.assertTrue((inbox / "processed" / f"{second_id}.json").is_file())
             self.assertEqual(load_pending_responses(inbox), ([], []))
+
 
     def test_rejects_linked_processed_directory_without_acknowledging(self):
         with tempfile.TemporaryDirectory() as temp:
