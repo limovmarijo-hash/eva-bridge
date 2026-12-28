@@ -83,3 +83,15 @@ Sljedeći najmanje rizičan korak jest:
 - Sve tvrdnje o lokalnom stanju ograničene su na vrijeme i podatke konkretnih očitanja.
 
 **Status ciklusa:** provjera definicije dovršena; nesklad starog dvosatnog rasporeda ostaje otvoren, a stabilna desetominutna aktivacija nije dirana.
+
+## Read-only scheduler/process audit — 2026-12-28 00:06:26 UTC
+
+Bridge task `ead8d333bdcd53b43585f8a069c88042` completed successfully and made no changes.
+
+- Ten-minute activation task: `Ready`, enabled; last run 01:01:01 local, next run 01:11:11 local, `LastTaskResult=0`. The fourth activation result separately confirms completion at 00:01:56 UTC.
+- Staging Bridge process was present (`pythonw.exe`, PID 5364); GPT activation consumer was present (`python.exe`, PID 1436).
+- The legacy two-hour task was also shown as `Ready` and enabled, with last run 00:00 local, next run 02:00 local, `LastTaskResult=1`. It was not changed, started manually, disabled, or deleted; continue leaving it untouched as previously directed.
+- Querying `EVA Local Bridge (Staging)` task info returned a null-property error because the queried schedule field was absent; process presence and successful task receipts are the available positive evidence.
+- The inspected `bridge.log` path had last-write time 23:36:36 UTC, older than later successful receipts. Treat that particular log file as stale/not independently current; do not infer Bridge failure from it while newer task receipts and process checks succeed.
+
+Stable ten-minute activation files, trigger and task were not modified.
