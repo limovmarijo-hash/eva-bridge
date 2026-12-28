@@ -51,7 +51,7 @@ jobs:
         shell: pwsh
         working-directory: project-4-eva-independence
         run: |
-                    $patterns = @(
+          $patterns = @(
             "test_thread_identity_state.py",
             "test_gpt_response_inbox.py",
             "test_strict_json_contract_parity.py",
