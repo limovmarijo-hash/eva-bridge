@@ -2,7 +2,7 @@
 
 Date: 2026-12-28 (Europe/Zagreb)  
 Branch: `research/project2-xlsx-libreoffice-roundtrip-2026-12-28`  
-Status: isolated synthetic acceptance test; CI result is pending until the workflow completes.
+Status: VERIFIED for the documented synthetic LibreOffice round trip on GitHub Actions; Microsoft Excel remains unverified.
 
 ## Purpose
 
@@ -34,3 +34,14 @@ The test checks the workbook before and after the LibreOffice XLSX → ODS → X
 ## Acceptance
 
 The test is accepted only if the real LibreOffice conversion process exits successfully and every checked cell retains the expected value and type after reopening. If the application is unavailable or conversion fails, the result is not verified.
+
+
+## Verification update — 2026-12-28 10:33 Europe/Zagreb
+
+- Project 2 PR #61 added exact aggregate assertions on top of the LibreOffice round-trip test.
+- Exact tested head: `f84dfbc665cbdfffb172b6043c3cfb4ae50704cb`.
+- GitHub Actions run `52276601692`: successful.
+- The `libreoffice-roundtrip` job completed successfully, including installation of test dependencies, Python compilation, and the real LibreOffice save-and-reopen acceptance test.
+- The additional assertions verified exactly one summary row, month `2026-11`, 14 included rows, and EUR total 17.50.
+- Evidence is limited to the tested LibreOffice build in the hosted Ubuntu runner. Microsoft Excel behavior and direct CSV spreadsheet safety remain UNVERIFIED.
+- No production code, client data, invoicing, or commercial activity was involved. Project 2 crypto research remains PAPER-only.
