@@ -18,7 +18,7 @@ A sufficiently large but syntactically valid synthetic input could therefore rou
 - Added local-context exact Decimal addition and subtraction helpers.
 - Precision is derived from each pair's adjusted exponent and minimum exponent, so it covers the complete significant range of the operands without changing the process-wide Decimal context.
 - Applied the helpers to all four raw-trade aggregates and all four Kline-minus-raw comparisons.
-- Added an end-to-end synthetic regression with two 30-digit integer amounts plus cents. Integer-cent arithmetic independently confirms the expected aggregate:
+- Added an end-to-end synthetic regression with two 30-digit integer amounts plus cents. It proves exact zero differences for all four totals and detects a one-cent Kline mismatch. Integer-cent arithmetic independently confirms the expected aggregate:
   `1999999999999999999999999999999.98`.
 
 ## Boundaries
@@ -31,7 +31,7 @@ A sufficiently large but syntactically valid synthetic input could therefore rou
 ## Verification status
 
 - Exact post-write source and test files were fetched again from the working branch.
-- The branch compares as exactly two commits ahead of PR #54's head, with only the reconciler and its test file changed at this checkpoint.
+- At the code/test checkpoint, the branch compared as exactly two commits ahead of PR #54's head, with only the reconciler and its test file changed. The audit note was then added as a third commit; the current Draft contains three files.
 - CI is required on the exact final head before this fix is considered verified.
 - The real BTCUSDT 2026-12-22 raw-trades/Kline reconciliation remains a separate local-staging evidence gate.
 
