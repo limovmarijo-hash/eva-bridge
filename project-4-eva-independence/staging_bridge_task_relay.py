@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import math
 import re
 import time
 from collections.abc import Callable
@@ -78,12 +79,33 @@ class StagingBridgeTaskRelay:
                 value[key] = item
             return value
 
+        def reject_nonstandard_constant(value: str) -> Any:
+            raise RelayProtocolError(error_code)
+
         try:
-            value = json.loads(raw, object_pairs_hook=reject_duplicate_keys)
-        except (json.JSONDecodeError, TypeError):
+            value = json.loads(
+                raw,
+                object_pairs_hook=reject_duplicate_keys,
+                parse_constant=reject_nonstandard_constant,
+            )
+        except (json.JSONDecodeError, TypeError, RecursionError):
             raise RelayProtocolError(error_code) from None
         if not isinstance(value, dict):
             raise RelayProtocolError(error_code)
+
+        # Python's JSON decoder also accepts numeric exponents such as 1e999
+        # and converts them to infinity. Reject non-finite floats recursively
+        # without relying on recursive traversal of attacker-controlled data.
+        pending = [value]
+        while pending:
+            current = pending.pop()
+            if isinstance(current, float):
+                if not math.isfinite(current):
+                    raise RelayProtocolError(error_code)
+            elif isinstance(current, dict):
+                pending.extend(current.values())
+            elif isinstance(current, list):
+                pending.extend(current)
         return value
 
     def submit(self, task: dict[str, Any]) -> dict[str, str]:
