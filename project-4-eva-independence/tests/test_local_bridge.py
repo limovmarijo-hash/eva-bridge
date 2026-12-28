@@ -623,6 +623,48 @@ class LocalBridgeOperationTests(unittest.TestCase):
             "source": {"project": "Project 4", "component": "autonomous_loop"},
         }
 
+    def test_flush_handoff_outbox_rejects_linked_ancestor_directory(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            real_parent = root / "real-parent"
+            (real_parent / "outbox").mkdir(parents=True)
+            alias = root / "alias"
+            try:
+                alias.symlink_to(real_parent, target_is_directory=True)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"directory symlinks are unavailable: {exc}")
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            with patch.object(relay, "publish_handoff_event") as publish:
+                with self.assertRaisesRegex(BridgeError, "unsafe_handoff_outbox"):
+                    relay.flush_handoff_outbox(alias / "outbox")
+                publish.assert_not_called()
+
+    def test_import_gpt_responses_rejects_linked_ancestor_directory(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            real_parent = root / "real-parent"
+            (real_parent / "inbox").mkdir(parents=True)
+            alias = root / "alias"
+            try:
+                alias.symlink_to(real_parent, target_is_directory=True)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"directory symlinks are unavailable: {exc}")
+            event_id = "4" * 32
+            calls = []
+            def fake_git(repo, *args, timeout=90):
+                calls.append(args)
+                if args[:3] == ("ls-tree", "-r", "--name-only"):
+                    return f"events/{event_id}.json\\nactivations/{event_id}.json"
+                raise AssertionError(args)
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            with patch("eva_local_bridge.git", side_effect=fake_git):
+                self.assertEqual(relay.import_gpt_responses(alias / "inbox"), 0)
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(calls[0][:3], ("ls-tree", "-r", "--name-only"))
+            self.assertFalse((real_parent / "inbox" / f"{event_id}.json").exists())
+
     def test_flush_handoff_outbox_publishes_and_removes_valid_event(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

@@ -69,6 +69,28 @@ def parse_utc(value: str) -> dt.datetime:
     return parsed.astimezone(dt.timezone.utc)
 
 
+def reject_linked_path_components(path: Path, error_code: str) -> None:
+    """Reject symlink/junction redirection in every existing path component.
+
+    Keep the supplied path lexical until this check is complete: resolve() would
+    erase evidence that a configured path traversed a link.
+    """
+    supplied = Path(os.fspath(path))
+    if os.pardir in supplied.parts:
+        raise BridgeError(error_code)
+    absolute = Path(os.path.abspath(os.fspath(supplied)))
+    current = Path(absolute.anchor)
+    for component in absolute.parts[1:]:
+        current = current / component
+        is_junction = getattr(current, "is_junction", None)
+        try:
+            linked = current.is_symlink() or (callable(is_junction) and is_junction())
+        except OSError:
+            raise BridgeError(error_code) from None
+        if linked:
+            raise BridgeError(error_code)
+
+
 def _strict_json_object(raw: str, error_code: str) -> dict[str, Any]:
     """Decode an untrusted JSON object with duplicate-key and numeric guards."""
     if not isinstance(raw, str):
@@ -480,24 +502,17 @@ class Relay:
             git(self.path, "push", self.remote, self.result_branch)
 
     def flush_handoff_outbox(self, outbox: Path) -> int:
-        outbox_is_junction = getattr(outbox, "is_junction", None)
-        if outbox.is_symlink() or (callable(outbox_is_junction) and outbox_is_junction()):
-            raise BridgeError("unsafe_handoff_outbox")
+        reject_linked_path_components(outbox, "unsafe_handoff_outbox")
         if not outbox.exists():
             return 0
-        if not outbox.is_dir() or outbox.resolve().parent != outbox.parent.resolve():
+        if not outbox.is_dir():
             raise BridgeError("unsafe_handoff_outbox")
 
         published = 0
         for path in sorted(outbox.glob("*.json"))[:100]:
             try:
-                path_is_junction = getattr(path, "is_junction", None)
-                if (
-                    path.is_symlink()
-                    or (callable(path_is_junction) and path_is_junction())
-                    or not path.is_file()
-                    or path.resolve().parent != outbox.resolve()
-                ):
+                reject_linked_path_components(path, "unsafe_handoff_outbox_file")
+                if not path.is_file() or path.parent != outbox:
                     raise BridgeError("unsafe_handoff_outbox_file")
                 before = path.lstat()
                 raw = path.read_text(encoding="utf-8")
@@ -505,13 +520,8 @@ class Relay:
                 if path.stem != event["event_id"]:
                     raise BridgeError("handoff_filename_mismatch")
                 self.publish_handoff_event(event)
-                path_is_junction = getattr(path, "is_junction", None)
-                if (
-                    path.is_symlink()
-                    or (callable(path_is_junction) and path_is_junction())
-                    or not path.is_file()
-                    or path.resolve().parent != outbox.resolve()
-                ):
+                reject_linked_path_components(path, "unsafe_handoff_outbox_file")
+                if not path.is_file() or path.parent != outbox:
                     raise BridgeError("unsafe_handoff_outbox_file")
                 after = path.lstat()
                 if (
@@ -549,26 +559,18 @@ class Relay:
                 continue
             target = inbox / f"{event_id}.json"
             try:
-                inbox_is_junction = getattr(inbox, "is_junction", None)
-                if inbox.is_symlink() or (callable(inbox_is_junction) and inbox_is_junction()):
-                    raise BridgeError("unsafe_response_inbox")
+                reject_linked_path_components(inbox, "unsafe_response_inbox")
                 if inbox.exists() and not inbox.is_dir():
-                    raise BridgeError("unsafe_response_inbox")
-                if inbox.resolve().parent != inbox.parent.resolve():
                     raise BridgeError("unsafe_response_inbox")
 
                 processed_dir = inbox / "processed"
-                processed_is_junction = getattr(processed_dir, "is_junction", None)
-                if (
-                    processed_dir.is_symlink()
-                    or (callable(processed_is_junction) and processed_is_junction())
-                    or (processed_dir.exists() and not processed_dir.is_dir())
-                ):
+                reject_linked_path_components(
+                    processed_dir, "unsafe_response_processed_directory"
+                )
+                if processed_dir.exists() and not processed_dir.is_dir():
                     raise BridgeError("unsafe_response_processed_directory")
 
-                target_is_junction = getattr(target, "is_junction", None)
-                if target.is_symlink() or (callable(target_is_junction) and target_is_junction()):
-                    raise BridgeError("unsafe_response_target")
+                reject_linked_path_components(target, "unsafe_response_target")
                 processed_target = processed_dir / target.name
                 processed_target_is_junction = getattr(processed_target, "is_junction", None)
                 if (
@@ -629,17 +631,10 @@ class Relay:
                 if not isinstance(receipt["response_sha256"], str) or digest != receipt["response_sha256"]:
                     raise BridgeError("gpt_response_hash_mismatch")
                 inbox.mkdir(parents=True, exist_ok=True)
-                inbox_is_junction = getattr(inbox, "is_junction", None)
-                if (
-                    inbox.is_symlink()
-                    or (callable(inbox_is_junction) and inbox_is_junction())
-                    or not inbox.is_dir()
-                    or inbox.resolve().parent != inbox.parent.resolve()
-                ):
+                reject_linked_path_components(inbox, "unsafe_response_inbox")
+                if not inbox.is_dir():
                     raise BridgeError("unsafe_response_inbox")
-                target_is_junction = getattr(target, "is_junction", None)
-                if target.is_symlink() or (callable(target_is_junction) and target_is_junction()):
-                    raise BridgeError("unsafe_response_target")
+                reject_linked_path_components(target, "unsafe_response_target")
                 fd, temporary_name = tempfile.mkstemp(prefix=".gpt-response-", suffix=".tmp", dir=inbox)
                 try:
                     with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
@@ -790,8 +785,8 @@ def main(argv: list[str] | None = None) -> int:
         config.get("request_branch", "requests"),
         config.get("result_branch", "results"),
     )
-    handoff_outbox = Path(config.get("handoff_outbox", Path.home() / ".eva" / "project4-handoff-outbox")).expanduser().resolve()
-    gpt_response_inbox = Path(config.get("gpt_response_inbox", Path.home() / ".eva" / "project4-gpt-response-inbox")).expanduser().resolve()
+    handoff_outbox = Path(config.get("handoff_outbox", Path.home() / ".eva" / "project4-handoff-outbox")).expanduser()
+    gpt_response_inbox = Path(config.get("gpt_response_inbox", Path.home() / ".eva" / "project4-gpt-response-inbox")).expanduser()
     logger.info("bridge_started version=%s", BRIDGE_VERSION)
     try:
         while True:
