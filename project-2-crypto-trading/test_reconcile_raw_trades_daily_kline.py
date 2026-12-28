@@ -102,6 +102,40 @@ class RawTradesDailyKlineTests(unittest.TestCase):
             self.assertTrue(output.is_symlink())
             self.assertFalse(target.exists())
 
+    def test_report_writer_rejects_symlinked_parent(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            target_parent = root / "target"
+            target_parent.mkdir()
+            linked_parent = root / "linked"
+            try:
+                linked_parent.symlink_to(target_parent, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("directory symlinks are unavailable on this host")
+            with self.assertRaisesRegex(ArchiveValidationError, "OUTPUT_PARENT_LINK_REJECTED"):
+                write_report_exclusive(linked_parent / "report.json", {"status": "REVIEW_REQUIRED"})
+            self.assertFalse((target_parent / "report.json").exists())
+
+    def test_report_writer_rejects_traversal_after_symlink(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            actual_parent = root / "actual"
+            linked_target = actual_parent / "child"
+            unexpected_parent = actual_parent / "victim"
+            linked_target.mkdir(parents=True)
+            unexpected_parent.mkdir()
+            linked_parent = root / "linked"
+            try:
+                linked_parent.symlink_to(linked_target, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("directory symlinks are unavailable on this host")
+            output = linked_parent / ".." / "victim" / "report.json"
+            with self.assertRaisesRegex(
+                ArchiveValidationError, "OUTPUT_PARENT_PATH_TRAVERSAL_REJECTED"
+            ):
+                write_report_exclusive(output, {"status": "REVIEW_REQUIRED"})
+            self.assertFalse((unexpected_parent / "report.json").exists())
+
     def test_exact_raw_trade_and_kline_reconciliation(self):
         with tempfile.TemporaryDirectory() as temp:
             paths = self.make_inputs(Path(temp))

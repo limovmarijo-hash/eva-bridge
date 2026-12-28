@@ -221,12 +221,32 @@ def reconcile(raw_archive: Path, raw_sidecar: Path, kline_archive: Path, kline_s
     }
 
 
+def _reject_output_parent_redirects(output: Path) -> None:
+    """Reject lexical traversal and existing linked parent components.
+
+    This is a defensive preflight, not a race-free filesystem sandbox.
+    """
+    supplied = Path(os.fspath(output))
+    if os.pardir in supplied.parts:
+        raise ArchiveValidationError("OUTPUT_PARENT_PATH_TRAVERSAL_REJECTED")
+    absolute = Path(os.path.abspath(os.fspath(supplied)))
+    current = Path(absolute.parent.anchor)
+    for component in absolute.parent.parts[1:]:
+        current = current / component
+        is_junction = getattr(current, "is_junction", None)
+        if current.is_symlink() or (is_junction is not None and is_junction()):
+            raise ArchiveValidationError("OUTPUT_PARENT_LINK_REJECTED")
+
+
 def write_report_exclusive(output: Path, report: dict[str, Any]) -> None:
     """Create a report without following/replacing an existing leaf path.
 
-    O_CREAT | O_EXCL makes the leaf creation atomic and rejects regular files,
-    directories, and symlinks (including dangling symlinks) that already exist.
+    Parent path preflight rejects traversal and existing symlink/junction
+    components; O_CREAT | O_EXCL atomically protects the final leaf.
+    These checks do not provide race-free protection against concurrent
+    replacement of parent directories.
     """
+    _reject_output_parent_redirects(output)
     payload = json.dumps(report, indent=2, default=str) + "\n"
     try:
         descriptor = os.open(
@@ -253,7 +273,9 @@ def main() -> None:
     args = parser.parse_args()
     day = dt.date.fromisoformat(args.date).isoformat()
     report = reconcile(args.raw_zip, args.raw_checksum, args.kline_zip, args.kline_checksum, day)
+    _reject_output_parent_redirects(args.output)
     args.output.parent.mkdir(parents=True, exist_ok=True)
+    _reject_output_parent_redirects(args.output)
     write_report_exclusive(args.output, report)
     print(json.dumps({"status": report["status"], "output": str(args.output)}, ensure_ascii=False))
 
