@@ -84,17 +84,17 @@ Sljedeći najmanje rizičan korak jest:
 
 **Status ciklusa:** provjera definicije dovršena; nesklad starog dvosatnog rasporeda ostaje otvoren, a stabilna desetominutna aktivacija nije dirana.
 
-## Read-only scheduler/process audit — 2026-12-28 00:06:26 UTC
+## Read-only provjera rasporeda i procesa — 2026-12-28 00:06:26 UTC
 
-Bridge task `ead8d333bdcd53b43585f8a069c88042` completed successfully and made no changes.
+Bridge zadatak `ead8d333bdcd53b43585f8a069c88042` uspješno je izvršen i nije napravio nikakve promjene.
 
-- Ten-minute activation task: `Ready`, enabled; last run 01:01:01 local, next run 01:11:11 local, `LastTaskResult=0`. The fourth activation result separately confirms completion at 00:01:56 UTC.
-- Staging Bridge process was present (`pythonw.exe`, PID 5364); GPT activation consumer was present (`python.exe`, PID 1436).
-- The legacy two-hour task was also shown as `Ready` and enabled, with last run 00:00 local, next run 02:00 local, `LastTaskResult=1`. It was not changed, started manually, disabled, or deleted; continue leaving it untouched as previously directed.
-- Querying `EVA Local Bridge (Staging)` task info returned a null-property error because the queried schedule field was absent; process presence and successful task receipts are the available positive evidence.
-- The inspected `bridge.log` path had last-write time 23:36:36 UTC, older than later successful receipts. Treat that particular log file as stale/not independently current; do not infer Bridge failure from it while newer task receipts and process checks succeed.
+- Desetominutni zadatak aktivacije: `Ready`, omogućen; posljednje pokretanje 01:01:01 po lokalnom vremenu, sljedeće 01:11:11, `LastTaskResult=0`. Četvrti rezultat aktivacije zasebno potvrđuje završetak u 00:01:56 UTC.
+- Staging Bridge proces bio je prisutan (`pythonw.exe`, PID 5364), kao i GPT activation consumer (`python.exe`, PID 1436).
+- Stari dvosatni zadatak također je prikazan kao `Ready` i omogućen; posljednje pokretanje 00:00 po lokalnom vremenu, sljedeće 02:00, `LastTaskResult=1`. Nije mijenjan, ručno pokretan, onemogućen ni obrisan; ostaje netaknut prema ranijoj izričitoj uputi.
+- Upit za detalje zadatka `EVA Local Bridge (Staging)` vratio je pogrešku zbog nedostajućeg/null rasporednog polja. Zato su procesna prisutnost i uspješne potvrde zadataka pozitivni dokazi koji su trenutačno dostupni.
+- Pregledana datoteka `bridge.log` imala je vrijeme posljednje izmjene 23:36:36 UTC, starije od kasnijih uspješnih potvrda. Tu konkretnu datoteku treba smatrati zastarjelom, a ne neovisno aktualnim zapisom; iz nje se ne smije zaključiti da Bridge ne radi dok novije potvrde zadataka i provjere procesa pokazuju suprotno.
 
-Stable ten-minute activation files, trigger and task were not modified.
+Datoteke, okidač i zadatak stabilne desetominutne aktivacije nisu mijenjani.
 
 
 Peta potvrđena aktivacija, zadatak `593ce19d252f4c7d8f8706c66038ce7c`, završila je s `status=success`: novi ChatGPT prozor, svih 859 znakova poslano, Enter nakon teksta, composer fokusiran, prethodni prozor pronađen i zatvoren, čišćenje uspješno; trajanje 17,297 sekundi (00:11:47 UTC, 28.12.2026.).
