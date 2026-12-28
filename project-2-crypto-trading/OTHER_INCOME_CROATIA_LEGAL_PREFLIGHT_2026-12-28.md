@@ -33,6 +33,19 @@ Službena Porezna uprava navodi za tuzemne B2B transakcije:
 
 Ova promjena je neposredno relevantna jer se pilot razmatra 28. 12. 2026. Ne pretpostavljati da je običan PDF račun ili e-mail dovoljan za domaći B2B eRačun. Prije prve fakture provjeriti aktualne upute Porezne uprave, primjenjivu iznimku, KPD oznaku i način razmjene.
 
+### Ažuriranje provjereno 28. 12. 2026.
+
+Službene objave Porezne uprave nakon izrade početne kontrolne liste preciziraju dvije važne praktične činjenice:
+- Nadogradnja MIKROeRAČUN-a za besplatno izdavanje i fiskalizaciju eRačuna puštena je u produkciju 21. 10. 2026.; zato se više ne smije opisivati kao funkcionalnost koja tek treba biti dovršena.
+- Od 1. 1. 2027. primjenjuju se izmjene KPD 2025 objavljene u Narodnim novinama br. 119/26. Porezna uprava je 22. 12. 2026. objavila i novu verziju validatora eRačuna s novim šifarnikom KPD koji stupa na snagu 1. 1. 2027.
+- Za pristup MIKROeRAČUN-u od 1. 1. 2027. potrebna je vjerodajnica najmanje značajne razine sigurnosti.
+
+Operativna posljedica: prije prve eventualne fakture nakon 1. 1. 2027. treba provjeriti točnu šesteroznamenkastu KPD oznaku u ažuriranom KLASUS-u/važećem šifarniku, koristiti aktualni validator i potvrditi pristupnu vjerodajnicu. Ne zaključivati KPD šifru samo iz opisa usluge ili NKD djelatnosti. MIKROeRAČUN je opcija koju treba provjeriti prema stvarnom poreznom statusu i korisničkoj dostupnosti, a ne dokaz da je pružatelj usluge registriran ili da ispunjava sve ostale obveze.
+
+Dodatni službeni izvori:
+- Porezna uprava — novosti; objave o izmjenama KPD-a (29. 10. 2026.), besplatnom izdavanju kroz MIKROeRAČUN (21. 10. 2026.) i vjerodajnici za pristup (13. 11. 2026.): https://porezna.gov.hr/fiskalizacija/bezgotovinski-racuni/bezgotovinski-racuni-novosti/1
+- Porezna uprava — validator eRačuna, nova verzija od 22. 12. 2026.: https://porezna.gov.hr/fiskalizacija/bezgotovinski-racuni/bezgotovinski-racuni-novosti/o/validator-sijecanj
+
 Službeni izvori:
 - START FAQ: https://start.gov.hr/st/cesta-pitanja.html
 - Porezna uprava — eRačun i faze obveze: https://porezna.gov.hr/fiskalizacija/bezgotovinski-racuni/eracun
