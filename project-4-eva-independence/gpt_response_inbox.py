@@ -12,6 +12,14 @@ from typing import Any
 from thread_identity_state import ThreadIdentityStateError, save_confirmed_thread_state
 
 
+def _is_symlink_or_junction(path: Path) -> bool:
+    """Return whether an existing path redirects through a link or junction."""
+    if path.is_symlink():
+        return True
+    is_junction = getattr(path, "is_junction", None)
+    return bool(is_junction()) if is_junction is not None else False
+
+
 def load_pending_responses(inbox: Path) -> tuple[list[dict[str, str]], list[Path]]:
     """Load only response_received envelopes whose event ID and SHA-256 match."""
     inbox = Path(inbox).expanduser()
@@ -81,7 +89,15 @@ def acknowledge_responses(inbox: Path, paths: list[Path]) -> int:
     """Move consumed responses to a durable processed folder without deleting them."""
     inbox = Path(inbox).expanduser()
     processed = inbox / "processed"
+    # Never follow a pre-existing link/junction for the archive destination.
+    # Recheck after mkdir to catch a destination substituted during creation.
+    if _is_symlink_or_junction(processed):
+        raise ValueError("processed_response_directory_link_rejected")
     processed.mkdir(parents=True, exist_ok=True)
+    if _is_symlink_or_junction(processed):
+        raise ValueError("processed_response_directory_link_rejected")
+    if not processed.is_dir():
+        raise ValueError("processed_response_directory_invalid")
     moved = 0
     for source in paths:
         source = Path(source)
