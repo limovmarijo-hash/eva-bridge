@@ -1,0 +1,7 @@
+vessel_code;start_date;end_date_exclusive;status
+V001;2026-07-01;2026-07-02;confirmed
+V001;2026-07-02;2026-07-04;confirmed
+V001;2026-07-03;2026-07-05;confirmed
+V001;2026-07-10;2026-07-12;cancelled
+V001;2026-07-12;2026-07-13;inquiry
+V002;2026-07-31;2026-08-02;confirmed
