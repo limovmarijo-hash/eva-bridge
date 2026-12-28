@@ -197,8 +197,8 @@ class CleanCsvPilotTests(unittest.TestCase):
             root = Path(tmp)
             source = root / "collision.csv"
             source.write_text(
-                "datum;oznaka_naloga;kategorija;opis;iznos_eur;=payload;'=payload\\n"
-                "2026-12-01;N-1;Usluga;Opis;1,00;one;two\\n",
+                "datum;oznaka_naloga;kategorija;opis;iznos_eur;=payload;'=payload\n"
+                "2026-12-01;N-1;Usluga;Opis;1,00;one;two\n",
                 encoding="utf-8",
             )
             with self.assertRaisesRegex(ValueError, "header_neutralization_collision"):
