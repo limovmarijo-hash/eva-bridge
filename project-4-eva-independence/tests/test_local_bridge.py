@@ -662,6 +662,27 @@ class LocalBridgeOperationTests(unittest.TestCase):
                     publish.assert_not_called()
             self.assertTrue(outbox.is_dir())
 
+    def test_flush_handoff_outbox_fails_closed_when_symlink_probe_errors(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            outbox = root / "outbox"
+            outbox.mkdir()
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            original_is_symlink = Path.is_symlink
+
+            def inaccessible(candidate):
+                if candidate == root:
+                    raise PermissionError("symlink metadata unavailable")
+                return original_is_symlink(candidate)
+
+            with patch.object(Path, "is_symlink", new=inaccessible):
+                with patch.object(relay, "publish_handoff_event") as publish:
+                    with self.assertRaisesRegex(BridgeError, "unsafe_handoff_outbox"):
+                        relay.flush_handoff_outbox(outbox)
+                    publish.assert_not_called()
+            self.assertTrue(outbox.is_dir())
+
     def test_flush_handoff_outbox_rejects_junctioned_ancestor_directory(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
