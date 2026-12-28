@@ -37,6 +37,17 @@ Prvi CI pokušaj na PR #115 izvršio je 319 testova na Pythonu 3.12: 318 su pro�
 
 Korigiran je samo immutable installer pin: izvorni commit `a5b192f8c86d0c55bf7c5eba5f265275d8bf134f`, Bridge blob `f8149218b5df4d4622f40defcdfa8f4f2f921103`. Blob `bridge_capabilities.py` na tom istom commit-u nepromijenjen je i potvrđeno odgovara postojećem pinu. Potrebna je nova CI provjera na ažuriranom headu; raniji neuspjeh se ne prikazuje kao prolaz.
 
-## 6. Sljedeći korak
+## 6. Završna CI verifikacija nakon ispravka pina
+
+- Točan PR head: `b7e21ff8f657869f8c06059fa7b5139f344ad360`.
+- GitHub Actions run `52390351490`: **SUCCESS, 6/6 jobs**.
+- Python 3.10, 3.11, 3.12, 3.13 i 3.14: cijeli Project 4 unit-test discovery i CLI syntax checks prošli.
+- Windows: fokusirani Project 4 testovi, PowerShell 7 i Windows PowerShell 5.1 sintaktičke provjere prošli.
+- Prvi run `52390177959` nije uspješan rezultat; njegov jedini stvarni testni pad bio je zastarjeli installer blob pin, koji je ispravljen prije ovog drugog runa.
+- Hosted CI potvrđuje samo kod i testove na runnerima; ne dokazuje Lenovo staging round-trip ili stvarnu ChatGPT aktivaciju.
+
+**Status ciklusa 52:** korekcija, regresija i staging installer pin prošli su exact-head CI. PR ostaje Draft i nije spojen.
+
+## 7. Sljedeći korak
 
 Provjeriti točan CI head i, ako prođe, zadržati Draft. Daljnji ciklus pokrenuti samo na temelju nove konkretne protokolne razlike.
