@@ -25,8 +25,12 @@ S reproducibilnim 30-znamenkastim pozicijskim iznosima i preciznošću 7, pozici
 
 ## 4. Verifikacija
 
-Kandidat se ne smatra potvrđenim dok Python 3.10–3.14 CI ne prođe na točnom završnom headu. Ovaj test dokazuje ispravnost rubnog slučaja, ali nije dokaz reconciliacije stvarnih povijesnih podataka ni profitabilnosti.
+- Testirani kodni head: `73c64f2761601691df86820b73e7f4c4148a2483`.
+- GitHub Actions run [52371498922](https://github.com/limovmarijo-hash/eva-bridge/actions/runs/52371498922): **SUCCESS, 5/5 jobs**.
+- Python 3.10, 3.11, 3.12, 3.13 i 3.14: compile i funding replay v2 tests prošli.
+- CI je pokrenut na točnom testiranom headu. Naknadna izmjena ovog dokumenta ne mijenja kod koji je testiran.
+- Ovaj test dokazuje ispravnost navedenog rubnog slučaja, ali nije dokaz reconciliacije stvarnih povijesnih podataka ni profitabilnosti.
 
 ## 5. Sljedeći korak
 
-Nakon CI-a provjeriti točan završni head i rezultate. Zadržati odvojenu evidencijsku granicu za lokalnu BTCUSDT/SOLUSDT povijesnu reconciliaciju.
+Zadržati odvojenu evidencijsku granicu za lokalnu BTCUSDT/SOLUSDT povijesnu reconciliaciju. Ne pokretati live trgovanje ni mijenjati strategiju na temelju ovog testnog rezultata.
