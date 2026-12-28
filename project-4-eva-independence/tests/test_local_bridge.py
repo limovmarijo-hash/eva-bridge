@@ -190,6 +190,7 @@ class LocalBridgeValidationTests(unittest.TestCase):
             parameters={
                 "action": "continue_existing_chatgpt_thread_and_send",
                 "text": "Nastavi postojeći razgovor.",
+                "expected_thread_id": "0123456789abcdef0123456789abcdef",
             },
         ))
         self.assertEqual(
@@ -205,6 +206,7 @@ class LocalBridgeValidationTests(unittest.TestCase):
                 parameters={
                     "action": "continue_existing_chatgpt_thread_and_send",
                     "text": "Nastavi postojeći razgovor.",
+                    "expected_thread_id": "0123456789abcdef0123456789abcdef",
                     "new_window": True,
                 },
             ))
