@@ -120,6 +120,130 @@ class SyntheticCsvPilotTests(unittest.TestCase):
             self.assertEqual(workbook["Sazetak"]["C2"].value, 1.0)
             self.assertEqual(workbook["Sazetak"]["C2"].data_type, "n")
 
+    @unittest.skipIf(load_workbook is None, "openpyxl nije instaliran")
+    def test_xlsx_export_keeps_formula_like_text_payloads_as_strings(self):
+        payloads = [
+            "=1+1",
+            "+1+1",
+            "-1+1",
+            "@SUM(1,1)",
+            "＝1+1",
+            "＋1+1",
+            "－1+1",
+            "＠SUM(1,1)",
+            "\t=1+1",
+            "\r=1+1",
+            "\n=1+1",
+            " =1+1",
+            '=HYPERLINK("https://example.invalid","x"),=1+1',
+            'safe prefix\n=1+1',
+        ]
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            source = output / "formula_payloads.csv"
+            with source.open("w", encoding="utf-8-sig", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=INPUT_FIELDS)
+                writer.writeheader()
+                for index, payload in enumerate(payloads):
+                    writer.writerow({
+                        "datum": "2026-11-01",
+                        "oznaka_naloga": f"N-{400 + index}",
+                        "kategorija": "test",
+                        "opis": payload,
+                        "iznos_eur": "2.00",
+                    })
+
+            process_csv(source, output / "clean.csv", output / "summary.csv")
+            # Canonical CSV must remain structurally parseable and preserve each
+            # normalized source description; it is not declared spreadsheet-safe.
+            with (output / "clean.csv").open(encoding="utf-8-sig", newline="") as handle:
+                rows = list(csv.DictReader(handle))
+            self.assertEqual(len(rows), len(payloads))
+            self.assertTrue(all(row["status"] == "OK" for row in rows))
+            self.assertEqual(
+                [row["opis"] for row in rows],
+                [payload.strip() for payload in payloads],
+            )
+
+            workbook_path = output / "formula_payloads.xlsx"
+            export_xlsx(output / "clean.csv", output / "summary.csv", workbook_path)
+            workbook = load_workbook(workbook_path, data_only=False)
+            sheet = workbook["Ocisceno"]
+            description_column = 5
+            for row_index, payload in enumerate(payloads, start=2):
+                cell = sheet.cell(row=row_index, column=description_column)
+                self.assertEqual(cell.value, payload.strip())
+                self.assertEqual(cell.data_type, "s")
+            for worksheet in workbook.worksheets:
+                self.assertFalse(
+                    any(cell.data_type == "f" for row in worksheet.iter_rows() for cell in row),
+                    "Nepouzdani tekst ne smije postati XLSX formula.",
+                )
+
+    @unittest.skipIf(load_workbook is None, "openpyxl nije instaliran")
+    def test_xlsx_export_keeps_formula_like_payloads_as_strings_in_every_untrusted_text_column(self):
+        payloads = [
+            "=1+1",
+            "+1+1",
+            "-1+1",
+            "@SUM(1,1)",
+            "＝1+1",
+            "＋1+1",
+            "－1+1",
+            "＠SUM(1,1)",
+            "\\t=1+1",
+            "\\r=1+1",
+            "\\n=1+1",
+            " =1+1",
+            '=HYPERLINK("https://example.invalid","x"),=1+1',
+            "safe prefix\\n=1+1",
+        ]
+        # These fields originate in the input CSV and must remain XLSX strings.
+        text_columns = {
+            "datum": 2,
+            "oznaka_naloga": 3,
+            "kategorija": 4,
+            "opis": 5,
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            source = output / "all_text_columns.csv"
+            with source.open("w", encoding="utf-8-sig", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=INPUT_FIELDS)
+                writer.writeheader()
+                expected = []
+                index = 0
+                for field in text_columns:
+                    for payload in payloads:
+                        row = {
+                            "datum": "2026-11-01",
+                            "oznaka_naloga": f"N-{800 + index}",
+                            "kategorija": "test",
+                            "opis": "sigurnosni test",
+                            "iznos_eur": "2.00",
+                        }
+                        row[field] = payload
+                        writer.writerow(row)
+                        expected.append((field, payload.strip()))
+                        index += 1
+
+            process_csv(source, output / "clean.csv", output / "summary.csv")
+            workbook_path = output / "all_text_columns.xlsx"
+            export_xlsx(output / "clean.csv", output / "summary.csv", workbook_path)
+            workbook = load_workbook(workbook_path, data_only=False)
+            sheet = workbook["Ocisceno"]
+
+            for row_index, (field, payload) in enumerate(expected, start=2):
+                cell = sheet.cell(row=row_index, column=text_columns[field])
+                self.assertEqual(cell.value, payload, f"{field} row {row_index}")
+                self.assertEqual(cell.data_type, "s", f"{field} row {row_index}")
+
+            for worksheet in workbook.worksheets:
+                self.assertFalse(
+                    any(cell.data_type == "f" for row in worksheet.iter_rows() for cell in row),
+                    "Nepouzdani tekst ne smije postati XLSX formula.",
+                )
+
     def test_empty_input_produces_header_only_outputs(self):
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary)
