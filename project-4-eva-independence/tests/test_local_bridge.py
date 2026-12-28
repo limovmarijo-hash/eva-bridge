@@ -523,6 +523,18 @@ class LocalBridgeOperationTests(unittest.TestCase):
                 os.close(fd)
                 lock.unlink(missing_ok=True)
 
+    def test_acquire_lock_replaces_out_of_range_stale_pid(self):
+        with tempfile.TemporaryDirectory() as temp:
+            lock = Path(temp) / "bridge.lock"
+            lock.write_text("999999999999999999999999999999999999", encoding="ascii")
+            with patch("eva_local_bridge.os.kill", side_effect=OverflowError):
+                fd = acquire_lock(lock)
+            try:
+                self.assertEqual(lock.read_text(encoding="ascii"), str(os.getpid()))
+            finally:
+                os.close(fd)
+                lock.unlink(missing_ok=True)
+
     def test_acquire_lock_preserves_active_lock(self):
         with tempfile.TemporaryDirectory() as temp:
             lock = Path(temp) / "bridge.lock"
