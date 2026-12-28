@@ -14,8 +14,10 @@ The existing-thread Bridge action requires an `expected_thread_id` that must com
 - The observed URL must be HTTPS on exactly `chatgpt.com` or `chat.openai.com`, use the default HTTPS port, contain no credentials/query/fragment, and have exactly the path `/c/{thread_id}`.
 - The stored record contains the validated thread ID, allowed host, correlation ID, timestamps, SHA-256 of the response text, status `response_received`, and an explicit provenance label.
 - The response body and full URL are not persisted.
-- Writes use a same-directory temporary file, fsync, and atomic replace. Symlink state paths are rejected. Reads validate the complete schema and hash format.
-- Invalid evidence is rejected before the existing state file is changed.
+- Writes use a same-directory temporary file, fsync, and atomic replace. Symlinks in the state path or any existing parent component are rejected.
+- Reads validate the complete schema and hash format. An invalid existing state fails closed rather than being overwritten.
+- Older response captures cannot replace newer thread state. Replaying the same correlated response is idempotent; competing records with equal capture timestamps are rejected.
+- Regression tests cover malformed evidence, URL ambiguity, timestamp order, tampering, symlink paths, stale writes and idempotent replay.
 
 ## Important limits
 
@@ -23,6 +25,11 @@ This module does **not** prove that an arbitrary caller really read the active C
 
 The current `Start-Eva-HandoffActivation.ps1` does not yet add an observed thread URL to its response envelope. The module is deliberately not wired into the production consumer or any scheduler in this change. No local Windows UIA behavior, permissions/ACLs, or Lenovo runtime compatibility is claimed.
 
-## Verification gate
+## Verification
 
-Run `python -m unittest -v test_thread_identity_state.py` and `python -m py_compile thread_identity_state.py test_thread_identity_state.py` in CI. A later, separate change may add PowerShell omnibox capture and consumer integration only after review. The protected ten-minute activation remains out of scope.
+GitHub Actions run `52228828809` completed successfully:
+- Python unit-test matrix: 3.10, 3.11, 3.12, 3.13 and 3.14 — PASS.
+- Project 4 `py_compile` check — PASS on all five versions.
+- PowerShell syntax checks — PASS, including Windows PowerShell 5.1.
+
+The protected ten-minute activation remains out of scope. Do not merge or install until a separate reviewed change supplies the independent omnibox capture and supervised Windows runtime verification.
