@@ -178,3 +178,8 @@ This verifies the Python neutralization logic and the generated CSV contents, bu
 ### Spreadsheet application check — 2026-12-28
 
 The read-only Excel COM check (`ea665f203d755d8996007889601cd9fc`) returned `Class not registered`; LibreOffice was also not installed. Therefore the output was **not** opened in an actual Excel-compatible application on this machine. The code-level neutralization tests passed, but application-level compatibility remains unverified. Keep the CSV pilot restricted to synthetic data until a compatible spreadsheet application can be used for a controlled import test.
+
+
+### Additional neutralization hardening — 2026-12-28
+
+The neutralization detector was extended to include non-breaking spaces and a leading UTF-8 BOM before formula prefixes. Regression cases for both were added. Fresh pinned-commit Bridge task `8ba6dcc3978c6149a971d48f847fd700` completed with exit code 0: all five tests passed again, the nine-row synthetic sample remained unchanged, and the generated summary policy now accurately documents NBSP/BOM handling. This is still code-level verification only; the Excel/LibreOffice application-level gate remains open.
