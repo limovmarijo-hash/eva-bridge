@@ -14,6 +14,7 @@ from reconcile_raw_trades_daily_kline import (
     RAW_HEADER,
     reconcile,
     summarize_raw_trades,
+    write_report_exclusive,
 )
 
 DAY = "2026-12-22"
@@ -69,6 +70,37 @@ class RawTradesDailyKlineTests(unittest.TestCase):
             kline or kline_rows(),
         )
         return raw_path, raw_sidecar, kline_path, kline_sidecar
+
+    def test_report_writer_creates_new_report_exclusively(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "report.json"
+            write_report_exclusive(output, {"status": "REVIEW_REQUIRED"})
+            self.assertEqual(
+                output.read_text(encoding="utf-8"),
+                '{\n  "status": "REVIEW_REQUIRED"\n}\n',
+            )
+
+    def test_report_writer_preserves_existing_file(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "report.json"
+            output.write_text("original\n", encoding="utf-8")
+            with self.assertRaisesRegex(FileExistsError, "OUTPUT_ALREADY_EXISTS"):
+                write_report_exclusive(output, {"status": "VOLUME_RECONCILED"})
+            self.assertEqual(output.read_text(encoding="utf-8"), "original\n")
+
+    def test_report_writer_rejects_dangling_symlink(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            output = root / "report.json"
+            target = root / "outside.json"
+            try:
+                output.symlink_to(target)
+            except (OSError, NotImplementedError):
+                self.skipTest("file symlinks are unavailable on this host")
+            with self.assertRaisesRegex(FileExistsError, "OUTPUT_ALREADY_EXISTS"):
+                write_report_exclusive(output, {"status": "VOLUME_RECONCILED"})
+            self.assertTrue(output.is_symlink())
+            self.assertFalse(target.exists())
 
     def test_exact_raw_trade_and_kline_reconciliation(self):
         with tempfile.TemporaryDirectory() as temp:
