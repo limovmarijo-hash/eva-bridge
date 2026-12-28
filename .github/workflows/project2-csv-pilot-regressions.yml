@@ -1,0 +1,29 @@
+name: Project 2 CSV pilot regressions
+
+on:
+  push:
+    branches:
+      - research/project2-csv-fullwidth-regressions-2026-12-28
+  pull_request:
+    paths:
+      - "project-2-crypto-trading/other-income-pilot/**"
+      - ".github/workflows/project2-csv-pilot-regressions.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  csv-pilot-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Run synthetic CSV pilot tests
+        working-directory: project-2-crypto-trading/other-income-pilot
+        run: python -m unittest -v
