@@ -32,3 +32,13 @@ CI treba proći na točnom završnom headu. Test dokazuje da se nevaljani izvorn
 Hosted CI ne dokazuje Lenovo round-trip ili stvarnu ChatGPT aktivaciju.
 
 **Status:** Draft; čeka exact-head CI.
+
+## 5. Exact-head CI verifikacija
+
+- Završni head: `16a84644ca360783172ac9e13520a257d4e9394e`.
+- GitHub Actions run `52391763852`: **SUCCESS, 6/6 jobs**.
+- Python 3.10–3.14: svi Project 4 unit tests i CLI syntax checks prošli.
+- Windows: 320 unit tests prošlo (7 skipped); PowerShell 7 i Windows PowerShell 5.1 parsing prošli.
+- Hosted CI ne dokazuje Lenovo round-trip ili stvarnu ChatGPT aktivaciju.
+
+**Status ciklusa 53:** regresija i dokumentacija prolaze exact-head CI. PR #116 ostaje Draft, bez mergea.
