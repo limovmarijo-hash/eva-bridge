@@ -461,6 +461,30 @@ class LocalBridgeResponseImportTests(unittest.TestCase):
 
 
 class LocalBridgeOperationTests(unittest.TestCase):
+    def test_publish_result_replaces_oversized_utf8_payload_with_bounded_error(self):
+        from eva_local_bridge import MAX_RESULT_BYTES
+        task_id = "a" * 32
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            oversized = {
+                "schema_version": 1, "task_id": task_id,
+                "operation": "health_check", "status": "success",
+                "completed_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+                "result": {"text": "€" * 1_000_001},
+            }
+            with patch("eva_local_bridge.git"):
+                relay.publish_result(task_id, oversized)
+            path = root / "results" / f"{task_id}.json"
+            raw = path.read_bytes()
+            self.assertLessEqual(len(raw), MAX_RESULT_BYTES)
+            published = json.loads(raw.decode("utf-8"))
+            self.assertEqual(published["status"], "error")
+            self.assertEqual(published["operation"], "rejected_or_failed")
+            self.assertEqual(published["error_code"], "result_too_large")
+            self.assertEqual(published["task_id"], task_id)
+
     def test_health_check_returns_only_non_sensitive_summary(self):
         with tempfile.TemporaryDirectory() as temp:
             result = run_operation("health_check", Path(temp))
