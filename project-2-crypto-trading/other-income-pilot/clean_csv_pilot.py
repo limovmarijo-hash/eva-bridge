@@ -78,9 +78,28 @@ def _write_csv(path: Path, fieldnames: list[str], rows: list[dict[str, Any]]) ->
         writer.writerows(rows)
 
 
+def _reject_output_directory_redirects(output_dir: Path) -> None:
+    """Reject lexical traversal and existing symlink/junction components.
+
+    This is a defensive preflight, not a race-free filesystem sandbox.
+    """
+    supplied = Path(os.fspath(output_dir))
+    if os.pardir in supplied.parts:
+        raise ValueError("output_directory_path_traversal_rejected")
+    absolute = Path(os.path.abspath(os.fspath(supplied)))
+    current = Path(absolute.anchor)
+    for component in absolute.parts[1:]:
+        current = current / component
+        is_junction = getattr(current, "is_junction", None)
+        if current.is_symlink() or (is_junction is not None and is_junction()):
+            raise ValueError("output_directory_path_link_rejected")
+
+
 def clean_csv(input_path: Path, output_dir: Path, delimiter: str = ";") -> dict[str, Any]:
     input_path = input_path.resolve()
+    _reject_output_directory_redirects(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
+    _reject_output_directory_redirects(output_dir)
     output_dir = output_dir.resolve()
     output_paths = tuple(
         output_dir / name for name in ("cleaned.csv", "issues.csv", "summary.json")
