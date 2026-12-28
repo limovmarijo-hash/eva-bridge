@@ -187,10 +187,10 @@ class CleanCsvPilotTests(unittest.TestCase):
 
 
     def test_formula_like_header_name_is_neutralized_in_metadata_cell(self):
-        unsafe_header = "\\u2003=HYPERLINK(1)"
+        unsafe_header = "\u2003=HYPERLINK(1)"
         sample = (
-            "datum;oznaka_naloga;kategorija;opis;iznos_eur;" + unsafe_header + "\\n"
-            "2026-12-01;N-102;Usluga;Opis;10,00;=1+1\\n"
+            "datum;oznaka_naloga;kategorija;opis;iznos_eur;" + unsafe_header + "\n"
+            "2026-12-01;N-102;Usluga;Opis;10,00;=1+1\n"
         )
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
