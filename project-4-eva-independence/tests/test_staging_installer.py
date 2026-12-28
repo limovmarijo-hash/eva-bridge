@@ -42,7 +42,7 @@ class StagingInstallerIntegrityTests(unittest.TestCase):
         ):
             with self.subTest(filename=filename):
                 data = (project_root / filename).read_bytes()
-                blob = b"blob " + str(len(data)).encode("ascii") + b"\\0" + data
+                blob = b"blob " + str(len(data)).encode("ascii") + b"\0" + data
                 self.assertEqual(hashlib.sha1(blob).hexdigest(), pin)
 
 
