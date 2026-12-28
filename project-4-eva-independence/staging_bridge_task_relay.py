@@ -217,7 +217,7 @@ class StagingBridgeTaskRelay:
             expired = expires <= now
             return {"status": "expired" if expired else "queued", "task_id": task_id}
 
-        result = self._decode_object(raw_result, "invalid_result_json")
+        result = self._decode_object(raw_result, "invalid_result_json", max_bytes=3_000_000)
         common = {"schema_version", "task_id", "operation", "status", "completed_at"}
         if type(result.get("schema_version")) is not int or result["schema_version"] != 1:
             raise RelayProtocolError("invalid_result_schema")

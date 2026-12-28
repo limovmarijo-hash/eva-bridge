@@ -324,6 +324,13 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
         with self.assertRaisesRegex(RelayProtocolError, "stored_task_invalid"):
             self.relay.get_status(self.task_id)
 
+    def test_oversized_stored_result_is_rejected_before_json_decode(self):
+        self.relay.submit(self.task())
+        path = ("results-v2", f"results/{self.task_id}.json")
+        self.git.files[path] = self.result() + (" " * 3_000_000)
+        with self.assertRaisesRegex(RelayProtocolError, "invalid_result_json"):
+            self.relay.get_status(self.task_id)
+
     def test_task_size_limit_counts_utf8_bytes_not_characters(self):
         raw = '{"x":"€"}'
         self.assertGreater(len(raw.encode("utf-8")), len(raw))
