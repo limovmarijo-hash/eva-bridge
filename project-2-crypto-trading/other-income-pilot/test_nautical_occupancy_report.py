@@ -110,6 +110,27 @@ class NauticalOccupancyReportTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "duplicate_vessel_availability"):
                 build_report(availability, bookings, root / "out")
 
+    def test_duplicate_booking_row_is_flagged_and_not_double_counted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bookings_text = (
+                "vessel_code;start_date;end_date_exclusive;status\\n"
+                "A;2026-07-01;2026-07-02;confirmed\\n"
+                "A;2026-07-01;2026-07-02;confirmed\\n"
+            )
+            availability, bookings = self.make_inputs(
+                root,
+                "vessel_code;season_start;season_end_exclusive\\nA;2026-07-01;2026-08-01\\n",
+                bookings_text,
+            )
+            output = root / "out"
+            summary = build_report(availability, bookings, output)
+            self.assertEqual(summary["accepted_booking_rows"], 1)
+            self.assertEqual(summary["issue_counts"]["duplicate_booking_row"], 1)
+            with (output / "monthly_report.csv").open(encoding="utf-8", newline="") as handle:
+                row = next(csv.DictReader(handle, delimiter=";"))
+            self.assertEqual(row["booked_days"], "1")
+
     def test_formula_like_vessel_code_is_neutralized_in_csv_output(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
