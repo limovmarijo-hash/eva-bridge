@@ -101,8 +101,12 @@ class LibreOfficeXlsxRoundTripTests(unittest.TestCase):
                 self.assertEqual(amount.value, 1.25)
 
             summary_sheet = workbook["Sazetak"]
+            self.assertEqual(summary_sheet.max_row, 2)
+            self.assertEqual(summary_sheet["A2"].value, "2026-11")
             self.assertEqual(summary_sheet["B2"].data_type, "n")
+            self.assertEqual(summary_sheet["B2"].value, len(dangerous_text))
             self.assertEqual(summary_sheet["C2"].data_type, "n")
+            self.assertEqual(summary_sheet["C2"].value, 1.25 * len(dangerous_text))
 
 
 if __name__ == "__main__":
