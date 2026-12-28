@@ -407,6 +407,12 @@ class Relay:
         return git(self.path, "show", f"origin/{self.request_branch}:{path}")
 
     def publish_handoff_event(self, event: dict[str, Any]) -> None:
+        if not isinstance(event, dict):
+            raise BridgeError("invalid_handoff_schema")
+        try:
+            event = validate_handoff_event(json.dumps(event, ensure_ascii=False))
+        except (TypeError, ValueError):
+            raise BridgeError("invalid_handoff_schema") from None
         event_id = event["event_id"]
         relative = f"events/{event_id}.json"
         existing = _run(
@@ -422,16 +428,45 @@ class Relay:
             if remote_event != event:
                 raise BridgeError("handoff_event_collision")
             return
+
         events_dir = self.path / "events"
-        events_dir.mkdir(exist_ok=True)
-        target = self.path / relative
+        is_junction = getattr(events_dir, "is_junction", None)
+        try:
+            if events_dir.is_symlink() or (callable(is_junction) and is_junction()):
+                raise BridgeError("unsafe_events_directory")
+            events_dir.mkdir(exist_ok=True)
+            if (
+                events_dir.is_symlink()
+                or (callable(is_junction) and is_junction())
+                or not events_dir.is_dir()
+                or events_dir.resolve().parent != self.path.resolve()
+            ):
+                raise BridgeError("unsafe_events_directory")
+        except BridgeError:
+            raise
+        except OSError:
+            raise BridgeError("unsafe_events_directory") from None
+
+        target = events_dir / f"{event_id}.json"
+        target_is_junction = getattr(target, "is_junction", None)
+        if target.is_symlink() or (callable(target_is_junction) and target_is_junction()):
+            raise BridgeError("unsafe_handoff_target")
         payload = json.dumps(event, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
         if target.exists() and target.read_text(encoding="utf-8") != payload:
             raise BridgeError("handoff_event_collision")
         if not target.exists():
-            temporary = target.with_suffix(".tmp")
-            temporary.write_text(payload, encoding="utf-8")
-            os.replace(temporary, target)
+            fd, temporary_name = tempfile.mkstemp(
+                prefix=f".{event_id}.", suffix=".tmp", dir=str(events_dir)
+            )
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8", newline="") as temporary:
+                    temporary.write(payload)
+                os.replace(temporary_name, target)
+            finally:
+                try:
+                    os.unlink(temporary_name)
+                except FileNotFoundError:
+                    pass
         git(self.path, "add", "--", relative)
         staged = _run(["git", "-C", str(self.path), "diff", "--cached", "--quiet"], timeout=20)
         if staged.returncode not in (0, 1):
