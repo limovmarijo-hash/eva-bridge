@@ -42,7 +42,7 @@ class BridgeResultContractRoundTripTests(unittest.TestCase):
             result_branch="results-v2",
             read_file=read_file,
             create_file=create_file,
-            now=lambda: now + dt.timedelta(seconds=2),
+            now=lambda: now + dt.timedelta(minutes=6),
         )
         self.assertEqual(consumer.submit(task)["status"], "queued")
 
@@ -119,7 +119,7 @@ class BridgeResultContractRoundTripTests(unittest.TestCase):
                 "result": {"text": "€" * 1_000_001},
             }
             with patch("eva_local_bridge.git"), patch(
-                "eva_local_bridge.utc_now", return_value=now + dt.timedelta(seconds=2)
+                "eva_local_bridge.utc_now", return_value=now + dt.timedelta(minutes=6)
             ):
                 producer.publish_result(task_id, oversized_success)
             status = consumer.get_status(task_id)
@@ -133,7 +133,7 @@ class BridgeResultContractRoundTripTests(unittest.TestCase):
     def test_oversized_fallback_does_not_backdate_invalid_completion_after_expiry(self):
         task_id = "c" * 32
         now = dt.datetime.now(dt.timezone.utc)
-        expires_at = now + dt.timedelta(seconds=1)
+        expires_at = now + dt.timedelta(minutes=5)
         task = {
             "schema_version": 2,
             "task_id": task_id,
@@ -186,7 +186,7 @@ class BridgeResultContractRoundTripTests(unittest.TestCase):
             raw = (root / "results" / f"{task_id}.json").read_text(encoding="utf-8")
             self.assertEqual(
                 dt.datetime.fromisoformat(json.loads(raw)["completed_at"]),
-                now + dt.timedelta(seconds=2),
+                now + dt.timedelta(minutes=6),
             )
             with self.assertRaisesRegex(RelayProtocolError, "result_timestamp_out_of_range"):
                 consumer.get_status(task_id)
