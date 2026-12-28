@@ -44,7 +44,7 @@ No common correction factor, interpolation or quantity scaling is justified. Dai
 
 ## Next diagnostic
 
-With the full 2026-12-20–23 archive set now checksum- and structure-validated, build an isolated, read-only per-minute reconciliation for BTCUSDT 20–23 Dec:
+With the full 2026-12-20–23 archive set now checksum- and structure-validated, an isolated read-only per-minute reconciler and nine unit/end-to-end tests have been added to the research branch. The test suite passed in the authoring environment. Local Bridge task `20261228040105000000000000000000` is queued to re-download the pinned script/tests, verify their Git blob hashes, rerun the tests on the Windows host, then reconcile BTCUSDT 20–23 Dec:
 - stream each aggTrades ZIP and bucket rows by UTC minute;
 - compare base/quote and buyer-aggressor base/quote totals against the corresponding 1m Kline row;
 - report only mismatch minutes, totals and the largest per-minute deltas;
