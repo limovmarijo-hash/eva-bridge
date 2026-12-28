@@ -640,6 +640,28 @@ class LocalBridgeOperationTests(unittest.TestCase):
                     relay.flush_handoff_outbox(alias / "outbox")
                 publish.assert_not_called()
 
+    def test_flush_handoff_outbox_fails_closed_when_junction_probe_errors(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            outbox = root / "outbox"
+            outbox.mkdir()
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+
+            def inaccessible(candidate):
+                if candidate == root:
+                    raise PermissionError("junction metadata unavailable")
+                return False
+
+            with patch.object(
+                Path, "is_junction", create=True, new=inaccessible,
+            ):
+                with patch.object(relay, "publish_handoff_event") as publish:
+                    with self.assertRaisesRegex(BridgeError, "unsafe_handoff_outbox"):
+                        relay.flush_handoff_outbox(outbox)
+                    publish.assert_not_called()
+            self.assertTrue(outbox.is_dir())
+
     def test_flush_handoff_outbox_rejects_junctioned_ancestor_directory(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
