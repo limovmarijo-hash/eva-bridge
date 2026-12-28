@@ -67,6 +67,17 @@ Status: STRUCTURE_PASS + VOLUME_RECONCILED za sva četiri arhiva. Dnevni Kline c
 Prvi zajednički pokušaj preuzimanja istekao je nakon 240 sekundi; jedan nepotpuni BTCUSDT 2026-12-25 ZIP imao je pogrešan SHA-256 i nije bio valjan ZIP te je odbačen. BTC/SOL 2026-12-24 arhive bile su ispravne, a oba 2026-12-25 arhiva uspješno su ponovno preuzeta u zasebnu mapu i validirana. Neispravna datoteka nije korištena ni prepisana.
 
 
+
+## Dodatni uzorak — 2026-12-22
+
+BTCUSDT i SOLUSDT aggTrades arhivi za 2026-12-22 prošli su SHA-256, ZIP CRC, schema, aggTrade-ID kontinuitet, vremenske granice i provjere redaka (STRUCTURE_PASS). BTC arhiv iz prvog pokušaja bio je valjan i ponovno je upotrijebljen; nepotpuni SOL arhiv odbačen je, a samo SOL je ponovno preuzet u zasebnu retry mapu.
+
+Dnevni Kline cross-check:
+- SOLUSDT: base volume, quote volume i oba taker-buy volumena podudaraju se točno.
+- BTCUSDT: Kline je manji od aggTrades za 3.275 BTC i 157,326.025 USDT; ista razlika pojavljuje se u taker-buy base/quote volumenima. Status je KLINE_REVIEW_REQUIRED, ne VOLUME_RECONCILED.
+
+Uzrok nije dokazan. Zadržati BTC 22.12. kao strukturno valjan, ali ga isključiti iz volumenski usklađenog BTC flow baselinea dok se razlika ne objasni ili formalno modelira kao razlika opsega izvora. Ne prilagođavati količine radi umjetnog podudaranja.
+
 ## Dodatni uzorak — 2026-12-23
 
 BTCUSDT i SOLUSDT aggTrades arhivi za 2026-12-23 prošli su SHA-256, ZIP CRC, schema, aggTrade-ID kontinuitet, vremenske granice i provjere redaka (STRUCTURE_PASS).
@@ -111,4 +122,4 @@ Nisu zamjena za trade-level tok naloga ili L2 knjigu. Postojeći Spot protokol o
 
 ## Zaključak
 
-Prva tri dnevna USD-M aggTrades uzorka (2026-12-24/25/26) imaju neovisnu Kline potvrdu volumena. Dodatni dan 2026-12-23 strukturno je valjan; SOL se volumenski podudara, dok BTC ima dokumentiranu, još nerazjašnjenu Kline razliku. Zasebna sedmodnevna 1m Kline serija (20–26.12.) prošla je checksum/CRC, provjeru 1.440 minuta po danu i točnu dnevnu usporedbu s 1d Kline. bookDepth uzorak je koristan samo kao gruba postotna dubina. Nema potvrđenog povijesnog punog L2 izvora i nema tržišnog/strategijskog rezultata. Postojeće strategije i PAPER postavke nisu mijenjane.
+Prva tri dnevna USD-M aggTrades uzorka (2026-12-24/25/26) imaju neovisnu Kline potvrdu volumena. Dodatna dana 2026-12-22 i 2026-12-23 strukturno su valjana; SOL se volumenski podudara za oba dana, dok BTC ima dokumentirane, još nerazjašnjene Kline razlike. Zasebna sedmodnevna 1m Kline serija (20–26.12.) prošla je checksum/CRC, provjeru 1.440 minuta po danu i točnu dnevnu usporedbu s 1d Kline. bookDepth uzorak je koristan samo kao gruba postotna dubina. Nema potvrđenog povijesnog punog L2 izvora i nema tržišnog/strategijskog rezultata. Postojeće strategije i PAPER postavke nisu mijenjane.
