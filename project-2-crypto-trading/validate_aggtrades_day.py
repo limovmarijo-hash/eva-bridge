@@ -66,7 +66,9 @@ def validate_symbol(root: Path, day: str, symbol: str) -> dict:
                 timestamp = int(row[5])
                 buyer_maker = row[6].strip().lower()
 
-                if price <= 0 or quantity <= 0 or first_id > last_id or buyer_maker not in ("true", "false"):
+                if (agg_id <= 0 or price <= 0 or quantity <= 0 or first_id <= 0 or last_id < first_id
+                        or timestamp < day_start or timestamp >= day_end
+                        or buyer_maker not in ("true", "false")):
                     invalid_rows += 1
 
                 if previous_agg_id is not None:
@@ -117,6 +119,9 @@ def validate_symbol(root: Path, day: str, symbol: str) -> dict:
     return {
         "symbol": symbol,
         "sha256": "PASS",
+        "published_sha256": expected_sha,
+        "actual_sha256": actual_sha,
+        "zip_bytes": archive.stat().st_size,
         "zip_crc": "PASS",
         "header": HEADER,
         "rows": rows,
