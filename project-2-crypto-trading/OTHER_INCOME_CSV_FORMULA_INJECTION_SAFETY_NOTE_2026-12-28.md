@@ -31,3 +31,10 @@ Ovo je statički nalaz iz pregleda izvornog koda i testova, ne rezultat pokretan
 ## Sljedeći korak
 
 Prije bilo kakve stvarne isporuke dodati ciljane regresijske testove za CSV tekstualna polja s prefiksima `=`, `+`, `-`, `@`, tabulatorom i početnim razmacima, te odabrati i dokumentirati sigurnu reprezentaciju koja ne gubi sljedivost izvornog teksta. Zatim provjeriti izlaz u neovisnom čitaču i u Excel-kompatibilnoj aplikaciji.
+
+
+## Isolated CSV pilot implementation — 2026-12-28
+
+The existing XLSX/CSV demonstration core was not modified. A separate standard-library CSV pilot module was added under `other-income-pilot/` with an explicit apostrophe-neutralization layer for spreadsheet-facing output, original-field SHA-256 logging, and five regression tests.
+
+Local Bridge task `d3f26e0a9c174dc7a2a3a96f3a5b7c8d` passed all five tests and confirmed four risky cells were neutralized in a synthetic formula-payload file. The machine has neither LibreOffice nor a registered Excel COM class, so actual spreadsheet-application import behavior remains unverified. Do not treat the mitigation as a universal guarantee or process real client files yet.
