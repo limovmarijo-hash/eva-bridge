@@ -649,7 +649,7 @@ class LocalBridgeOperationTests(unittest.TestCase):
             relay = Relay(root, "origin", "requests-v2", "results-v2")
             with patch.object(
                 Path, "is_junction", create=True,
-                side_effect=lambda candidate: candidate == alias,
+                new=lambda candidate: candidate == alias,
             ):
                 with patch.object(relay, "publish_handoff_event") as publish:
                     with self.assertRaisesRegex(BridgeError, "unsafe_handoff_outbox"):
@@ -675,7 +675,7 @@ class LocalBridgeOperationTests(unittest.TestCase):
             with patch("eva_local_bridge.git", side_effect=fake_git):
                 with patch.object(
                     Path, "is_junction", create=True,
-                    side_effect=lambda candidate: candidate == alias,
+                    new=lambda candidate: candidate == alias,
                 ):
                     self.assertEqual(relay.import_gpt_responses(alias / "inbox"), 0)
             self.assertEqual(len(calls), 1)
