@@ -177,7 +177,7 @@ def read_daily_kline(archive: Path, sidecar: Path, day: str) -> dict[str, Any]:
         }
     except (ValueError, InvalidOperation) as exc:
         raise ArchiveValidationError("KLINE_INVALID_NUMERIC_FIELD") from exc
-    if open_ms != start_ms or not start_ms <= close_ms < end_ms:
+    if open_ms != start_ms or close_ms != end_ms - 1:
         raise ArchiveValidationError("KLINE_UTC_DAY_BOUNDS")
     if any(not value.is_finite() or value < 0 for value in values.values()) or trade_count < 0:
         raise ArchiveValidationError("KLINE_NEGATIVE_OR_NONFINITE_VALUE")
