@@ -186,5 +186,33 @@ class NauticalOccupancyReportTests(unittest.TestCase):
                 build_report(availability, bookings, output)
 
 
+    def test_vessel_code_requires_ascii_v_and_three_to_five_digits(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            availability_text = (
+                "vessel_code;season_start;season_end_exclusive\\n"
+                "V123;2026-07-01;2026-08-01\\n"
+                "V12345;2026-07-01;2026-08-01\\n"
+                "V12;2026-07-01;2026-08-01\\n"
+                "V123456;2026-07-01;2026-08-01\\n"
+                "v123;2026-07-01;2026-08-01\\n"
+                "V１２３;2026-07-01;2026-08-01\\n"
+            )
+            bookings_text = (
+                "vessel_code;start_date;end_date_exclusive;status\\n"
+                "V123;2026-07-01;2026-07-02;confirmed\\n"
+                "V12345;2026-07-01;2026-07-02;confirmed\\n"
+                "V12;2026-07-01;2026-07-02;confirmed\\n"
+                "V123456;2026-07-01;2026-07-02;confirmed\\n"
+                "v123;2026-07-01;2026-07-02;confirmed\\n"
+                "V１２３;2026-07-01;2026-07-02;confirmed\\n"
+            )
+            availability, bookings = self.make_inputs(root, availability_text, bookings_text)
+            summary = build_report(availability, bookings, root / "out")
+            self.assertEqual(summary["vessel_count"], 2)
+            self.assertEqual(summary["accepted_booking_rows"], 2)
+            self.assertEqual(summary["issue_counts"]["invalid_vessel_code"], 8)
+
+
 if __name__ == "__main__":
     unittest.main()
