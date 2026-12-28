@@ -49,7 +49,7 @@ Constraints preserved: PAPER only; no live orders, API keys, paid data, or model
 
 ### Kline parser schema correction
 
-The first automated reconciliation attempt returned HEADER_MISMATCH for all four Kline files. A separate read-only inspection showed the files have the USD-M Futures header names `quote_volume`, `count`, `taker_buy_volume` and `taker_buy_quote_volume`; the initial parser had expected Spot-style labels. The inspected files contain one 12-column daily data row each. This was a parser expectation mismatch, not evidence of corrupted archives. A corrected USD-M-specific reconciliation is queued as Bridge task 7be7bb6ac5e7b34518b9669338e3cfc4.
+The first automated reconciliation attempt returned HEADER_MISMATCH for all four Kline files. A separate read-only inspection showed the files have the USD-M Futures header names `quote_volume`, `count`, `taker_buy_volume` and `taker_buy_quote_volume`; the initial parser had expected Spot-style labels. The inspected files contain one 12-column daily data row each. This was a parser expectation mismatch, not evidence of corrupted archives. The corrected USD-M-specific script completed successfully in Bridge task e6f4a8d75d5a4a4b9e8a1f3c7d2b6e90; all four daily reconciliations passed exactly.
 
 
 ### Daily Kline reconciliation — PASS
