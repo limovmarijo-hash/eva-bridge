@@ -162,7 +162,7 @@ class GPTResponseInboxTests(unittest.TestCase):
             event_ids = [letter * 32 for letter in "abcdef"]
             for minute, event_id in enumerate(event_ids):
                 receipt = self.make_receipt(event_id)
-                # Mix UTC forms and fractional seconds so ordering is based\n                # on actual time rather than lexical timestamp strings.\n                receipt["response_received_at"] = [
+                # Mix UTC forms and fractional seconds so ordering is based\n                # on actual time rather than lexical timestamp strings.\n                # Mix UTC forms and fractional seconds so ordering is based\n                # on actual time rather than lexical timestamp strings.\n                receipt["response_received_at"] = [
                     "2026-12-28T10:00:00Z",
                     "2026-12-28T10:00:00.100000+00:00",
                     "2026-12-28T10:00:00.200000Z",
@@ -295,7 +295,7 @@ class GPTResponseInboxTests(unittest.TestCase):
             self.assertTrue(second_path.is_file())
             self.assertFalse((inbox / "processed").exists())
 
-            # Correct the second timestamp and replay the entire batch.\n            second["response_received_at"] = "2026-12-28T11:00:01Z"
+            # Correct the second timestamp and replay the entire batch.\n            # Correct the second timestamp and replay the entire batch.\n            second["response_received_at"] = "2026-12-28T11:00:01Z"
             second_path.write_text(json.dumps(second), encoding="utf-8")
             moved = persist_confirmed_thread_identity(
                 inbox, state_path,
