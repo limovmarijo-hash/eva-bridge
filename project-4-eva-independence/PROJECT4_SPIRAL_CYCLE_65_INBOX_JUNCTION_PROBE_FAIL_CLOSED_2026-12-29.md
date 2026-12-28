@@ -31,7 +31,7 @@ Nema promjene produkcijskog Bridge koda, parsera, receipt protokola, instalera, 
 
 - Polazni ciklus 64 head: `3d66a29a4dbe188a188224a8a2c6e3c0d2800314`.
 - Test commit nakon korekcije fixture newlinea: `1ade96c3a0a9f452c23f693aca2800094ce5b785`.
-- Potrebno je potvrditi exact-head hosted CI prije označavanja ciklusa uspješnim.
+- Exact-head GitHub Actions run `52410704911`: **SUCCESS, 6/6 poslova**.
 - Ciklus 64 exact-head run `52409382651`: **SUCCESS, 6/6 poslova** (Python 3.10–3.14 i PowerShell syntax).
 
-**Status:** Draft razvojna grana; čeka exact-head hosted CI. Keep Draft. No merge to `main`.
+**Status:** Exact-head hosted CI uspješan, 6/6. Draft razvojna grana; no merge to `main`.
