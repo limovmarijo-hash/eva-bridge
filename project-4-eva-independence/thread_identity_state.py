@@ -51,7 +51,13 @@ def _reject_symlinked_parent_components(path: Path) -> None:
     This is a defensive path preflight, not a race-free filesystem sandbox.
     Callers still need a private, access-controlled parent directory.
     """
-    absolute = Path(os.path.abspath(os.fspath(path)))
+    supplied = Path(os.fspath(path))
+    # Do not normalize away ".." before inspecting components: a preceding
+    # symlink/junction can make the operating system resolve ".." from a
+    # different directory than lexical normalization would suggest.
+    if os.pardir in supplied.parts:
+        raise ThreadIdentityStateError("state_parent_path_traversal_rejected")
+    absolute = Path(os.path.abspath(os.fspath(supplied)))
     parent = absolute.parent
     current = Path(parent.anchor)
     for component in parent.parts[1:]:
