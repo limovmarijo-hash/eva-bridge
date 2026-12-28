@@ -1,0 +1,210 @@
+"""Fail-closed, staging-only client for immutable EVA Bridge v2 tasks.
+
+This module deliberately has no Git or network implementation. Callers inject
+create-only and read-only Git operations, making queue isolation and protocol
+behavior testable without connecting ActivationConsumer or the stable Bridge.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import re
+import time
+from collections.abc import Callable
+from typing import Any
+
+from eva_local_bridge import BridgeError, parse_utc, validate_task
+
+
+class RelayProtocolError(RuntimeError):
+    """A relay contract violation that must never be treated as completion."""
+
+
+ReadFile = Callable[[str, str], str | None]
+CreateFile = Callable[[str, str, str], None]
+
+
+class StagingBridgeTaskRelay:
+    """Submit immutable v2 tasks and read only their correlated results.
+
+    Branch names are explicit and the stable Bridge defaults are rejected.
+    create_file must be a create-only operation (never overwrite an existing
+    path); read_file must return None only for a genuinely absent path.
+    """
+
+    def __init__(
+        self,
+        *,
+        request_branch: str,
+        result_branch: str,
+        read_file: ReadFile,
+        create_file: CreateFile,
+        now: Callable[[], dt.datetime] | None = None,
+    ) -> None:
+        branch_re = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,100}$")
+        if (
+            not isinstance(request_branch, str)
+            or not isinstance(result_branch, str)
+            or not branch_re.fullmatch(request_branch)
+            or not branch_re.fullmatch(result_branch)
+            or ".." in request_branch
+            or ".." in result_branch
+            or request_branch == result_branch
+            or request_branch == "requests"
+            or result_branch == "results"
+        ):
+            raise RelayProtocolError("staging_branches_required")
+        if not callable(read_file) or not callable(create_file):
+            raise RelayProtocolError("relay_callbacks_required")
+        self.request_branch = request_branch
+        self.result_branch = result_branch
+        self._read_file = read_file
+        self._create_file = create_file
+        self._now = now or (lambda: dt.datetime.now(dt.timezone.utc))
+
+    @staticmethod
+    def _canonical(value: dict[str, Any]) -> str:
+        return json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+
+    @staticmethod
+    def _decode_object(raw: str, error_code: str) -> dict[str, Any]:
+        if not isinstance(raw, str):
+            raise RelayProtocolError(error_code)
+        try:
+            value = json.loads(raw)
+        except (json.JSONDecodeError, TypeError):
+            raise RelayProtocolError(error_code) from None
+        if not isinstance(value, dict):
+            raise RelayProtocolError(error_code)
+        return value
+
+    def submit(self, task: dict[str, Any]) -> dict[str, str]:
+        """Create tasks/<id>.json once; identical retries are idempotent."""
+        if not isinstance(task, dict):
+            raise RelayProtocolError("invalid_task")
+        try:
+            validated = validate_task(self._canonical(task))
+        except (BridgeError, TypeError, ValueError):
+            raise RelayProtocolError("invalid_task") from None
+        if validated["schema_version"] != 2:
+            raise RelayProtocolError("schema_v2_required")
+
+        task_id = validated["task_id"]
+        relative = f"tasks/{task_id}.json"
+        payload = self._canonical(validated)
+        existing = self._read_file(self.request_branch, relative)
+        if existing is not None:
+            if self._decode_object(existing, "existing_task_invalid") != validated:
+                raise RelayProtocolError("task_id_conflict")
+            return {
+                "status": "queued",
+                "task_id": task_id,
+                "request_branch": self.request_branch,
+                "result_branch": self.result_branch,
+            }
+
+        try:
+            self._create_file(self.request_branch, relative, payload)
+        except FileExistsError:
+            # A concurrent identical submission is safe; a different payload
+            # under the same ID is a hard conflict, never an overwrite.
+            raced = self._read_file(self.request_branch, relative)
+            if raced is None or self._decode_object(raced, "existing_task_invalid") != validated:
+                raise RelayProtocolError("task_id_conflict") from None
+        return {
+            "status": "queued",
+            "task_id": task_id,
+            "request_branch": self.request_branch,
+            "result_branch": self.result_branch,
+        }
+
+    def get_status(self, task_id: str) -> dict[str, Any]:
+        """Return queued/expired or a schema- and task-correlated Bridge result."""
+        if not isinstance(task_id, str) or not re.fullmatch(r"[a-f0-9]{32}", task_id):
+            raise RelayProtocolError("invalid_task_id")
+        request_path = f"tasks/{task_id}.json"
+        result_path = f"results/{task_id}.json"
+        raw_task = self._read_file(self.request_branch, request_path)
+        if raw_task is None:
+            raise RelayProtocolError("task_not_found")
+        task = self._decode_object(raw_task, "stored_task_invalid")
+        try:
+            validated = validate_task(self._canonical(task))
+        except (BridgeError, TypeError, ValueError):
+            raise RelayProtocolError("stored_task_invalid") from None
+        if validated["task_id"] != task_id or validated["schema_version"] != 2:
+            raise RelayProtocolError("stored_task_mismatch")
+
+        raw_result = self._read_file(self.result_branch, result_path)
+        if raw_result is None:
+            expired = parse_utc(validated["expires_at"]) <= self._now().astimezone(dt.timezone.utc)
+            return {"status": "expired" if expired else "queued", "task_id": task_id}
+
+        result = self._decode_object(raw_result, "invalid_result_json")
+        common = {"schema_version", "task_id", "operation", "status", "completed_at"}
+        if type(result.get("schema_version")) is not int or result["schema_version"] != 1:
+            raise RelayProtocolError("invalid_result_schema")
+        if result.get("task_id") != task_id:
+            raise RelayProtocolError("result_task_id_mismatch")
+        completed_at = result.get("completed_at")
+        try:
+            completed = parse_utc(completed_at)
+        except (BridgeError, TypeError):
+            raise RelayProtocolError("invalid_result_timestamp") from None
+        created = parse_utc(validated["created_at"])
+        expires = parse_utc(validated["expires_at"])
+        if completed < created or completed > expires:
+            raise RelayProtocolError("result_timestamp_out_of_range")
+
+        if result.get("status") == "success":
+            if set(result) != common | {"result"}:
+                raise RelayProtocolError("invalid_success_result_schema")
+            if result.get("operation") != validated["operation"]:
+                raise RelayProtocolError("result_operation_mismatch")
+            if not isinstance(result.get("result"), dict):
+                raise RelayProtocolError("invalid_result_payload")
+            return {
+                "status": "success",
+                "task_id": task_id,
+                "operation": result["operation"],
+                "completed_at": completed.isoformat(),
+                "result": result["result"],
+            }
+
+        if result.get("status") == "error":
+            if set(result) != common | {"error_code"}:
+                raise RelayProtocolError("invalid_error_result_schema")
+            if result.get("operation") != "rejected_or_failed":
+                raise RelayProtocolError("invalid_error_operation")
+            error_code = result.get("error_code")
+            if not isinstance(error_code, str) or not re.fullmatch(r"[a-z0-9_]{1,80}", error_code):
+                raise RelayProtocolError("invalid_error_code")
+            return {
+                "status": "error",
+                "task_id": task_id,
+                "error_code": error_code,
+                "completed_at": completed.isoformat(),
+            }
+        raise RelayProtocolError("invalid_result_status")
+
+    def wait_for_result(
+        self,
+        task_id: str,
+        *,
+        timeout_seconds: float = 30,
+        poll_interval: float = 1,
+        monotonic: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> dict[str, Any]:
+        """Poll without confusing queued, timeout, expiry, error, and success."""
+        if not 0 <= timeout_seconds <= 600 or not 0.1 <= poll_interval <= 10:
+            raise RelayProtocolError("invalid_poll_timing")
+        deadline = monotonic() + timeout_seconds
+        while True:
+            status = self.get_status(task_id)
+            if status["status"] != "queued":
+                return status
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                return {"status": "timeout", "task_id": task_id}
+            sleep(min(poll_interval, remaining))
