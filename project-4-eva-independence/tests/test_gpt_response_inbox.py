@@ -111,5 +111,49 @@ class GPTResponseInboxTests(unittest.TestCase):
             self.assertFalse((inbox / "processed").exists())
 
 
+    def test_batch_failure_keeps_all_receipts_pending_and_saved_prefix_idempotent(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            inbox = root / "inbox"
+            inbox.mkdir()
+            state_path = root / "state" / "thread.json"
+
+            first_id = "1" * 32
+            second_id = "2" * 32
+            first = self.make_receipt(first_id)
+            first["response_received_at"] = "2026-12-28T10:00:00+00:00"
+            second = self.make_receipt(second_id)
+            second["response_received_at"] = "2026-12-28T10:01:00+00:00"
+            second["correlation_id"] = "invalid-correlation"
+
+            first_path = inbox / f"{first_id}.json"
+            second_path = inbox / f"{second_id}.json"
+            first_path.write_text(json.dumps(first), encoding="utf-8")
+            second_path.write_text(json.dumps(second), encoding="utf-8")
+
+            with self.assertRaisesRegex(ThreadIdentityStateError, "invalid_receipt_correlation_id"):
+                persist_confirmed_thread_identity(inbox, state_path)
+
+            # The valid prefix may be durably saved, but no item in the batch
+            # is acknowledged when a later receipt fails provenance validation.
+            state = load_confirmed_thread_state(state_path)
+            self.assertEqual(state["receipt_event_id"], first_id)
+            self.assertTrue(first_path.is_file())
+            self.assertTrue(second_path.is_file())
+            self.assertFalse((inbox / "processed").exists())
+
+            second["correlation_id"] = str(uuid.uuid4())
+            second_path.write_text(json.dumps(second), encoding="utf-8")
+            moved = persist_confirmed_thread_identity(inbox, state_path)
+
+            self.assertEqual(moved, 2)
+            self.assertTrue((inbox / "processed" / f"{first_id}.json").is_file())
+            self.assertTrue((inbox / "processed" / f"{second_id}.json").is_file())
+            self.assertEqual(
+                load_confirmed_thread_state(state_path)["receipt_event_id"],
+                second_id,
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
