@@ -760,5 +760,62 @@ class GPTResponseInboxTests(unittest.TestCase):
             self.assertEqual(list(external.glob("*.json")), [external_receipt])
 
 
+    def test_persists_only_the_exact_receipts_consumed_by_the_model(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            inbox = root / "inbox"
+            inbox.mkdir()
+            state_path = root / "state" / "thread.json"
+            first_id, second_id = "5" * 32, "6" * 32
+            first = self.make_receipt(first_id)
+            second = self.make_receipt(second_id)
+            first["response_received_at"] = "2026-12-28T10:00:00Z"
+            second["response_received_at"] = "2026-12-28T10:01:00Z"
+            first_path, second_path = inbox / f"{first_id}.json", inbox / f"{second_id}.json"
+            first_path.write_text(json.dumps(first), encoding="utf-8")
+            second_path.write_text(json.dumps(second), encoding="utf-8")
+
+            loaded, paths = load_pending_responses(inbox)
+            self.assertEqual([item["event_id"] for item in loaded], [first_id, second_id])
+            moved = persist_confirmed_thread_identity(
+                inbox, state_path, paths=[paths[0]], expected_responses=[loaded[0]]
+            )
+
+            self.assertEqual(moved, 1)
+            self.assertEqual(load_confirmed_thread_state(state_path)["receipt_event_id"], first_id)
+            self.assertTrue((inbox / "processed" / f"{first_id}.json").is_file())
+            self.assertTrue(second_path.is_file())
+            self.assertFalse((inbox / "processed" / f"{second_id}.json").exists())
+
+    def test_does_not_persist_or_acknowledge_a_receipt_changed_after_loading(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            inbox = root / "inbox"
+            inbox.mkdir()
+            state_path = root / "state" / "thread.json"
+            event_id = "7" * 32
+            receipt = self.make_receipt(event_id)
+            source = inbox / f"{event_id}.json"
+            source.write_text(json.dumps(receipt), encoding="utf-8")
+            loaded, paths = load_pending_responses(inbox)
+
+            changed = dict(receipt)
+            changed["response_text"] = "A different response after the model read it."
+            changed["response_sha256"] = hashlib.sha256(
+                changed["response_text"].encode("utf-8")
+            ).hexdigest()
+            source.write_text(json.dumps(changed), encoding="utf-8")
+
+            with self.assertRaisesRegex(
+                ThreadIdentityStateError, "response_receipt_changed_after_load"
+            ):
+                persist_confirmed_thread_identity(
+                    inbox, state_path, paths=paths, expected_responses=loaded
+                )
+            self.assertTrue(source.is_file())
+            self.assertFalse(state_path.exists())
+            self.assertFalse((inbox / "processed").exists())
+
+
 if __name__ == "__main__":
     unittest.main()
