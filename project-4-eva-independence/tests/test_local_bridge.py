@@ -33,6 +33,41 @@ class LocalBridgeValidationTests(unittest.TestCase):
         task = validate_task(self.make_task())
         self.assertEqual(task["operation"], "health_check")
 
+    def test_rejects_duplicate_json_keys_in_task(self):
+        raw = self.make_task().replace(
+            '"schema_version": 1',
+            '"schema_version": 1, "schema_version": 1',
+            1,
+        )
+        with self.assertRaisesRegex(BridgeError, "invalid_json"):
+            validate_task(raw)
+
+    def test_rejects_non_finite_json_numbers_in_task(self):
+        raw = self.make_task().replace('"parameters": {}', '"parameters": {"x": 1e999}')
+        with self.assertRaisesRegex(BridgeError, "invalid_json"):
+            validate_task(raw)
+
+    def test_rejects_duplicate_nested_keys_in_handoff_event(self):
+        from development_handoff import build_handoff_event
+        event = build_handoff_event({
+            "task_id": "strict-json-test", "objective": "Verify parser",
+            "summary": "Unit test passed", "status": "completed",
+            "completed_steps": 1,
+        })
+        raw = json.dumps(event).replace(
+            '"summary": "Unit test passed"',
+            '"summary": "Unit test passed", "summary": "Unit test passed"',
+            1,
+        )
+        with self.assertRaisesRegex(BridgeError, "invalid_handoff_json"):
+            validate_handoff_event(raw)
+
+    def test_rejects_excessive_json_nesting(self):
+        raw = '{"nested":' + ('[' * 257) + '0' + (']' * 257) + '}'
+        from eva_local_bridge import _strict_json_object
+        with self.assertRaisesRegex(BridgeError, "invalid_json"):
+            _strict_json_object(raw, "invalid_json")
+
     def test_rejects_arbitrary_shell_operation(self):
         with self.assertRaisesRegex(BridgeError, "operation_not_allowed"):
             validate_task(self.make_task(operation="shell"))
