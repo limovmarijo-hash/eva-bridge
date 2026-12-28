@@ -45,6 +45,14 @@ def _timestamp(value: Any, field: str) -> dt.datetime:
     return parsed.astimezone(dt.timezone.utc)
 
 
+def _reject_symlink_components(path: Path) -> None:
+    """Reject symlinks in the state path or any existing parent component."""
+    absolute = Path(os.path.abspath(path))
+    for component in (absolute, *absolute.parents):
+        if component.is_symlink():
+            raise ThreadIdentityError("state_path_symlink_rejected")
+
+
 def _thread_from_url(observed_url: Any) -> tuple[str, str]:
     if not isinstance(observed_url, str) or len(observed_url) > 2048:
         raise ThreadIdentityError("invalid_observed_url")
@@ -142,12 +150,29 @@ def record_thread_identity(
     *,
     now: dt.datetime | None = None,
 ) -> dict[str, Any]:
-    """Atomically persist the last confirmed thread; invalid evidence writes nothing."""
+    """Atomically persist the newest confirmed thread; stale evidence cannot replace it."""
     path = Path(state_path).expanduser()
-    if path.is_symlink():
-        raise ThreadIdentityError("state_path_symlink_rejected")
+    _reject_symlink_components(path)
     record = build_thread_identity(response_envelope, observed_url, now=now)
     path.parent.mkdir(parents=True, exist_ok=True)
+    _reject_symlink_components(path)
+
+    if path.exists():
+        existing = load_thread_identity(path)
+        old_captured = _timestamp(existing["captured_at"], "captured_at")
+        new_captured = _timestamp(record["captured_at"], "captured_at")
+        same_identity = (
+            existing["thread_id"] == record["thread_id"]
+            and existing["correlation_id"] == record["correlation_id"]
+            and existing["response_sha256"] == record["response_sha256"]
+        )
+        if same_identity:
+            return existing
+        if new_captured < old_captured:
+            raise ThreadIdentityError("stale_thread_identity_update")
+        if new_captured == old_captured:
+            raise ThreadIdentityError("thread_identity_timestamp_conflict")
+
     fd, temporary_name = tempfile.mkstemp(prefix=".eva-thread-", suffix=".tmp", dir=path.parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
@@ -167,8 +192,7 @@ def record_thread_identity(
 def load_thread_identity(state_path: Path) -> dict[str, Any]:
     """Read and strictly validate a previously recorded thread identity."""
     path = Path(state_path).expanduser()
-    if path.is_symlink():
-        raise ThreadIdentityError("state_path_symlink_rejected")
+    _reject_symlink_components(path)
     if not path.is_file():
         raise ThreadIdentityError("thread_identity_state_missing")
     try:
