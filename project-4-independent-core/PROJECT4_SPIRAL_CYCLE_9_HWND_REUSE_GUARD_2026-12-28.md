@@ -82,6 +82,13 @@ Sljedeća zakazana aktivacija u 04:51:01 (+01:00), task `a65141212e994507b143004
 - prethodni HWND pronađen i zatvoren; `window_cleanup_success=true`.
 Dvije uzastopne zakazane aktivacije (04:41 i 04:51) tako su potvrđene nakon ciklusa pregleda. 
 
+Treća zakazana aktivacija, task `4c4b875e3be146a4a82619a8b159e4d3`, bila je zakazana za 05:01:01, a uspješno je završila u 05:03:05:
+- 859 tekstualnih jedinica poslano je; Enter nakon teksta, composer fokusiran, `chatgpt.com);
+- prethodni prozor pronađen i zatvoren; `window_cleanup_success=true`.
+Ovo je uspjeh, ali završetak kasnio je približno 2 minute u odnosu na zakazani trenutak. Istodobno je radio 97-sekundni per-minute P2 zadatak; redoslijed je u skladu s mogućim čekanjem u Bridge redu, ali uzročnost nije dokazana. Ubuduće rasporediti dugotrajne lokalne analize izvan desetominutnih aktivacijskih trenutaka i ne mijenjati stabilni scheduler.
+
+
+
 **Važna granica kontinuiteta:** obje potvrde koriste akciju `open_new_chatgpt_window_and_send`: novi prozor otvara se na općem hostu `chatgpt.com), a prethodni prozor se zatvara. To potvrđuje automatsko slanje prompta, ali samo po sebi **ne dokazuje nastavak istog razgovora/thread-a**. Budući da je postojeća desetominutna procedura označena kao stabilna i zaštićena, u ovom ciklusu nije mijenjana. Zahtjev "isti razgovor" ostaje zasebna, neispunjena/neprovjerena projektna stavka; ne smije se proglasiti riješenim na temelju ovih uspješnih desktop receipts.
 
 Nijedna datoteka lokalnog Bridgea, stabilni zadatak, staging instalacija ni desetominutni raspored nije mijenjan ovim ciklusom. Novi kod nije instaliran na računalo.
