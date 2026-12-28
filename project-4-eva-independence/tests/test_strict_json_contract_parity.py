@@ -1,0 +1,68 @@
+from __future__ import annotations
+
+import json
+import unittest
+
+from eva_local_bridge import BridgeError, _strict_json_object
+from staging_bridge_task_relay import RelayProtocolError, StagingBridgeTaskRelay
+
+
+class StrictJsonContractParityTests(unittest.TestCase):
+    """The Bridge and staging relay must assign the same meaning to JSON."""
+
+    @staticmethod
+    def _bridge(raw: str):
+        return _strict_json_object(raw, "invalid_json")
+
+    @staticmethod
+    def _relay(raw: str):
+        return StagingBridgeTaskRelay._decode_object(raw, "invalid_json")
+
+    def assert_both_accept(self, raw: str):
+        bridge_value = self._bridge(raw)
+        relay_value = self._relay(raw)
+        self.assertEqual(bridge_value, relay_value)
+
+    def assert_both_reject(self, raw: str):
+        with self.assertRaises(BridgeError):
+            self._bridge(raw)
+        with self.assertRaises(RelayProtocolError):
+            self._relay(raw)
+
+    def test_both_accept_valid_nested_json_and_escaped_delimiters(self):
+        raw = json.dumps({
+            "nested": {"items": [True, False, None, 1, 1.25, 1e308]},
+            "text": 'brackets [{}] and escaped quote: "',
+        })
+        self.assert_both_accept(raw)
+
+    def test_both_accept_exact_portable_nesting_limit(self):
+        raw = '{"nested":' + ('[' * 255) + '0' + (']' * 255) + '}'
+        self.assert_both_accept(raw)
+
+    def test_both_reject_duplicate_keys_at_every_object_depth(self):
+        cases = (
+            '{"status":"success","status":"error"}',
+            '{"outer":{"value":1,"value":2}}',
+        )
+        for raw in cases:
+            with self.subTest(raw=raw):
+                self.assert_both_reject(raw)
+
+    def test_both_reject_nonstandard_and_nonfinite_numbers(self):
+        for token in ("NaN", "Infinity", "-Infinity", "1e999"):
+            with self.subTest(token=token):
+                self.assert_both_reject('{"value":' + token + '}')
+
+    def test_both_reject_excessive_nesting(self):
+        raw = '{"nested":' + ('[' * 256) + '0' + (']' * 256) + '}'
+        self.assert_both_reject(raw)
+
+    def test_both_reject_non_object_roots_and_malformed_json(self):
+        for raw in ("[]", "null", '"text"', "{", '{"value":]'):
+            with self.subTest(raw=raw):
+                self.assert_both_reject(raw)
+
+
+if __name__ == "__main__":
+    unittest.main()
