@@ -187,3 +187,7 @@
 ### Controls unchanged
 - PAPER/historical only. No live orders, funded activity, trading permissions, paid data, or strategy promotion.
 - No existing strategy, stable Project 2 artifact, or main branch was overwritten or merged.
+
+
+- A separate seven-day USD-M 1m Kline series (2026-12-20 through 2026-12-26) is now locally validated for BTCUSDT and SOLUSDT: all 14 minute archives and 14 daily archives passed SHA-256, ZIP CRC and exact schema; each day has 1,440 contiguous minute bars; minute sums match daily Kline exactly for base volume, quote volume, taker-buy base/quote and trade count. See BINANCE_UM_KLINE_1M_WEEK_VALIDATION_2026-12-20_26.md.
+- The remaining gap to a seven-day trade-flow sample is aggTrades for 2026-12-20 through 2026-12-23. Acquisition is proceeding one UTC day at a time; 2026-12-23 BTC/SOL download task addc66280f4bd9dae6e2812f7e149e2e is queued/under processing. Do not compute a seven-day flow baseline until all four added symbol/day archives pass checksum, ZIP CRC, schema, ID and timestamp checks.
