@@ -47,8 +47,8 @@ class CleanCsvPilotTests(unittest.TestCase):
             parse_amount(oversized)
 
         sample = (
-            "datum;oznaka_naloga;kategorija;opis;iznos_eur\\n"
-            f"2026-12-01;N-103;Usluga;Iznos izvan podržanog raspona;{oversized}\\n"
+            "datum;oznaka_naloga;kategorija;opis;iznos_eur\n"
+            f"2026-12-01;N-103;Usluga;Iznos izvan podržanog raspona;{oversized}\n"
         )
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
