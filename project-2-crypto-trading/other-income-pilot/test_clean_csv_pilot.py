@@ -56,8 +56,8 @@ class CleanCsvPilotTests(unittest.TestCase):
 
     def test_full_width_payloads_are_neutralized_in_every_untrusted_text_field(self):
         formula_sample = (
-            "datum;oznaka_naloga;kategorija;opis;iznos_eur\\n"
-            "＝2026-12-01;＠REF;＋SUM(1,1);－cmd;＝1+1\\n"
+            "datum;oznaka_naloga;kategorija;opis;iznos_eur\n"
+            "＝2026-12-01;＠REF;＋SUM(1,1);－cmd;＝1+1\n"
         )
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -85,8 +85,8 @@ class CleanCsvPilotTests(unittest.TestCase):
             root = Path(tmp)
             source = root / "negative_amount.csv"
             source.write_text(
-                "datum;oznaka_naloga;kategorija;opis;iznos_eur\\n"
-                "2026-12-01;N-NEG;Povrat;Povrat;-5,00\\n",
+                "datum;oznaka_naloga;kategorija;opis;iznos_eur\n"
+                "2026-12-01;N-NEG;Povrat;Povrat;-5,00\n",
                 encoding="utf-8",
             )
             output = root / "out"
