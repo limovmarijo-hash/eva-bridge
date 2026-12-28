@@ -15,8 +15,11 @@ Izmjene i dopune KPD 2025 objavljene u NN 119/2026 stupaju na snagu **1. siječn
 
 KPD je klasifikacija proizvoda/usluga, a ne isto što i NKD klasifikacija djelatnosti. Ne dodjeljivati šifru usluzi samo prema općem marketinškom nazivu. Za konkretnu uslugu treba provjeriti opis, napomene i granice odgovarajuće stavke u službenom stablu KPD-a.
 
+**Preliminarni kandidat za usko definiranu uslugu tehničke obrade klijentovih tabličnih podataka:** KPD 63.10.11 — „Usluge obrade podataka”. Naziv se pojavljuje u službenoj Odluci KPD 2025, ali to još nije potvrda da baš ova usluga čišćenja/normalizacije CSV/XLSX-a pripada toj stavci. Klasifikaciju treba potvrditi prema stvarnom opisu isporuke i službenim objašnjenjima DZS-a; ne koristiti ovaj kandidat kao odobrenu šifru na računu.
+
 Službeni izvori:
 - Odluka KPD 2025, NN 151/2024: https://narodne-novine.nn.hr/clanci/sluzbeni/full/2024_12_151_2491.html
+- Porezna uprava — eRačun, faze obveze i obvezna šesteroznamenkasta KPD oznaka: https://porezna.gov.hr/fiskalizacija/bezgotovinski-racuni/eracun
 - Porezna uprava — klasifikacija roba i usluga u eRačunu: https://porezna.gov.hr/fiskalizacija/bezgotovinski-racuni/bezgotovinski-racuni-novosti/o/klasifikacija-roba-i-usluga-u-eracunu
 - Porezna uprava — izmjene KPD oznaka od 1. 1. 2027.: https://porezna.gov.hr/fiskalizacija/bezgotovinski-racuni/bezgotovinski-racuni-novosti/o/izmjene-kpd-sijecanj-2027
 - DZS KLASUS: https://web.dzs.hr/app/klasus/ClassificationVersionFrm.aspx?id=19680808
