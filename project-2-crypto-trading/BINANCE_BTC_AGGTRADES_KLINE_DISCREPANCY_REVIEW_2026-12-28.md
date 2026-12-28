@@ -95,6 +95,9 @@ The current USDⓈ-M Futures REST documentation is more specific than the generi
 
 A plausible mechanism is that a 100 ms aggregate group straddles a one-minute boundary: the aggTrades archive assigns the aggregate quantity to the single `T` minute, while the Kline volume may allocate the constituent trades to their respective minute bars. This would produce equal-and-opposite adjacent-minute differences and, at midnight, the observed 23:59/00:00 day-edge residuals. This is a leading hypothesis, not a confirmed explanation: the documentation does not specify which constituent timestamp determines `T` for a group spanning a boundary. The raw-row inspection below is intended to test whether the relevant aggregate records lie within 100 ms of those boundaries.
 
+The same official endpoint documentation also states that RPI orders are aggregated without a special distinguishing tag and that only market trades are returned; insurance-fund and ADL trades are not aggregated. Its current REST response schema includes `nq` (normal quantity excluding RPI), but the validated public archive schema used in this sample has only seven columns and no `nq` field. The Kline documentation does not state whether its volume includes precisely the same trade categories. Therefore trade-type inclusion is a second possible source of differences and must not be ruled out. The 100 ms mechanism is the leading explanation for the paired adjacent-minute pattern, not a complete explanation until checked against raw trade records and source inclusion rules.
+
+
 
 
 
