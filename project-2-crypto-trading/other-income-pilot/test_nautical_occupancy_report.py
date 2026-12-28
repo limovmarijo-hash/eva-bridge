@@ -114,13 +114,13 @@ class NauticalOccupancyReportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             bookings_text = (
-                "vessel_code;start_date;end_date_exclusive;status\\n"
-                "A;2026-07-01;2026-07-02;confirmed\\n"
-                "A;2026-07-01;2026-07-02;confirmed\\n"
+                "vessel_code;start_date;end_date_exclusive;status\n"
+                "A;2026-07-01;2026-07-02;confirmed\n"
+                "A;2026-07-01;2026-07-02;confirmed\n"
             )
             availability, bookings = self.make_inputs(
                 root,
-                "vessel_code;season_start;season_end_exclusive\\nA;2026-07-01;2026-08-01\\n",
+                "vessel_code;season_start;season_end_exclusive\nA;2026-07-01;2026-08-01\n",
                 bookings_text,
             )
             output = root / "out"
