@@ -179,7 +179,7 @@ class ActivationConsumer:
                 current.get("event_id") != event_id
                 or current.get("status") != receipt["status"]
                 or current.get("correlation_id") != receipt["correlation_id"]
-                or (receipt["status"] == "response_received" and (current.get("response_sha256") != receipt.get("response_sha256") or current.get("thread_id") != receipt.get("thread_id"))
+                or (receipt["status"] == "response_received" and (current.get("response_sha256") != receipt.get("response_sha256") or current.get("thread_id") != receipt.get("thread_id")))
             ):
                 raise BridgeError("activation_receipt_conflict")
             return
