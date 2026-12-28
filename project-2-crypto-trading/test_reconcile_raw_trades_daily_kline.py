@@ -1,0 +1,161 @@
+from __future__ import annotations
+
+import csv
+import datetime as dt
+import hashlib
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+from reconcile_raw_trades_daily_kline import (
+    ArchiveValidationError,
+    KLINE_HEADER,
+    RAW_HEADER,
+    reconcile,
+    summarize_raw_trades,
+)
+
+DAY = "2026-12-22"
+START_MS = int(dt.datetime.fromisoformat(DAY).replace(tzinfo=dt.timezone.utc).timestamp() * 1000)
+
+
+def write_zip(path: Path, member_name: str, rows: list[list[str]]) -> Path:
+    source = path.with_suffix(".csv")
+    with source.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerows(rows)
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.write(source, arcname=member_name)
+    source.unlink()
+    checksum = Path(str(path) + ".CHECKSUM")
+    checksum.write_text(hashlib.sha256(path.read_bytes()).hexdigest() + "  " + path.name + "\n", encoding="utf-8")
+    return checksum
+
+
+def raw_rows(trades: list[tuple[int, int, str, str, str]]) -> list[list[str]]:
+    return [RAW_HEADER] + [
+        [str(trade_id), "10", qty, quote, str(START_MS + offset), maker]
+        for trade_id, offset, qty, quote, maker in trades
+    ]
+
+
+def kline_rows(*, base="9", quote="101", count="3", taker_base="7", taker_quote="81") -> list[list[str]]:
+    return [
+        KLINE_HEADER,
+        [
+            str(START_MS), "10", "12", "10", "12", base,
+            str(START_MS + 86_399_999), quote, count, taker_base, taker_quote, "0",
+        ],
+    ]
+
+
+class RawTradesDailyKlineTests(unittest.TestCase):
+    def make_inputs(self, root: Path, *, trades=None, kline=None):
+        raw_path = root / "BTCUSDT-trades-2026-12-22.zip"
+        kline_path = root / "BTCUSDT-1d-2026-12-22.zip"
+        raw_sidecar = write_zip(
+            raw_path,
+            "BTCUSDT-trades-2026-12-22.csv",
+            raw_rows(trades or [
+                (1, 1000, "2", "20", "true"),
+                (2, 2000, "3", "33", "false"),
+                (3, 3000, "4", "48", "false"),
+            ]),
+        )
+        kline_sidecar = write_zip(
+            kline_path,
+            "BTCUSDT-1d-2026-12-22.csv",
+            kline or kline_rows(),
+        )
+        return raw_path, raw_sidecar, kline_path, kline_sidecar
+
+    def test_exact_raw_trade_and_kline_reconciliation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            paths = self.make_inputs(Path(temp))
+            report = reconcile(*paths, DAY)
+            self.assertEqual(report["status"], "VOLUME_RECONCILED")
+            self.assertEqual(report["raw_trade_count"], 3)
+            self.assertEqual(report["kline_trade_count"], 3)
+            self.assertEqual(report["total_base_qty"], 9)
+            self.assertEqual(report["total_quote_qty"], 101)
+            self.assertEqual(report["taker_buy_base_qty"], 7)
+            self.assertEqual(report["taker_buy_quote_qty"], 81)
+            self.assertEqual(report["trade_count_difference"], 0)
+
+    def test_volume_difference_is_review_required_not_silently_adjusted(self):
+        with tempfile.TemporaryDirectory() as temp:
+            paths = self.make_inputs(Path(temp), kline=kline_rows(base="9.1"))
+            report = reconcile(*paths, DAY)
+            self.assertEqual(report["status"], "REVIEW_REQUIRED")
+            self.assertEqual(report["base_volume_difference"], "0.1")
+
+    def test_trade_count_difference_is_review_required(self):
+        with tempfile.TemporaryDirectory() as temp:
+            paths = self.make_inputs(Path(temp), kline=kline_rows(count="4"))
+            report = reconcile(*paths, DAY)
+            self.assertEqual(report["status"], "REVIEW_REQUIRED")
+            self.assertEqual(report["trade_count_difference"], 1)
+
+    def test_rejects_checksum_mismatch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            paths = list(self.make_inputs(Path(temp)))
+            paths[1].write_text("0" * 64, encoding="utf-8")
+            with self.assertRaisesRegex(ArchiveValidationError, "RAW_CHECKSUM_MISMATCH"):
+                summarize_raw_trades(paths[0], paths[1], DAY)
+
+    def test_rejects_non_increasing_trade_ids(self):
+        with tempfile.TemporaryDirectory() as temp:
+            trades = [
+                (1, 1000, "2", "20", "true"),
+                (1, 2000, "3", "33", "false"),
+            ]
+            raw_path = Path(temp) / "raw.zip"
+            sidecar = write_zip(raw_path, "raw.csv", raw_rows(trades))
+            with self.assertRaisesRegex(ArchiveValidationError, "RAW_TRADE_ID_NOT_STRICTLY_INCREASING"):
+                summarize_raw_trades(raw_path, sidecar, DAY)
+
+    def test_rejects_non_monotonic_timestamps(self):
+        with tempfile.TemporaryDirectory() as temp:
+            trades = [
+                (1, 2000, "2", "20", "true"),
+                (2, 1000, "3", "33", "false"),
+            ]
+            raw_path = Path(temp) / "raw.zip"
+            sidecar = write_zip(raw_path, "raw.csv", raw_rows(trades))
+            with self.assertRaisesRegex(ArchiveValidationError, "RAW_TIMESTAMP_NOT_MONOTONIC"):
+                summarize_raw_trades(raw_path, sidecar, DAY)
+
+    def test_rejects_trade_outside_utc_day(self):
+        with tempfile.TemporaryDirectory() as temp:
+            rows = raw_rows([(1, 1000, "2", "20", "true")])
+            rows[1][4] = str(START_MS + 86_400_000)
+            raw_path = Path(temp) / "raw.zip"
+            sidecar = write_zip(raw_path, "raw.csv", rows)
+            with self.assertRaisesRegex(ArchiveValidationError, "RAW_TIMESTAMP_OUTSIDE_UTC_DAY"):
+                summarize_raw_trades(raw_path, sidecar, DAY)
+
+    def test_rejects_invalid_maker_flag(self):
+        with tempfile.TemporaryDirectory() as temp:
+            raw_path = Path(temp) / "raw.zip"
+            sidecar = write_zip(
+                raw_path, "raw.csv",
+                raw_rows([(1, 1000, "2", "20", "yes")]),
+            )
+            with self.assertRaisesRegex(ArchiveValidationError, "RAW_INVALID_MAKER_FLAG"):
+                summarize_raw_trades(raw_path, sidecar, DAY)
+
+    def test_rejects_kline_with_wrong_day(self):
+        with tempfile.TemporaryDirectory() as temp:
+            paths = list(self.make_inputs(Path(temp)))
+            rows = kline_rows()
+            rows[1][0] = str(START_MS + 86_400_000)
+            paths[2].unlink()
+            paths[3].unlink()
+            paths[3] = write_zip(paths[2], "kline.csv", rows)
+            with self.assertRaisesRegex(ArchiveValidationError, "KLINE_UTC_DAY_BOUNDS"):
+                reconcile(*paths, DAY)
+
+
+if __name__ == "__main__":
+    unittest.main()
