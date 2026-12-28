@@ -51,8 +51,7 @@ jobs:
         shell: pwsh
         working-directory: project-4-eva-independence
         run: |
-          $PSNativeCommandUseErrorActionPreference = $false
-          $patterns = @(
+                    $patterns = @(
             "test_thread_identity_state.py",
             "test_gpt_response_inbox.py",
             "test_strict_json_contract_parity.py",
@@ -61,7 +60,7 @@ jobs:
           )
           foreach ($pattern in $patterns) {
             Write-Host "Running $pattern"
-            python -m unittest discover -s tests -p $pattern -v 2>&1
+            & cmd.exe /d /c "python -m unittest discover -s tests -p $pattern -v 2>&1"
             $testExitCode = $LASTEXITCODE
             Write-Host "Exit code for ${pattern}: $testExitCode"
             if ($testExitCode -ne 0) {
