@@ -93,8 +93,10 @@ Official documentation:
 - Correct local order-book synchronization: `https://developers.binance.com/docs/derivatives/usds-margined-futures/websocket-market-streams/How-to-manage-a-local-order-book-correctly`
 
 ## 6. Current scope and next action
-A local Bridge ingest for BTCUSDT and SOLUSDT USD-M aggTrades for 2026-12-26 is underway on a separate checkpoint. That trade archive must pass content validation before strategy work proceeds.
+The earlier sentence saying that 2026-12-26 BTCUSDT/SOLUSDT USD-M aggTrades ingestion "is underway on a separate checkpoint" has no task ID or result linked in this audit. The current evidence reviewed here does not establish that either trade archive was downloaded or validated. Treat both symbols for 2026-12-26 as **NOT VERIFIED** until a matching local download, checksum and content-validation receipt is attached. Do not use the unsupported "underway" sentence as evidence.
 
-Next independent data task: probe the matching 2026-12-26 `bookDepth` archives for BTCUSDT and SOLUSDT. Treat this strictly as percentage-band data. Do not merge it with aggTrades or promote it to a synchronized L2 feed until timestamps, coverage, band health, and limitations are verified.
+The 2026-12-26 `bookDepth` probe described above is already complete with `STRUCTURE_PASS` for both symbols. It is percentage-band data only, not full L2, and is not the next acquisition task.
+
+Next data gate: acquire the 2026-12-26 BTCUSDT and SOLUSDT USD-M aggTrades archives with published checksums, then verify ZIP CRC, seven-column schema, full UTC-day timestamps, agg_trade_id continuity, duplicate/invalid rows and coverage. Only after that, validate the already checksum-verified 2026-12-26 1m/1d Kline archives and compare the daily totals. Keep aggTrades, percentage-band bookDepth and any future live L2 stream separate; do not promote strategy features before the data gates pass.
 
 **Status:** true historical Binance L2 is not available from the current public archive path; the 2026-12-26 BTCUSDT and SOLUSDT `bookDepth` samples passed the stated coarse-band quality checks, but remain percentage-band summaries, not full L2.
