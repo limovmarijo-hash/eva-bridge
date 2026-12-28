@@ -69,6 +69,29 @@ class CleanCsvPilotTests(unittest.TestCase):
             self.assertEqual(row["iznos_eur"], oversized)
             self.assertEqual(row["iznos_eur_normalized"], "")
 
+    def test_large_valid_amount_aggregates_remain_exact_to_cents(self):
+        amount = "9" * 26 + ".99"
+        sample = (
+            "datum;oznaka_naloga;kategorija;opis;iznos_eur\\n"
+            f"2026-12-01;N-201;Usluga;Veliki iznos A;{amount}\\n"
+            f"2026-12-02;N-202;Usluga;Veliki iznos B;{amount}\\n"
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "large_valid_amounts.csv"
+            source.write_text(sample, encoding="utf-8")
+            summary = clean_csv(source, root / "out")
+
+            expected = "199999999999999999999999999.98"
+            self.assertEqual(summary["valid_amount_rows"], 2)
+            self.assertEqual(summary["sum_of_all_valid_amounts_eur"], expected)
+            self.assertEqual(
+                summary["monthly_totals"]["2026-12"]["amount_eur"], expected
+            )
+            self.assertEqual(
+                summary["category_totals"]["Usluga"]["amount_eur"], expected
+            )
+
     def test_formula_neutralization_prefixes(self):
         cases = ("=HYPERLINK(1)", "+SUM(1,1)", "-cmd", "@SUM(A1:A2)", "  =1+1", "\t=1+1", "\r@cmd", "\u00a0=1+1", "\ufeff=1+1", "\u2003=1+1", "\u2007=1+1", "\u202f=1+1", "\u205f=1+1", "\u3000=1+1", "\v=1+1", "\f=1+1")
         for value in cases:
