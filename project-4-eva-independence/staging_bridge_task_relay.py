@@ -64,7 +64,7 @@ class StagingBridgeTaskRelay:
 
     @staticmethod
     def _canonical(value: dict[str, Any]) -> str:
-        return json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\\n"
+        return json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
 
     @staticmethod
     def _decode_object(raw: str, error_code: str) -> dict[str, Any]:
