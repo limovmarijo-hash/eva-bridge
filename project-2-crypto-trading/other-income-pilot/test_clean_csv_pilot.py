@@ -141,5 +141,50 @@ class CleanCsvPilotTests(unittest.TestCase):
                 self.assertEqual(item["neutralized_for_spreadsheet"], "true")
 
 
+    def test_formula_like_unicode_header_is_neutralized_in_cleaned_csv(self):
+        unsafe_header = "\\u2003=HYPERLINK(1)"
+        sample = (
+            "datum;oznaka_naloga;kategorija;opis;iznos_eur;" + unsafe_header + "\\n"
+            "2026-12-01;N-100;Usluga;Opis;10,00;external value\\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "header_formula_input.csv"
+            source.write_text(sample, encoding="utf-8")
+            original_bytes = source.read_bytes()
+            output = root / "out"
+
+            summary = clean_csv(source, output)
+
+            safe_header = "'" + unsafe_header
+            with (output / "cleaned.csv").open(encoding="utf-8", newline="") as handle:
+                reader = csv.DictReader(handle, delimiter=";")
+                row = next(reader)
+                self.assertIn(safe_header, reader.fieldnames)
+                self.assertNotIn(unsafe_header, reader.fieldnames)
+            self.assertEqual(row[safe_header], "external value")
+            self.assertEqual(summary["formula_neutralized_headers"], 1)
+            self.assertEqual(source.read_bytes(), original_bytes)
+
+
+    def test_rejects_header_collision_after_spreadsheet_neutralization(self):
+        unsafe_header = "\\u2003=1+1"
+        colliding_safe_header = "'" + unsafe_header
+        sample = (
+            "datum;oznaka_naloga;kategorija;opis;iznos_eur;"
+            + unsafe_header + ";" + colliding_safe_header + "\\n"
+            "2026-12-01;N-101;Usluga;Opis;10,00;first;second\\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "header_collision_input.csv"
+            source.write_text(sample, encoding="utf-8")
+
+            with self.assertRaisesRegex(
+                ValueError, "spreadsheet_safe_header_collision"
+            ):
+                clean_csv(source, root / "out")
+
+
 if __name__ == "__main__":
     unittest.main()
