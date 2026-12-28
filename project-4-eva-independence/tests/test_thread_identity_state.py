@@ -113,6 +113,8 @@ class ThreadIdentityStateTests(unittest.TestCase):
             f"https://chatgpt.com/share/{THREAD}",
             f"https://chatgpt.com/c/{THREAD}?q=1",
             f"https://chatgpt.com/c/{THREAD}#fragment",
+            f"https://chatgpt.com/c/{THREAD}?",
+            f"https://chatgpt.com/c/{THREAD}#",
         ):
             with self.subTest(url=url), self.assertRaises(ThreadIdentityError):
                 build_thread_identity(response(), url, now=NOW)
