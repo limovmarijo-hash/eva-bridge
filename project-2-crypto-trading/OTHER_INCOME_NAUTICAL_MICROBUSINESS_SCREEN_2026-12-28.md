@@ -49,3 +49,21 @@ Do not ask for guest names, phone numbers, emails, ID documents, card/payment de
 6. If no operator confirms a recurring manual export problem and willingness to pay for a bounded pilot, revise or abandon this niche rather than forcing the offer.
 
 **Evidence boundary:** public websites establish the advertised booking channels and service scope only. They do not prove manual spreadsheets, operational pain, willingness to share data, buyer intent, or ability to pay.
+
+## Official-page revalidation — 2026-12-28
+
+No operator was contacted. The following facts were checked against the operators' current public pages:
+
+- **Rent a Boat VITO:** the current Croatian page says reservation details are confirmed within 24 hours and the form collects the chosen boat, start/end dates, name, email, phone/WhatsApp and additional notes. This is the clearest publicly visible manual-confirmation workflow; it does not prove that the operator maintains a spreadsheet. [Official page](https://www.apartment-boat-tisno.com/hr).
+- **Sibinium Rent a Boat:** the current site lists seven rental boats and a reservation form with boat, date, name, email, phone and message fields; its FAQ also lists phone, WhatsApp and email as reservation channels. The published deposits and prices are explicitly outside the proposed pilot. [Official site](https://sibenikboatrental.com/).
+- **Tisno Rent:** the current about page confirms boats, apartments, scooters, cars, tours and transfers, plus a contact form, phone/WhatsApp and email. The range of services may create scheduling complexity, but no spreadsheet use is proven. [Official page](https://www.tisnorent.com/about-us/).
+- **WooHoo Rent A Boat:** the current public page confirms a small fleet and direct phone/email contact, but the reviewed page does not show a booking form or availability workflow. Keep as a secondary candidate. [Official site](https://woohoorentaboat.hr/).
+
+### Refined interview order
+1. VITO — clearest manual date/boat inquiry and 24-hour availability confirmation.
+2. Sibinium — multiple vessels, date/boat form and parallel direct-contact channels.
+3. Tisno Rent — several service lines and direct inquiry channels; scheduling complexity is only a hypothesis.
+4. WooHoo — smaller visible workflow evidence; retain as a backup.
+
+### Data boundary reaffirmed
+The proposed report must not include guest names, phone numbers, emails, ID documents, free-text notes, payment/deposit amounts, bank details, prices, tax/accounting fields, or booking-account credentials. Minimum viable input, if ever authorised, is only an internal vessel code, start date, end date and a small set of non-personal booking-status values. A synthetic demonstration is sufficient until the legal/data-processing gate is satisfied.
