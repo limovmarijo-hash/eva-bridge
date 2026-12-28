@@ -20,6 +20,8 @@ Dodana je nova Bridge akcija:
 `continue_existing_chatgpt_thread_and_send`
 
 Namjera:
+- zahtijevati `expected_thread_id` iz neovisnog, unaprijed spremljenog lokalnog izvora;
+- usporediti ID iz aktivnog URL-a s tim očekivanim ID-em; ID se ne smije prvi put naučiti iz istog prozora koji se zatim koristi kao dokaz;
 - koristiti samo HWND koji je već u foregroundu;
 - ne otvarati novi Chrome prozor;
 - ne mijenjati aktivnu karticu ili URL;
@@ -36,8 +38,9 @@ Za novu akciju prototip zahtijeva:
 3. ValuePattern mora vratiti apsolutni HTTPS URL;
 4. host mora biti `chatgpt.com` ili `chat.openai.com`;
 5. putanja mora odgovarati samo `/c/<thread-id>` s ograničenim znakovima i duljinom;
-6. nakon fokusa composera URL se ponovno čita i thread ID mora biti isti;
-7. foreground HWND mora ostati isti prije i nakon provjere.
+6. ID iz aktivnog URL-a mora biti jednak neovisno predanom `expected_thread_id`;
+7. nakon fokusa composera URL se ponovno čita i thread ID mora ostati jednak i početnom i očekivanom ID-u;
+8. foreground HWND mora ostati isti prije i nakon provjere.
 
 Početna stranica, nepoznata ruta, drugi host, nedostupan UIA element, nejedinstveni omnibox ili promijenjeni thread ID moraju prekinuti akciju prije slanja. Ne smije se pokušati fallback na novi prozor.
 
@@ -46,7 +49,8 @@ Početna stranica, nepoznata ruta, drugi host, nedostupan UIA element, nejedinst
 - strogi omnibox i /c/<id> selector;
 - zahtjev za vraćenim valjanim thread ID-em;
 - provjera redoslijeda ponovne provjere URL-a nakon fokusa composera;
-- dispatch akcije na već aktivni HWND;
+- dispatch akcije na već aktivni HWND uz obvezan neovisni `expected_thread_id`;
+- odbijanje nevaljanog ili neusklađenog očekivanog ID-a prije slanja;
 - potvrda da se ne pozivaju `_open_new_chatgpt_window` ni `_close_previous_chatgpt_window`;
 - odbijanje slanja ako se thread ne može potvrditi;
 - stroga shema Bridge zahtjeva i odbijanje dodatnih parametara.
@@ -77,11 +81,12 @@ CI potvrđuje Python testove, sintaksu i konzistentnost pinova. Ne potvrđuje st
 
 Prije bilo kakvog lokalnog staging usvajanja potrebno je, na odvojenoj staging kopiji i uz postojeći stabilni postupak netaknut:
 1. očitati stvarni UIA AutomationId adresne trake na trenutačnoj Chrome verziji; potvrditi da je to doista `omnibox`;
-2. provjeriti da aktivni postojeći razgovor ima očekivanu `/c/<thread-id>` putanju;
-3. poslati bezopasnu testnu poruku i potvrditi da se pojavila u istom razgovoru;
-4. provjeriti da se URL/thread ID nije promijenio i da nije otvoren novi prozor;
-5. provjeriti da se pri početnoj ChatGPT stranici, drugoj domeni, nečitljivom URL-u ili dvosmislenom UIA stablu ne šalje ništa;
-6. ponoviti test u dva odvojena ciklusa i sačuvati Bridge potvrde.
+2. dobiti očekivani thread ID iz pouzdanog lokalnog zapisa, ne iz trenutačnog omniboxa;
+3. potvrditi da aktivni postojeći razgovor ima `/c/<thread-id>` putanju i da se ID točno podudara s neovisno spremljenim očekivanim ID-em;
+4. poslati bezopasnu testnu poruku i potvrditi da se pojavila u istom razgovoru;
+5. provjeriti da se URL/thread ID nije promijenio i da nije otvoren novi prozor;
+6. provjeriti da se pri nedostajućem/nevaljanom očekivanom ID-u, početnoj ChatGPT stranici, drugoj domeni, nečitljivom URL-u, pogrešnom ID-u ili dvosmislenom UIA stablu ne šalje ništa;
+7. ponoviti test u dva odvojena ciklusa i sačuvati Bridge potvrde.
 
 Ako Chrome UIA ne izlaže stabilan i jedinstven `omnibox` ili stvarna putanja nije podržana, prototip treba ostati neinstaliran i prilagoditi ga na temelju stvarno opaženog UIA stabla.
 
