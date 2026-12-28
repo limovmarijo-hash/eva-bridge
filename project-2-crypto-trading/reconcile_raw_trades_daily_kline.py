@@ -66,7 +66,7 @@ def verified_zip_member(archive: Path, sidecar: Path, label: str) -> tuple[str, 
 def _archive_symbol(archive: Path, kind: str, day: str, label: str) -> str:
     """Bind an input archive filename to the requested instrument and UTC day."""
     match = re.fullmatch(
-        rf"(?P<symbol>[A-Z0-9]+)-{re.escape(kind)}-(?P<day>\\d{{4}}-\\d{{2}}-\\d{{2}})\\.zip",
+        rf"(?P<symbol>[A-Z0-9]+)-{re.escape(kind)}-(?P<day>\d{{4}}-\d{{2}}-\d{{2}})\.zip",
         archive.name,
     )
     if match is None or match.group("day") != day:
