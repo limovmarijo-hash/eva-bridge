@@ -162,7 +162,7 @@ def replay_funding_positions(instrument_specs: Iterable[InstrumentSpec],
                 raise ValueError("reduce-only fill would increase or reverse position")
             qty = _add_exact(qty, delta)
             applied += 1
-        cashflow = -_multiply_exact(_multiply_exact(qty, mark), rate)
+        cashflow = _multiply_exact(_multiply_exact(qty, mark), rate).copy_negate()
         rows.append({"venue": s.venue, "symbol": s.symbol,
                      "settlement_ms": s.settlement_ms,
                      "signed_quantity_base": qty,
