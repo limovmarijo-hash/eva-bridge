@@ -566,6 +566,15 @@ class Relay:
         return imported
 
     def publish_result(self, task_id: str, value: dict[str, Any]) -> None:
+        # Validate the identifier before constructing any filesystem path.
+        # The poller already filters task filenames, but this method is also
+        # a callable boundary and must not trust an arbitrary caller.
+        if not isinstance(task_id, str) or not re.fullmatch(r"[a-f0-9]{32}", task_id):
+            raise BridgeError("invalid_task_id")
+        if not isinstance(value, dict):
+            raise BridgeError("invalid_result")
+        if value.get("task_id") != task_id:
+            raise BridgeError("result_task_id_mismatch")
         results_dir = self.path / "results"
         results_dir.mkdir(exist_ok=True)
         target = results_dir / f"{task_id}.json"
