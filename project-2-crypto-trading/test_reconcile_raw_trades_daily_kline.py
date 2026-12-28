@@ -168,6 +168,45 @@ class RawTradesDailyKlineTests(unittest.TestCase):
                 )
             self.assertFalse((target_parent / "report.json").exists())
 
+    def test_reconcile_rejects_mismatched_archive_symbols(self):
+        with tempfile.TemporaryDirectory() as temp:
+            paths = list(self.make_inputs(Path(temp)))
+            wrong_archive = paths[2].with_name("SOLUSDT-1d-2026-12-22.zip")
+            wrong_sidecar = Path(str(wrong_archive) + ".CHECKSUM")
+            paths[2].rename(wrong_archive)
+            paths[3].rename(wrong_sidecar)
+            paths[2], paths[3] = wrong_archive, wrong_sidecar
+            with self.assertRaisesRegex(ArchiveValidationError, "ARCHIVE_SYMBOL_MISMATCH"):
+                reconcile(*paths, DAY)
+
+    def test_reconcile_rejects_archive_for_different_utc_day(self):
+        with tempfile.TemporaryDirectory() as temp:
+            paths = list(self.make_inputs(Path(temp)))
+            wrong_archive = paths[0].with_name("BTCUSDT-trades-2026-12-23.zip")
+            wrong_sidecar = Path(str(wrong_archive) + ".CHECKSUM")
+            paths[0].rename(wrong_archive)
+            paths[1].rename(wrong_sidecar)
+            paths[0], paths[1] = wrong_archive, wrong_sidecar
+            with self.assertRaisesRegex(ArchiveValidationError, "RAW_ARCHIVE_IDENTITY_MISMATCH"):
+                reconcile(*paths, DAY)
+
+    def test_rejects_zip_member_name_not_matching_archive_identity(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = root / "BTCUSDT-trades-2026-12-22.zip"
+            sidecar = write_zip(
+                archive, "different-symbol-trades.csv",
+                raw_rows([
+                    (1, 1000, "2", "20", "true"),
+                    (2, 2000, "3", "33", "false"),
+                    (3, 3000, "4", "48", "false"),
+                ]),
+            )
+            with self.assertRaisesRegex(
+                ArchiveValidationError, "RAW_ARCHIVE_MEMBER_IDENTITY_MISMATCH"
+            ):
+                summarize_raw_trades(archive, sidecar, DAY)
+
     def test_exact_raw_trade_and_kline_reconciliation(self):
         with tempfile.TemporaryDirectory() as temp:
             paths = self.make_inputs(Path(temp))
