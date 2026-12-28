@@ -114,7 +114,7 @@ Nisu zamjena za trade-level tok naloga ili L2 knjigu. Postojeći Spot protokol o
 
 ## Sljedeći konkretni koraci
 
-1. Dovršiti aggTrades za 2026-12-23, 22, 21 i 20, jedan UTC dan po jednom, tako da svih sedam dana 20–26 bude validirano za BTCUSDT i SOLUSDT.
+1. Dovršiti aggTrades za 2026-12-21 i 2026-12-20, jedan simbol po jednom, kako bi se kompletirao sedmodnevni uzorak 20–26 za BTCUSDT i SOLUSDT. Dani 22 i 23 već su strukturno validirani; BTC cross-check za oba dana ostaje KLINE_REVIEW_REQUIRED, a SOL je VOLUME_RECONCILED.
 2. Koristiti već validiranu sedmodnevnu 1m Kline seriju kao neovisnu referencu cijene/povrata; ne pokušavati tvrditi da su 1m barovi rekonstruirani iz aggTrades identični.
 3. Tek nakon dovršetka svih aggTrades dana izgraditi deskriptivni, vremenski usklađen trade-flow baseline i testirati ga bez lookahead-a; sedam dana i dalje nije dovoljno za zaključak o edgeu.
 4. Proučiti dostupnost pravog L2 snapshot/delta izvora odvojeno; ako nije dostupan, zadržati ograničenja i ne simulirati OFI/microprice iz percentage bands.
