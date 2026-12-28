@@ -22,7 +22,7 @@ python -m unittest -v
 - Duplicates are flagged, never automatically deleted.
 - Invalid or blank values are not guessed or repaired; the original source file remains unchanged and is identified by SHA-256.
 - Monthly/category totals include only rows with both a valid date and a valid amount.
-- Untrusted text beginning with \`=\`, \`+\`, \`-\`, or \`@\` after leading whitespace, or beginning with tab/CR/LF, is prefixed with an apostrophe in spreadsheet-facing CSV output. Valid parsed numeric amounts and dates are not altered.
+- Untrusted text beginning with ASCII or full-width `=`, `+`, `-`, or `@` after leading whitespace, or beginning with tab/CR/LF, is prefixed with an apostrophe in spreadsheet-facing CSV output. Valid parsed numeric amounts and dates are not altered.
 - This is a mitigation, not a guarantee for every spreadsheet importer. Verify behavior in the target Excel/LibreOffice version before any real client delivery.
 - The script uses only the Python standard library.
 
