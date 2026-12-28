@@ -113,8 +113,10 @@ def persist_confirmed_thread_identity(
     responses, paths = load_pending_responses(inbox)
     if not responses:
         return 0
-    ordered = sorted(responses, key=lambda item: item["response_received_at"])
-    for receipt in ordered:
+    # load_pending_responses already returns the bounded batch in parsed
+    # chronological order. Do not re-sort the ISO strings lexically here:
+    # mixed Z/+00:00 and fractional-second forms do not sort by actual time.
+    for receipt in responses:
         save_confirmed_thread_state(
             state_path,
             thread_id=receipt["thread_id"],
