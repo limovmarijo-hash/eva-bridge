@@ -200,5 +200,38 @@ class GPTResponseInboxTests(unittest.TestCase):
             self.assertEqual(load_pending_responses(inbox), ([], []))
 
 
+    def test_invalid_or_non_utc_timestamp_keeps_entire_batch_pending(self):
+        cases = (
+            ("not-a-timestamp", "invalid_confirmation_timestamp"),
+            ("2026-12-28T10:00:00+01:00", "timestamp_must_be_utc"),
+        )
+        for invalid_timestamp, expected_error in cases:
+            with self.subTest(timestamp=invalid_timestamp), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                inbox = root / "inbox"
+                inbox.mkdir()
+                state_path = root / "state" / "thread.json"
+
+                valid_id = "3" * 32
+                invalid_id = "4" * 32
+                valid = self.make_receipt(valid_id)
+                valid["response_received_at"] = "2026-12-28T10:00:00Z"
+                invalid = self.make_receipt(invalid_id)
+                invalid["response_received_at"] = invalid_timestamp
+
+                valid_path = inbox / f"{valid_id}.json"
+                invalid_path = inbox / f"{invalid_id}.json"
+                valid_path.write_text(json.dumps(valid), encoding="utf-8")
+                invalid_path.write_text(json.dumps(invalid), encoding="utf-8")
+
+                with self.assertRaisesRegex(ThreadIdentityStateError, expected_error):
+                    persist_confirmed_thread_identity(inbox, state_path)
+
+                self.assertTrue(valid_path.is_file())
+                self.assertTrue(invalid_path.is_file())
+                self.assertFalse(state_path.exists())
+                self.assertFalse((inbox / "processed").exists())
+
+
 if __name__ == "__main__":
     unittest.main()
