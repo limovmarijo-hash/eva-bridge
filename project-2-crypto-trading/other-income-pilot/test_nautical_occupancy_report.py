@@ -190,22 +190,22 @@ class NauticalOccupancyReportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             availability_text = (
-                "vessel_code;season_start;season_end_exclusive\\n"
-                "V123;2026-07-01;2026-08-01\\n"
-                "V12345;2026-07-01;2026-08-01\\n"
-                "V12;2026-07-01;2026-08-01\\n"
-                "V123456;2026-07-01;2026-08-01\\n"
-                "v123;2026-07-01;2026-08-01\\n"
-                "V１２３;2026-07-01;2026-08-01\\n"
+                "vessel_code;season_start;season_end_exclusive\n"
+                "V123;2026-07-01;2026-08-01\n"
+                "V12345;2026-07-01;2026-08-01\n"
+                "V12;2026-07-01;2026-08-01\n"
+                "V123456;2026-07-01;2026-08-01\n"
+                "v123;2026-07-01;2026-08-01\n"
+                "V１２３;2026-07-01;2026-08-01\n"
             )
             bookings_text = (
-                "vessel_code;start_date;end_date_exclusive;status\\n"
-                "V123;2026-07-01;2026-07-02;confirmed\\n"
-                "V12345;2026-07-01;2026-07-02;confirmed\\n"
-                "V12;2026-07-01;2026-07-02;confirmed\\n"
-                "V123456;2026-07-01;2026-07-02;confirmed\\n"
-                "v123;2026-07-01;2026-07-02;confirmed\\n"
-                "V１２３;2026-07-01;2026-07-02;confirmed\\n"
+                "vessel_code;start_date;end_date_exclusive;status\n"
+                "V123;2026-07-01;2026-07-02;confirmed\n"
+                "V12345;2026-07-01;2026-07-02;confirmed\n"
+                "V12;2026-07-01;2026-07-02;confirmed\n"
+                "V123456;2026-07-01;2026-07-02;confirmed\n"
+                "v123;2026-07-01;2026-07-02;confirmed\n"
+                "V１２３;2026-07-01;2026-07-02;confirmed\n"
             )
             availability, bookings = self.make_inputs(root, availability_text, bookings_text)
             summary = build_report(availability, bookings, root / "out")
