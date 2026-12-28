@@ -797,6 +797,8 @@ def acquire_lock(path: Path):
                 os.kill(pid, 0)
             except ProcessLookupError:
                 pass
+            except OverflowError:
+                pass
             except (PermissionError, OSError):
                 raise BridgeError("bridge_already_running") from None
             else:
