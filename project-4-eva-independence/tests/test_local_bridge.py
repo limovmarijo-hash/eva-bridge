@@ -640,6 +640,48 @@ class LocalBridgeOperationTests(unittest.TestCase):
                     relay.flush_handoff_outbox(alias / "outbox")
                 publish.assert_not_called()
 
+    def test_flush_handoff_outbox_rejects_junctioned_ancestor_directory(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            alias = root / "junction-parent"
+            alias.mkdir()
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            with patch.object(
+                Path, "is_junction", create=True,
+                side_effect=lambda candidate: candidate == alias,
+            ):
+                with patch.object(relay, "publish_handoff_event") as publish:
+                    with self.assertRaisesRegex(BridgeError, "unsafe_handoff_outbox"):
+                        relay.flush_handoff_outbox(alias / "outbox")
+                    publish.assert_not_called()
+
+    def test_import_gpt_responses_rejects_junctioned_ancestor_directory(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            alias = root / "junction-parent"
+            alias.mkdir()
+            event_id = "5" * 32
+            calls = []
+
+            def fake_git(repo, *args, timeout=90):
+                calls.append(args)
+                if args[:3] == ("ls-tree", "-r", "--name-only"):
+                    return f"events/{event_id}.json\\nactivations/{event_id}.json"
+                raise AssertionError(args)
+
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            with patch("eva_local_bridge.git", side_effect=fake_git):
+                with patch.object(
+                    Path, "is_junction", create=True,
+                    side_effect=lambda candidate: candidate == alias,
+                ):
+                    self.assertEqual(relay.import_gpt_responses(alias / "inbox"), 0)
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(calls[0][:3], ("ls-tree", "-r", "--name-only"))
+            self.assertFalse((alias / "inbox" / f"{event_id}.json").exists())
+
     def test_import_gpt_responses_rejects_linked_ancestor_directory(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
