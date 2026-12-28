@@ -137,5 +137,60 @@ class SyntheticCsvPilotTests(unittest.TestCase):
                 self.assertEqual(list(csv.DictReader(handle)), [])
 
 
+    def test_csv_round_trip_preserves_formula_like_text_without_claiming_spreadsheet_safety(self):
+        # Canonical CSV must preserve source text exactly. This test deliberately
+        # does NOT claim that spreadsheet applications will treat these cells as text.
+        formula_like = ["=1+1", "+1+1", "-1+1", "@SUM(1,1)", "＝1+1", "＋1+1", "－1+1", "＠SUM(1,1)"]
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            source = output / "formula_like.csv"
+            with source.open("w", encoding="utf-8-sig", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=INPUT_FIELDS)
+                writer.writeheader()
+                for index, value in enumerate(formula_like):
+                    writer.writerow({
+                        "datum": "2026-11-01",
+                        "oznaka_naloga": f"N-{400 + index}",
+                        "kategorija": "test",
+                        "opis": value,
+                        "iznos_eur": "1.00",
+                    })
+
+            process_csv(source, output / "clean.csv", output / "summary.csv")
+            with (output / "clean.csv").open(encoding="utf-8-sig", newline="") as handle:
+                reader = csv.DictReader(handle)
+                rows = list(reader)
+                self.assertEqual(tuple(reader.fieldnames or ()), (
+                    "izvorni_red", "datum", "oznaka_naloga", "kategorija",
+                    "opis", "iznos_eur", "status",
+                ))
+            self.assertEqual([row["opis"] for row in rows], formula_like)
+            self.assertTrue(all(row["status"] == "OK" for row in rows))
+
+    def test_csv_quoting_keeps_embedded_separators_and_newlines_in_one_field(self):
+        payload = 'tekst, "navodnik"; novi red\\ndrugi red =1+1'
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            source = output / "quoted_text.csv"
+            with source.open("w", encoding="utf-8-sig", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=INPUT_FIELDS)
+                writer.writeheader()
+                writer.writerow({
+                    "datum": "2026-11-01",
+                    "oznaka_naloga": "N-499",
+                    "kategorija": "test",
+                    "opis": payload,
+                    "iznos_eur": "1.00",
+                })
+
+            process_csv(source, output / "clean.csv", output / "summary.csv")
+            with (output / "clean.csv").open(encoding="utf-8-sig", newline="") as handle:
+                reader = csv.DictReader(handle)
+                rows = list(reader)
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(len(rows[0]), 7)
+            self.assertEqual(rows[0]["opis"], payload)
+
+
 if __name__ == "__main__":
     unittest.main()
