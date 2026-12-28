@@ -15,7 +15,7 @@ Pregled `acquire_lock` otkrio je da se roditeljski direktorij lock datoteke nije
 - Fail-closed postupati s nečitljivim lockovima i PID-ovima za koje se ne može pouzdano potvrditi da su stale.
 - Usporediti `lstat` identitet/veličinu/vrijeme izmjene prije uklanjanja stale locka.
 - Sačuvati postojeće `O_CREAT | O_EXCL` stvaranje locka.
-- Dodati regresije za parent symlink/junction, leaf symlink, directory leaf, stale/active lock i promjenu datoteke tijekom stale provjere.
+- Dodati regresije za parent symlink/junction, leaf symlink, directory leaf, stale/active lock, PID izvan OS raspona i promjenu datoteke tijekom stale provjere.
 - Ažurirati staging installer na immutable Bridge commit/blob.
 
 ## 3. Granice
@@ -27,10 +27,11 @@ Pregled `acquire_lock` otkrio je da se roditeljski direktorij lock datoteke nije
 
 ## 4. Verifikacija
 
-- Bridge source commit: `7dd36c3bd8e09eab2cefae0e689201747d06f931`.
-- Bridge blob: `50e886751cbb98be62177d0054e807822706a168`.
+- Bridge source commit: `8b8372e4f360b05b78b37145af7bc231f2c4abd4`.
+- Bridge blob: `b01228d3681fae9d0a035a24ce109395dc2652c6`.
 - Installer je pin-an na taj immutable commit/blob.
-- Testovi provjeravaju da se linked/non-regular lock putanje ne koriste i da se zamijenjeni lock ne briše.
+- Završni code/test head: `b76d994321c68688c01358a7b752337b8d72ccf5`.
+- Testovi provjeravaju da se linked/non-regular lock putanje ne koriste, da se zamijenjeni lock ne briše i da se PID izvan OS raspona tretira kao stale.
 - Exact-head CI rezultat upisati tek nakon GitHub Actions provjere. Hosted CI ne dokazuje Lenovo runtime round-trip.
 
 **Status:** Draft; čeka exact-head CI.
