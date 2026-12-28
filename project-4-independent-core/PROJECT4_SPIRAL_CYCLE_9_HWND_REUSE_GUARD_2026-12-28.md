@@ -36,13 +36,13 @@ Promjena izvornog koda promijenila je Git blob SHA-1, pa su oba staging instaler
 - `test_bridge_capabilities.py`: `74649b3c758c7efd0d267e3e3c1be2849014ff6f`
 - `eva_local_bridge.py` ostaje nepromijenjen: `0287cce110fa6ce7612a06cdca91cc58b954a4ab`
 
-Proširen je `test_staging_installer.py) tako da provjerava i drugi, window-cleanup staging installer, zajednički source commit te oba pripadajuća blob pina.
+Proširen je `test_staging_installer.py` tako da provjerava i drugi, window-cleanup staging installer, zajednički source commit te oba pripadajuća blob pina.
 
 Prva dva CI pokušaja nakon izmjene ispravno su odbijena: prvo zbog zastarjelog pina izvornog koda, zatim zbog pogrešno kodiranog NUL separatora u novom testu Git blob hasha. Oba uzroka su ispravljena; neuspjele pokušaje ne računati kao prolaz.
 
 ## 5. Završna provjera točnog heada
 
-<badge>CI PASS</badge>
+CI status: PASS
 
 - Točan head: `96e4c86ee949369560b7e645e3d76ccd5934d240`
 - GitHub Actions run: `52218198969`
@@ -56,7 +56,7 @@ Ovo potvrđuje testove i sintaksu u CI okruženju. Ne potvrđuje Windows UI Auto
 
 Read-only Bridge rezultat za aktivaciju `88543a3f3ada4beca24dddb622d817d3` potvrđuje:
 - `open_new_chatgpt_window_and_send`: completed;
-- ciljna stranica `chatgpt.com), composer fokusiran;
+- ciljna stranica `chatgpt.com`, composer fokusiran;
 - tekst je poslan prije Entera;
 - prethodni prozor je zatvoren, a čišćenje je prijavljeno kao uspješno.
 
