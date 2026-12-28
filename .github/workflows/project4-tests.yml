@@ -61,7 +61,7 @@ jobs:
           )
           foreach ($pattern in $patterns) {
             Write-Host "Running $pattern"
-            python -m unittest discover -s tests -p $pattern -v
+            python -m unittest discover -s tests -p $pattern -v 2>&1
             $testExitCode = $LASTEXITCODE
             Write-Host "Exit code for ${pattern}: $testExitCode"
             if ($testExitCode -ne 0) {
