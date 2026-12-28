@@ -5,6 +5,8 @@ on:
     paths:
       - "project-2-crypto-trading/other_income_csv_pilot_demo.py"
       - "project-2-crypto-trading/test_other_income_xlsx_compatibility.py"
+      - "project-2-crypto-trading/other-income-pilot/clean_csv_pilot.py"
+      - "project-2-crypto-trading/other-income-pilot/test_clean_csv_pilot.py"
       - ".github/workflows/project2-xlsx-libreoffice-roundtrip.yml"
 
 permissions:
@@ -28,3 +30,22 @@ jobs:
       - name: Run LibreOffice save-and-reopen acceptance test
         working-directory: project-2-crypto-trading
         run: python -m unittest -v test_other_income_xlsx_compatibility.py
+
+
+  csv-pilot-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: \${{ matrix.python-version }}
+      - name: Compile CSV pilot modules
+        working-directory: project-2-crypto-trading/other-income-pilot
+        run: python -m py_compile clean_csv_pilot.py test_clean_csv_pilot.py
+      - name: Run CSV pilot regression tests
+        working-directory: project-2-crypto-trading/other-income-pilot
+        run: python -m unittest -v test_clean_csv_pilot
