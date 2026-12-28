@@ -109,11 +109,12 @@ def acknowledge_responses(inbox: Path, paths: list[Path]) -> int:
     _reject_linked_path_components(inbox)
     # Validate every in-inbox source before creating the archive directory.
     # A rejected linked receipt must leave the inbox untouched.
+    processed = inbox / "processed"
     for source in paths:
         source = Path(source)
         if source.parent == inbox:
             _reject_linked_path_components(source)
-    processed = inbox / "processed"
+            _reject_linked_path_components(processed / source.name)
     # Never follow a pre-existing link/junction for the archive destination.
     # Recheck after mkdir to catch a destination substituted during creation.
     if _is_symlink_or_junction(processed):
@@ -130,6 +131,7 @@ def acknowledge_responses(inbox: Path, paths: list[Path]) -> int:
         if not source.is_file() or source.parent != inbox:
             continue
         target = processed / source.name
+        _reject_linked_path_components(target)
         if target.exists():
             if target.read_bytes() != source.read_bytes():
                 raise ValueError("processed_response_conflict")
