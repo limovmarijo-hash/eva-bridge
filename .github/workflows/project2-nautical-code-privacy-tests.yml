@@ -1,0 +1,32 @@
+name: Project 2 nautical synthetic pilot tests
+
+on:
+  push:
+    branches:
+      - research/project2-nautical-vessel-code-privacy-guard-2026-12-28
+  pull_request:
+    paths:
+      - "project-2-crypto-trading/other-income-pilot/**"
+      - ".github/workflows/project2-nautical-code-privacy-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  nautical-pilot-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile nautical pilot modules
+        working-directory: project-2-crypto-trading/other-income-pilot
+        run: python -m py_compile clean_csv_pilot.py nautical_occupancy_report.py test_nautical_occupancy_report.py
+      - name: Run nautical pilot regression tests
+        working-directory: project-2-crypto-trading/other-income-pilot
+        run: python -m unittest -v test_nautical_occupancy_report
