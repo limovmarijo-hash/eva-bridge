@@ -200,3 +200,6 @@
 
 
 - 2026-12-22 retry: the original two-symbol download timed out. Read-only inspection found the BTC archive valid (SHA-256 and ZIP CRC pass) and the SOL archive partial/invalid. The retry task 8dde8b8fe1f830eb1ab812bad1a3a3f1 reused the validated BTC archive, downloaded only SOL into a separate retry directory, and passed SOL SHA-256. The original partial SOL file remains untouched. Generic structural validation and daily Kline reconciliation are queued for the retry directory.
+
+
+- 2026-12-22 retry structural validation completed with overall STRUCTURE_PASS (Bridge task fee4dc301103339601e62de8c49125f2). BTCUSDT: 2,981,395 rows; SOLUSDT: 264,281 rows. Both passed SHA-256, ZIP CRC, schema, aggTrade-ID continuity, timestamp monotonicity and per-row validity; underlying ID-range gaps 591 BTC / 132 SOL, zero overlaps. Daily Kline volume reconciliation is queued as task 69bb3522d28b0c4ba4e1c70e0cdd5d73.
