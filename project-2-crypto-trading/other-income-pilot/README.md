@@ -19,6 +19,7 @@ python -m unittest -v
 
 - Accepted dates: \`YYYY-MM-DD\` and \`DD.MM.YYYY\`.
 - Accepted amounts: integer, decimal dot, decimal comma, or European thousands-dot/decimal-comma form.
+- Amounts with non-zero fractional cents (for example `1.005`) are flagged for review, preserved as source text, and excluded from totals; they are never silently rounded.
 - Duplicates are flagged, never automatically deleted.
 - Invalid or blank values are not guessed or repaired; the original source file remains unchanged and is identified by SHA-256.
 - Input/output path collisions are rejected, including symlink or hard-link aliases, so an output cannot overwrite the source file.

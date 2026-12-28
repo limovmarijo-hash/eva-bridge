@@ -97,6 +97,45 @@ class CleanCsvPilotTests(unittest.TestCase):
             self.assertEqual(row["iznos_eur"], "-5,00")
             self.assertNotIn("iznos_eur", row["neutralized_fields"].split(";"))
 
+    def test_fractional_cent_amount_is_rejected_and_never_rounded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "fractional_cent.csv"
+            source.write_text(
+                "datum;oznaka_naloga;kategorija;opis;iznos_eur\n"
+                "2026-12-01;N-EXACT;Usluga;Tocan iznos;12,34\n"
+                "2026-12-02;N-FRACTION;Usluga;Dio centa;1.005\n",
+                encoding="utf-8",
+            )
+            original_bytes = source.read_bytes()
+            output = root / "out"
+            summary = clean_csv(source, output)
+
+            self.assertEqual(source.read_bytes(), original_bytes)
+            self.assertEqual(summary["valid_amount_rows"], 1)
+            self.assertEqual(summary["rows_in_monthly_totals"], 1)
+            self.assertEqual(summary["sum_of_all_valid_amounts_eur"], "12.34")
+            self.assertEqual(
+                summary["monthly_totals"]["2026-12"],
+                {"amount_eur": "12.34", "row_count": 1},
+            )
+
+            with (output / "cleaned.csv").open(encoding="utf-8", newline="") as handle:
+                rows = list(csv.DictReader(handle, delimiter=";"))
+            self.assertEqual(rows[0]["iznos_eur"], "12,34")
+            self.assertEqual(rows[0]["iznos_eur_normalized"], "12.34")
+            self.assertEqual(rows[1]["iznos_eur"], "1.005")
+            self.assertEqual(rows[1]["iznos_eur_normalized"], "")
+            self.assertIn("invalid_amount_format", rows[1]["quality_flags"])
+
+            with (output / "issues.csv").open(encoding="utf-8", newline="") as handle:
+                issues = list(csv.DictReader(handle, delimiter=";"))
+            fractional_issue = next(
+                item for item in issues if item["code"] == "invalid_amount_format"
+            )
+            self.assertEqual(fractional_issue["original_value"], "1.005")
+            self.assertEqual(len(fractional_issue["original_value_sha256"]), 64)
+
     def test_sample_preserves_rows_and_flags_without_deleting(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
