@@ -72,9 +72,9 @@ class CleanCsvPilotTests(unittest.TestCase):
     def test_large_valid_amount_aggregates_remain_exact_to_cents(self):
         amount = "9" * 26 + ".99"
         sample = (
-            "datum;oznaka_naloga;kategorija;opis;iznos_eur\\n"
-            f"2026-12-01;N-201;Usluga;Veliki iznos A;{amount}\\n"
-            f"2026-12-02;N-202;Usluga;Veliki iznos B;{amount}\\n"
+            "datum;oznaka_naloga;kategorija;opis;iznos_eur\n"
+            f"2026-12-01;N-201;Usluga;Veliki iznos A;{amount}\n"
+            f"2026-12-02;N-202;Usluga;Veliki iznos B;{amount}\n"
         )
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
