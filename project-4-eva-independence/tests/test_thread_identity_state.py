@@ -34,9 +34,23 @@ def response(**overrides):
     return value
 
 
+def build_identity(envelope, url, *, now=NOW, expected_correlation_id=None):
+    expected = expected_correlation_id or envelope.get("correlation_id")
+    return build_thread_identity(
+        envelope, url, expected_correlation_id=expected, now=now
+    )
+
+
+def record_identity(path, envelope, url, *, now=NOW, expected_correlation_id=None):
+    expected = expected_correlation_id or envelope.get("correlation_id")
+    return record_thread_identity(
+        path, envelope, url, expected_correlation_id=expected, now=now
+    )
+
+
 class ThreadIdentityStateTests(unittest.TestCase):
     def test_builds_minimal_record_from_confirmed_response_and_chatgpt_url(self):
-        record = build_thread_identity(response(), f"https://chatgpt.com/c/{THREAD}", now=NOW)
+        record = build_identity(response(), f"https://chatgpt.com/c/{THREAD}", now=NOW)
         self.assertEqual(record["thread_id"], THREAD)
         self.assertEqual(record["status"], "response_received")
         self.assertEqual(record["host"], "chatgpt.com")
@@ -46,13 +60,13 @@ class ThreadIdentityStateTests(unittest.TestCase):
         self.assertEqual(len(record["response_sha256"]), 64)
 
     def test_accepts_legacy_chat_openai_host(self):
-        record = build_thread_identity(response(), f"https://chat.openai.com/c/{THREAD}", now=NOW)
+        record = build_identity(response(), f"https://chat.openai.com/c/{THREAD}", now=NOW)
         self.assertEqual(record["host"], "chat.openai.com")
 
     def test_round_trip_is_atomic_and_read_back_validates(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "state" / "thread.json"
-            written = record_thread_identity(path, response(), f"https://chatgpt.com/c/{THREAD}", now=NOW)
+            written = record_identity(path, response(), f"https://chatgpt.com/c/{THREAD}", now=NOW)
             loaded = load_thread_identity(path)
             self.assertEqual(loaded, written)
             self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["thread_id"], THREAD)
@@ -60,9 +74,9 @@ class ThreadIdentityStateTests(unittest.TestCase):
     def test_invalid_new_evidence_does_not_overwrite_existing_state(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "thread.json"
-            original = record_thread_identity(path, response(), f"https://chatgpt.com/c/{THREAD}", now=NOW)
+            original = record_identity(path, response(), f"https://chatgpt.com/c/{THREAD}", now=NOW)
             with self.assertRaises(ThreadIdentityError):
-                record_thread_identity(path, response(response_text=""), f"https://chatgpt.com/c/{THREAD}", now=NOW)
+                record_identity(path, response(response_text=""), f"https://chatgpt.com/c/{THREAD}", now=NOW)
             self.assertEqual(load_thread_identity(path), original)
 
     def test_stale_response_cannot_overwrite_newer_thread(self):
@@ -74,27 +88,41 @@ class ThreadIdentityStateTests(unittest.TestCase):
                 captured_at="2026-12-28T05:00:30+00:00",
                 response_text="Newer confirmed response.",
             )
-            current = record_thread_identity(path, newer, f"https://chatgpt.com/c/{THREAD2}", now=LATER)
+            current = record_identity(path, newer, f"https://chatgpt.com/c/{THREAD2}", now=LATER)
             with self.assertRaisesRegex(ThreadIdentityError, "stale_thread_identity_update"):
-                record_thread_identity(path, response(), f"https://chatgpt.com/c/{THREAD}", now=LATER)
+                record_identity(path, response(), f"https://chatgpt.com/c/{THREAD}", now=LATER)
             self.assertEqual(load_thread_identity(path), current)
 
     def test_same_confirmed_event_is_idempotent(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "thread.json"
-            first = record_thread_identity(path, response(), f"https://chatgpt.com/c/{THREAD}", now=NOW)
-            second = record_thread_identity(path, response(), f"https://chatgpt.com/c/{THREAD}", now=LATER)
+            first = record_identity(path, response(), f"https://chatgpt.com/c/{THREAD}", now=NOW)
+            second = record_identity(path, response(), f"https://chatgpt.com/c/{THREAD}", now=LATER)
             self.assertEqual(second, first)
             self.assertEqual(load_thread_identity(path), first)
 
     def test_equal_capture_time_with_different_event_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "thread.json"
-            first = record_thread_identity(path, response(), f"https://chatgpt.com/c/{THREAD}", now=NOW)
+            first = record_identity(path, response(), f"https://chatgpt.com/c/{THREAD}", now=NOW)
             competing = response(correlation_id=CID2, response_text="Different response.")
             with self.assertRaisesRegex(ThreadIdentityError, "thread_identity_timestamp_conflict"):
-                record_thread_identity(path, competing, f"https://chatgpt.com/c/{THREAD2}", now=NOW)
+                record_identity(path, competing, f"https://chatgpt.com/c/{THREAD2}", now=NOW)
             self.assertEqual(load_thread_identity(path), first)
+
+    def test_rejects_response_from_a_different_activation_event(self):
+        url = f"https://chatgpt.com/c/{THREAD}"
+        with self.assertRaisesRegex(ThreadIdentityError, "response_correlation_id_mismatch"):
+            build_thread_identity(
+                response(), url, expected_correlation_id=CID2, now=NOW
+            )
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "thread.json"
+            with self.assertRaisesRegex(ThreadIdentityError, "response_correlation_id_mismatch"):
+                record_thread_identity(
+                    path, response(), url, expected_correlation_id=CID2, now=NOW
+                )
+            self.assertFalse(path.exists())
 
     def test_rejects_non_chatgpt_or_non_https_urls(self):
         for url in (
@@ -104,7 +132,7 @@ class ThreadIdentityStateTests(unittest.TestCase):
             f"https://chatgpt.com:444/c/{THREAD}",
         ):
             with self.subTest(url=url), self.assertRaises(ThreadIdentityError):
-                build_thread_identity(response(), url, now=NOW)
+                build_identity(response(), url, now=NOW)
 
     def test_rejects_ambiguous_or_non_thread_paths(self):
         for url in (
@@ -117,12 +145,12 @@ class ThreadIdentityStateTests(unittest.TestCase):
             f"https://chatgpt.com/c/{THREAD}#",
         ):
             with self.subTest(url=url), self.assertRaises(ThreadIdentityError):
-                build_thread_identity(response(), url, now=NOW)
+                build_identity(response(), url, now=NOW)
 
     def test_rejects_malformed_thread_ids(self):
         for thread_id in ("short", "bad/id/path", "contains space", "x" * 81):
             with self.subTest(thread_id=thread_id), self.assertRaises(ThreadIdentityError):
-                build_thread_identity(response(), f"https://chatgpt.com/c/{thread_id}", now=NOW)
+                build_identity(response(), f"https://chatgpt.com/c/{thread_id}", now=NOW)
 
     def test_rejects_unconfirmed_or_malformed_response_envelopes(self):
         invalid = (
@@ -135,7 +163,7 @@ class ThreadIdentityStateTests(unittest.TestCase):
         )
         for envelope in invalid:
             with self.subTest(envelope=envelope), self.assertRaises(ThreadIdentityError):
-                build_thread_identity(envelope, f"https://chatgpt.com/c/{THREAD}", now=NOW)
+                build_identity(envelope, f"https://chatgpt.com/c/{THREAD}", now=NOW)
 
     def test_rejects_naive_or_out_of_order_timestamps(self):
         for envelope in (
@@ -143,7 +171,7 @@ class ThreadIdentityStateTests(unittest.TestCase):
             response(captured_at="2026-12-28T04:58:00+00:00"),
         ):
             with self.subTest(envelope=envelope), self.assertRaises(ThreadIdentityError):
-                build_thread_identity(envelope, f"https://chatgpt.com/c/{THREAD}", now=NOW)
+                build_identity(envelope, f"https://chatgpt.com/c/{THREAD}", now=NOW)
 
     def test_rejects_invalid_record_on_read(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -155,7 +183,7 @@ class ThreadIdentityStateTests(unittest.TestCase):
     def test_rejects_tampered_hash_and_unknown_provenance(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "thread.json"
-            record_thread_identity(path, response(), f"https://chatgpt.com/c/{THREAD}", now=NOW)
+            record_identity(path, response(), f"https://chatgpt.com/c/{THREAD}", now=NOW)
             value = json.loads(path.read_text(encoding="utf-8"))
             value["response_sha256"] = "0" * 64
             value["provenance"] = "copied_from_active_url"
@@ -176,7 +204,7 @@ class ThreadIdentityStateTests(unittest.TestCase):
             with self.assertRaises(ThreadIdentityError):
                 load_thread_identity(link)
             with self.assertRaises(ThreadIdentityError):
-                record_thread_identity(link, response(), f"https://chatgpt.com/c/{THREAD}", now=NOW)
+                record_identity(link, response(), f"https://chatgpt.com/c/{THREAD}", now=NOW)
 
     def test_rejects_symlink_parent_directory_when_supported(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -189,7 +217,7 @@ class ThreadIdentityStateTests(unittest.TestCase):
             except (OSError, NotImplementedError):
                 self.skipTest("directory symlink creation is not permitted in this environment")
             with self.assertRaises(ThreadIdentityError):
-                record_thread_identity(linked_dir / "thread.json", response(), f"https://chatgpt.com/c/{THREAD}", now=NOW)
+                record_identity(linked_dir / "thread.json", response(), f"https://chatgpt.com/c/{THREAD}", now=NOW)
 
 
 if __name__ == "__main__":
