@@ -232,28 +232,29 @@ class CleanCsvPilotTests(unittest.TestCase):
                 self.assertEqual(source.read_bytes(), original_bytes)
 
 
-    def test_rejects_hard_link_output_alias_without_overwriting_source(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            source = root / "synthetic_input.csv"
-            source.write_text(SAMPLE, encoding="utf-8")
-            original_bytes = source.read_bytes()
-            output = root / "out"
-            output.mkdir()
-            alias = output / "cleaned.csv"
-            try:
-                os.link(source, alias)
-            except (OSError, NotImplementedError) as exc:
-                self.skipTest(f"hard links unavailable on this runner: {exc}")
+    def test_rejects_hard_link_alias_for_every_output_without_overwriting_source(self):
+        for output_name in ("cleaned.csv", "issues.csv", "summary.json"):
+            with self.subTest(output_name=output_name), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                source = root / "synthetic_input.csv"
+                source.write_text(SAMPLE, encoding="utf-8")
+                original_bytes = source.read_bytes()
+                output = root / "out"
+                output.mkdir()
+                alias = output / output_name
+                try:
+                    os.link(source, alias)
+                except (OSError, NotImplementedError) as exc:
+                    self.skipTest(f"hard links unavailable on this runner: {exc}")
 
-            with self.assertRaisesRegex(
-                ValueError, "input_output_path_collision"
-            ):
-                clean_csv(source, output)
+                with self.assertRaisesRegex(
+                    ValueError, "input_output_path_collision"
+                ):
+                    clean_csv(source, output)
 
-            self.assertEqual(source.read_bytes(), original_bytes)
-            self.assertEqual(alias.read_bytes(), original_bytes)
-            self.assertTrue(os.path.samefile(source, alias))
+                self.assertEqual(source.read_bytes(), original_bytes)
+                self.assertEqual(alias.read_bytes(), original_bytes)
+                self.assertTrue(os.path.samefile(source, alias))
 
 
 if __name__ == "__main__":
