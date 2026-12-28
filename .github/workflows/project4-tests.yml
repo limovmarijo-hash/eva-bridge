@@ -51,6 +51,7 @@ jobs:
         shell: pwsh
         working-directory: project-4-eva-independence
         run: |
+          $python = (Get-Command python -ErrorAction Stop).Source
           $patterns = @(
             "test_thread_identity_state.py",
             "test_gpt_response_inbox.py",
@@ -60,9 +61,20 @@ jobs:
           )
           foreach ($pattern in $patterns) {
             Write-Host "Running $pattern"
-            & cmd.exe /d /c "python -m unittest discover -s tests -p $pattern -v 2>&1"
-            $testExitCode = $LASTEXITCODE
-            Write-Host "Exit code for ${pattern}: $testExitCode"
+            $stdoutPath = [System.IO.Path]::GetTempFileName()
+            $stderrPath = [System.IO.Path]::GetTempFileName()
+            try {
+              $process = Start-Process -FilePath $python -ArgumentList @(
+                "-m", "unittest", "discover", "-s", "tests", "-p", $pattern, "-v"
+              ) -NoNewWindow -Wait -PassThru -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
+              Get-Content -LiteralPath $stdoutPath | ForEach-Object { Write-Host $_ }
+              Get-Content -LiteralPath $stderrPath | ForEach-Object { Write-Host $_ }
+              $testExitCode = $process.ExitCode
+              Write-Host "Exit code for ${pattern}: $testExitCode"
+            }
+            finally {
+              Remove-Item -LiteralPath $stdoutPath, $stderrPath -Force -ErrorAction SilentlyContinue
+            }
             if ($testExitCode -ne 0) {
               exit $testExitCode
             }
