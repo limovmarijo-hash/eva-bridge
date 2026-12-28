@@ -50,3 +50,16 @@ Constraints preserved: PAPER only; no live orders, API keys, paid data, or model
 ### Kline parser schema correction
 
 The first automated reconciliation attempt returned HEADER_MISMATCH for all four Kline files. A separate read-only inspection showed the files have the USD-M Futures header names `quote_volume`, `count`, `taker_buy_volume` and `taker_buy_quote_volume`; the initial parser had expected Spot-style labels. The inspected files contain one 12-column daily data row each. This was a parser expectation mismatch, not evidence of corrupted archives. A corrected USD-M-specific reconciliation is queued as Bridge task 7be7bb6ac5e7b34518b9669338e3cfc4.
+
+
+### Daily Kline reconciliation — PASS
+
+The corrected USD-M-specific reconciliation script completed through the local Bridge:
+- Task: e6f4a8d75d5a4a4b9e8a1f3c7d2b6e90
+- Result: exit_code=0; overall_status=VOLUME_RECONCILED.
+- All four Kline ZIPs passed published SHA-256, ZIP CRC, exact 12-column USD-M header and daily timestamp-bound checks.
+- For BTCUSDT and SOLUSDT on both dates, aggTrades and daily Kline match exactly on base volume, quote volume, taker-buy base volume and taker-buy quote volume (all four differences are zero).
+
+Kline trade counts differ slightly from the sum of aggTrades underlying-ID range widths: BTC/SOL are -156/-27 on Dec 24 and -184/-16 on Dec 25. This count distinction is recorded, not treated as a volume discrepancy; all four volume measures reconcile exactly.
+
+The 24-25 sample is now STRUCTURE_PASS + VOLUME_RECONCILED. The report is stored locally at `%LOCALAPPDATA%\EVA\Project2-Data-Staging\2026-12-24_to_2026-12-25\kline_aggtrades_reconciliation_24_25.json`.
