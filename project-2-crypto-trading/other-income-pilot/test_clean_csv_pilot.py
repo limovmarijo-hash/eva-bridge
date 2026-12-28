@@ -97,7 +97,7 @@ class CleanCsvPilotTests(unittest.TestCase):
             self.assertEqual(row["iznos_eur"], "-5,00")
             self.assertNotIn("iznos_eur", row["neutralized_fields"].split(";"))
 
-    def test_fractional_cent_amount_is_flagged_and_never_rounded(self):
+    def test_fractional_cent_amount_is_rejected_and_never_rounded(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             source = root / "fractional_cent.csv"
@@ -126,7 +126,7 @@ class CleanCsvPilotTests(unittest.TestCase):
             self.assertEqual(rows[0]["iznos_eur_normalized"], "12.34")
             self.assertEqual(rows[1]["iznos_eur"], "1.005")
             self.assertEqual(rows[1]["iznos_eur_normalized"], "")
-            self.assertIn("fractional_cent_amount", rows[1]["quality_flags"])
+            self.assertIn("invalid_amount_format", rows[1]["quality_flags"])
 
             with (output / "issues.csv").open(encoding="utf-8", newline="") as handle:
                 issues = list(csv.DictReader(handle, delimiter=";"))
