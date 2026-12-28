@@ -29,8 +29,13 @@ Nijedan produkcijski modul, Bridge runtime, ActivationConsumer ili stabilna inst
 
 ## 4. Verifikacija
 
-Ovaj je commit kandidat za provjeru. Ne proglašava se uspješnim dok Python 3.10–3.14 i Windows CI ne prođu na točnom završnom headu. Hosted CI neće se predstavljati kao dokaz lokalnog Bridge round-tripa.
+- Testirani kodni head: `01f7b7435e364d53223c4f967ce22bd5d1a1c383`.
+- GitHub Actions run [52371324788](https://github.com/limovmarijo-hash/eva-bridge/actions/runs/52371324788): **SUCCESS, 6/6 jobs**.
+- Python 3.10, 3.11, 3.12, 3.13 i 3.14: unit tests i CLI syntax prošli.
+- Windows job: Project 4 unit tests (junction coverage) i PowerShell parsing prošli.
+- CI je pokrenut na točnom testiranom headu. Naknadna izmjena ovog dokumenta ne mijenja kod koji je testiran.
+- Hosted CI nije dokaz lokalnog Bridge round-tripa ili stvarne ChatGPT aktivacije.
 
 ## 5. Sljedeći korak
 
-Ako CI prođe, zatvoriti ovaj uski testni ciklus bez širenja opsega. Zatim nastaviti neovisni audit samo na temelju novog konkretnog nalaza.
+Zadržati ovaj uski testni ciklus bez širenja opsega. Nastaviti neovisni audit samo na temelju novog konkretnog nalaza; ne mijenjati stabilni runtime na temelju hosted CI-a.
