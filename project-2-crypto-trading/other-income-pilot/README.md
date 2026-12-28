@@ -39,3 +39,6 @@ python -m unittest -v test_nautical_occupancy_report.py
 ```
 
 The output directory must be empty. Input headers and order are strict; extra columns (including guest/contact/payment fields) are rejected. Date intervals are start-inclusive/end-exclusive. Confirmed bookings count toward occupied days; cancelled bookings and inquiries are counted separately. Overlaps are flagged and each calendar day is counted once. Bookings outside the declared season are flagged and excluded. The prototype uses synthetic data only and is not approved for real customer data.
+
+
+**Local verification (2026-12-28):** pinned commit `0e2ef643442cfcddc8451a49fa74ace7a571f7e3` passed `py_compile`, all 12 tests (7 nautical + 5 generic CSV) and the synthetic CLI demonstration on Python 3.14 via EVA Local Bridge. This does not verify Excel/LibreOffice compatibility or authorise real-data processing.
