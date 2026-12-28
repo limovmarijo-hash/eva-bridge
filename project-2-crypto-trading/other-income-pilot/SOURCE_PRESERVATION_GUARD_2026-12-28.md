@@ -17,7 +17,7 @@ Prije čitanja i obrade ulaza skripta sada provjerava sva tri izlazna odredišta
 - odbija hard-link alias istog izvornog objekta;
 - pri pogrešci provjere putanje zaustavlja se prije pisanja.
 
-Dodana je regresijska provjera za sva tri moguća imena izvora; nakon odbijanja test potvrđuje da su izvorni bajtovi nepromijenjeni. README sada dokumentira zaštitu.
+Dodane su regresijske provjere za sva tri moguća imena izlaza, simboličku poveznicu i hard-link alias; nakon svakog odbijanja test potvrđuje da su izvorni bajtovi nepromijenjeni. Dodatno su testirana zaglavlja s vodećim razmacima, tabulatorom, CR/LF, BOM-om i full-width formula-prefiksima. README dokumentira zaštitu.
 
 ## Verifikacija
 
