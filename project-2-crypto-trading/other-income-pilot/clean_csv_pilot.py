@@ -63,9 +63,10 @@ def parse_amount(value: str) -> Decimal:
 def neutralize_for_spreadsheet(value: str) -> tuple[str, bool]:
     """Prefix risky untrusted text with an apostrophe for spreadsheet-facing CSV."""
     text = "" if value is None else str(value)
-    # Unicode whitespace can precede a formula marker; BOM is handled separately.
+    # Unicode whitespace and BOMs can precede formula markers or control characters.
     probe = text.lstrip().lstrip("\ufeff").lstrip()
-    if (probe and probe[0] in "=+-@") or (text and text[0] in "\t\r\n"):
+    leading_control = re.match(r"^(?:\ufeff|[^\S\t\r\n])*[\t\r\n]", text)
+    if (probe and probe[0] in "=+-@") or leading_control:
         return "'" + text, True
     return text, False
 
@@ -226,7 +227,7 @@ def clean_csv(input_path: Path, output_dir: Path, delimiter: str = ";") -> dict[
         "duplicate_order_ids": sorted(duplicate_order_ids),
         "formula_neutralized_cells": neutralized_cells,
         "formula_neutralized_headers": formula_neutralized_headers,
-        "formula_neutralization_policy": "Prefix apostrophe when untrusted text begins with =, +, -, @ after leading Unicode whitespace or BOM, or begins with tab/CR/LF. Valid parsed dates and numeric amounts remain unchanged. The source file is preserved and identified by SHA-256.",
+        "formula_neutralization_policy": "Prefix apostrophe when untrusted text begins with =, +, -, @ after leading Unicode whitespace or BOM, or has a leading tab/CR/LF after optional whitespace or BOM. Valid parsed dates and numeric amounts remain unchanged. The source file is preserved and identified by SHA-256.",
         "output_files": ["cleaned.csv", "issues.csv", "summary.json"],
         "assumptions": {
             "accepted_date_formats": ["YYYY-MM-DD", "DD.MM.YYYY"],

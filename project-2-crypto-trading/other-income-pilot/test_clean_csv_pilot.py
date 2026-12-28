@@ -45,6 +45,13 @@ class CleanCsvPilotTests(unittest.TestCase):
         self.assertFalse(changed)
         self.assertEqual(safe, "ordinary text")
 
+        control_prefix_cases = (" \tordinary text", "\u2003\rordinary text", "\ufeff\tordinary text")
+        for value in control_prefix_cases:
+            with self.subTest(value=value):
+                safe, changed = neutralize_for_spreadsheet(value)
+                self.assertTrue(changed)
+                self.assertTrue(safe.startswith("'"))
+
     def test_sample_preserves_rows_and_flags_without_deleting(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
