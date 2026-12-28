@@ -233,5 +233,40 @@ class GPTResponseInboxTests(unittest.TestCase):
                 self.assertFalse((inbox / "processed").exists())
 
 
+    def test_invalid_timestamp_after_five_receipts_keeps_entire_inbox_pending(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            inbox = root / "inbox"
+            inbox.mkdir()
+            state_path = root / "state" / "thread.json"
+
+            event_ids = [letter * 32 for letter in "abcdef"]
+            for index, event_id in enumerate(event_ids):
+                receipt = self.make_receipt(event_id)
+                receipt["response_received_at"] = (
+                    "not-a-timestamp"
+                    if index == 5
+                    else f"2026-12-28T10:0{index}:00Z"
+                )
+                (inbox / f"{event_id}.json").write_text(
+                    json.dumps(receipt), encoding="utf-8"
+                )
+
+            # The sixth receipt is outside the five-item processing limit.
+            # It must still be validated before chronological selection; an
+            # invalid timestamp must not allow a partial state write or ack.
+            with self.assertRaisesRegex(
+                ThreadIdentityStateError, "invalid_confirmation_timestamp"
+            ):
+                persist_confirmed_thread_identity(inbox, state_path)
+
+            self.assertEqual(
+                sorted(path.name for path in inbox.glob("*.json")),
+                [f"{event_id}.json" for event_id in event_ids],
+            )
+            self.assertFalse(state_path.exists())
+            self.assertFalse((inbox / "processed").exists())
+
+
 if __name__ == "__main__":
     unittest.main()
