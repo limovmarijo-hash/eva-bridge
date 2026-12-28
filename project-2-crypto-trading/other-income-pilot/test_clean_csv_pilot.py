@@ -1,4 +1,5 @@
 import csv
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -203,6 +204,72 @@ class CleanCsvPilotTests(unittest.TestCase):
             )
             with self.assertRaisesRegex(ValueError, "header_neutralization_collision"):
                 clean_csv(source, root / "out")
+
+
+
+    def test_formula_like_headers_with_leading_whitespace_and_controls_are_neutralized(self):
+        risky_headers = ("  =PAYLOAD", "\t=PAYLOAD", "\r@PAYLOAD", "\n+PAYLOAD",
+                         "\ufeff＝PAYLOAD", "\u00a0＠PAYLOAD")
+        headers = ["datum", "oznaka_naloga", "kategorija", "opis", "iznos_eur", *risky_headers]
+        values = ["2026-12-01", "N-HEADER-EDGE", "Usluga", "Opis", "10,00",
+                  *("ordinary" for _ in risky_headers)]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "header_edge_input.csv"
+            with source.open("w", encoding="utf-8", newline="") as handle:
+                writer = csv.writer(handle, delimiter=";")
+                writer.writerow(headers)
+                writer.writerow(values)
+            output = root / "out"
+            summary = clean_csv(source, output)
+
+            with (output / "cleaned.csv").open(encoding="utf-8", newline="") as handle:
+                reader = csv.DictReader(handle, delimiter=";")
+                row = next(reader)
+                output_headers = reader.fieldnames
+
+            expected = ["'" + header for header in risky_headers]
+            self.assertEqual(output_headers[5:5 + len(expected)], expected)
+            self.assertTrue(all(row[header] == "ordinary" for header in expected))
+            self.assertEqual(
+                summary["neutralized_headers"],
+                [{"original": raw, "output": safe}
+                 for raw, safe in zip(risky_headers, expected)],
+            )
+
+    def test_source_preservation_guard_rejects_symlink_output_alias(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "source.csv"
+            source.write_text(SAMPLE, encoding="utf-8")
+            original = source.read_bytes()
+            output = root / "out"
+            output.mkdir()
+            try:
+                (output / "cleaned.csv").symlink_to(source)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"Symlink creation unavailable: {exc}")
+
+            with self.assertRaisesRegex(ValueError, "input_output_path_collision"):
+                clean_csv(source, output)
+            self.assertEqual(source.read_bytes(), original)
+
+    def test_source_preservation_guard_rejects_hardlink_output_alias(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "source.csv"
+            source.write_text(SAMPLE, encoding="utf-8")
+            original = source.read_bytes()
+            output = root / "out"
+            output.mkdir()
+            try:
+                os.link(source, output / "issues.csv")
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"Hard-link creation unavailable: {exc}")
+
+            with self.assertRaisesRegex(ValueError, "input_output_path_collision"):
+                clean_csv(source, output)
+            self.assertEqual(source.read_bytes(), original)
 
     def test_input_cannot_be_overwritten_by_any_output_path(self):
         for output_name in ("cleaned.csv", "issues.csv", "summary.json"):
