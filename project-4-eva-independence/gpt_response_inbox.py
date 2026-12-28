@@ -36,15 +36,23 @@ def _reject_linked_path_components(path: Path) -> None:
             raise ValueError("response_inbox_path_link_rejected")
 
 
-def load_pending_responses(inbox: Path) -> tuple[list[dict[str, str]], list[Path]]:
-    """Load only response_received envelopes whose event ID and SHA-256 match."""
+def load_pending_responses(
+    inbox: Path, *, only_paths: list[Path] | None = None
+) -> tuple[list[dict[str, str]], list[Path]]:
+    """Load verified response receipts, optionally restricted to exact paths."""
     inbox = Path(inbox).expanduser()
     _reject_linked_path_components(inbox)
     if not inbox.is_dir():
         return [], []
+    if only_paths is None:
+        candidate_paths = sorted(inbox.glob("*.json"))
+    else:
+        candidate_paths = [Path(item) for item in only_paths]
+        if any(item.parent != inbox or item.suffix.lower() != ".json" for item in candidate_paths):
+            raise ValueError("response_inbox_receipt_path_invalid")
     responses: list[dict[str, str]] = []
     paths: list[Path] = []
-    for path in sorted(inbox.glob("*.json")):
+    for path in candidate_paths:
         _reject_linked_path_components(path)
         try:
             value: Any = json.loads(path.read_text(encoding="utf-8"))
@@ -146,6 +154,8 @@ def persist_confirmed_thread_identity(
     inbox: Path,
     state_path: str | os.PathLike[str],
     *,
+    paths: list[Path] | None = None,
+    expected_responses: list[dict[str, str]] | None = None,
     now: dt.datetime | None = None,
 ) -> int:
     """Persist verified thread identity before acknowledging its inbox receipt.
@@ -154,7 +164,13 @@ def persist_confirmed_thread_identity(
     runtime. A receipt is acknowledged only after the provenance-checked state
     write succeeds. Replaying a previously saved receipt is idempotent.
     """
-    responses, paths = load_pending_responses(inbox)
+    if (paths is None) != (expected_responses is None):
+        raise ValueError("selected receipt paths and expected responses must be supplied together")
+    responses, selected_paths = load_pending_responses(inbox, only_paths=paths)
+    if expected_responses is not None and responses != expected_responses:
+        raise ThreadIdentityStateError("response_receipt_changed_after_load")
+    if paths is not None and len(selected_paths) != len(paths):
+        raise ThreadIdentityStateError("selected_response_receipt_invalid")
     if not responses:
         return 0
     # load_pending_responses already returns the bounded batch in parsed
@@ -167,4 +183,4 @@ def persist_confirmed_thread_identity(
             receipt=receipt,
             now=now,
         )
-    return acknowledge_responses(inbox, paths)
+    return acknowledge_responses(inbox, selected_paths)
