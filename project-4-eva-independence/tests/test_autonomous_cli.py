@@ -110,11 +110,13 @@ class AutonomousCliTests(unittest.TestCase):
             supervisor, routed, journal = object(), object(), object()
             cycle = SimpleNamespace(status="idle", to_dict=lambda: {"status": "idle"})
 
-            with patch("autonomous_cli.check_local_model_available"), \\
-                 patch("autonomous_cli.build_local_supervisor", return_value=(supervisor, routed, journal)), \\
-                 patch("autonomous_cli.load_pending_responses", return_value=([receipt], [receipt_path])), \\
-                 patch("autonomous_cli.persist_confirmed_thread_identity") as persist, \\
-                 patch("autonomous_cli.run_autonomous_mission", return_value=cycle) as run:
+            with (
+                patch("autonomous_cli.check_local_model_available"),
+                patch("autonomous_cli.build_local_supervisor", return_value=(supervisor, routed, journal)),
+                patch("autonomous_cli.load_pending_responses", return_value=([receipt], [receipt_path])),
+                patch("autonomous_cli.persist_confirmed_thread_identity") as persist,
+                patch("autonomous_cli.run_autonomous_mission", return_value=cycle) as run,
+            ):
                 exit_code = main([
                     "--mission", "Test safe response continuation",
                     "--gpt-response-inbox", str(inbox),
