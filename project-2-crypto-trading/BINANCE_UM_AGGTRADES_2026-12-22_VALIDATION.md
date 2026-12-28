@@ -28,11 +28,11 @@ The reusable one-day validator completed with overall STRUCTURE_PASS. Both archi
 | BTCUSDT | 170,593.853 | 163,970.408 | 334,564.261 |
 | SOLUSDT | 11,978,843.99 | 11,955,250.22 | 23,934,094.21 |
 
-These totals are descriptive only. The daily Kline reconciliation is a separate gate and must be completed before labeling either symbol volume-reconciled.
+These totals are descriptive only. The daily Kline reconciliation is a separate gate and must be completed before labeling either symbol volume-reconciled. The guarded rerun completed; the mixed per-symbol result is recorded below.
 
-## Next gate
+## Gate execution note
 
-Bridge task 69bb3522d28b0c4ba4e1c70e0cdd5d73 initially ran before the structural report had been written and failed with FileNotFoundError; this was a sequencing error, not a market-data validation failure. A guarded rerun is queued as task f4699d619ae1972050fcdde0322f6a40. Do not mark the Kline reconciliation as passed until that task returns explicit zero differences.
+Initial Bridge task 69bb3522d28b0c4ba4e1c70e0cdd5d73 ran before the structural report had been written and failed with FileNotFoundError; this was a sequencing error, not a market-data validation failure. Guarded rerun f4699d619ae1972050fcdde0322f6a40 completed successfully and produced the mixed per-symbol result below.
 
 
 ## Daily Kline cross-check — mixed result
