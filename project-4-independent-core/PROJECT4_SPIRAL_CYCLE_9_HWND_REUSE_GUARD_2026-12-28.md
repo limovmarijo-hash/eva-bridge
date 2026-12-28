@@ -105,6 +105,14 @@ Završetak je bio 49 sekundi nakon zakazanog vremena. Stabilni scheduler ostaje 
 - trajanje same desktop akcije 16,899 sekundi.
 Aktivacija je kasnila približno 102 sekunde. Neposredno prije nje bio je pokrenut lokalni zadatak preuzimanja i analize velikih arhiva koji je istekao nakon 420 sekundi; aktivacija je čekala završetak/prekid tog zadatka. Ovo potvrđuje da se dugi lokalni Bridge zadaci ne smiju pokretati unutar sigurnosnog razmaka prije zakazane aktivacije. Ubuduće: za zadatke s timeoutom većim od 60 sekundi ostaviti najmanje 3 minute rezerve prije sljedeće aktivacije; za duge analize koristiti kraće, odvojene faze. Scheduler nije mijenjan.
 
+Sedma zakazana aktivacija, task `71da93f991824963b0d83bf0b7ea329a`, bila je zakazana za 06:41:01 i uspješno je završila u 06:41:32:
+- 859 tekstualnih jedinica poslano je; Enter nakon teksta, composer fokusiran;
+- prethodni prozor pronađen i zatvoren; `window_cleanup_success=true`;
+- trajanje desktop akcije 16,991 sekundi.
+Završetak je bio 31 sekundu nakon termina. Nakon prethodnog dugog zadatka, kratki završni zadaci završeni su prije termina; scheduler ostaje neizmijenjen.
+
+
+
 
 
 
