@@ -219,10 +219,12 @@ class StagingBridgeTaskRelay:
             completed = parse_utc(completed_at)
         except (BridgeError, TypeError):
             raise RelayProtocolError("invalid_result_timestamp") from None
-        if completed < created or completed > expires:
+        if completed < created or completed > now + dt.timedelta(minutes=5):
             raise RelayProtocolError("result_timestamp_out_of_range")
 
         if result.get("status") == "success":
+            if completed > expires:
+                raise RelayProtocolError("result_timestamp_out_of_range")
             if set(result) != common | {"result"}:
                 raise RelayProtocolError("invalid_success_result_schema")
             if result.get("operation") != validated["operation"]:
@@ -245,6 +247,14 @@ class StagingBridgeTaskRelay:
             error_code = result.get("error_code")
             if not isinstance(error_code, str) or not re.fullmatch(r"[a-z0-9_]{1,80}", error_code):
                 raise RelayProtocolError("invalid_error_code")
+            # The Bridge validates expiry when it picks up a task. If it first
+            # sees an already-expired request, it publishes a terminal
+            # task_expired error whose completed_at is necessarily after
+            # expires_at. Surface that as expired, not as malformed JSON.
+            if completed > expires:
+                if error_code == "task_expired":
+                    return {"status": "expired", "task_id": task_id}
+                raise RelayProtocolError("result_timestamp_out_of_range")
             return {
                 "status": "error",
                 "task_id": task_id,
