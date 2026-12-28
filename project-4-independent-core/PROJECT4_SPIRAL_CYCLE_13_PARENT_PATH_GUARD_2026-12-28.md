@@ -34,3 +34,11 @@ Testovi preskaču samo ako host ne dopušta stvaranje direktorijskih symlinkova.
 ## 5. Sljedeća odluka
 
 Nakon CI provjere, sljedeći stvarni dokazni korak ostaje staging producer koji veže thread ID iz foreground Chrome UI Automation izvora na točan aktivacijski događaj. Taj korak zahtijeva lokalni Lenovo runtime; ne smije se simulirati niti zaključiti iz GitHub CI-ja.
+
+## 6. CI rezultat
+
+GitHub Actions run `52237752369` na točnom headu `73f9de4a7c68a23ba1bd0a8463cf450cdae5122d` završio je uspješno:
+- Python 3.10, 3.11, 3.12, 3.13 i 3.14: unit-test i CLI syntax koraci PASS;
+- PowerShell 7 i Windows PowerShell 5.1 parseri: PASS.
+
+Ovaj CI rezultat potvrđuje testove na GitHub runnerima. Ne potvrđuje Windows Lenovo junction/reparse ponašanje, ACL ili stvarni staging runtime.
