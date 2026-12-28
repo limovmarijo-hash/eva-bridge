@@ -1002,11 +1002,24 @@ if (-not [Uri]::TryCreate($candidateUrl, [UriKind]::Absolute, [ref]$activeUri) -
     $activeUri.Host -notin @('chatgpt.com', 'chat.openai.com')) {
     throw 'PREVIOUS_CHATGPT_URL_NOT_VERIFIED_BEFORE_CLOSE'
 }
-# Revalidate both exact HWNDs after UI Automation and immediately before WM_CLOSE.
+# Revalidate both exact HWNDs and the old HWND's process/class after UI Automation,
+# immediately before WM_CLOSE. This closes the HWND-reuse gap between the first
+# identity check and the final close request.
+[uint32]$finalOldPid = 0
+[void][EvaPreviousChatGPTWindowCleanup]::GetWindowThreadProcessId($oldHandle, [ref]$finalOldPid)
+$finalOldClass = New-Object System.Text.StringBuilder 256
+[void][EvaPreviousChatGPTWindowCleanup]::GetClassName($oldHandle, $finalOldClass, $finalOldClass.Capacity)
+$finalOldProcess = Get-Process -Id $finalOldPid -ErrorAction SilentlyContinue
 if (-not [EvaPreviousChatGPTWindowCleanup]::IsWindow($newHandle) -or
+    -not [EvaPreviousChatGPTWindowCleanup]::IsWindowVisible($newHandle) -or
     [EvaPreviousChatGPTWindowCleanup]::GetForegroundWindow() -ne $newHandle -or
     -not [EvaPreviousChatGPTWindowCleanup]::IsWindow($oldHandle) -or
-    $oldHandle -eq $newHandle) {
+    -not [EvaPreviousChatGPTWindowCleanup]::IsWindowVisible($oldHandle) -or
+    $oldHandle -eq $newHandle -or
+    $finalOldPid -ne $expectedPid -or
+    $finalOldClass.ToString() -ne 'Chrome_WidgetWin_1' -or
+    -not $finalOldProcess -or
+    $finalOldProcess.ProcessName -ne 'chrome') {
     throw 'WINDOW_IDENTITY_CHANGED_BEFORE_CLOSE'
 }
 $sent = [EvaPreviousChatGPTWindowCleanup]::PostMessage(
