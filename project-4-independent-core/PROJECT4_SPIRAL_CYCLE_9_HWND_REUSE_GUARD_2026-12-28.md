@@ -76,6 +76,12 @@ Naknadna zakazana aktivacija u 04:41:01 (+01:00), task `2b16da6c6676443aa48f4b75
 - `window_cleanup_success=true`.
 Ovo je izravna potvrda da se aktivacija nastavila nakon ranije provjere u 04:31. To nije dokaz da je novi PR #35 kod instaliran; lokalna aktivacija nije mijenjana.
 
+Sljedeća zakazana aktivacija u 04:51:01 (+01:00), task `a65141212e994507b143004179eed716`, također je završila `success` u 04:52:06:
+- ponovno je poslano 859 tekstualnih jedinica;
+- Enter nakon teksta, fokusiran composer i `chatgpt.com) potvrđeni;
+- prethodni HWND pronađen i zatvoren; `window_cleanup_success=true`.
+Dvije uzastopne zakazane aktivacije (04:41 i 04:51) tako su potvrđene nakon ciklusa pregleda. 
+
 Nijedna datoteka lokalnog Bridgea, stabilni zadatak, staging instalacija ni desetominutni raspored nije mijenjan ovim ciklusom. Novi kod nije instaliran na računalo.
 
 Odvojena legacy skripta `Close-Eva-OldChatGPTWindows.ps1` nije mijenjana ni pokretana; ne poistovjećivati je s novom provjerom točnog HWND-a.
