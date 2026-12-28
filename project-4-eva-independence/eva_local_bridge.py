@@ -28,6 +28,7 @@ from typing import Any
 from bridge_capabilities import CapabilityError, run_capability
 
 BRIDGE_VERSION = "0.4.0"
+MAX_RESULT_BYTES = 3_000_000
 TASK_ID_RE = re.compile(r"^[a-f0-9]{32}$")
 ALLOWED_OPERATIONS = {
     "health_check", "powershell_diagnostics", "ollama_list",
@@ -569,7 +570,20 @@ class Relay:
         results_dir.mkdir(exist_ok=True)
         target = results_dir / f"{task_id}.json"
         temporary = target.with_suffix(".tmp")
-        temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        payload = json.dumps(value, ensure_ascii=False, indent=2) + "\n"
+        if len(payload.encode("utf-8")) > MAX_RESULT_BYTES:
+            # Keep the queue terminal: publish a compact protocol error instead
+            # of leaving an oversized result that the relay can never consume.
+            value = {
+                "schema_version": 1,
+                "task_id": task_id,
+                "operation": "rejected_or_failed",
+                "status": "error",
+                "completed_at": utc_now().isoformat(),
+                "error_code": "result_too_large",
+            }
+            payload = json.dumps(value, ensure_ascii=False, indent=2) + "\n"
+        temporary.write_text(payload, encoding="utf-8")
         os.replace(temporary, target)
         git(self.path, "add", "--", f"results/{task_id}.json")
         git(self.path, "commit", "-m", f"Record local bridge result {task_id}")
