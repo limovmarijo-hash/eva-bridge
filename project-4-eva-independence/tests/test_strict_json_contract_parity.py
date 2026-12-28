@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import datetime as dt
 import json
 import sys
 import unittest
 
-from eva_local_bridge import BridgeError, _strict_json_object
+from eva_local_bridge import BridgeError, _strict_json_object, validate_task
 from staging_bridge_task_relay import RelayProtocolError, StagingBridgeTaskRelay
 
 
@@ -29,6 +30,24 @@ class StrictJsonContractParityTests(unittest.TestCase):
             self._bridge(raw)
         with self.assertRaises(RelayProtocolError):
             self._relay(raw)
+
+    def test_bridge_and_relay_reject_oversized_task_documents(self):
+        now = dt.datetime.now(dt.timezone.utc)
+        task = {
+            "schema_version": 2,
+            "task_id": "a" * 32,
+            "created_at": now.isoformat(),
+            "expires_at": (now + dt.timedelta(hours=1)).isoformat(),
+            "operation": "health_check",
+            "parameters": {},
+        }
+        raw = json.dumps(task) + (" " * 3_000_001)
+        with self.assertRaises(BridgeError):
+            validate_task(raw)
+        with self.assertRaises(RelayProtocolError):
+            StagingBridgeTaskRelay._decode_object(
+                raw, "stored_task_invalid", max_bytes=3_000_000
+            )
 
     def test_both_accept_valid_nested_json_and_escaped_delimiters(self):
         raw = json.dumps({

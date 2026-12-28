@@ -68,9 +68,18 @@ class StagingBridgeTaskRelay:
         return json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
 
     @staticmethod
-    def _decode_object(raw: str, error_code: str) -> dict[str, Any]:
+    def _decode_object(
+        raw: str, error_code: str, *, max_bytes: int | None = None
+    ) -> dict[str, Any]:
         if not isinstance(raw, str):
             raise RelayProtocolError(error_code)
+        if max_bytes is not None:
+            try:
+                raw_size = len(raw.encode("utf-8"))
+            except UnicodeEncodeError:
+                raise RelayProtocolError(error_code) from None
+            if raw_size > max_bytes:
+                raise RelayProtocolError(error_code)
         def reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
             value: dict[str, Any] = {}
             for key, item in pairs:
@@ -146,7 +155,7 @@ class StagingBridgeTaskRelay:
         payload = self._canonical(validated)
         existing = self._read_file(self.request_branch, relative)
         if existing is not None:
-            if self._decode_object(existing, "existing_task_invalid") != validated:
+            if self._decode_object(existing, "existing_task_invalid", max_bytes=3_000_000) != validated:
                 raise RelayProtocolError("task_id_conflict")
             return {
                 "status": "queued",
@@ -161,7 +170,7 @@ class StagingBridgeTaskRelay:
             # A concurrent identical submission is safe; a different payload
             # under the same ID is a hard conflict, never an overwrite.
             raced = self._read_file(self.request_branch, relative)
-            if raced is None or self._decode_object(raced, "existing_task_invalid") != validated:
+            if raced is None or self._decode_object(raced, "existing_task_invalid", max_bytes=3_000_000) != validated:
                 raise RelayProtocolError("task_id_conflict") from None
         return {
             "status": "queued",
@@ -179,7 +188,7 @@ class StagingBridgeTaskRelay:
         raw_task = self._read_file(self.request_branch, request_path)
         if raw_task is None:
             raise RelayProtocolError("task_not_found")
-        task = self._decode_object(raw_task, "stored_task_invalid")
+        task = self._decode_object(raw_task, "stored_task_invalid", max_bytes=3_000_000)
         try:
             created = parse_utc(task.get("created_at"))
             expires = parse_utc(task.get("expires_at"))
