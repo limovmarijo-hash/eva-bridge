@@ -60,7 +60,7 @@ U ovoj kontrolnoj točki:
 - 2026-12-26 BTCUSDT/SOLUSDT zato imaju status STRUCTURE_PASS + VOLUME_RECONCILED, a ne NEPROVJERENI.
 
 ## 4. Sljedeći korak
-Ne ponavljati 26 Dec download. Za sedmodnevni uzorak prvo read-only provjeriti postoje li lokalni 2026-12-20 BTCUSDT/SOLUSDT aggTrades ZIP-ovi i validacijski izvještaji; pribaviti ih samo ako nedostaju. Zatim dovršiti 2026-12-21 aggTrades-to-daily-Kline reconciliation i zadržati 22/23 Dec BTC razlike kao REVIEW_REQUIRED. Bez sedam potpuno provjerenih dana nema sedmodnevnog flow baselinea.
+Ne ponavljati 26 Dec download. Read-only lokalni inventar (Bridge task `20261228034458000000000000000000`) potvrdio je da za 2026-12-20 nema BTCUSDT/SOLUSDT aggTrades ZIP-ova ni validacijskih izvještaja u staging stablu. Sljedeći korak je pribaviti samo ta dva nedostajuća arhiva, svaki u zasebnom zadatku i novoj izoliranoj mapi, zatim provjeriti SHA-256, ZIP CRC, schema, UTC-day coverage i ID continuity. Nakon toga dovršiti 2026-12-21 aggTrades-to-daily-Kline reconciliation i zadržati 22/23 Dec BTC razlike kao REVIEW_REQUIRED. Bez sedam potpuno provjerenih dana nema sedmodnevnog flow baselinea.
 
 ## 5. Granica dokaza
 Ovaj dokument bilježi pregled javnih uvjeta i prijavljenih problema s arhivama. Ne potvrđuje lokalno preuzimanje, checksum, potpunost podataka, strategijski rezultat, profitabilnost, pravnu podobnost pojedinog slučaja ili aktualno stanje lokalnog EVA sustava.
