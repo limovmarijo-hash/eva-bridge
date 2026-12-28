@@ -44,13 +44,13 @@ Prva dva CI pokušaja nakon izmjene ispravno su odbijena: prvo zbog zastarjelog 
 
 CI status: PASS
 
-- Točan head: `96e4c86ee949369560b7e645e3d76ccd5934d240`
+- Code/test head at CI run: `96e4c86ee949369560b7e645e3d76ccd5934d240`
 - GitHub Actions run: `52218198969`
 - Python 3.10, 3.11, 3.12, 3.13 i 3.14: PASS
 - PowerShell sintaksa: PASS
 - Ukupno: 6/6 poslova uspješno.
 
-Ovo potvrđuje testove i sintaksu u CI okruženju. Ne potvrđuje Windows UI Automation ponašanje na korisnikovu računalu.
+Nakon tog code/test heada dodani su samo dokumentacijski zapisi u ovoj grani; izvorni kod i testovi nisu mijenjani. Ovo potvrđuje testove i sintaksu u CI okruženju, ali ne potvrđuje Windows UI Automation ponašanje na korisnikovu računalu.
 
 ## 6. Lokalna operativna kontrola
 
