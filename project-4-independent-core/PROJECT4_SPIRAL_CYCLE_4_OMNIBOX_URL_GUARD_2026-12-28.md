@@ -4,7 +4,7 @@
 Datum: 2026-12-28 (Europe/Zagreb)
 Radna grana: `research/project4-window-cleanup-url-guard-2026-12-28`
 Nastavak: PR #35, naslonjen na PR #34
-Status pri zapisu: promjena koda i regresijskog testa predana na zasebnoj Draft grani; GitHub Actions pokrenut, rezultat još nije potvrđen. Lokalni Windows/UI Automation test nije izvršen.
+Status ažuriran: promjena koda, regresijskog testa i oba staging instalacijska pina predani na zasebnoj Draft grani. CI je tijekom revizije otkrio zastarjeli pin u drugom installeru; oba su pina usklađena. Konačni CI za zadnji commit još treba provjeriti. Lokalni Windows/UI Automation test nije izvršen.
 
 ## 1. Polazni baseline i zaštita
 - Desetominutna aktivacija ostaje netaknuta.
@@ -33,10 +33,11 @@ Nije uveden fallback na naslov prozora ni na URL pronađen u proizvoljnom potomk
 - Staging installer pinan je na nepromjenjivi commit `93eca6689638deca99a5cec752e5a5bc9904a88d`.
 - SHA-1 Git blob za izvor: `8b955cd177daf6b66d4dc13a4a3b4e321fe600c8`.
 - SHA-1 Git blob za test: `e62628d4e0585b1855f7bf6ee6a6329df88b07f7`.
-- Commit koji ažurira pinove: `8c3ff2f232ceaf2a2097aafbc61fffa9adc09570`.
+- Commit koji ažurira prvi installer: `8c3ff2f232ceaf2a2097aafbc61fffa9adc09570`.
+- Dodatna CI revizija otkrila je da zasebni `Install-EVA-Local-Bridge-Staging.ps1` još pin-a stari SHA. Pin u tom installeru osvježen je na isti source commit i blob SHA; commit: `df3e3221908d9269f0d681cc718f2a0def8c9c43`.
 
 ## 5. Dokaz i granice
-GitHub Actions runovi za commitove `93eca6689638deca99a5cec752e5a5bc9904a88d` i `8c3ff2f232ceaf2a2097aafbc61fffa9adc09570` pokrenuti su; pri pisanju ove bilješke još su bili u redu čekanja. Ne proglašavati CI uspješnim dok se ne provjeri konačni zaključak svih jobova.
+GitHub Actions za commit `93eca6689638deca99a5cec752e5a5bc9904a88d` otkrio je zastarjeli pin u `Install-EVA-Local-Bridge-Staging.ps1`; to je bio stvarni uzrok pada testa `test_pinned_source_blob_hashes_match_agent_files`. Drugi installer je zatim usklađen u commitu `df3e3221908d9269f0d681cc718f2a0def8c9c43`. CI za taj posljednji commit mora se provjeriti prije zaključka. Ne skrivati niti preimenovati prethodni neuspjeli run.
 
 Čak i nakon uspješnog CI-ja, ostaje obvezna nadzirana lokalna staging provjera na Windowsu. Ona mora potvrditi da Chrome na stvarnoj sesiji izlaže adresnu traku s očekivanim AutomationId-om i da se:
 - ChatGPT aktivna kartica može sigurno identificirati;
