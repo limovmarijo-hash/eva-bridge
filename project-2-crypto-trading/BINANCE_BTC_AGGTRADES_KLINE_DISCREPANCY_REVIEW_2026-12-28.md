@@ -89,6 +89,13 @@ Next, inspect the raw aggTrades rows contributing to a small set of the largest 
 
 Binance's [public-data README](https://github.com/binance/binance-public-data#data-information) identifies USD-M Futures `aggTrades` archives as data from `/fapi/v1/aggTrades` and USD-M Kline archives as data from `/fapi/v1/klines`. It documents the aggTrades timestamp field and Kline open/close-time fields, but does not state a cross-endpoint rule explaining the observed minute-bucket differences. The [Binance API general information](https://developers.binance.com/en/docs/products/derivatives-trading-portfolio-margin-pro/general-info) states that time/timestamp fields are in milliseconds. These definitions confirm the source endpoints and units, not the precise cause of the allocation pattern.
 
+### Leading mechanism to test: 100 ms aggTrade aggregation
+
+The current USDⓈ-M Futures REST documentation is more specific than the generic archive README: `GET /fapi/v1/aggTrades` aggregates market trades that fill within 100 ms when price and taking side match; the response carries one timestamp `T` for the aggregate. The same documentation says `GET /fapi/v1/klines` bars are uniquely identified by open time and exposes open/close time and volume fields. See the [official USDⓈ-M Futures Market Data reference](https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/market-data).
+
+A plausible mechanism is that a 100 ms aggregate group straddles a one-minute boundary: the aggTrades archive assigns the aggregate quantity to the single `T` minute, while the Kline volume may allocate the constituent trades to their respective minute bars. This would produce equal-and-opposite adjacent-minute differences and, at midnight, the observed 23:59/00:00 day-edge residuals. This is a leading hypothesis, not a confirmed explanation: the documentation does not specify which constituent timestamp determines `T` for a group spanning a boundary. The raw-row inspection below is intended to test whether the relevant aggregate records lie within 100 ms of those boundaries.
+
+
 
 
 ## Project boundaries
