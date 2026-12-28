@@ -206,7 +206,6 @@ class CleanCsvPilotTests(unittest.TestCase):
             self.assertTrue(row[safe_header].startswith("'="))
             self.assertEqual(row["neutralized_fields"], safe_header)
             self.assertTrue(row["neutralized_fields"].startswith("'"))
-            self.assertNotIn(unsafe_header, row["neutralized_fields"])
 
 
 if __name__ == "__main__":
