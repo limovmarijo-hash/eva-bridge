@@ -42,3 +42,8 @@ The output directory must be empty. Input headers and order are strict; extra co
 
 
 **Local verification (2026-12-28):** pinned commit `0e2ef643442cfcddc8451a49fa74ace7a571f7e3` passed `py_compile`, all 12 tests (7 nautical + 5 generic CSV) and the synthetic CLI demonstration on Python 3.14 via EVA Local Bridge. This does not verify Excel/LibreOffice compatibility or authorise real-data processing.
+
+
+## Pseudonymous vessel-code guard — 2026-12-28
+
+The isolated privacy-guard branch now accepts only operator-generated `V` + 3–5 digit vessel codes in both input files. Free-text vessel names, registration-like strings and formula-like codes are rejected as `invalid_vessel_code`. The local verification statement above applies to the earlier pinned commit only; the new privacy-guard branch still requires its own exact-head CI result before it can be called verified.
