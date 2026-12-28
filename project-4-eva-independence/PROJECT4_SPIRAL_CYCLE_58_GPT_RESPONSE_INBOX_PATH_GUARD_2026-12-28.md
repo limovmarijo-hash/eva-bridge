@@ -32,6 +32,10 @@ Pregled `Relay.import_gpt_responses` pokazao je da se lokalni GPT response inbox
 - Bridge blob: `2bd9b829d698f5997cb629b378b1d4b1ed0243bb`.
 - Installer je pin-an na taj immutable commit/blob.
 - Testovi uključuju uspješan sintetički import i pokušaje preusmjeravanja inbox/processed/receipt putanja.
-- Exact-head CI rezultat upisati tek nakon GitHub Actions provjere. Hosted CI ne dokazuje Lenovo round-trip ili stvarnu ChatGPT aktivaciju.
+- Završni code/test head: `cf304afd8f076063e3546e6d723d7d5d7c30bc1e`.
+- GitHub Actions run [52401261557](https://github.com/limovmarijo-hash/eva-bridge/actions/runs/52401261557): **SUCCESS, 6/6 jobs**.
+- Python 3.10–3.14: svih 336 Project 4 testova prošlo na svakoj verziji (7 postojećih platformski uvjetovanih preskakanja); CLI syntax checks prošli.
+- Windows: `test_local_bridge.py` prošao 57/57 testova; PowerShell 7 i Windows PowerShell 5.1 parsing prošli.
+- Hosted CI ne dokazuje Lenovo round-trip ili stvarnu ChatGPT aktivaciju.
 
-**Status:** Draft; čeka exact-head CI.
+**Status:** Draft; exact-head code/test CI uspješan; nema mergea.
