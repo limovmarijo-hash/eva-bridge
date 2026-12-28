@@ -1,4 +1,5 @@
 import csv
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -229,6 +230,30 @@ class CleanCsvPilotTests(unittest.TestCase):
                     clean_csv(source, root)
 
                 self.assertEqual(source.read_bytes(), original_bytes)
+
+
+    def test_rejects_hard_link_output_alias_without_overwriting_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "synthetic_input.csv"
+            source.write_text(SAMPLE, encoding="utf-8")
+            original_bytes = source.read_bytes()
+            output = root / "out"
+            output.mkdir()
+            alias = output / "cleaned.csv"
+            try:
+                os.link(source, alias)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"hard links unavailable on this runner: {exc}")
+
+            with self.assertRaisesRegex(
+                ValueError, "input_output_path_collision"
+            ):
+                clean_csv(source, output)
+
+            self.assertEqual(source.read_bytes(), original_bytes)
+            self.assertEqual(alias.read_bytes(), original_bytes)
+            self.assertTrue(os.path.samefile(source, alias))
 
 
 if __name__ == "__main__":
