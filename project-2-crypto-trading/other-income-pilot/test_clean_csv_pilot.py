@@ -37,6 +37,37 @@ class CleanCsvPilotTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_amount("")
 
+    def test_amount_precision_boundary_and_oversized_row_handling(self):
+        # 26 integer digits plus two decimal places fit the default Decimal
+        # precision; 27 integer digits do not and must become a row-level issue.
+        self.assertEqual(parse_amount("9" * 26), Decimal("9" * 26).quantize(Decimal("0.01")))
+        oversized = "9" * 27
+        with self.assertRaisesRegex(ValueError, "amount_out_of_range"):
+            parse_amount(oversized)
+
+        sample = (
+            "datum;oznaka_naloga;kategorija;opis;iznos_eur\\n"
+            f"2026-12-01;N-103;Usluga;Iznos izvan podržanog raspona;{oversized}\\n"
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "oversized_amount.csv"
+            source.write_text(sample, encoding="utf-8")
+            original = source.read_bytes()
+            output = root / "out"
+
+            summary = clean_csv(source, output)
+
+            self.assertEqual(summary["total_rows"], 1)
+            self.assertEqual(summary["valid_amount_rows"], 0)
+            self.assertEqual(summary["rows_in_monthly_totals"], 0)
+            self.assertEqual(summary["issue_counts"]["amount_out_of_range"], 1)
+            self.assertEqual(source.read_bytes(), original)
+            with (output / "cleaned.csv").open(encoding="utf-8", newline="") as handle:
+                row = next(csv.DictReader(handle, delimiter=";"))
+            self.assertEqual(row["iznos_eur"], oversized)
+            self.assertEqual(row["iznos_eur_normalized"], "")
+
     def test_formula_neutralization_prefixes(self):
         cases = ("=HYPERLINK(1)", "+SUM(1,1)", "-cmd", "@SUM(A1:A2)", "  =1+1", "\t=1+1", "\r@cmd", "\u00a0=1+1", "\ufeff=1+1", "\u2003=1+1", "\u2007=1+1", "\u202f=1+1", "\u205f=1+1", "\u3000=1+1", "\v=1+1", "\f=1+1")
         for value in cases:
