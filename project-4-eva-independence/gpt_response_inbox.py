@@ -107,6 +107,12 @@ def acknowledge_responses(inbox: Path, paths: list[Path]) -> int:
     """Move consumed responses to a durable processed folder without deleting them."""
     inbox = Path(inbox).expanduser()
     _reject_linked_path_components(inbox)
+    # Validate every in-inbox source before creating the archive directory.
+    # A rejected linked receipt must leave the inbox untouched.
+    for source in paths:
+        source = Path(source)
+        if source.parent == inbox:
+            _reject_linked_path_components(source)
     processed = inbox / "processed"
     # Never follow a pre-existing link/junction for the archive destination.
     # Recheck after mkdir to catch a destination substituted during creation.
