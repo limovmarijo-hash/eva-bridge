@@ -21,6 +21,7 @@ python -m unittest -v
 - Accepted amounts: integer, decimal dot, decimal comma, or European thousands-dot/decimal-comma form.
 - Duplicates are flagged, never automatically deleted.
 - Invalid or blank values are not guessed or repaired; the original source file remains unchanged and is identified by SHA-256.
+- Input/output path collisions are rejected, including symlink or hard-link aliases, so an output cannot overwrite the source file.
 - Monthly/category totals include only rows with both a valid date and a valid amount.
 - Untrusted text values and column headers beginning with ASCII or full-width `=`, `+`, `-`, or `@` after leading whitespace, or beginning with tab/CR/LF, are prefixed with an apostrophe in spreadsheet-facing CSV output. Header collisions created by neutralization are rejected. Valid parsed numeric amounts and dates are not altered.
 - This is a mitigation, not a guarantee for every spreadsheet importer. Verify behavior in the target Excel/LibreOffice version before any real client delivery.
