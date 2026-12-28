@@ -445,5 +445,28 @@ class GPTResponseInboxTests(unittest.TestCase):
             self.assertFalse((inbox / "processed").exists())
 
 
+    def test_rejects_linked_processed_receipt_target_before_acknowledgement(self):
+        with tempfile.TemporaryDirectory() as temp:
+            inbox = Path(temp)
+            processed = inbox / "processed"
+            processed.mkdir()
+            event_id = "a" * 32
+            source = inbox / f"{event_id}.json"
+            target = processed / source.name
+            source.write_text(json.dumps(self.make_receipt(event_id)), encoding="utf-8")
+
+            with mock.patch(
+                "gpt_response_inbox._is_symlink_or_junction",
+                side_effect=lambda path: Path(path) == target,
+            ):
+                with self.assertRaisesRegex(
+                    ValueError, "response_inbox_path_link_rejected"
+                ):
+                    acknowledge_responses(inbox, [source])
+
+            self.assertTrue(source.is_file())
+            self.assertFalse(target.exists())
+
+
 if __name__ == "__main__":
     unittest.main()
