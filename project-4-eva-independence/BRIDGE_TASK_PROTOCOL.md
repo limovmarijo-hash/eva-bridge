@@ -84,3 +84,47 @@ The file installer can modify files only within the configured Project 4 directo
 ## Isolated staging relay queues
 
 The v0.4.0 agent accepts optional request_branch and result_branch settings in its local config. Defaults remain requests and results for backward compatibility. The staging installer configures requests-v2 and results-v2; the stable v0.3.0 agent never polls those branches. Create version-2 tasks only on requests-v2 and read their matching results from results-v2.
+
+## Verified v2 desktop-action contract — 2026-12-28
+
+The implementation's exact allowlist is authoritative. In addition to the basic shapes above, version-2 `desktop_action` accepts these two shapes:
+
+- `{"action":"open_new_chatgpt_window_and_send","text":"..."}`
+- `{"action":"type_text_and_enter","text":"..."}`
+- `{"action":"continue_existing_chatgpt_thread_and_send","text":"...","expected_thread_id":"..."}`
+
+For the existing-thread action, `expected_thread_id` must match the Bridge's 16–80 character thread-ID format. The capability checks the foreground ChatGPT window and its URL/thread identity before sending; a mismatch fails closed. The expected ID must come from independently confirmed thread state, not from the active window or caller-supplied guess. The text limit is 1,000 characters and sensitive-looking text is rejected.
+
+The complete supported `desktop_action` shape set is therefore:
+
+- `{"action":"inspect_active_window"}`
+- `{"action":"open_new_chatgpt_window_and_send","text":"..."}`
+- `{"action":"click","x":100,"y":100}`
+- `{"action":"press_key","key":"ENTER"}`
+- `{"action":"type_text","text":"..."}`
+- `{"action":"type_text_and_enter","text":"..."}`
+- `{"action":"continue_existing_chatgpt_thread_and_send","text":"...","expected_thread_id":"..."}`
+
+The Bridge validates the exact key set for each action; extra or missing parameters are rejected. Desktop mutations use local approval unless the local configuration explicitly enables the separate desktop-action auto-approval option. ChatGPT-side authorization does not replace local approval.
+
+## Result contract — implementation verified
+
+For a successful task, the Bridge writes `results/<task_id>.json` on the configured result branch with exactly these top-level fields:
+
+- `schema_version` (integer 1)
+- `task_id` (same 32-character ID as the request)
+- `operation` (same operation as the accepted request)
+- `status` (`success`)
+- `completed_at` (UTC timestamp)
+- `result` (operation-specific object)
+
+For a rejected or failed task, the Bridge writes the same path with `schema_version`, `task_id`, `operation` (`rejected_or_failed`), `status` (`error`), `completed_at`, and `error_code`. A reader must not treat a queued request, a missing result, or `status=error` as successful execution.
+
+## Staging queue separation
+
+The Bridge's configured `request_branch` and `result_branch` are independent settings. Stable defaults remain `requests` and `results`; the staging installation uses `requests-v2` and `results-v2`. A staging writer/reader must use the exact configured names and must not switch, fetch, publish to, or otherwise mutate the stable queues as a side effect.
+
+The ActivationConsumer is a different component: it reads development handoff events from its configured result branch and publishes GPT response receipts there. It does not create Bridge task files under `tasks/` on the request branch and does not consume Bridge task results under `results/`. Do not infer Bridge task submission or completion from an ActivationConsumer receipt.
+
+A future staging-only writer/reader must be independently tested for immutable task creation, task-ID correlation, exact result schema, duplicate submissions, conflicting existing task/result files, expiry, timeout, malformed JSON, and error results. It must report `queued` separately from Bridge-confirmed completion. No consumer wiring or stable activation change is authorized by this protocol note.
+
