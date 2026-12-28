@@ -69,6 +69,13 @@ Dodatna read-only provjera odvojene GPT-Handoff komponente:
 - Trenutačni repozitorijski izvor `gpt_activation_consumer.py` poziva `validate_handoff_event(..., allow_expired=True)` i predviđa trajno označavanje isteklog događaja. Ponavljano odbijanje zato upućuje na moguću razliku lokalne verzije ili lokalnog statea; to još nije potvrđeno.
 - Nisu mijenjani ni brisani događaji, receipts, consumer konfiguracija ili proces. Ovaj stari handoff put ne koristiti za nove zadatke dok se ne razjasni; sadašnji desetominutni aktivacijski zadatak radi odvojeno.
 
+Naknadna zakazana aktivacija u 04:41:01 (+01:00), task `2b16da6c6676443aa48f4b75b3069286`, također je završila `success` u 04:41:35:
+- 859 tekstualnih jedinica poslano je u novi ChatGPT prozor;
+- Enter je poslan nakon teksta, composer je bio fokusiran, host je `chatgpt.com);
+- prethodni prozor pronađen je, zahtjev za zatvaranje poslan i zatvaranje potvrđeno;
+- `window_cleanup_success=true`.
+Ovo je izravna potvrda da se aktivacija nastavila nakon ranije provjere u 04:31. To nije dokaz da je novi PR #35 kod instaliran; lokalna aktivacija nije mijenjana.
+
 Nijedna datoteka lokalnog Bridgea, stabilni zadatak, staging instalacija ni desetominutni raspored nije mijenjan ovim ciklusom. Novi kod nije instaliran na računalo.
 
 Odvojena legacy skripta `Close-Eva-OldChatGPTWindows.ps1` nije mijenjana ni pokretana; ne poistovjećivati je s novom provjerom točnog HWND-a.
