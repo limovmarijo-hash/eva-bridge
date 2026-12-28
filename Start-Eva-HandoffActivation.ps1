@@ -147,6 +147,195 @@ function Get-ChatGPTDocumentText {
   return $Builder.ToString()
 }
 
+function Get-ConfirmedChatGPTThreadId {
+  param(
+    [System.Windows.Automation.AutomationElement]$Root,
+    [IntPtr]$WindowHandle,
+    [uint32]$ExpectedProcessId
+  )
+  if (-not [EvaHandoffWin32]::IsWindow($WindowHandle)) {
+    throw 'CONFIRMED_THREAD_WINDOW_DISAPPEARED'
+  }
+  [uint32]$ActualProcessId = 0
+  [void][EvaHandoffWin32]::GetWindowThreadProcessId($WindowHandle, [ref]$ActualProcessId)
+  $WindowClass = New-Object System.Text.StringBuilder 256
+  [void][EvaHandoffWin32]::GetClassName($WindowHandle, $WindowClass, $WindowClass.Capacity)
+  if ($ActualProcessId -ne $ExpectedProcessId -or $WindowClass.ToString() -ne 'Chrome_WidgetWin_1') {
+    throw 'CONFIRMED_THREAD_WINDOW_IDENTITY_CHANGED'
+  }
+  $ChromeProcess = Get-Process -Id $ActualProcessId -ErrorAction Stop
+  if ($ChromeProcess.ProcessName -ne 'chrome') {
+    throw 'CONFIRMED_THREAD_PROCESS_INVALID'
+  }
+
+  $OmniboxCondition = New-Object System.Windows.Automation.PropertyCondition(
+    [System.Windows.Automation.AutomationElement]::AutomationIdProperty,
+    'omnibox'
+  )
+  $Omniboxes = $Root.FindAll(
+    [System.Windows.Automation.TreeScope]::Descendants,
+    $OmniboxCondition
+  )
+  if ($Omniboxes.Count -ne 1) {
+    throw 'CONFIRMED_THREAD_OMNIBOX_NOT_UNIQUE'
+  }
+  $Omnibox = $Omniboxes.Item(0)
+  $Properties = $Omnibox.Current
+  if ($Properties.ProcessId -ne $ExpectedProcessId -or
+      $Properties.ControlType -ne [System.Windows.Automation.ControlType]::Edit) {
+    throw 'CONFIRMED_THREAD_OMNIBOX_INVALID'
+  }
+  $ValuePattern = $null
+  if (-not $Omnibox.TryGetCurrentPattern(
+    [System.Windows.Automation.ValuePattern]::Pattern,
+    [ref]$ValuePattern
+  )) {
+    throw 'CONFIRMED_THREAD_URL_UNAVAILABLE'
+  }
+  $Address = [string]$ValuePattern.Current.Value
+  $ParsedUri = $null
+  if (-not [Uri]::TryCreate($Address, [UriKind]::Absolute, [ref]$ParsedUri) -or
+      $ParsedUri.Scheme -ne 'https' -or
+      $ParsedUri.Host -notin @('chatgpt.com', 'chat.openai.com')) {
+    throw 'CONFIRMED_THREAD_URL_NOT_VERIFIED'
+  }
+  $Match = [regex]::Match($ParsedUri.AbsolutePath, '^/c/([A-Za-z0-9_-]{16,80})/? {
+  Start-Sleep -Seconds 2
+  $PageText = Get-ChatGPTDocumentText -Root $RootElement
+  $BeginAt = $PageText.LastIndexOf($BeginMarker, [StringComparison]::Ordinal)
+  if ($BeginAt -ge 0) {
+    $EndAt = $PageText.IndexOf($EndMarker, $BeginAt + $BeginMarker.Length, [StringComparison]::Ordinal)
+    if ($EndAt -gt $BeginAt) {
+      $CapturedResponse = $PageText.Substring($BeginAt + $BeginMarker.Length, $EndAt - ($BeginAt + $BeginMarker.Length)).Trim()
+      if (-not [String]::IsNullOrWhiteSpace($CapturedResponse)) { break }
+    }
+  }
+}
+
+if ([String]::IsNullOrWhiteSpace($CapturedResponse)) {
+  Write-Output 'EVA_GPT_HANDOFF_RESPONSE_PENDING'
+  exit 0
+}
+
+Start-Sleep -Seconds 2
+$ThreadIdBeforeCapture = Get-ConfirmedChatGPTThreadId -Root $RootElement -WindowHandle $Stable.Handle -ExpectedProcessId ([uint32]$Stable.ProcessId)
+$PageText = Get-ChatGPTDocumentText -Root $RootElement
+$BeginAt = $PageText.LastIndexOf($BeginMarker, [StringComparison]::Ordinal)
+$EndAt = if ($BeginAt -ge 0) { $PageText.IndexOf($EndMarker, $BeginAt + $BeginMarker.Length, [StringComparison]::Ordinal) } else { -1 }
+if ($BeginAt -lt 0 -or $EndAt -le $BeginAt) {
+  Write-Output 'EVA_GPT_HANDOFF_RESPONSE_PENDING'
+  exit 0
+}
+$CapturedResponse = $PageText.Substring($BeginAt + $BeginMarker.Length, $EndAt - ($BeginAt + $BeginMarker.Length)).Trim()
+if ([String]::IsNullOrWhiteSpace($CapturedResponse) -or $CapturedResponse.Length -gt 30000) {
+  Write-Output 'EVA_GPT_HANDOFF_RESPONSE_PENDING'
+  exit 0
+}
+$ThreadIdAfterCapture = Get-ConfirmedChatGPTThreadId -Root $RootElement -WindowHandle $Stable.Handle -ExpectedProcessId ([uint32]$Stable.ProcessId)
+if ($ThreadIdBeforeCapture -ne $ThreadIdAfterCapture) {
+  Write-Output 'EVA_GPT_HANDOFF_RESPONSE_PENDING'
+  exit 0
+}
+
+$ResponseEnvelope = [ordered]@{
+  schema_version = 1
+  thread_id = $ThreadIdAfterCapture
+  correlation_id = $CorrelationId
+  submitted_at = $SubmittedAt
+  captured_at = [DateTime]::UtcNow.ToString('o')
+  response_text = $CapturedResponse
+}
+$ResponseJson = $ResponseEnvelope | ConvertTo-Json -Depth 4
+$ResponseDirectory = Split-Path -Parent $ResponseFile
+if (-not (Test-Path -LiteralPath $ResponseDirectory)) {
+  New-Item -ItemType Directory -Force -Path $ResponseDirectory | Out-Null
+}
+$TemporaryResponse = "$ResponseFile.tmp"
+[System.IO.File]::WriteAllText($TemporaryResponse, $ResponseJson, (New-Object System.Text.UTF8Encoding($false)))
+if (Test-Path -LiteralPath $ResponseFile) { Remove-Item -LiteralPath $ResponseFile -Force }
+Move-Item -LiteralPath $TemporaryResponse -Destination $ResponseFile
+
+# Managed-window cleanup is opt-in and must never invalidate a captured response.
+try {
+  if ($env:EVA_ENABLE_MANAGED_WINDOW_CLOSE -eq '1') {
+  # Keep one completed EVA-managed ChatGPT window. Only close the exact window
+  # previously recorded by this launcher; never enumerate or close user windows.
+  $StateDirectory = Join-Path $env:LOCALAPPDATA 'EVA'
+  $StatePath = Join-Path $StateDirectory 'GPT-Handoff-OwnedWindow.json'
+  $PreviousWindow = $null
+  if (Test-Path -LiteralPath $StatePath -PathType Leaf) {
+    try {
+      $PreviousWindow = Get-Content -LiteralPath $StatePath -Raw -Encoding UTF8 | ConvertFrom-Json
+      $ParsedCorrelation = [Guid]::Empty
+      $ValidCorrelation = [Guid]::TryParse([string]$PreviousWindow.correlation_id, [ref]$ParsedCorrelation)
+      if ($PreviousWindow.schema_version -ne 1 -or
+          [int64]$PreviousWindow.handle -le 0 -or
+          [uint32]$PreviousWindow.process_id -le 0 -or
+          -not $ValidCorrelation) {
+        $PreviousWindow = $null
+      }
+    } catch {
+      $PreviousWindow = $null
+    }
+  }
+  New-Item -ItemType Directory -Force -Path $StateDirectory | Out-Null
+  $WindowState = [ordered]@{
+    schema_version = 1
+    handle = $Stable.Handle.ToInt64()
+    process_id = [uint32]$Stable.ProcessId
+    correlation_id = $CorrelationId
+    recorded_at = [DateTime]::UtcNow.ToString('o')
+  }
+  $TemporaryState = "$StatePath.tmp"
+  [System.IO.File]::WriteAllText($TemporaryState, ($WindowState | ConvertTo-Json -Depth 3), (New-Object System.Text.UTF8Encoding($false)))
+  Move-Item -LiteralPath $TemporaryState -Destination $StatePath -Force
+  
+  if ($PreviousWindow) {
+    $OldHandle = [IntPtr]([int64]$PreviousWindow.handle)
+    if ($OldHandle -ne $Stable.Handle -and
+        [EvaHandoffWin32]::IsWindow($OldHandle) -and
+        [EvaHandoffWin32]::IsWindowVisible($OldHandle)) {
+      [uint32]$ActualProcessId = 0
+      [void][EvaHandoffWin32]::GetWindowThreadProcessId($OldHandle, [ref]$ActualProcessId)
+      $OldClass = New-Object System.Text.StringBuilder 256
+      [void][EvaHandoffWin32]::GetClassName($OldHandle, $OldClass, $OldClass.Capacity)
+      $OldTitle = New-Object System.Text.StringBuilder 512
+      [void][EvaHandoffWin32]::GetWindowText($OldHandle, $OldTitle, $OldTitle.Capacity)
+      $OldRoot = [System.Windows.Automation.AutomationElement]::FromHandle($OldHandle)
+      $OldPageText = Get-ChatGPTDocumentText -Root $OldRoot
+      $OldBeginMarker = "EVA_GPT_RESPONSE_BEGIN:$($PreviousWindow.correlation_id)"
+      $OldEndMarker = "EVA_GPT_RESPONSE_END:$($PreviousWindow.correlation_id)"
+      $HasCompletedPreviousResponse = (
+        $OldPageText.Contains($OldBeginMarker) -and
+        $OldPageText.Contains($OldEndMarker)
+      )
+      $IsExpectedOldWindow = (
+        $ActualProcessId -eq [uint32]$PreviousWindow.process_id -and
+        $OldClass.ToString() -eq 'Chrome_WidgetWin_1' -and
+        $OldTitle.ToString() -match 'ChatGPT' -and
+        $HasCompletedPreviousResponse
+      )
+      if ($IsExpectedOldWindow) {
+        if ([EvaHandoffWin32]::PostMessage($OldHandle, [uint32]0x0010, [IntPtr]::Zero, [IntPtr]::Zero)) {
+          Write-Output 'EVA_PREVIOUS_MANAGED_WINDOW_CLOSE_REQUESTED'
+        } else {
+          Write-Warning 'Previous EVA-managed ChatGPT window could not be closed gracefully.'
+        }
+      }
+    }
+  }
+  }
+} catch {
+  Write-Warning 'Managed-window lifecycle failed after response capture; preserving successful handoff.'
+}
+Write-Output 'EVA_GPT_HANDOFF_RESPONSE_RECEIVED'
+)
+  if (-not $Match.Success) {
+    throw 'CONFIRMED_THREAD_ROUTE_NOT_VERIFIED'
+  }
+  return $Match.Groups[1].Value
+}
+
 while ([DateTime]::UtcNow -lt $Deadline) {
   Start-Sleep -Seconds 2
   $PageText = Get-ChatGPTDocumentText -Root $RootElement
