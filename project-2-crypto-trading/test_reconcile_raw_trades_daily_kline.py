@@ -3,6 +3,8 @@ from __future__ import annotations
 import csv
 import datetime as dt
 import hashlib
+import os
+import subprocess
 import tempfile
 import unittest
 import zipfile
@@ -135,6 +137,36 @@ class RawTradesDailyKlineTests(unittest.TestCase):
             ):
                 write_report_exclusive(output, {"status": "REVIEW_REQUIRED"})
             self.assertFalse((unexpected_parent / "report.json").exists())
+
+    def test_report_writer_rejects_windows_junctioned_parent(self):
+        if os.name != "nt":
+            self.skipTest("Windows junction behavior is tested on Windows only")
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            target_parent = root / "target"
+            target_parent.mkdir()
+            linked_parent = root / "junction"
+            command = (
+                "$ErrorActionPreference = 'Stop'; "
+                + f"New-Item -ItemType Junction -Path '{linked_parent}' "
+                + f"-Target '{target_parent}' | Out-Null"
+            )
+            result = subprocess.run(
+                ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if result.returncode != 0 or not linked_parent.exists():
+                self.skipTest(f"junction creation unavailable: {result.stderr or result.stdout}")
+
+            with self.assertRaisesRegex(ArchiveValidationError, "OUTPUT_PARENT_LINK_REJECTED"):
+                write_report_exclusive(
+                    linked_parent / "report.json",
+                    {"status": "REVIEW_REQUIRED"},
+                )
+            self.assertFalse((target_parent / "report.json").exists())
 
     def test_exact_raw_trade_and_kline_reconciliation(self):
         with tempfile.TemporaryDirectory() as temp:
