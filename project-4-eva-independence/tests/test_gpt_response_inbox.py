@@ -525,9 +525,8 @@ class GPTResponseInboxTests(unittest.TestCase):
             inbox = root / "inbox"
             inbox.mkdir()
             external = root / "external-receipt.json"
-            external.write_text(
-                json.dumps(self.make_receipt("d" * 32)), encoding="utf-8"
-            )
+            receipt_text = json.dumps(self.make_receipt("d" * 32))
+            external.write_text(receipt_text, encoding="utf-8")
             source = inbox / f"{'d' * 32}.json"
             try:
                 source.symlink_to(external)
@@ -540,10 +539,7 @@ class GPTResponseInboxTests(unittest.TestCase):
                 load_pending_responses(inbox)
 
             self.assertTrue(source.is_symlink())
-            self.assertEqual(
-                external.read_text(encoding="utf-8"),
-                json.dumps(self.make_receipt("d" * 32)),
-            )
+            self.assertEqual(external.read_text(encoding="utf-8"), receipt_text)
 
 
 if __name__ == "__main__":
