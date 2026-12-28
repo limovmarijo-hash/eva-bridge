@@ -53,6 +53,39 @@ With the full 2026-12-20–23 archive set now checksum- and structure-validated,
 
 This can localize the discrepancy without changing source data. Do not infer the cause until the per-minute comparison and any relevant Binance data-definition checks are complete.
 
+## Per-minute reconciliation results (20–23 Dec)
+
+The read-only reconciler and nine unit/end-to-end tests were executed on the Windows staging host. All tests passed. BTC task `20261228040105000000000000000000` produced `DAILY_DELTA_LOCALIZED`; report SHA-256: `49140aba1ae44b6e3d65541592e532967dfa714cab89d67649ca9f3eafd5d477`. Per-minute sums matched the existing daily reports for all four measures on all four dates.
+
+| UTC date | BTC mismatched minutes | Contiguous mismatch ranges | Ranges with non-zero net delta |
+|---|---:|---:|---:|
+| 2026-12-20 | 201 | 84 | 1 |
+| 2026-12-21 | 237 | 97 | 2 |
+| 2026-12-22 | 302 | 114 | 2 |
+| 2026-12-23 | 220 | 91 | 1 |
+
+The complete non-zero net ranges are only at UTC day edges:
+
+| UTC minute | Base delta | Quote delta | Taker-buy base | Taker-buy quote | Side |
+|---|---:|---:|---:|---:|---|
+| 20 Dec 23:59 | −0.214 BTC | −9,933.51620 USDT | 0 | 0 | seller |
+| 21 Dec 00:00 | +0.214 BTC | +9,933.51620 USDT | 0 | 0 | seller |
+| 21 Dec 23:59 | −0.020 BTC | −900.53400 USDT | −0.020 BTC | −900.53400 USDT | buyer |
+| 22 Dec 00:00 | +0.020 BTC | +900.53400 USDT | +0.020 BTC | +900.53400 USDT | buyer |
+| 22 Dec 23:59 | −3.295 BTC | −158,226.55900 USDT | −3.295 BTC | −158,226.55900 USDT | buyer |
+| 23 Dec 00:00 | +3.295 BTC | +158,226.55900 USDT | +3.295 BTC | +158,226.55900 USDT | buyer |
+
+Every other contiguous BTC mismatch range has a net sum of zero across its minutes. The largest individual-minute differences often appear as equal-and-opposite adjacent-minute pairs (for example BTC 21 Dec 16:49/16:50 and BTC 22 Dec 03:59/04:00). This is consistent with minute-bucket reassignment; it is not evidence of missing total volume.
+
+A SOLUSDT control run, task `20261228040401000000000000000000`, also returned `DAILY_DELTA_LOCALIZED` despite exact daily reconciliation. It found 44, 55, 65 and 63 mismatched minutes on 20–23 Dec, respectively, but **zero non-zero contiguous-range sums on every date**. Its largest minute differences also form equal-and-opposite adjacent-minute pairs (e.g. SOL 20 Dec 14:01/14:02: −377.12/+377.12 SOL). This shows that minute-level allocation differences are not unique to BTC and can cancel fully within each day.
+
+### Interpretation and next step
+
+The BTC daily residuals are now exactly localized to 23:59 and the following day's 00:00 minute, with equal-and-opposite transfers across each adjacent-day boundary. Separately, both BTC and SOL show many adjacent-minute differences that cancel within contiguous ranges. This is strong evidence of differing minute/day bucket allocation between the two data products, but the exact timestamp/inclusion rule has not yet been established.
+
+Next, inspect the raw aggTrades rows contributing to a small set of the largest equal-and-opposite minute pairs and compare their `transact_time` values with the corresponding Kline minute boundaries. Check the relevant Binance data definitions before attributing the behavior to a specific timestamp rule. Do not adjust data or use these BTC intraday buckets for flow/markout claims until this is understood.
+
+
 ## Project boundaries
 
 Project 2 remains PAPER-only. This review is descriptive data-quality work, not a trading signal, backtest, PnL result or profitability claim. No live orders, funded activity, paid data or subscriptions.
