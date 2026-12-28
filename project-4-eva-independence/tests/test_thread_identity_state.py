@@ -21,6 +21,7 @@ class ThreadIdentityStateTests(unittest.TestCase):
         return {
             "schema_version": 1,
             "event_id": "a" * 32,
+            "thread_id": "0123456789abcdef0123456789abcdef",
             "correlation_id": str(uuid.uuid4()),
             "status": status,
             "recorded_at": timestamp.isoformat(),
@@ -52,6 +53,17 @@ class ThreadIdentityStateTests(unittest.TestCase):
                             receipt=self.make_receipt(status=status),
                         )
             self.assertFalse(path.exists())
+
+    def test_rejects_receipt_for_different_thread(self):
+        with tempfile.TemporaryDirectory() as temp:
+            receipt = self.make_receipt()
+            receipt["thread_id"] = "fedcba9876543210fedcba9876543210"
+            with self.assertRaisesRegex(ThreadIdentityStateError, "receipt_thread_id_mismatch"):
+                save_confirmed_thread_state(
+                    Path(temp) / "thread.json",
+                    thread_id="0123456789abcdef0123456789abcdef",
+                    receipt=receipt,
+                )
 
     def test_rejects_receipt_with_wrong_response_hash(self):
         with tempfile.TemporaryDirectory() as temp:
