@@ -1,68 +1,96 @@
-# Project 2 — odluka o izboru tržišnih podataka
-Datum: 2026-12-27
-Grana: `research/project2-evidence-and-other-income-2026-12-27`
-Status: metodološka odluka; nijedna nova arhiva nije preuzeta ni verificirana ovim zapisom.
+# Project 2 — odluka o izboru tržišnih podataka i status validacije
+Datum ažuriranja: 2026-12-28  
+Grana: research/project2-data-ingest-2026-12-28  
+Status: USD-M aggTrades za 2026-12-26 ima neovisnu Kline potvrdu volumena; 2026-12-24 i 2026-12-25 prošli su strukturnu validaciju, a dnevna Kline usporedba je u tijeku. Dostupni bookDepth je postotna dubinska agregacija, ne puna L2 knjiga.
 
 ## Zašto je ova odluka potrebna
 
-U dosadašnjim zapisima pojavljuju se dvije različite vrste podataka:
-- Binance Spot mjesečni Kline ZIP arhive, za koje je izrađen `BINANCE_ARCHIVE_INTEGRITY_PROTOCOL_2026-12-27.md`.
-- Binance USD-M dnevni aggTrades i sinkronizirani podaci order booka, potrebni za istraživanje agresivnog toka naloga, OFI-ja, micropricea i izvršenja.
+U istraživanju se pojavljuju dvije različite vrste podataka:
+- Binance Spot mjesečni Kline ZIP arhive, korisne za OHLCV baseline i kalendarsku pokrivenost.
+- Binance USD-M Futures dnevni aggTrades i dubinski podaci, potrebni za opis agresorskog toka i eventualno grube dubinske kontekste.
 
-To nisu zamjenjivi skupovi podataka. Uspješna provjera Spot Kline arhive ne potvrđuje integritet, potpunost ni vremensku sinkronizaciju USD-M trgovina ili order booka.
+To nisu zamjenjivi skupovi. Uspješna provjera Spot Kline arhive ne potvrđuje integritet USD-M trgovina ili order booka.
 
 ## Odabir prema istraživačkom pitanju
 
-### A. Primarni put: USD-M aggTrades + L2 order book
+### A. Trenutačno potvrđeni put: USD-M aggTrades + ograničeni bookDepth
 
-Za trenutačnu hipotezu signed aggressive trade flow + order-flow imbalance + microprice, primarni istraživački put mora sadržavati:
-1. USD-M aggTrades s agregatnim ID-jevima, vremenima, cijenom, količinom i buyer-maker zastavicom.
-2. L2 snapshot i delta događaje iz istog tržišta i razdoblja, uz provjeru sequence/update ID kontinuiteta.
-3. Dokumentiranu vremensku sinkronizaciju, jedinice vremenskih oznaka i pravila latencije.
-4. SHA-256 provjeru arhiva gdje službeni sidecar postoji, CRC/parsiranje, broj redaka, raspon ID-jeva, duplikate, monotoničnost i dijagnostiku rupa.
-5. Manifest po datoteci i status koji nikada ne promiče neprovjerene podatke u VERIFIED.
+AggTrades omogućuje opis agresorskog toka preko ispravne interpretacije is_buyer_maker. Sam po sebi ne dokazuje L2 OFI, microprice, red čekanja ni vjerojatnost maker fill-a.
 
-AggTrades sami po sebi ne dokazuju L2 OFI, microprice, red čekanja ni vjerojatnost maker fill-a. Ako odgovarajući L2 podaci nisu dostupni i provjerljivi, istraživanje se mora ograničiti na trade-flow značajke i ne smije tvrditi da mjeri OFI ili maker izvršenje.
+Dostupni Binance bookDepth arhivi sadrže postotne dubinske pojaseve (percentage bands), a ne pune price-level L2 snapshot/delta događaje. Mogu se istraživati kao grubi pokazatelji dubine i asimetrije, ali ne smiju se nazivati rekonstruiranom L2 knjigom, pravim OFI-jem ili micropriceom.
 
-### B. Sekundarni put: Spot mjesečni Kline
+### B. Potrebni elementi za tvrdnje o punom L2/izvršenju
 
-Spot 1h Kline arhive korisne su za:
+Za stvarni L2 OFI, microprice ili maker-fill analizu i dalje su potrebni:
+1. L2 snapshot i delta događaji iz istog tržišta i razdoblja;
+2. provjera sequence/update ID kontinuiteta i rekonstrukcije knjige;
+3. dokumentirana vremenska sinkronizacija, jedinice vremenskih oznaka i latencija;
+4. reprodukcijski test bez lookahead-a.
+
+Ako takav izvor nije dostupan i provjerljiv, istraživanje ostaje ograničeno na trade-flow i eventualno grube postotne dubinske značajke.
+
+## Status podataka — 2026-12-26
+
+### USD-M aggTrades BTCUSDT i SOLUSDT
+
+- službeni checksum sidecar i lokalni SHA-256: podudaranje;
+- ZIP CRC: PASS;
+- očekivani CSV schema i validacija ID-jeva/vremena: PASS;
+- nema agregatnih ID rupa/regresija, vremenskih regresija ni nevaljanih redaka;
+- dnevni Kline neovisni cross-check: ukupni base volume, quote volume, taker-buy base volume i taker-buy quote volume podudaraju se točno za oba instrumenta.
+
+Status: STRUCTURE_PASS + VOLUME_RECONCILED za dnevne agregate 2026-12-26. To nije dokaz prediktivne vrijednosti ili profitabilnosti.
+
+### bookDepth BTCUSDT i SOLUSDT
+
+- 2.880 snapshotova po instrumentu za puni UTC dan;
+- 12 očekivanih pojaseva u svakom snapshotu;
+- bez nedostajućih/višnih pojaseva, duplikata timestamp-band parova, monotoničkih kršenja ili crossed near-mid uzoraka;
+- svi intervali između snapshotova unutar 25–35 sekundi; prosjek 29,9993 sekunde, medijan 30 sekundi;
+- nema pojaseva s 100 ili manje različitih notional/depth omjera u provedenoj provjeri.
+
+Status: STRUCTURE_PASS za taj jedan dnevni uzorak postotnih pojaseva. Nije puna L2 knjiga i ne otvara mogućnost tvrdnji o pravom OFI-ju/micropriceu.
+
+## Status podataka — 2026-12-24 i 2026-12-25
+
+Četiri dnevna USD-M aggTrades arhiva (BTCUSDT i SOLUSDT za oba dana) prošla su:
+- službeni SHA-256 sidecar;
+- ZIP CRC;
+- očekivani sedmerostupčani CSV schema;
+- monotoničnost aggTrade ID-jeva i vremena;
+- provjere pozitivne cijene/količine, ispravnog ID raspona i boolean maker zastavice;
+- puni raspon prvog/zadnjeg vremena unutar traženog UTC dana;
+- nula nevaljanih redaka.
+
+Status: STRUCTURE_PASS za sva četiri arhiva. Dnevna Kline cross-check usporedba za ta dva dana još nije dovršena.
+
+Prvi zajednički pokušaj preuzimanja istekao je nakon 240 sekundi; jedan nepotpuni BTCUSDT 2026-12-25 ZIP imao je pogrešan SHA-256 i nije bio valjan ZIP te je odbačen. BTC/SOL 2026-12-24 arhive bile su ispravne, a oba 2026-12-25 arhiva uspješno su ponovno preuzeta u zasebnu mapu i validirana. Neispravna datoteka nije korištena ni prepisana.
+
+## Sekundarni put: Spot mjesečni Kline
+
+Spot 1h Kline arhive ostaju korisne za:
 - jednostavne bazne usporedbe i vremenski kontekst;
 - provjeru OHLCV parsera i kalendarske pokrivenosti;
 - grube volatilnostne/regimske opise.
 
-One nisu zamjena za trade-level tok naloga ili L2 knjigu. Postojeći Spot protokol ostaje valjan za taj uži opseg i ne treba ga brisati ili mijenjati.
-
-## Trenutačni dohvat — 2026-12-27
-
-Pokušano je dohvatiti četiri službena Binance checksum URL-a kroz dostupno web sučelje:
-- USD-M BTCUSDT aggTrades za 2026-12-26;
-- USD-M SOLUSDT aggTrades za 2026-12-26;
-- Spot BTCUSDT 1h Kline za 2026-11;
-- Spot SOLUSDT 1h Kline za 2026-11.
-
-Sva četiri zahtjeva vratila su pogrešku pristupa u ovom izvršnom sučelju prije prikaza sadržaja checksum datoteke. To ne dokazuje da Binance nema datoteke, da je server nedostupan svim klijentima ili da je arhiva neispravna. To je ograničenje trenutačnog načina dohvaćanja.
-
-Rezultat ovog pokušaja:
-- nijedan checksum tekst nije očitan;
-- nijedan ZIP nije preuzet;
-- nije izračunat lokalni SHA-256;
-- nije provjeren CRC, struktura, raspon ID-jeva ni vremenska pokrivenost;
-- nijedan skup podataka nema status VERIFIED.
+Nisu zamjena za trade-level tok naloga ili L2 knjigu. Postojeći Spot protokol ostaje zaseban i ne treba ga brisati ili mijenjati.
 
 ## Gateovi prije analize
 
-1. Ne pokretati backtest, markout, PnL ili strategijsko rangiranje na temelju samo dostupnog URL-a ili neprovjerenog ZIP-a.
+1. Ne pokretati backtest, markout, PnL ili strategijsko rangiranje na temelju samo URL-a ili neprovjerenog ZIP-a.
 2. Ne popunjavati nedostajuće redove interpolacijom i ne zaključivati da nedostupnost alata znači nedostajuću arhivu.
 3. Ne spajati Spot i USD-M podatke bez zasebno dokumentiranog tržišta, vremenskih jedinica i vremenske sinkronizacije.
 4. Ne tvrditi OFI, microprice ili maker-fill rezultate bez odgovarajućih L2 snapshot/delta podataka i validirane rekonstrukcije knjige.
-5. Nakon što se podaci verificiraju, prvo izvesti manifest i dijagnostiku pokrivenosti; tek potom odabrati mali, vremenski usklađen uzorak za reprodukcijski test.
+5. Nakon validacije prvo izvesti manifest i dijagnostiku pokrivenosti; tek potom odabrati vremenski usklađen uzorak za reprodukcijski test.
 6. Zadržati PAPER-only režim. Nema stvarnih naloga, API ključeva s trgovačkim ovlastima ni prijenosa sredstava.
 
-## Sljedeći konkretan korak
+## Sljedeći konkretni koraci
 
-Prvo uspostaviti ponovljiv lokalni ingest i manifest za jedan zatvoreni dan BTCUSDT i SOLUSDT USD-M aggTrades, uz odgovarajući L2 izvor. Ako L2 izvor ne može dokazati kontinuitet i pokrivenost, zabilježiti ograničenje i ne širiti tvrdnje. Spot Kline pilot može se provoditi zasebno kao parser/coverage baseline, ali ne smije zamijeniti primarni order-flow dataset.
+1. Dovršiti dnevni Kline checksum/CRC/schema i volumenski cross-check za 2026-12-24 i 2026-12-25.
+2. Ako sva četiri instrument/datum para prođu, proširiti uzorak na najmanje 7 zatvorenih dana aggTrades + 1m Kline za BTCUSDT i SOLUSDT.
+3. Izgraditi samo deskriptivni, vremenski usklađen trade-flow baseline i testirati ga bez lookahead-a; tri dana nisu dovoljna za zaključak o edgeu.
+4. Proučiti dostupnost pravog L2 snapshot/delta izvora odvojeno; ako nije dostupan, zadržati ograničenja i ne simulirati OFI/microprice iz percentage bands.
 
 ## Zaključak
 
-Ova odluka uklanja metodološku dvosmislenost između Spot Kline i USD-M order-flow istraživanja. Ne donosi tržišni rezultat, ne potvrđuje arhive i ne mijenja nijednu postojeću strategiju ili PAPER postavku.
+Prvi dnevni USD-M aggTrades uzorak (2026-12-26) sada ima neovisnu Kline potvrdu volumena, a dva dodatna dana (2026-12-24/25) prošla su strukturnu validaciju. bookDepth uzorak je koristan samo kao gruba postotna dubina. Nema potvrđenog povijesnog punog L2 izvora i nema tržišnog/strategijskog rezultata. Postojeće strategije i PAPER postavke nisu mijenjane.
