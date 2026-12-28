@@ -497,5 +497,24 @@ class LocalBridgeOperationTests(unittest.TestCase):
         self.assertNotIn("stderr", result)
 
 
+    def test_rejects_nonstandard_json_constants(self):
+        from eva_local_bridge import _strict_json_object
+        for constant in ("NaN", "Infinity", "-Infinity"):
+            with self.subTest(constant=constant):
+                raw = '{"value":' + constant + '}'
+                with self.assertRaisesRegex(BridgeError, "invalid_json"):
+                    _strict_json_object(raw, "invalid_json")
+
+    def test_brackets_inside_json_strings_do_not_count_as_nesting(self):
+        from eva_local_bridge import _strict_json_object
+        raw = json.dumps({"value": "[" * 300 + "}" * 300 + "]"})
+        self.assertEqual(_strict_json_object(raw, "invalid_json")["value"], "[" * 300 + "}" * 300 + "]")
+
+    def test_accepts_exact_portable_json_nesting_limit(self):
+        from eva_local_bridge import _strict_json_object
+        raw = '{"nested":' + ('[' * 255) + '0' + (']' * 255) + '}'
+        self.assertIn("nested", _strict_json_object(raw, "invalid_json"))
+
+
 if __name__ == "__main__":
     unittest.main()
