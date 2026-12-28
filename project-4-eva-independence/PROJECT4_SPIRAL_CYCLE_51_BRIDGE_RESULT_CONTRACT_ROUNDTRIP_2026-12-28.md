@@ -23,7 +23,7 @@ Promjena je samo novi test i ova evidencija. Produkcijski Bridge, staging relay,
 ## 3. Granice
 
 - Nova grana je naslagana na točan head PR-a #113.
-- Bez promjena na `main), bez mergea i bez lokalne instalacije.
+- Bez promjena na `main`, bez mergea i bez lokalne instalacije.
 - Bez promjena lokalnih baza, modela, Task Schedulera, Chrome/UIA ili desetominutne aktivacije.
 - Bez tajni, plaćenih servisa ili financijskih aktivnosti.
 
