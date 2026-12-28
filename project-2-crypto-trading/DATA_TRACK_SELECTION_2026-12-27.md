@@ -1,7 +1,7 @@
 # Project 2 — odluka o izboru tržišnih podataka i status validacije
 Datum ažuriranja: 2026-12-28  
 Grana: research/project2-data-ingest-2026-12-28  
-Status: USD-M aggTrades za 2026-12-26 ima neovisnu Kline potvrdu volumena; 2026-12-24 i 2026-12-25 prošli su strukturnu validaciju, a dnevna Kline usporedba je u tijeku. Dostupni bookDepth je postotna dubinska agregacija, ne puna L2 knjiga.
+Status: USD-M aggTrades za 2026-12-24, 2026-12-25 i 2026-12-26 imaju neovisnu Kline potvrdu volumena; sva tri dana prošla su strukturnu validaciju. Dostupni bookDepth je postotna dubinska agregacija, ne puna L2 knjiga.
 
 ## Zašto je ova odluka potrebna
 
@@ -62,7 +62,7 @@ Status: STRUCTURE_PASS za taj jedan dnevni uzorak postotnih pojaseva. Nije puna 
 - puni raspon prvog/zadnjeg vremena unutar traženog UTC dana;
 - nula nevaljanih redaka.
 
-Status: STRUCTURE_PASS za sva četiri arhiva. Dnevna Kline cross-check usporedba za ta dva dana još nije dovršena.
+Status: STRUCTURE_PASS + VOLUME_RECONCILED za sva četiri arhiva. Dnevni Kline checksum, ZIP CRC, USD-M header/schema i vremenske granice prošli su; base volume, quote volume, taker-buy base i taker-buy quote podudaraju se točno. Broj Kline trgovina razlikuje se blago od zbroja širina aggTrade underlying ID raspona, što je zabilježeno i ne tretira se kao volumen discrepancy.
 
 Prvi zajednički pokušaj preuzimanja istekao je nakon 240 sekundi; jedan nepotpuni BTCUSDT 2026-12-25 ZIP imao je pogrešan SHA-256 i nije bio valjan ZIP te je odbačen. BTC/SOL 2026-12-24 arhive bile su ispravne, a oba 2026-12-25 arhiva uspješno su ponovno preuzeta u zasebnu mapu i validirana. Neispravna datoteka nije korištena ni prepisana.
 
@@ -86,11 +86,11 @@ Nisu zamjena za trade-level tok naloga ili L2 knjigu. Postojeći Spot protokol o
 
 ## Sljedeći konkretni koraci
 
-1. Dovršiti dnevni Kline checksum/CRC/schema i volumenski cross-check za 2026-12-24 i 2026-12-25.
-2. Ako sva četiri instrument/datum para prođu, proširiti uzorak na najmanje 7 zatvorenih dana aggTrades + 1m Kline za BTCUSDT i SOLUSDT.
-3. Izgraditi samo deskriptivni, vremenski usklađen trade-flow baseline i testirati ga bez lookahead-a; tri dana nisu dovoljna za zaključak o edgeu.
-4. Proučiti dostupnost pravog L2 snapshot/delta izvora odvojeno; ako nije dostupan, zadržati ograničenja i ne simulirati OFI/microprice iz percentage bands.
+1. Proširiti uzorak na najmanje 7 zatvorenih dana aggTrades + 1m Kline za BTCUSDT i SOLUSDT.
+2. Izgraditi samo deskriptivni, vremenski usklađen trade-flow baseline i testirati ga bez lookahead-a; tri dana nisu dovoljna za zaključak o edgeu.
+3. Proučiti dostupnost pravog L2 snapshot/delta izvora odvojeno; ako nije dostupan, zadržati ograničenja i ne simulirati OFI/microprice iz percentage bands.
+4. Sačuvati ponovljivost: za svaki dodatni dan checksum, ZIP CRC, schema, vremenske granice i dnevni volumen/taker-buy cross-check.
 
 ## Zaključak
 
-Prvi dnevni USD-M aggTrades uzorak (2026-12-26) sada ima neovisnu Kline potvrdu volumena, a dva dodatna dana (2026-12-24/25) prošla su strukturnu validaciju. bookDepth uzorak je koristan samo kao gruba postotna dubina. Nema potvrđenog povijesnog punog L2 izvora i nema tržišnog/strategijskog rezultata. Postojeće strategije i PAPER postavke nisu mijenjane.
+Prva tri dnevna USD-M aggTrades uzorka (2026-12-24/25/26) sada imaju neovisnu Kline potvrdu volumena. bookDepth uzorak je koristan samo kao gruba postotna dubina. Nema potvrđenog povijesnog punog L2 izvora i nema tržišnog/strategijskog rezultata. Postojeće strategije i PAPER postavke nisu mijenjane.
