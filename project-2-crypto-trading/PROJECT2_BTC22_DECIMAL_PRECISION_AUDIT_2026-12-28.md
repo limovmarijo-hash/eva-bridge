@@ -31,8 +31,8 @@ A sufficiently large but syntactically valid synthetic input could therefore rou
 ## Verification status
 
 - Exact post-write source and test files were fetched again from the working branch.
-- At the code/test checkpoint, the branch compared as exactly two commits ahead of PR #54's head, with only the reconciler and its test file changed. The audit note was then added as a third commit; the current Draft contains three files.
-- CI is required on the exact final head before this fix is considered verified.
+- The current Draft is stacked on PR #54 and contains the reconciler, its tests, the audit note, and the branch-specific CI trigger. The exact code/test head above passed CI; the final documentation-only updates do not alter the tested code or tests.
+- Exact code/test head: `c34840f548061d9824b48ced1737984f09cf8c9e`. GitHub Actions run `52350589913` completed successfully: all 6 jobs passed; Python 3.10–3.14 each compiled the reconciler and passed all 17 synthetic tests, and the Windows path-guard job passed all 17 tests.
 - The real BTCUSDT 2026-12-22 raw-trades/Kline reconciliation remains a separate local-staging evidence gate.
 
 ## Next gate
