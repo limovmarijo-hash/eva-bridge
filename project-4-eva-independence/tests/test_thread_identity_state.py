@@ -16,11 +16,11 @@ from thread_identity_state import (
 
 
 class ThreadIdentityStateTests(unittest.TestCase):
-    def make_receipt(self, *, status="response_received", response="Potvrđen odgovor.", at=None):
+    def make_receipt(self, *, status="response_received", response="Potvrđen odgovor.", at=None, event_id="a" * 32):
         timestamp = at or dt.datetime.now(dt.timezone.utc)
         return {
             "schema_version": 1,
-            "event_id": "a" * 32,
+            "event_id": event_id,
             "thread_id": "0123456789abcdef0123456789abcdef",
             "correlation_id": str(uuid.uuid4()),
             "status": status,
@@ -41,6 +41,107 @@ class ThreadIdentityStateTests(unittest.TestCase):
             self.assertEqual(loaded, saved)
             self.assertEqual(loaded["receipt_event_id"], "a" * 32)
             self.assertNotIn("response_text", loaded)
+
+    def test_rejects_older_receipt_replacing_newer_state(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "thread.json"
+            now = dt.datetime.now(dt.timezone.utc)
+            saved = save_confirmed_thread_state(
+                path,
+                thread_id="0123456789abcdef0123456789abcdef",
+                receipt=self.make_receipt(at=now, event_id="b" * 32),
+                now=now,
+            )
+            older = self.make_receipt(at=now - dt.timedelta(minutes=1), event_id="c" * 32)
+            with self.assertRaisesRegex(
+                ThreadIdentityStateError, "older_confirmation_cannot_replace_newer_state"
+            ):
+                save_confirmed_thread_state(
+                    path,
+                    thread_id="0123456789abcdef0123456789abcdef",
+                    receipt=older,
+                    now=now,
+                )
+            self.assertEqual(load_confirmed_thread_state(path, now=now), saved)
+
+    def test_allows_exact_receipt_replay_idempotently(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "thread.json"
+            now = dt.datetime.now(dt.timezone.utc)
+            receipt = self.make_receipt(at=now)
+            saved = save_confirmed_thread_state(
+                path,
+                thread_id="0123456789abcdef0123456789abcdef",
+                receipt=receipt,
+                now=now,
+            )
+            replayed = save_confirmed_thread_state(
+                path,
+                thread_id="0123456789abcdef0123456789abcdef",
+                receipt=receipt,
+                now=now,
+            )
+            self.assertEqual(replayed, saved)
+
+    def test_rejects_same_event_id_with_conflicting_receipt(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "thread.json"
+            now = dt.datetime.now(dt.timezone.utc)
+            first = self.make_receipt(at=now, event_id="d" * 32)
+            save_confirmed_thread_state(
+                path,
+                thread_id="0123456789abcdef0123456789abcdef",
+                receipt=first,
+                now=now,
+            )
+            conflicting = self.make_receipt(at=now, event_id="d" * 32)
+            with self.assertRaisesRegex(ThreadIdentityStateError, "receipt_event_replay_conflict"):
+                save_confirmed_thread_state(
+                    path,
+                    thread_id="0123456789abcdef0123456789abcdef",
+                    receipt=conflicting,
+                    now=now,
+                )
+
+    def test_rejects_equal_timestamp_from_different_event(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "thread.json"
+            now = dt.datetime.now(dt.timezone.utc)
+            save_confirmed_thread_state(
+                path,
+                thread_id="0123456789abcdef0123456789abcdef",
+                receipt=self.make_receipt(at=now, event_id="e" * 32),
+                now=now,
+            )
+            with self.assertRaisesRegex(ThreadIdentityStateError, "equal_time_confirmation_conflict"):
+                save_confirmed_thread_state(
+                    path,
+                    thread_id="0123456789abcdef0123456789abcdef",
+                    receipt=self.make_receipt(at=now, event_id="f" * 32),
+                    now=now,
+                )
+
+    def test_allows_newer_receipt_to_replace_older_state(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "thread.json"
+            now = dt.datetime.now(dt.timezone.utc)
+            first = self.make_receipt(at=now, event_id="1" * 32)
+            save_confirmed_thread_state(
+                path,
+                thread_id="0123456789abcdef0123456789abcdef",
+                receipt=first,
+                now=now,
+            )
+            later = now + dt.timedelta(seconds=1)
+            second = self.make_receipt(at=later, event_id="2" * 32)
+            saved = save_confirmed_thread_state(
+                path,
+                thread_id="0123456789abcdef0123456789abcdef",
+                receipt=second,
+                now=later,
+            )
+            self.assertEqual(load_confirmed_thread_state(path, now=later), saved)
+            self.assertEqual(saved["receipt_event_id"], "2" * 32)
 
     def test_rejects_pending_or_failed_receipt(self):
         with tempfile.TemporaryDirectory() as temp:
