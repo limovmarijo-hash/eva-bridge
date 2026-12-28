@@ -103,7 +103,14 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
             relay.submit(self.task())
 
     def test_rejects_default_stable_branches(self):
-        for request, result in (("requests", "results-v2"), ("requests-v2", "results")):
+        for request, result in (
+            ("requests", "results-v2"),
+            ("requests-v2", "results"),
+            ("results", "requests"),
+            ("main", "results-v2"),
+            ("requests-v2", "main"),
+            ("master", "results-v2"),
+        ):
             with self.subTest(request=request, result=result):
                 with self.assertRaisesRegex(RelayProtocolError, "staging_branches_required"):
                     StagingBridgeTaskRelay(
