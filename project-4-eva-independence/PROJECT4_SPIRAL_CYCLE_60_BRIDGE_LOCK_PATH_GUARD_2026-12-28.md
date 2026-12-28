@@ -30,8 +30,8 @@ Pregled `acquire_lock` otkrio je da se roditeljski direktorij lock datoteke nije
 - Bridge source commit: `8b8372e4f360b05b78b37145af7bc231f2c4abd4`.
 - Bridge blob: `b01228d3681fae9d0a035a24ce109395dc2652c6`.
 - Installer je pin-an na taj immutable commit/blob.
-- Završni code/test head: `b76d994321c68688c01358a7b752337b8d72ccf5`.
-- Testovi provjeravaju da se linked/non-regular lock putanje ne koriste, da se zamijenjeni lock ne briše i da se PID izvan OS raspona tretira kao stale.
-- Exact-head CI rezultat upisati tek nakon GitHub Actions provjere. Hosted CI ne dokazuje Lenovo runtime round-trip.
+- Završni code/test head: `448663e4014fc388b44d10448599eb5e1d4726c7`.
+- Testovi provjeravaju da se linked/non-regular lock putanje ne koriste, da se zamijenjeni lock ne briše i da se PID izvan OS raspona tretira kao stale. Health summary test izolira platform string kako Windows WMI kašnjenje ne bi učinilo test nedeterminističkim.
+- Prvi CI pokušaj na Windows runneru prekinut je tijekom WMI poziva u nepovezanom health-summary testu; test je sada deterministički izoliran, a završni exact-head CI ponovno se provjerava. Hosted CI ne dokazuje Lenovo runtime round-trip.
 
 **Status:** Draft; čeka exact-head CI.
