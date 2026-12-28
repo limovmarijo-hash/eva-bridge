@@ -1074,7 +1074,7 @@ class LocalBridgeOperationTests(unittest.TestCase):
                 encoding="utf-8",
             )
             completed = subprocess.CompletedProcess(
-                [], 0, "Ran 1 test in 0.001s\\n\\nOK\\n", ""
+                [], 0, "Ran 1 test in 0.001s\n\nOK\n", ""
             )
             with patch("eva_local_bridge._run", return_value=completed) as fake_run:
                 result = run_operation("run_project_tests", root)
