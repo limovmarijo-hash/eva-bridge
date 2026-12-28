@@ -295,5 +295,43 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
             self.relay.get_status("../results/escape")
 
 
+    def test_existing_oversized_task_is_rejected_on_submit_path(self):
+        path = f"tasks/{self.task_id}.json"
+        self.git.files[("requests-v2", path)] = (
+            self.relay._canonical(self.task()) + (" " * 3_000_000)
+        )
+        with self.assertRaisesRegex(RelayProtocolError, "existing_task_invalid"):
+            self.relay.submit(self.task())
+
+    def test_concurrently_created_oversized_task_is_rejected_on_race_path(self):
+        def create_oversized(branch, path, payload):
+            self.git.files[(branch, path)] = payload + (" " * 3_000_000)
+            raise FileExistsError(path)
+
+        relay = StagingBridgeTaskRelay(
+            request_branch="requests-v2", result_branch="results-v2",
+            read_file=self.git.read, create_file=create_oversized,
+            now=lambda: self.now,
+        )
+        with self.assertRaisesRegex(RelayProtocolError, "existing_task_invalid"):
+            relay.submit(self.task())
+
+    def test_oversized_stored_task_is_rejected_on_status_path(self):
+        path = f"tasks/{self.task_id}.json"
+        self.git.files[("requests-v2", path)] = (
+            self.relay._canonical(self.task()) + (" " * 3_000_000)
+        )
+        with self.assertRaisesRegex(RelayProtocolError, "stored_task_invalid"):
+            self.relay.get_status(self.task_id)
+
+    def test_task_size_limit_counts_utf8_bytes_not_characters(self):
+        raw = '{"x":"€"}'
+        self.assertGreater(len(raw.encode("utf-8")), len(raw))
+        with self.assertRaisesRegex(RelayProtocolError, "stored_task_invalid"):
+            StagingBridgeTaskRelay._decode_object(
+                raw, "stored_task_invalid", max_bytes=len(raw)
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
