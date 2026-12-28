@@ -168,7 +168,7 @@ class SyntheticCsvPilotTests(unittest.TestCase):
             self.assertTrue(all(row["status"] == "OK" for row in rows))
 
     def test_csv_quoting_keeps_embedded_separators_and_newlines_in_one_field(self):
-        payload = 'tekst, "navodnik"; novi red\\ndrugi red =1+1'
+        payload = 'tekst, "navodnik"; novi red\ndrugi red =1+1'
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary)
             source = output / "quoted_text.csv"
