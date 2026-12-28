@@ -63,6 +63,17 @@ def verified_zip_member(archive: Path, sidecar: Path, label: str) -> tuple[str, 
         raise ArchiveValidationError(f"{label}_ZIP_INVALID") from exc
 
 
+def _archive_symbol(archive: Path, kind: str, day: str, label: str) -> str:
+    """Bind an input archive filename to the requested instrument and UTC day."""
+    match = re.fullmatch(
+        rf"(?P<symbol>[A-Z0-9]+)-{re.escape(kind)}-(?P<day>\d{{4}}-\d{{2}}-\d{{2}})\.zip",
+        archive.name,
+    )
+    if match is None or match.group("day") != day:
+        raise ArchiveValidationError(f"{label}_ARCHIVE_IDENTITY_MISMATCH")
+    return match.group("symbol")
+
+
 def _decimal(value: str, field: str, row_number: int) -> Decimal:
     try:
         result = Decimal(value)
@@ -94,8 +105,14 @@ def _subtract_exact(left: Decimal, right: Decimal) -> Decimal:
         context.prec = _exact_precision(left, right)
         return left - right
 
-def summarize_raw_trades(archive: Path, sidecar: Path, day: str) -> dict[str, Any]:
+def summarize_raw_trades(
+    archive: Path, sidecar: Path, day: str, *, expected_symbol: str | None = None
+) -> dict[str, Any]:
     member, archive_sha = verified_zip_member(archive, sidecar, "RAW")
+    if expected_symbol is not None:
+        _archive_symbol(archive, "trades", day, "RAW")
+        if member != f"{expected_symbol}-trades-{day}.csv":
+            raise ArchiveValidationError("RAW_ARCHIVE_MEMBER_IDENTITY_MISMATCH")
     start = dt.datetime.combine(dt.date.fromisoformat(day), dt.time(), tzinfo=dt.timezone.utc)
     start_ms = int(start.timestamp() * 1000)
     end_ms = start_ms + 86_400_000
@@ -175,8 +192,14 @@ def summarize_raw_trades(archive: Path, sidecar: Path, day: str) -> dict[str, An
     }
 
 
-def read_daily_kline(archive: Path, sidecar: Path, day: str) -> dict[str, Any]:
+def read_daily_kline(
+    archive: Path, sidecar: Path, day: str, *, expected_symbol: str | None = None
+) -> dict[str, Any]:
     member, archive_sha = verified_zip_member(archive, sidecar, "KLINE")
+    if expected_symbol is not None:
+        _archive_symbol(archive, "1d", day, "KLINE")
+        if member != f"{expected_symbol}-1d-{day}.csv":
+            raise ArchiveValidationError("KLINE_ARCHIVE_MEMBER_IDENTITY_MISMATCH")
     start = dt.datetime.combine(dt.date.fromisoformat(day), dt.time(), tzinfo=dt.timezone.utc)
     start_ms = int(start.timestamp() * 1000)
     end_ms = start_ms + 86_400_000
@@ -214,8 +237,16 @@ def read_daily_kline(archive: Path, sidecar: Path, day: str) -> dict[str, Any]:
 
 
 def reconcile(raw_archive: Path, raw_sidecar: Path, kline_archive: Path, kline_sidecar: Path, day: str) -> dict[str, Any]:
-    raw = summarize_raw_trades(raw_archive, raw_sidecar, day)
-    kline = read_daily_kline(kline_archive, kline_sidecar, day)
+    raw_symbol = _archive_symbol(raw_archive, "trades", day, "RAW")
+    kline_symbol = _archive_symbol(kline_archive, "1d", day, "KLINE")
+    if raw_symbol != kline_symbol:
+        raise ArchiveValidationError("ARCHIVE_SYMBOL_MISMATCH")
+    raw = summarize_raw_trades(
+        raw_archive, raw_sidecar, day, expected_symbol=raw_symbol
+    )
+    kline = read_daily_kline(
+        kline_archive, kline_sidecar, day, expected_symbol=kline_symbol
+    )
     differences = {
         field: _subtract_exact(kline[field], raw[field])
         for field in ("total_base_qty", "total_quote_qty", "taker_buy_base_qty", "taker_buy_quote_qty")
