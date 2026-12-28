@@ -67,13 +67,71 @@ def parse_utc(value: str) -> dt.datetime:
     return parsed.astimezone(dt.timezone.utc)
 
 
+def _strict_json_object(raw: str, error_code: str) -> dict[str, Any]:
+    """Decode an untrusted JSON object with duplicate-key and numeric guards."""
+    if not isinstance(raw, str):
+        raise BridgeError(error_code)
+
+    def reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        value: dict[str, Any] = {}
+        for key, item in pairs:
+            if key in value:
+                raise BridgeError(error_code)
+            value[key] = item
+        return value
+
+    def reject_nonstandard_constant(value: str) -> Any:
+        raise BridgeError(error_code)
+
+    # Match the staging relay's portable nesting ceiling before json.loads.
+    depth = 0
+    in_string = False
+    escaped = False
+    for char in raw:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+        elif char == '"':
+            in_string = True
+        elif char in "[{":
+            depth += 1
+            if depth > 256:
+                raise BridgeError(error_code)
+        elif char in "]}":
+            depth -= 1
+
+    try:
+        value = json.loads(
+            raw,
+            object_pairs_hook=reject_duplicate_keys,
+            parse_constant=reject_nonstandard_constant,
+        )
+    except (json.JSONDecodeError, TypeError, RecursionError, ValueError):
+        raise BridgeError(error_code) from None
+    if not isinstance(value, dict):
+        raise BridgeError(error_code)
+
+    pending = [value]
+    while pending:
+        current = pending.pop()
+        if isinstance(current, float):
+            if not math.isfinite(current):
+                raise BridgeError(error_code)
+        elif isinstance(current, dict):
+            pending.extend(current.values())
+        elif isinstance(current, list):
+            pending.extend(current)
+    return value
+
+
 def validate_task(raw: str) -> dict[str, Any]:
     if len(raw.encode("utf-8")) > 3_000_000:
         raise BridgeError("task_too_large")
-    try:
-        task = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise BridgeError("invalid_json") from exc
+    task = _strict_json_object(raw, "invalid_json")
     required = {
         "schema_version", "task_id", "created_at", "expires_at",
         "operation", "parameters",
@@ -137,10 +195,7 @@ def validate_task(raw: str) -> dict[str, Any]:
 def validate_handoff_event(raw: str, *, allow_expired: bool = False) -> dict[str, Any]:
     if not isinstance(raw, str) or len(raw.encode("utf-8")) > 8192:
         raise BridgeError("handoff_event_too_large")
-    try:
-        event = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise BridgeError("invalid_handoff_json") from exc
+    event = _strict_json_object(raw, "invalid_handoff_json")
     required = {"schema_version", "event_id", "event_type", "created_at", "expires_at", "task", "source"}
     if not isinstance(event, dict) or set(event) != required:
         raise BridgeError("invalid_handoff_schema")
@@ -359,7 +414,7 @@ class Relay:
         )
         if existing.returncode == 0:
             try:
-                remote_event = json.loads(git(self.path, "show", f"origin/{self.result_branch}:{relative}"))
+                remote_event = _strict_json_object(git(self.path, "show", f"origin/{self.result_branch}:{relative}"), "existing_handoff_invalid")
             except (BridgeError, json.JSONDecodeError):
                 raise BridgeError("existing_handoff_invalid") from None
             if remote_event != event:
@@ -429,7 +484,7 @@ class Relay:
             if target.exists() or (inbox / "processed" / target.name).exists():
                 continue
             try:
-                receipt = json.loads(git(self.path, "show", f"origin/{self.result_branch}:{relative}"))
+                receipt = _strict_json_object(git(self.path, "show", f"origin/{self.result_branch}:{relative}"), "invalid_gpt_receipt_schema")
                 if not isinstance(receipt, dict):
                     raise BridgeError("invalid_gpt_receipt_schema")
                 common = {"schema_version", "event_id", "correlation_id", "status", "recorded_at"}
@@ -487,7 +542,7 @@ class Relay:
                         handle.flush()
                         os.fsync(handle.fileno())
                     if target.exists():
-                        existing = json.loads(target.read_text(encoding="utf-8"))
+                        existing = _strict_json_object(target.read_text(encoding="utf-8"), "gpt_response_inbox_conflict")
                         if existing != receipt:
                             raise BridgeError("gpt_response_inbox_conflict")
                     else:
@@ -548,7 +603,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--once", action="store_true", help="poll once and exit")
     args = parser.parse_args(argv)
-    config = json.loads(args.config.read_text(encoding="utf-8-sig"))
+    config = _strict_json_object(args.config.read_text(encoding="utf-8-sig"), "invalid_config")
     project_root = Path(config["project_root"]).resolve()
     relay_path = Path(config["relay_path"]).resolve()
     remote = config.get("remote", "origin")
