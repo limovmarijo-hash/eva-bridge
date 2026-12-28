@@ -161,5 +161,52 @@ class CleanCsvPilotTests(unittest.TestCase):
             self.assertEqual(len(amount_issue["original_value_sha256"]), 64)
 
 
+    def test_formula_like_headers_are_neutralized_in_cleaned_csv(self):
+        risky_headers = ("=FORMULA", "+FORMULA", "-FORMULA", "@FORMULA",
+                         "＝FORMULA", "＋FORMULA", "－FORMULA", "＠FORMULA")
+        headers = list(("datum", "oznaka_naloga", "kategorija", "opis", "iznos_eur")) + list(risky_headers)
+        values = ["2026-12-01", "N-HEADER", "Usluga", "Opis", "10,00"] + ["ordinary"] * len(risky_headers)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "header_input.csv"
+            with source.open("w", encoding="utf-8", newline="") as handle:
+                writer = csv.writer(handle, delimiter=";")
+                writer.writerow(headers)
+                writer.writerow(values)
+            output = root / "out"
+            summary = clean_csv(source, output)
+
+            with (output / "cleaned.csv").open(encoding="utf-8", newline="") as handle:
+                reader = csv.DictReader(handle, delimiter=";")
+                row = next(reader)
+                output_headers = reader.fieldnames
+
+            expected = ["'" + header for header in risky_headers]
+            self.assertEqual(output_headers[5:],
+                             expected + ["datum_iso", "iznos_eur_normalized",
+                                         "quality_flags", "neutralized_fields", "extra_fields_raw"])
+            self.assertEqual(
+                set(row["neutralized_fields"].split(";")),
+                set(expected),
+            )
+            self.assertEqual(
+                summary["neutralized_headers"],
+                [{"original": raw, "output": safe}
+                 for raw, safe in zip(risky_headers, expected)],
+            )
+
+    def test_header_neutralization_collision_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "collision.csv"
+            source.write_text(
+                "datum;oznaka_naloga;kategorija;opis;iznos_eur;=payload;'=payload\\n"
+                "2026-12-01;N-1;Usluga;Opis;1,00;one;two\\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "header_neutralization_collision"):
+                clean_csv(source, root / "out")
+
+
 if __name__ == "__main__":
     unittest.main()
