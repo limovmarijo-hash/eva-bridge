@@ -18,7 +18,7 @@ S reproducibilnim 30-znamenkastim pozicijskim iznosima i preciznošću 7, pozici
 
 ## 3. Granice
 
-- Samo funding replay v2 i pripadajući regresijski test/dokumentacija.
+- Samo funding replay v2, pripadajući regresijski test/dokumentacija i ciljano proširenje workflowa za ovu naslaganu Draft granu.
 - Naslagano na PR #105; nema promjena na `main`.
 - PAPER-only istraživanje. Bez live naloga, stvarnih sredstava, API ključeva, promjene strategije ili stvarnog trgovanja.
 - Ne mijenja se v1 replay ni povijesni rezultat.
