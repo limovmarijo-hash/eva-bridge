@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+import subprocess
 import tempfile
 import unittest
 import uuid
@@ -314,6 +315,49 @@ class ThreadIdentityStateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             with self.assertRaisesRegex(ThreadIdentityStateError, "thread_state_missing"):
                 load_confirmed_thread_state(Path(temp) / "missing.json")
+
+    def test_rejects_windows_junctioned_parent_on_save_and_load(self):
+        if os.name != "nt":
+            self.skipTest("Windows junction behavior is tested on Windows only")
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            real_parent = root / "real"
+            real_parent.mkdir()
+            linked_parent = root / "junction"
+
+            command = f'mklink /J "{linked_parent}" "{real_parent}"'
+            result = subprocess.run(
+                ["cmd.exe", "/c", command],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if result.returncode != 0 or not linked_parent.exists():
+                self.skipTest(f"junction creation unavailable: {result.stderr or result.stdout}")
+
+            with self.assertRaisesRegex(
+                ThreadIdentityStateError, "state_parent_symlink_rejected"
+            ):
+                save_confirmed_thread_state(
+                    linked_parent / "thread.json",
+                    thread_id="0123456789abcdef0123456789abcdef",
+                    receipt=self.make_receipt(),
+                )
+            self.assertFalse((real_parent / "thread.json").exists())
+
+            actual_state = real_parent / "existing.json"
+            saved = save_confirmed_thread_state(
+                actual_state,
+                thread_id="0123456789abcdef0123456789abcdef",
+                receipt=self.make_receipt(event_id="9" * 32),
+            )
+            self.assertTrue(actual_state.exists())
+            with self.assertRaisesRegex(
+                ThreadIdentityStateError, "state_parent_symlink_rejected"
+            ):
+                load_confirmed_thread_state(linked_parent / "existing.json")
+            self.assertEqual(load_confirmed_thread_state(actual_state), saved)
 
 
 if __name__ == "__main__":
