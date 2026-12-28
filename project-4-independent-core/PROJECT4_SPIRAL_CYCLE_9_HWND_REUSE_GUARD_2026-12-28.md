@@ -1,0 +1,73 @@
+# Projekt 4 — Spiralni sustav napretka Eve, ciklus 9
+
+Datum: 2026-12-28
+Grana: `research/project4-window-cleanup-url-guard-2026-12-28`
+PR: #35 — Draft, nije spojen
+Status: izmjena koda i regresijski testovi potvrđeni na točnom headu GitHub Actions CI-jem; nije instalirano na lokalni staging Bridge.
+
+## 1. Polazna kontrolna točka
+
+Prethodni ciklus 8 potvrdio je URL provjeru starog Chrome prozora neposredno prije zahtjeva za zatvaranje. Stari prozor mora imati jedinstveni Chrome `omnibox`, dohvatljiv URL, HTTPS shemu i točan host `chatgpt.com` ili `chat.openai.com`. Novi prozor mora ostati vidljiv i u prednjem planu. Ako provjera ne uspije, čišćenje se zaustavlja.
+
+## 2. Novi rubni slučaj pronađen pregledom
+
+Identitet starog HWND-a (PID i klasa prozora) provjeravao se prije UI Automation čitanja URL-a. Budući da UI Automation može potrajati, između te provjere i `WM_CLOSE` postojao je mali TOCTOU/HWND-reuse prozor: stari HWND mogao bi biti uništen i ponovno dodijeljen drugom prozoru.
+
+To nije dokaz da se zamjena dogodila na računalu. To je sigurnosni rubni slučaj koji je trebalo zatvoriti prije odobravanja koda.
+
+## 3. Izvedena promjena
+
+U `project-4-eva-independence/bridge_capabilities.py` neposredno prije `PostMessage(WM_CLOSE)` sada se ponovno provjeravaju:
+- novi HWND postoji, vidljiv je i ostaje foreground;
+- stari HWND postoji i vidljiv je;
+- stari HWND i dalje ima očekivani PID;
+- klasa starog prozora i dalje je `Chrome_WidgetWin_1`;
+- PID i dalje pripada procesu `chrome`.
+
+Ako bilo koja provjera ne prođe, funkcija prekida zatvaranje s `WINDOW_IDENTITY_CHANGED_BEFORE_CLOSE`. Nema `Stop-Process`, `.Kill()` ni zatvaranja cijelog Chrome procesa.
+
+Dodana je regresijska provjera redoslijeda: čitanje URL-a, završna provjera PID-a i klase, pa tek onda `WM_CLOSE`.
+
+## 4. Integritet instalacijskih pinova
+
+Promjena izvornog koda promijenila je Git blob SHA-1, pa su oba staging instalera osvježena na isti nepromjenjivi commit:
+- Source commit: `f89bf0933646fb0ded62192e03399d80b9dd1815`
+- `bridge_capabilities.py`: `b61451a9b5941d0a2d9bd9414481641d67b1223c`
+- `test_bridge_capabilities.py`: `74649b3c758c7efd0d267e3e3c1be2849014ff6f`
+- `eva_local_bridge.py` ostaje nepromijenjen: `0287cce110fa6ce7612a06cdca91cc58b954a4ab`
+
+Proširen je `test_staging_installer.py) tako da provjerava i drugi, window-cleanup staging installer, zajednički source commit te oba pripadajuća blob pina.
+
+Prva dva CI pokušaja nakon izmjene ispravno su odbijena: prvo zbog zastarjelog pina izvornog koda, zatim zbog pogrešno kodiranog NUL separatora u novom testu Git blob hasha. Oba uzroka su ispravljena; neuspjele pokušaje ne računati kao prolaz.
+
+## 5. Završna provjera točnog heada
+
+<badge>CI PASS</badge>
+
+- Točan head: `96e4c86ee949369560b7e645e3d76ccd5934d240`
+- GitHub Actions run: `52218198969`
+- Python 3.10, 3.11, 3.12, 3.13 i 3.14: PASS
+- PowerShell sintaksa: PASS
+- Ukupno: 6/6 poslova uspješno.
+
+Ovo potvrđuje testove i sintaksu u CI okruženju. Ne potvrđuje Windows UI Automation ponašanje na korisnikovu računalu.
+
+## 6. Lokalna operativna kontrola
+
+Read-only Bridge rezultat za aktivaciju `88543a3f3ada4beca24dddb622d817d3` potvrđuje:
+- `open_new_chatgpt_window_and_send`: completed;
+- ciljna stranica `chatgpt.com), composer fokusiran;
+- tekst je poslan prije Entera;
+- prethodni prozor je zatvoren, a čišćenje je prijavljeno kao uspješno.
+
+Read-only dijagnostika na računalu `DESKTOP-PACH8IP` potvrdila je da je `EVA Local Bridge (Staging)` u stanju Running. Zadatak `EVA - ChatGPT activation every 10 minutes` bio je Ready; posljednje pokretanje `2026-12-28 04:31:31 +01:00`, `LastTaskResult=0`.
+
+Nijedna datoteka lokalnog Bridgea, stabilni zadatak, staging instalacija ni desetominutni raspored nije mijenjan ovim ciklusom. Novi kod nije instaliran na računalo.
+
+Odvojena legacy skripta `Close-Eva-OldChatGPTWindows.ps1` nije mijenjana ni pokretana; ne poistovjećivati je s novom provjerom točnog HWND-a.
+
+## 7. Sljedeći kontrolirani korak
+
+PR #35 ostaje Draft. Prije eventualne lokalne instalacije potrebno je zasebno pregledati cijeli diff i pokrenuti staging instalacijski test uz očuvanje stabilnog Bridgea. Ne spajati PR automatski i ne mijenjati aktivnu desetominutnu aktivaciju.
+
+**Zaključak ciklusa 9:** otkriven je i zatvoren dodatni rubni slučaj identiteta prozora; oba staging instalera sada su vezana uz točan pregledani izvor; točan CI head prolazi svih šest provjera. Lokalna funkcionalnost ostaje netaknuta.
