@@ -203,3 +203,6 @@
 
 
 - 2026-12-22 retry structural validation completed with overall STRUCTURE_PASS (Bridge task fee4dc301103339601e62de8c49125f2). BTCUSDT: 2,981,395 rows; SOLUSDT: 264,281 rows. Both passed SHA-256, ZIP CRC, schema, aggTrade-ID continuity, timestamp monotonicity and per-row validity; underlying ID-range gaps 591 BTC / 132 SOL, zero overlaps. Daily Kline volume reconciliation is queued as task 69bb3522d28b0c4ba4e1c70e0cdd5d73.
+
+
+- Daily Kline cross-check for 2026-12-22: SOLUSDT reconciles exactly; BTCUSDT does not. The daily Kline is lower than aggTrades by 3.275 BTC / 157,326.025 USDT, with the same taker-buy base/quote differences. Both sources pass their own integrity checks; BTC is STRUCTURE_PASS / KLINE_REVIEW_REQUIRED, not corrupted and not volume-reconciled. See BINANCE_UM_AGGTRADES_2026-12-22_VALIDATION.md.
