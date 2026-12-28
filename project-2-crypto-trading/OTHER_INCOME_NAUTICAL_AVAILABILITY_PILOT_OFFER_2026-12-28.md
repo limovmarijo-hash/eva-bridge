@@ -17,7 +17,7 @@ Iz minimalnog, anonimiziranog CSV izvoza pripremiti pregled zauzetosti i raspolo
 Dva odvojena CSV izvora, bez podataka o gostima:
 
 **A. Sezonska raspoloživost**
-- `vessel_code`: interni kod plovila, bez imena vlasnika ili registracijske oznake;
+- `vessel_code`: operatorom generirani pseudonimni kod oblika `V` + 3–5 znamenki (npr. `V001`), bez naziva plovila, registracijske oznake ili identifikatora vlasnika; eventualnu tablicu preslikavanja operator zadržava lokalno i ne šalje se uz CSV. Oblik koda smanjuje slučajno unošenje slobodnog teksta, ali sam po sebi nije jamstvo anonimizacije;
 - `season_start`: prvi raspoloživi datum;
 - `season_end_exclusive`: prvi datum nakon završetka raspoloživosti.
 
