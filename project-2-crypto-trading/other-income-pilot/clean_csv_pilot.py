@@ -79,6 +79,19 @@ def _write_csv(path: Path, fieldnames: list[str], rows: list[dict[str, Any]]) ->
 def clean_csv(input_path: Path, output_dir: Path, delimiter: str = ";") -> dict[str, Any]:
     input_path = input_path.resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
+
+    # Never let an output path overwrite the source, including via symlinks
+    # or hard links. Source preservation is a core pilot invariant.
+    for output_name in ("cleaned.csv", "issues.csv", "summary.json"):
+        candidate = output_dir / output_name
+        try:
+            path_collision = candidate.resolve() == input_path
+            hardlink_collision = candidate.exists() and candidate.samefile(input_path)
+        except OSError as exc:
+            raise ValueError("output_path_validation_failed") from exc
+        if path_collision or hardlink_collision:
+            raise ValueError("input_output_path_collision")
+
     input_hash = hashlib.sha256(input_path.read_bytes()).hexdigest()
 
     with input_path.open("r", encoding="utf-8-sig", newline="") as handle:
