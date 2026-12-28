@@ -131,7 +131,7 @@ class CleanCsvPilotTests(unittest.TestCase):
             with (output / "issues.csv").open(encoding="utf-8", newline="") as handle:
                 issues = list(csv.DictReader(handle, delimiter=";"))
             fractional_issue = next(
-                item for item in issues if item["code"] == "fractional_cent_amount"
+                item for item in issues if item["code"] == "invalid_amount_format"
             )
             self.assertEqual(fractional_issue["original_value"], "1.005")
             self.assertEqual(len(fractional_issue["original_value_sha256"]), 64)
