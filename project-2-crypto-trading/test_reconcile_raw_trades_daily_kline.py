@@ -181,6 +181,42 @@ class RawTradesDailyKlineTests(unittest.TestCase):
             self.assertEqual(report["taker_buy_quote_qty"], 81)
             self.assertEqual(report["trade_count_difference"], 0)
 
+    def test_large_decimal_trade_aggregates_remain_exact_beyond_default_context(self):
+        amount = "999999999999999999999999999999.99"
+        expected = "1999999999999999999999999999999.98"
+        trades = [
+            (1, 1000, amount, amount, "false"),
+            (2, 2000, amount, amount, "false"),
+        ]
+        kline = kline_rows(
+            base=expected, quote=expected, count="2",
+            taker_base=expected, taker_quote=expected,
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            report = reconcile(*self.make_inputs(Path(temp), trades=trades, kline=kline), DAY)
+            self.assertEqual(report["status"], "VOLUME_RECONCILED")
+            self.assertEqual(str(report["total_base_qty"]), expected)
+            self.assertEqual(str(report["total_quote_qty"]), expected)
+            self.assertEqual(str(report["taker_buy_base_qty"]), expected)
+            self.assertEqual(str(report["taker_buy_quote_qty"]), expected)
+            self.assertEqual(report["base_volume_difference"], "0.00")
+            self.assertEqual(report["quote_volume_difference"], "0.00")
+            self.assertEqual(report["taker_buy_base_difference"], "0.00")
+            self.assertEqual(report["taker_buy_quote_difference"], "0.00")
+
+            one_cent_higher = "1999999999999999999999999999999.99"
+            mismatched_kline = kline_rows(
+                base=one_cent_higher, quote=expected, count="2",
+                taker_base=expected, taker_quote=expected,
+            )
+            with tempfile.TemporaryDirectory() as mismatch_temp:
+                mismatch = reconcile(
+                    *self.make_inputs(Path(mismatch_temp), trades=trades, kline=mismatched_kline),
+                    DAY,
+                )
+            self.assertEqual(mismatch["status"], "REVIEW_REQUIRED")
+            self.assertEqual(mismatch["base_volume_difference"], "0.01")
+
     def test_volume_difference_is_review_required_not_silently_adjusted(self):
         with tempfile.TemporaryDirectory() as temp:
             paths = self.make_inputs(Path(temp), kline=kline_rows(base="9.1"))
