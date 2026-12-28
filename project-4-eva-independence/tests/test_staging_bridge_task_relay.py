@@ -185,6 +185,26 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
         with self.assertRaisesRegex(RelayProtocolError, "result_timestamp_out_of_range"):
             self.relay.get_status(self.task_id)
 
+    def test_rejects_duplicate_json_keys_in_bridge_results(self):
+        self.relay.submit(self.task())
+        path = ("results-v2", f"results/{self.task_id}.json")
+        completed = (self.now + dt.timedelta(seconds=1)).isoformat()
+        duplicate_top_level = (
+            '{"schema_version":1,"task_id":"' + self.task_id
+            + '","operation":"health_check","status":"success","status":"error",'
+            + '"completed_at":"' + completed + '","result":{"passed":true}}'
+        )
+        duplicate_nested = (
+            '{"schema_version":1,"task_id":"' + self.task_id
+            + '","operation":"health_check","status":"success",'
+            + '"completed_at":"' + completed + '","result":{"passed":true,"passed":false}}'
+        )
+        for raw in (duplicate_top_level, duplicate_nested):
+            with self.subTest(raw=raw):
+                self.git.files[path] = raw
+                with self.assertRaisesRegex(RelayProtocolError, "invalid_result_json"):
+                    self.relay.get_status(self.task_id)
+
     def test_wait_returns_timeout_without_fabricating_completion(self):
         self.relay.submit(self.task())
         ticks = iter([0.0, 0.0, 0.6, 1.1])
