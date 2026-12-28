@@ -37,6 +37,29 @@ class ThreadIdentityStateError(ValueError):
     """Raised when stored thread identity or its provenance is invalid."""
 
 
+def _is_symlink_or_junction(path: Path) -> bool:
+    """Return whether an existing path component redirects through a link."""
+    if path.is_symlink():
+        return True
+    is_junction = getattr(path, "is_junction", None)
+    return bool(is_junction()) if is_junction is not None else False
+
+
+def _reject_symlinked_parent_components(path: Path) -> None:
+    """Reject existing symlink/junction ancestors without resolving through them.
+
+    This is a defensive path preflight, not a race-free filesystem sandbox.
+    Callers still need a private, access-controlled parent directory.
+    """
+    absolute = Path(os.path.abspath(os.fspath(path)))
+    parent = absolute.parent
+    current = Path(parent.anchor)
+    for component in parent.parts[1:]:
+        current = current / component
+        if _is_symlink_or_junction(current):
+            raise ThreadIdentityStateError("state_parent_symlink_rejected")
+
+
 def _utc_now(value: dt.datetime | None = None) -> dt.datetime:
     result = value or dt.datetime.now(dt.timezone.utc)
     if result.tzinfo is None or result.utcoffset() != dt.timedelta(0):
@@ -116,8 +139,11 @@ def save_confirmed_thread_state(
         "response_sha256": response_hash,
     }
     target = Path(path)
+    _reject_symlinked_parent_components(target)
     target.parent.mkdir(parents=True, exist_ok=True)
-    if target.is_symlink():
+    # Recheck after directory creation to reduce exposure to path substitution.
+    _reject_symlinked_parent_components(target)
+    if _is_symlink_or_junction(target):
         raise ThreadIdentityStateError("state_path_symlink_rejected")
 
     # Preserve temporal monotonicity when writes are sequential. A delayed or
@@ -174,11 +200,14 @@ def load_confirmed_thread_state(
     if not isinstance(max_age, dt.timedelta) or max_age <= dt.timedelta(0):
         raise ThreadIdentityStateError("invalid_max_age")
     target = Path(path)
-    if target.is_symlink():
+    _reject_symlinked_parent_components(target)
+    if _is_symlink_or_junction(target):
         raise ThreadIdentityStateError("state_path_symlink_rejected")
     try:
         if target.stat().st_size > MAX_STATE_BYTES:
             raise ThreadIdentityStateError("state_too_large")
+        # Recheck ancestors immediately before opening the file.
+        _reject_symlinked_parent_components(target)
         raw = target.read_text(encoding="utf-8")
     except FileNotFoundError as exc:
         raise ThreadIdentityStateError("thread_state_missing") from exc
