@@ -194,3 +194,6 @@
 
 
 - Bridge queue monitoring note (2026-12-28 00:26 UTC): the 2026-12-22 two-symbol download request started executing as a Bridge child PowerShell process at 00:26:14 UTC (PID 16676). Read-only audit task 3b8f2e5837daa4f62d76fe82ad1e6de5 completed at 00:26:22 and confirmed the staging Bridge process (PID 5364) and GPT consumer (PID 1436) are present. The queue is delayed, not confirmed stopped. The ten-minute scheduler also shows last run 01:21:21 local, next 01:31:31, LastTaskResult=0; the corresponding desktop_action receipt is still pending. No local service restart or stable Project 4 activation change has been attempted.
+
+
+- Daily Kline cross-check for 2026-12-23: SOLUSDT reconciles exactly; BTCUSDT does not. The daily Kline exceeds aggTrades by 3.295 BTC / 158,226.559 USDT, with the same difference in taker-buy base/quote. Both source archives independently pass SHA-256 and ZIP CRC; aggTrades also passes structural checks. Mark BTC 23 Dec as KLINE_REVIEW_REQUIRED, not corrupted and not volume-reconciled. The official aggTrades docs state insurance-fund and ADL trades are not aggregated; this is a possible scope difference, not a proven explanation for this exact discrepancy. See BINANCE_UM_AGGTRADES_2026-12-23_VALIDATION.md.
