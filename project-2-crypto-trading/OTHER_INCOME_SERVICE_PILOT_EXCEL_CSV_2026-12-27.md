@@ -160,3 +160,16 @@ The adjacent public prospect screen suggests testing the generic cleanup compone
 The input should contain only pseudonymous booking reference, vessel code, date range, channel and booking status. Exclude guest names/contact details, ID documents, payment/deposit records, bank data, tax data and booking-account credentials. Do not calculate occupancy percentage unless the operator supplies a reliable vessel-availability calendar/denominator.
 
 Public booking forms and WhatsApp channels are only workflow signals; they do not prove manual spreadsheets or willingness to pay. Heros Plus is deprioritised because its public offer already advertises owner reporting and a booking platform. The nautical segment remains a hypothesis requiring an authorised problem interview; no business has been contacted.
+
+
+### Pinned-commit v2 test result — 2026-12-28
+
+The exact-commit run completed successfully through the local Bridge:
+- Task: `d3f26e0a9c174dc7a2a3a96f3a5b7c8d`
+- Exit code: 0; duration 2.604 seconds.
+- Unit tests: **5/5 passed**.
+- Nine synthetic rows preserved; four data-quality issues reported; monthly total €1,487.81.
+- A separate formula-payload CSV neutralized four risky cells (`@REF`, `=HYPERLINK`, leading-whitespace formula text, and an invalid formula-like amount). The issue log also records the original field hash and neutralization flag.
+- LibreOffice was not installed in the checked environment.
+
+This verifies the Python neutralization logic and the generated CSV contents, but not yet actual Excel/LibreOffice import behavior. A separate read-only Excel COM check is queued as task `ea665f203d755d8996007889601cd9fc`. No real customer data has been used.
