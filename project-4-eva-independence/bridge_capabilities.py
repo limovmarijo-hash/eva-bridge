@@ -969,29 +969,36 @@ if ($oldClass.ToString() -ne 'Chrome_WidgetWin_1' -or
 # No title fallback is permitted: inaccessible or ambiguous URL means no cleanup.
 $oldRoot = [System.Windows.Automation.AutomationElement]::FromHandle($oldHandle)
 if (-not $oldRoot) { throw 'PREVIOUS_CHATGPT_URL_UNAVAILABLE_BEFORE_CLOSE' }
-$oldElements = $oldRoot.FindAll(
-    [System.Windows.Automation.TreeScope]::Descendants,
-    [System.Windows.Automation.Condition]::TrueCondition
+# Chrome exposes its address bar as the uniquely identified "omnibox" edit.
+# Never infer the active tab URL from arbitrary descendants or page content.
+$omniboxCondition = New-Object System.Windows.Automation.PropertyCondition(
+    [System.Windows.Automation.AutomationElement]::AutomationIdProperty,
+    'omnibox'
 )
-$observedUrls = @{}
-for ($i = 0; $i -lt $oldElements.Count; $i++) {
-    try {
-        $valuePattern = $oldElements.Item($i).GetCurrentPattern(
-            [System.Windows.Automation.ValuePattern]::Pattern
-        )
-        $candidateUrl = [string]$valuePattern.Current.Value
-        $candidateUri = $null
-        if ([Uri]::TryCreate($candidateUrl, [UriKind]::Absolute, [ref]$candidateUri) -and
-            $candidateUri.Scheme -in @('http', 'https')) {
-            $observedUrls[$candidateUri.AbsoluteUri] = $true
-        }
-    } catch { }
-}
-if ($observedUrls.Count -ne 1) {
+$omniboxes = $oldRoot.FindAll(
+    [System.Windows.Automation.TreeScope]::Descendants,
+    $omniboxCondition
+)
+if ($omniboxes.Count -ne 1) {
     throw 'PREVIOUS_CHATGPT_URL_NOT_VERIFIED_BEFORE_CLOSE'
 }
-$activeUri = [Uri]($observedUrls.Keys | Select-Object -First 1)
-if ($activeUri.Scheme -ne 'https' -or
+$omnibox = $omniboxes.Item(0)
+try {
+    $omniboxProperties = $omnibox.Current
+    if ($omniboxProperties.ProcessId -ne $expectedPid -or
+        $omniboxProperties.ControlType -ne [System.Windows.Automation.ControlType]::Edit) {
+        throw 'PREVIOUS_CHATGPT_URL_NOT_VERIFIED_BEFORE_CLOSE'
+    }
+    $valuePattern = $omnibox.GetCurrentPattern(
+        [System.Windows.Automation.ValuePattern]::Pattern
+    )
+    $candidateUrl = [string]$valuePattern.Current.Value
+} catch {
+    throw 'PREVIOUS_CHATGPT_URL_UNAVAILABLE_BEFORE_CLOSE'
+}
+$activeUri = $null
+if (-not [Uri]::TryCreate($candidateUrl, [UriKind]::Absolute, [ref]$activeUri) -or
+    $activeUri.Scheme -ne 'https' -or
     $activeUri.Host -notin @('chatgpt.com', 'chat.openai.com')) {
     throw 'PREVIOUS_CHATGPT_URL_NOT_VERIFIED_BEFORE_CLOSE'
 }
