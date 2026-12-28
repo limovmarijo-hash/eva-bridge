@@ -1,4 +1,5 @@
 import csv
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -216,6 +217,43 @@ class CleanCsvPilotTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "input_output_path_collision"):
                         clean_csv(source, root)
 
+                    self.assertEqual(source.read_bytes(), original_bytes)
+
+
+    def test_symlink_output_alias_cannot_overwrite_source(self):
+        for output_name in ("cleaned.csv", "issues.csv", "summary.json"):
+            with self.subTest(output_name=output_name):
+                with tempfile.TemporaryDirectory() as tmp:
+                    root = Path(tmp)
+                    source = root / "source.csv"
+                    source.write_text(SAMPLE, encoding="utf-8")
+                    original_bytes = source.read_bytes()
+                    output = root / "out"
+                    output.mkdir()
+                    try:
+                        (output / output_name).symlink_to(source)
+                    except (OSError, NotImplementedError) as exc:
+                        self.skipTest(f"symlink creation unavailable: {exc}")
+                    with self.assertRaisesRegex(ValueError, "input_output_path_collision"):
+                        clean_csv(source, output)
+                    self.assertEqual(source.read_bytes(), original_bytes)
+
+    def test_hardlink_output_alias_cannot_overwrite_source(self):
+        for output_name in ("cleaned.csv", "issues.csv", "summary.json"):
+            with self.subTest(output_name=output_name):
+                with tempfile.TemporaryDirectory() as tmp:
+                    root = Path(tmp)
+                    source = root / "source.csv"
+                    source.write_text(SAMPLE, encoding="utf-8")
+                    original_bytes = source.read_bytes()
+                    output = root / "out"
+                    output.mkdir()
+                    try:
+                        os.link(source, output / output_name)
+                    except (OSError, NotImplementedError) as exc:
+                        self.skipTest(f"hardlink creation unavailable: {exc}")
+                    with self.assertRaisesRegex(ValueError, "input_output_path_collision"):
+                        clean_csv(source, output)
                     self.assertEqual(source.read_bytes(), original_bytes)
 
 
