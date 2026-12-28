@@ -50,16 +50,17 @@ Pregledani javni zapisi:
 - Ne izvoditi OFI, microprice, queue position, maker-fill ili markout zaključke bez odgovarajućeg, sinkroniziranog i pokrivenog L2 izvora.
 
 ## 3. Status aktualnog dohvata u ovoj kontrolnoj točki
-Pokušaj otvaranja točnih checksum URL-ova za BTCUSDT i SOLUSDT USD-M dnevni aggTrades za 2026-12-26 nije uspio kroz trenutačno web sučelje (alat je vratio nedostupnost URL-a prije prikaza sadržaja).
-To nije dokaz da Binance arhiva ne postoji ili da je neispravna. U ovoj kontrolnoj točki:
-- nijedan ZIP nije preuzet;
-- nijedan checksum sadržaj nije očitan;
-- nije izračunat SHA-256;
-- nisu provjereni redci, ID-jevi, timestampovi ili pokrivenost;
-- BTCUSDT i SOLUSDT 2026-12-26 ostaju NEPROVJERENI.
+Pokušaj otvaranja točnih checksum URL-ova za BTCUSDT i SOLUSDT USD-M dnevni aggTrades za 2026-12-26 nije uspio kroz web retrieval sučelje (alat je vratio nedostupnost URL-a prije prikaza sadržaja). To je ograničenje web rute, ne dokaz da arhiva ne postoji.
+
+Naknadni lokalni EVA Bridge checkpoint uspješno je pribavio oba službena ZIP-a i sidecar checksum datoteke. Task `66ca5b581a85be06637f7960cdae0bd4` potvrdio je podudaranje SHA-256, ZIP CRC, sedmerostupčani USD-M schema, kontinuirane agg_trade_id vrijednosti i cjelodnevne UTC timestampove. Zasebna dnevna Kline usporedba podudara se točno za base volume, quote volume, taker-buy base i taker-buy quote za oba simbola. Detalji: `BINANCE_UM_AGGTRADES_CHECKSUM_PROBE_2026-12-26.md`.
+
+U ovoj kontrolnoj točki:
+- web retrieval za točne URL-ove nije uspio;
+- lokalni Bridge download i validacija jesu uspjeli;
+- 2026-12-26 BTCUSDT/SOLUSDT zato imaju status STRUCTURE_PASS + VOLUME_RECONCILED, a ne NEPROVJERENI.
 
 ## 4. Sljedeći korak
-Sljedeći stvarni tehnički korak ostaje lokalni, ponovljivi ingest jednog zatvorenog dana BTCUSDT i SOLUSDT USD-M aggTrades uz odgovarajući L2 izvor, s manifestom i svim provjerama iz `BINANCE_ARCHIVE_INTEGRITY_PROTOCOL_2026-12-27.md`. Ako lokalni Bridge/računalo nije dostupno ovoj sesiji, ne tvrditi da je lokalni dohvat izvršen; nastaviti samo pasivno istraživanje i dokumentirati ograničenje.
+Ne ponavljati 26 Dec download. Za sedmodnevni uzorak prvo read-only provjeriti postoje li lokalni 2026-12-20 BTCUSDT/SOLUSDT aggTrades ZIP-ovi i validacijski izvještaji; pribaviti ih samo ako nedostaju. Zatim dovršiti 2026-12-21 aggTrades-to-daily-Kline reconciliation i zadržati 22/23 Dec BTC razlike kao REVIEW_REQUIRED. Bez sedam potpuno provjerenih dana nema sedmodnevnog flow baselinea.
 
 ## 5. Granica dokaza
 Ovaj dokument bilježi pregled javnih uvjeta i prijavljenih problema s arhivama. Ne potvrđuje lokalno preuzimanje, checksum, potpunost podataka, strategijski rezultat, profitabilnost, pravnu podobnost pojedinog slučaja ili aktualno stanje lokalnog EVA sustava.
