@@ -110,5 +110,36 @@ class CleanCsvPilotTests(unittest.TestCase):
             self.assertEqual(len(amount_issue["original_value_sha256"]), 64)
 
 
+    def test_unicode_formula_prefixes_are_neutralized_in_exported_csv_files(self):
+        formula_sample = (
+            "datum;oznaka_naloga;kategorija;opis;iznos_eur\n"
+            "\u2003=2026-12-01;\u202f=@REF;\u3000=HYPERLINK(1);\u205f=1+1;\u2007=1+1\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "unicode_formula_input.csv"
+            source.write_text(formula_sample, encoding="utf-8")
+            output = root / "out"
+            summary = clean_csv(source, output)
+
+            with (output / "cleaned.csv").open(encoding="utf-8", newline="") as handle:
+                row = next(csv.DictReader(handle, delimiter=";"))
+            for field in ("datum", "oznaka_naloga", "kategorija", "opis", "iznos_eur"):
+                with self.subTest(field=field):
+                    self.assertTrue(row[field].startswith("'"), (field, row[field]))
+            self.assertEqual(
+                set(row["neutralized_fields"].split(";")),
+                {"datum", "oznaka_naloga", "kategorija", "opis", "iznos_eur"},
+            )
+            self.assertEqual(summary["formula_neutralized_cells"], 5)
+
+            with (output / "issues.csv").open(encoding="utf-8", newline="") as handle:
+                issues = list(csv.DictReader(handle, delimiter=";"))
+            self.assertEqual({item["field"] for item in issues}, {"datum", "iznos_eur"})
+            for item in issues:
+                self.assertTrue(item["original_value"].startswith("'"))
+                self.assertEqual(item["neutralized_for_spreadsheet"], "true")
+
+
 if __name__ == "__main__":
     unittest.main()
