@@ -61,7 +61,21 @@ Binance's USD-M aggTrades field `is_buyer_maker=false` identifies buyer-aggresso
 
 The seven-day 1m/1d Kline reference set for 2026-12-20–26 is already fully validated: SHA-256, ZIP CRC, exact 12-column USD-M schema, 1,440 contiguous 1m rows per day, and exact 1m-to-1d sums for volume, quote volume, taker-buy base/quote and trade count.
 
-**The 2026-12-21 aggTrades-to-daily-Kline comparison has not yet been run.** The next step is to run the existing `reconcile_aggtrades_daily_kline.py` against the 21 Dec aggTrades validation report and the validated 1d Kline directory. Keep any difference as REVIEW_REQUIRED; do not scale or repair trade quantities to force agreement.
+**The 2026-12-21 aggTrades-to-daily-Kline comparison is complete.** Local Bridge task `20261228034743000000000000000000` created `kline_reconciliation_2026-12-21.json` with overall status `REVIEW_REQUIRED`.
+
+| Reconciliation metric | BTCUSDT | SOLUSDT |
+|---|---:|---:|
+| Daily Kline SHA-256 / ZIP CRC / schema / UTC bounds | PASS | PASS |
+| Base-volume difference (aggTrades − Kline) | +0.194 BTC | 0 |
+| Quote-volume difference (aggTrades − Kline) | +9,032.98220 USDT | 0 |
+| Taker-buy base difference | −0.020 BTC | 0 |
+| Taker-buy quote difference | −900.53400 USDT | 0 |
+| Kline trade count | 5,039,586 | 1,325,484 |
+| Underlying ID range width | 5,039,674 | 1,325,500 |
+| Trade count minus ID range width | −88 | −16 |
+| Final status | `REVIEW_REQUIRED` | `VOLUME_RECONCILED` |
+
+The Kline files themselves pass integrity and structural checks for both symbols. The BTC volume differences are not to be scaled away or treated as rounding noise without evidence. The ID-range-width difference is a separate diagnostic and is not equivalent to aggTrades row count. Keep BTC excluded from any reconciled flow baseline pending explanation; SOL is volume-reconciled for this date.
 
 ## Research boundaries
 
