@@ -142,10 +142,10 @@ class CleanCsvPilotTests(unittest.TestCase):
 
 
     def test_formula_like_unicode_header_is_neutralized_in_cleaned_csv(self):
-        unsafe_header = "\\u2003=HYPERLINK(1)"
+        unsafe_header = "\u2003=HYPERLINK(1)"
         sample = (
-            "datum;oznaka_naloga;kategorija;opis;iznos_eur;" + unsafe_header + "\\n"
-            "2026-12-01;N-100;Usluga;Opis;10,00;external value\\n"
+            "datum;oznaka_naloga;kategorija;opis;iznos_eur;" + unsafe_header + "\n"
+            "2026-12-01;N-100;Usluga;Opis;10,00;external value\n"
         )
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -168,12 +168,12 @@ class CleanCsvPilotTests(unittest.TestCase):
 
 
     def test_rejects_header_collision_after_spreadsheet_neutralization(self):
-        unsafe_header = "\\u2003=1+1"
+        unsafe_header = "\u2003=1+1"
         colliding_safe_header = "'" + unsafe_header
         sample = (
             "datum;oznaka_naloga;kategorija;opis;iznos_eur;"
-            + unsafe_header + ";" + colliding_safe_header + "\\n"
-            "2026-12-01;N-101;Usluga;Opis;10,00;first;second\\n"
+            + unsafe_header + ";" + colliding_safe_header + "\n"
+            "2026-12-01;N-101;Usluga;Opis;10,00;first;second\n"
         )
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
