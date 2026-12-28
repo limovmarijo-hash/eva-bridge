@@ -95,6 +95,17 @@ The current USDⓈ-M Futures REST documentation is more specific than the generi
 
 A plausible mechanism is that a 100 ms aggregate group straddles a one-minute boundary: the aggTrades archive assigns the aggregate quantity to the single `T` minute, while the Kline volume may allocate the constituent trades to their respective minute bars. This would produce equal-and-opposite adjacent-minute differences and, at midnight, the observed 23:59/00:00 day-edge residuals. This is a leading hypothesis, not a confirmed explanation: the documentation does not specify which constituent timestamp determines `T` for a group spanning a boundary. The raw-row inspection task `20261228041243000000000000000000` is queued to test whether the selected aggregate records lie within 100 ms of those boundaries.
 
+### Raw aggTrades boundary candidates (constituent trades not yet inspected)
+
+The read-only archive scan completed as task `20261228041243000000000000000000`; it verified the relevant archive checksums/ZIP CRCs and produced report SHA-256 `F4D3EAE92AD21F27E153DDDE3788D871CD24033EFA0563E823AAFACF8EC873C3`. It found candidate aggregate rows immediately before the affected boundaries:
+
+- **20 Dec → 21 Dec UTC:** aggTrade `3641938655`, timestamp `23:59:59.976`, quantity `0.216 BTC`, price `46,418.3`, `is_buyer_maker=true`, underlying trade IDs `8558348381–8558348387` (7 IDs). The Kline-minus-aggTrades boundary residual is `−0.214 BTC` on the seller side. The aggregate row is 24 ms before midnight; its size is close to the residual, but not identical.
+- **22 Dec → 23 Dec UTC:** aggTrade `3646835961`, timestamp `23:59:59.943`, quantity `3.313 BTC`, price `48,020.2`, `is_buyer_maker=false`, underlying trade IDs `8571007437–8571007458` (22 IDs). The Kline-minus-aggTrades boundary residual is `−3.295 BTC` on the buyer side. This row is 57 ms before midnight; again, the aggregate size is close but not identical.
+- **21 Dec 16:49 → 16:50 UTC:** two large seller-aggressor aggregate rows appear at `16:49:59.952` (`23.291 BTC`, 12 underlying IDs) and `16:49:59.993` (`16.583 BTC`, 20 underlying IDs). The adjacent-minute residual is `−12.386/+12.386 BTC` on the seller side.
+
+These are candidate groups, not proof that their constituent trades straddle the boundary. The aggTrades archive exposes only one timestamp per aggregate row; the underlying raw trade timestamps are needed to establish whether IDs on either side of the boundary are combined into one 100 ms aggregate. The next verification is to inspect the raw `trades` archive for these ID ranges, after checking archive size and checksum.
+
+
 The same official endpoint documentation also states that RPI orders are aggregated without a special distinguishing tag and that only market trades are returned; insurance-fund and ADL trades are not aggregated. Its current REST response schema includes `nq` (normal quantity excluding RPI), but the validated public archive schema used in this sample has only seven columns and no `nq` field. The Kline documentation does not state whether its volume includes precisely the same trade categories. Therefore trade-type inclusion is a second possible source of differences and must not be ruled out. The 100 ms mechanism is the leading explanation for the paired adjacent-minute pattern, not a complete explanation until checked against raw trade records and source inclusion rules.
 
 
