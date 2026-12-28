@@ -22,6 +22,7 @@ from typing import Any
 from eva_local_bridge import BridgeError, validate_handoff_event
 
 EVENT_RE = re.compile(r"^events/([a-f0-9]{32})\.json$")
+THREAD_ID_RE = re.compile(r"^[A-Za-z0-9_-]{16,80}$")
 
 
 def _run(args: list[str], *, timeout: int = 60) -> str:
@@ -178,7 +179,7 @@ class ActivationConsumer:
                 current.get("event_id") != event_id
                 or current.get("status") != receipt["status"]
                 or current.get("correlation_id") != receipt["correlation_id"]
-                or (receipt["status"] == "response_received" and current.get("response_sha256") != receipt.get("response_sha256"))
+                or (receipt["status"] == "response_received" and (current.get("response_sha256") != receipt.get("response_sha256") or current.get("thread_id") != receipt.get("thread_id"))
             ):
                 raise BridgeError("activation_receipt_conflict")
             return
@@ -272,6 +273,8 @@ class ActivationConsumer:
                         and type(recovered.get("schema_version")) is int
                         and recovered.get("schema_version") == 1
                         and recovered.get("correlation_id") == correlation_id
+                        and isinstance(recovered.get("thread_id"), str)
+                        and THREAD_ID_RE.fullmatch(recovered["thread_id"])
                         and isinstance(recovered_text, str)
                         and bool(recovered_text.strip())
                         and len(recovered_text) <= 30_000
@@ -316,6 +319,8 @@ class ActivationConsumer:
                     or not isinstance(payload, dict)
                     or payload.get("schema_version") != 1
                     or payload.get("correlation_id") != correlation_id
+                    or not isinstance(payload.get("thread_id"), str)
+                    or not THREAD_ID_RE.fullmatch(payload["thread_id"])
                     or not isinstance(response_text, str)
                     or not response_text.strip()
                     or len(response_text) > 30_000
@@ -345,6 +350,7 @@ class ActivationConsumer:
                 "status": "response_received",
                 "submitted_at": payload.get("submitted_at", recorded),
                 "response_received_at": payload.get("captured_at", recorded),
+                "thread_id": payload["thread_id"],
                 "response_verified": True,
                 "response_sha256": response_hash,
                 "response_text": response_text,
@@ -358,6 +364,7 @@ class ActivationConsumer:
                 "status": "response_received",
                 "recorded_at": recorded,
                 "response_received_at": payload.get("captured_at", recorded),
+                "thread_id": payload["thread_id"],
                 "response_sha256": response_hash,
                 "response_text": response_text,
             })
