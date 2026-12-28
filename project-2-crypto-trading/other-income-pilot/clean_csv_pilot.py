@@ -8,7 +8,7 @@ import os
 import re
 from collections import Counter, defaultdict
 from datetime import date, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, localcontext
 from pathlib import Path
 from typing import Any
 
@@ -66,6 +66,13 @@ def parse_amount(value: str) -> Decimal:
         raise ValueError("amount_out_of_range") from exc
 
 
+def _add_money_exact(left: Decimal, right: Decimal, precision: int) -> Decimal:
+    """Add cent-quantized amounts without context rounding."""
+    with localcontext() as context:
+        context.prec = precision
+        return left + right
+
+
 def neutralize_for_spreadsheet(value: str) -> tuple[str, bool]:
     """Prefix risky untrusted text with an apostrophe for spreadsheet-facing CSV."""
     text = "" if value is None else str(value)
@@ -117,7 +124,13 @@ def clean_csv(input_path: Path, output_dir: Path, delimiter: str = ";") -> dict[
             output_path.exists() and output_path.samefile(input_path)
         ):
             raise ValueError("input_output_path_collision")
-    input_hash = hashlib.sha256(input_path.read_bytes()).hexdigest()
+    input_bytes = input_path.read_bytes()
+    input_hash = hashlib.sha256(input_bytes).hexdigest()
+    # Each accepted amount has at most 28 significant digits (26 integer
+    # digits plus cents). The number of CSV rows cannot exceed the input byte
+    # count, so this precision safely covers every exact aggregate without
+    # changing the process-wide Decimal context.
+    aggregate_precision = 28 + len(str(max(1, len(input_bytes))))
 
     with input_path.open("r", encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle, delimiter=delimiter)
@@ -193,7 +206,9 @@ def clean_csv(input_path: Path, output_dir: Path, delimiter: str = ";") -> dict[
             try:
                 parsed_amount = parse_amount(original["iznos_eur"])
                 valid_amount_rows += 1
-                all_valid_amounts += parsed_amount
+                all_valid_amounts = _add_money_exact(
+                    all_valid_amounts, parsed_amount, aggregate_precision
+                )
             except ValueError as exc:
                 add_issue("iznos_eur", str(exc), original["iznos_eur"])
 
@@ -202,10 +217,14 @@ def clean_csv(input_path: Path, output_dir: Path, delimiter: str = ";") -> dict[
 
             if parsed_date is not None and parsed_amount is not None:
                 month = parsed_date.strftime("%Y-%m")
-                monthly[month]["amount"] += parsed_amount
+                monthly[month]["amount"] = _add_money_exact(
+                    monthly[month]["amount"], parsed_amount, aggregate_precision
+                )
                 monthly[month]["rows"] += 1
                 category = original["kategorija"].strip()
-                categories[category]["amount"] += parsed_amount
+                categories[category]["amount"] = _add_money_exact(
+                    categories[category]["amount"], parsed_amount, aggregate_precision
+                )
                 categories[category]["rows"] += 1
                 rows_in_monthly_totals += 1
 
