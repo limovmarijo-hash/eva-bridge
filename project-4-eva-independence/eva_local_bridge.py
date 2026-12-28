@@ -576,9 +576,24 @@ class Relay:
         if value.get("task_id") != task_id:
             raise BridgeError("result_task_id_mismatch")
         results_dir = self.path / "results"
-        results_dir.mkdir(exist_ok=True)
+        is_junction = getattr(results_dir, "is_junction", None)
+        try:
+            if results_dir.is_symlink() or (callable(is_junction) and is_junction()):
+                raise BridgeError("unsafe_results_directory")
+            results_dir.mkdir(exist_ok=True)
+            if (
+                results_dir.is_symlink()
+                or (callable(is_junction) and is_junction())
+                or not results_dir.is_dir()
+                or results_dir.resolve().parent != self.path.resolve()
+            ):
+                raise BridgeError("unsafe_results_directory")
+        except BridgeError:
+            raise
+        except OSError:
+            raise BridgeError("unsafe_results_directory") from None
+
         target = results_dir / f"{task_id}.json"
-        temporary = target.with_suffix(".tmp")
         payload = json.dumps(value, ensure_ascii=False, indent=2) + "\n"
         if len(payload.encode("utf-8")) > MAX_RESULT_BYTES:
             # Keep the queue terminal: publish a compact protocol error instead
@@ -599,8 +614,21 @@ class Relay:
                 "error_code": "result_too_large",
             }
             payload = json.dumps(value, ensure_ascii=False, indent=2) + "\n"
-        temporary.write_text(payload, encoding="utf-8")
-        os.replace(temporary, target)
+
+        # A predictable .tmp path could be a pre-planted symlink. Create a
+        # unique file atomically inside the verified results directory.
+        fd, temporary_name = tempfile.mkstemp(
+            prefix=f".{task_id}.", suffix=".tmp", dir=str(results_dir)
+        )
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="") as temporary:
+                temporary.write(payload)
+            os.replace(temporary_name, target)
+        finally:
+            try:
+                os.unlink(temporary_name)
+            except FileNotFoundError:
+                pass
         git(self.path, "add", "--", f"results/{task_id}.json")
         git(self.path, "commit", "-m", f"Record local bridge result {task_id}")
         try:
