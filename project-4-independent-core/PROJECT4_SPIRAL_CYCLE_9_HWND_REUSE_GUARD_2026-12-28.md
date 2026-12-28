@@ -87,6 +87,14 @@ Treća zakazana aktivacija, task `4c4b875e3be146a4a82619a8b159e4d3`, bila je zak
 - prethodni prozor pronađen i zatvoren; `window_cleanup_success=true`.
 Ovo je uspjeh, ali završetak kasnio je približno 2 minute u odnosu na zakazani trenutak. Istodobno je radio 97-sekundni per-minute P2 zadatak; redoslijed je u skladu s mogućim čekanjem u Bridge redu, ali uzročnost nije dokazana. Ubuduće rasporediti dugotrajne lokalne analize izvan desetominutnih aktivacijskih trenutaka i ne mijenjati stabilni scheduler.
 
+Četvrta zakazana aktivacija, task `940f3619ea8c4d37af7755069146ae38`, bila je zakazana za 05:11:01 i uspješno je završila u 05:11:38:
+- 859 tekstualnih jedinica poslano je; Enter je poslan nakon teksta, composer je ostao fokusiran;
+- prethodni prozor pronađen i zatvoren; `window_cleanup_success=true`;
+- trajanje same desktop akcije 17,028 sekundi.
+Ova aktivacija završila je približno 37 sekundi nakon zakazanog vremena. Stabilni scheduler nije mijenjan. Nastaviti izbjegavati dugotrajne Bridge zadatke neposredno prije aktivacijskih termina.
+
+
+
 
 
 **Važna granica kontinuiteta:** obje potvrde koriste akciju `open_new_chatgpt_window_and_send`: novi prozor otvara se na općem hostu `chatgpt.com), a prethodni prozor se zatvara. To potvrđuje automatsko slanje prompta, ali samo po sebi **ne dokazuje nastavak istog razgovora/thread-a**. Budući da je postojeća desetominutna procedura označena kao stabilna i zaštićena, u ovom ciklusu nije mijenjana. Zahtjev "isti razgovor" ostaje zasebna, neispunjena/neprovjerena projektna stavka; ne smije se proglasiti riješenim na temelju ovih uspješnih desktop receipts.
