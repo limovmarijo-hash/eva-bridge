@@ -222,6 +222,42 @@ class RawTradesDailyKlineTests(unittest.TestCase):
             ):
                 read_daily_kline(archive, sidecar, DAY, expected_symbol="BTCUSDT")
 
+    def test_raw_parser_rejects_archive_symbol_different_from_expected_symbol(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = root / "BTCUSDT-trades-2026-12-22.zip"
+            sidecar = write_zip(
+                archive,
+                "BTCUSDT-trades-2026-12-22.csv",
+                raw_rows([(1, 1000, "2", "20", "false")]),
+            )
+            renamed = root / "SOLUSDT-trades-2026-12-22.zip"
+            renamed_sidecar = Path(str(renamed) + ".CHECKSUM")
+            archive.rename(renamed)
+            sidecar.rename(renamed_sidecar)
+            with self.assertRaisesRegex(
+                ArchiveValidationError, "RAW_ARCHIVE_SYMBOL_MISMATCH"
+            ):
+                summarize_raw_trades(renamed, renamed_sidecar, DAY, expected_symbol="BTCUSDT")
+
+    def test_kline_parser_rejects_archive_symbol_different_from_expected_symbol(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = root / "BTCUSDT-1d-2026-12-22.zip"
+            sidecar = write_zip(
+                archive,
+                "BTCUSDT-1d-2026-12-22.csv",
+                kline_rows(),
+            )
+            renamed = root / "SOLUSDT-1d-2026-12-22.zip"
+            renamed_sidecar = Path(str(renamed) + ".CHECKSUM")
+            archive.rename(renamed)
+            sidecar.rename(renamed_sidecar)
+            with self.assertRaisesRegex(
+                ArchiveValidationError, "KLINE_ARCHIVE_SYMBOL_MISMATCH"
+            ):
+                read_daily_kline(renamed, renamed_sidecar, DAY, expected_symbol="BTCUSDT")
+
     def test_exact_raw_trade_and_kline_reconciliation(self):
         with tempfile.TemporaryDirectory() as temp:
             paths = self.make_inputs(Path(temp))
