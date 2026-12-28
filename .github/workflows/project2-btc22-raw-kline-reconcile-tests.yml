@@ -5,6 +5,7 @@ on:
     branches:
       - research/project2-btc22-raw-kline-reconcile-2026-12-28
       - research/project2-btc22-exact-decimal-aggregation-2026-12-28
+      - research/project2-btc22-archive-identity-guard-2026-12-28
     paths:
       - project-2-crypto-trading/reconcile_raw_trades_daily_kline.py
       - project-2-crypto-trading/test_reconcile_raw_trades_daily_kline.py
