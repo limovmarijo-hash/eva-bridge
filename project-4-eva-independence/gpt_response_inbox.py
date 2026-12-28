@@ -1,12 +1,15 @@
 """Validated local inbox for correlated GPT responses returned through the relay."""
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import json
 import os
 import re
 from pathlib import Path
 from typing import Any
+
+from thread_identity_state import save_confirmed_thread_state
 
 
 def load_pending_responses(inbox: Path) -> tuple[list[dict[str, str]], list[Path]]:
@@ -25,13 +28,16 @@ def load_pending_responses(inbox: Path) -> tuple[list[dict[str, str]], list[Path
             thread_id = value.get("thread_id")
             response_text = value.get("response_text")
             if (
-                value.get("schema_version") != 1
+                type(value.get("schema_version")) is not int
+                or value.get("schema_version") != 1
                 or value.get("status") != "response_received"
                 or not isinstance(event_id, str)
                 or not re.fullmatch(r"[a-f0-9]{32}", event_id)
                 or path.stem != event_id
                 or not isinstance(thread_id, str)
                 or not re.fullmatch(r"[A-Za-z0-9_-]{16,80}", thread_id)
+                or not isinstance(value.get("correlation_id"), str)
+                or not isinstance(value.get("response_received_at"), str)
                 or not isinstance(response_text, str)
                 or not response_text.strip()
                 or len(response_text) > 30_000
@@ -41,8 +47,13 @@ def load_pending_responses(inbox: Path) -> tuple[list[dict[str, str]], list[Path
             if value.get("response_sha256") != digest:
                 continue
             responses.append({
+                "schema_version": value["schema_version"],
                 "event_id": event_id,
                 "thread_id": thread_id,
+                "correlation_id": value["correlation_id"],
+                "status": value["status"],
+                "response_received_at": value["response_received_at"],
+                "response_sha256": digest,
                 "response_text": response_text,
             })
             paths.append(path)
@@ -70,3 +81,29 @@ def acknowledge_responses(inbox: Path, paths: list[Path]) -> int:
             os.replace(source, target)
             moved += 1
     return moved
+
+
+def persist_confirmed_thread_identity(
+    inbox: Path,
+    state_path: str | os.PathLike[str],
+    *,
+    now: dt.datetime | None = None,
+) -> int:
+    """Persist verified thread identity before acknowledging its inbox receipt.
+
+    This is an isolated adapter; it is not called by the stable activation
+    runtime. A receipt is acknowledged only after the provenance-checked state
+    write succeeds. Replaying a previously saved receipt is idempotent.
+    """
+    responses, paths = load_pending_responses(inbox)
+    if not responses:
+        return 0
+    ordered = sorted(responses, key=lambda item: item["response_received_at"])
+    for receipt in ordered:
+        save_confirmed_thread_state(
+            state_path,
+            thread_id=receipt["thread_id"],
+            receipt=receipt,
+            now=now,
+        )
+    return acknowledge_responses(inbox, paths)
