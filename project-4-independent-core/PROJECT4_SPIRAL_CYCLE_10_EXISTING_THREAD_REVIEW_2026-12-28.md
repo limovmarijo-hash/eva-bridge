@@ -45,9 +45,9 @@ CI ne dokazuje da trenutačna Lenovo verzija Chromea izlaže jedinstveni `omnibo
 
 ## 4. Dodatna sigurnosna napomena o staging installeru
 
-Pregledani staging installer u konfiguraciji postavlja `auto_approve_powershell = $true`. Pripadajuća funkcija izvršava PowerShell kao trenutačni korisnik, bez povišenih ovlasti; to nije sandbox i skripta može djelovati nad korisnički dostupnim datotekama i mrežom.
+Pregledani staging installer u konfiguraciji postavlja `auto_approve_powershell = $true`. Repo povijest bilježi da je ova mogućnost izričito zatražena za izolirani staging Bridge (PR #22). Pripadajuća funkcija izvršava PowerShell kao trenutačni korisnik, bez povišenih ovlasti; to nije sandbox i skripta može djelovati nad korisnički dostupnim datotekama i mrežom.
 
-Ova postavka nije potrebna za dokazivanje samog thread-ID selektora. Ne pokretati installer samo radi ovog testa i ne proširivati automatsko odobravanje. Prije eventualne staging instalacije zasebno razmotriti najmanje ovlasti i eksplicitno odobravanje PowerShell operacija. Stabilni Bridge i postojeći raspored ostaju netaknuti.
+Ovo je postojeće, zasebno odobrenje ograničeno na izolirani staging, a ne novo odobrenje za stabilni Bridge. Ne mijenjati ni proširivati njegov opseg u ovom ciklusu. Ova postavka nije potrebna za dokazivanje samog thread-ID selektora; ne pokretati installer samo radi ovog testa. Stabilni Bridge i postojeći raspored ostaju netaknuti.
 
 ## 5. Operativna odluka
 
