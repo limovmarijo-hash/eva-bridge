@@ -151,3 +151,12 @@ The v2 pilot code now:
 - adds regression tests for formula prefixes, leading whitespace, tab/CR, and valid negative numeric amounts.
 
 The updated code has been committed to this research branch. A fresh local Bridge run in a separate v2 staging directory is queued as task `91e8f74c6b6d4a0f8a5c1e2d3f4b6072`. Until that run passes and the output is checked in an Excel-compatible application, do not claim the CSV export is verified safe for spreadsheet use or use real customer data.
+
+
+## Narrower customer-segment hypothesis — seasonal boat rental
+
+The adjacent public prospect screen suggests testing the generic cleanup component with small seasonal boat-rental operators rather than assuming a large property manager needs another reporting tool. A bounded, non-accounting deliverable could summarize an anonymised booking export into booked days per vessel, monthly utilisation counts, booking-channel counts and cancellations.
+
+The input should contain only pseudonymous booking reference, vessel code, date range, channel and booking status. Exclude guest names/contact details, ID documents, payment/deposit records, bank data, tax data and booking-account credentials. Do not calculate occupancy percentage unless the operator supplies a reliable vessel-availability calendar/denominator.
+
+Public booking forms and WhatsApp channels are only workflow signals; they do not prove manual spreadsheets or willingness to pay. Heros Plus is deprioritised because its public offer already advertises owner reporting and a booking platform. The nautical segment remains a hypothesis requiring an authorised problem interview; no business has been contacted.
