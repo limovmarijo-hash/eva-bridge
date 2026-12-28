@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+from decimal import Decimal, getcontext, localcontext
 import datetime as dt
 import hashlib
 import os
@@ -17,6 +18,8 @@ from reconcile_raw_trades_daily_kline import (
     reconcile,
     summarize_raw_trades,
     write_report_exclusive,
+    _add_exact,
+    _subtract_exact,
 )
 
 DAY = "2026-12-22"
@@ -180,6 +183,22 @@ class RawTradesDailyKlineTests(unittest.TestCase):
             self.assertEqual(report["taker_buy_base_qty"], 7)
             self.assertEqual(report["taker_buy_quote_qty"], 81)
             self.assertEqual(report["trade_count_difference"], 0)
+
+    def test_exact_decimal_helpers_do_not_mutate_process_context(self):
+        left = Decimal("123456789012345678901234567890.12")
+        right = Decimal("0.01")
+        expected = "123456789012345678901234567890.13"
+
+        with localcontext() as context:
+            context.prec = 6
+            original_precision = getcontext().prec
+
+            total = _add_exact(left, right)
+            difference = _subtract_exact(total, left)
+
+            self.assertEqual(str(total), expected)
+            self.assertEqual(str(difference), "0.01")
+            self.assertEqual(getcontext().prec, original_precision)
 
     def test_large_decimal_trade_aggregates_remain_exact_beyond_default_context(self):
         amount = "999999999999999999999999999999.99"
