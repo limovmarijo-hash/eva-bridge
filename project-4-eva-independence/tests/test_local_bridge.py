@@ -181,6 +181,36 @@ class LocalBridgeValidationTests(unittest.TestCase):
             "open_new_chatgpt_window_and_send",
         )
 
+
+
+    def test_accepts_existing_chatgpt_thread_continuation_action(self):
+        task = validate_task(self.make_task(
+            schema_version=2,
+            operation="desktop_action",
+            parameters={
+                "action": "continue_existing_chatgpt_thread_and_send",
+                "text": "Nastavi postojeći razgovor.",
+                "expected_thread_id": "0123456789abcdef0123456789abcdef",
+            },
+        ))
+        self.assertEqual(
+            task["parameters"]["action"],
+            "continue_existing_chatgpt_thread_and_send",
+        )
+
+    def test_rejects_extra_parameters_for_existing_thread_action(self):
+        with self.assertRaisesRegex(BridgeError, "desktop_action_not_allowed"):
+            validate_task(self.make_task(
+                schema_version=2,
+                operation="desktop_action",
+                parameters={
+                    "action": "continue_existing_chatgpt_thread_and_send",
+                    "text": "Nastavi postojeći razgovor.",
+                    "expected_thread_id": "0123456789abcdef0123456789abcdef",
+                    "new_window": True,
+                },
+            ))
+
     def test_rejects_extra_parameters_for_new_chatgpt_window_action(self):
         with self.assertRaisesRegex(BridgeError, "desktop_action_not_allowed"):
             validate_task(self.make_task(

@@ -433,16 +433,27 @@ def _send_virtual_key(user32: Any, key: str, keys: dict[str, int], ctypes_module
 
 
 
-def _focus_active_chatgpt_composer(hwnd: int, *, launched_chatgpt_url: bool = False) -> dict[str, Any]:
+def _focus_active_chatgpt_composer(
+    hwnd: int, *, launched_chatgpt_url: bool = False,
+    require_existing_thread: bool = False,
+    expected_thread_id: str | None = None,
+) -> dict[str, Any]:
     """Focus the composer inside the already-foreground ChatGPT Chrome window."""
     if type(hwnd) is not int or hwnd <= 0:
         raise CapabilityError("desktop_target_window_invalid")
+    if require_existing_thread:
+        if not isinstance(expected_thread_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{16,80}", expected_thread_id):
+            raise CapabilityError("expected_chatgpt_thread_id_invalid")
+    elif expected_thread_id is not None:
+        raise CapabilityError("unexpected_chatgpt_thread_id")
     powershell = shutil.which("powershell.exe") or shutil.which("powershell")
     if not powershell:
         raise CapabilityError("active_chatgpt_uia_powershell_not_found")
 
     script = r"""
 $launchedChatGPTUrl = __LAUNCHED_CHATGPT_URL__
+$requireExistingThread = __REQUIRE_EXISTING_THREAD__
+$expectedThreadId = '__EXPECTED_THREAD_ID__'
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 Add-Type -AssemblyName UIAutomationClient
@@ -453,6 +464,8 @@ using System.Runtime.InteropServices;
 public static class EvaForegroundWindowCheck {
     [DllImport("user32.dll")]
     public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder name, int maxCount);
 }
 '@
 $targetHwnd = [IntPtr]([long]__TARGET_HWND__)
@@ -462,12 +475,22 @@ if ([EvaForegroundWindowCheck]::GetForegroundWindow() -ne $targetHwnd) {
 $root = [System.Windows.Automation.AutomationElement]::FromHandle($targetHwnd)
 if ($null -eq $root) { throw 'ACTIVE_WINDOW_UIA_ROOT_NOT_FOUND' }
 $window = $root.Current
+if ($requireExistingThread) {
+    $chromeProcess = Get-Process -Id $window.ProcessId -ErrorAction Stop
+    $className = New-Object System.Text.StringBuilder 256
+    [void][EvaForegroundWindowCheck]::GetClassName($targetHwnd, $className, $className.Capacity)
+    if ($chromeProcess.ProcessName -ne 'chrome' -or
+        $className.ToString() -ne 'Chrome_WidgetWin_1') {
+        throw 'ACTIVE_CHATGPT_THREAD_WINDOW_IDENTITY_INVALID'
+    }
+}
 $editCondition = New-Object System.Windows.Automation.PropertyCondition(
     [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
     [System.Windows.Automation.ControlType]::Edit
 )
 $edits = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $editCondition)
 $url = $null
+$threadId = $null
 $composerMatches = @()
 $editSummary = @()
 for ($i = 0; $i -lt $edits.Count; $i++) {
@@ -501,6 +524,51 @@ for ($i = 0; $i -lt $edits.Count; $i++) {
             $composerMatches += $element
         }
     } catch { }
+}
+if ($requireExistingThread) {
+    # Reuse only a real conversation route; never accept ChatGPT home/new-chat.
+    $omniboxCondition = New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::AutomationIdProperty,
+        'omnibox'
+    )
+    $omniboxes = $root.FindAll(
+        [System.Windows.Automation.TreeScope]::Descendants,
+        $omniboxCondition
+    )
+    if ($omniboxes.Count -ne 1) {
+        throw 'ACTIVE_CHATGPT_THREAD_OMNIBOX_NOT_UNIQUE'
+    }
+    try {
+        $omnibox = $omniboxes.Item(0)
+        $omniboxProperties = $omnibox.Current
+        if ($omniboxProperties.ProcessId -ne $window.ProcessId -or
+            $omniboxProperties.ControlType -ne [System.Windows.Automation.ControlType]::Edit) {
+            throw 'ACTIVE_CHATGPT_THREAD_OMNIBOX_INVALID'
+        }
+        $valuePattern = $omnibox.GetCurrentPattern(
+            [System.Windows.Automation.ValuePattern]::Pattern
+        )
+        $url = [string]$valuePattern.Current.Value
+    } catch {
+        throw 'ACTIVE_CHATGPT_THREAD_URL_UNAVAILABLE'
+    }
+    $threadUri = $null
+    if (-not [Uri]::TryCreate($url, [UriKind]::Absolute, [ref]$threadUri) -or
+        $threadUri.Scheme -ne 'https' -or
+        $threadUri.Host -notin @('chatgpt.com', 'chat.openai.com')) {
+        throw 'ACTIVE_CHATGPT_THREAD_URL_NOT_VERIFIED'
+    }
+    $threadMatch = [regex]::Match(
+        $threadUri.AbsolutePath,
+        '^/c/([A-Za-z0-9_-]{16,80})/?$'
+    )
+    if (-not $threadMatch.Success) {
+        throw 'ACTIVE_CHATGPT_THREAD_ROUTE_NOT_VERIFIED'
+    }
+    $threadId = $threadMatch.Groups[1].Value
+    if ($threadId -ne $expectedThreadId) {
+        throw 'ACTIVE_CHATGPT_THREAD_ID_MISMATCH'
+    }
 }
 if (-not $launchedChatGPTUrl -and [string]::IsNullOrWhiteSpace($url)) {
     $details = ($editSummary | ConvertTo-Json -Compress -Depth 3)
@@ -539,11 +607,45 @@ if ($f.ProcessId -ne $window.ProcessId -or
 if ([EvaForegroundWindowCheck]::GetForegroundWindow() -ne $targetHwnd) {
     throw 'ACTIVE_WINDOW_CHANGED_AFTER_UIA_FOCUS'
 }
+if ($requireExistingThread) {
+    # Revalidate the exact thread after focusing the composer and before returning.
+    $finalOmniboxes = $root.FindAll(
+        [System.Windows.Automation.TreeScope]::Descendants,
+        $omniboxCondition
+    )
+    if ($finalOmniboxes.Count -ne 1) {
+        throw 'ACTIVE_CHATGPT_THREAD_OMNIBOX_CHANGED_DURING_FOCUS'
+    }
+    try {
+        $finalValuePattern = $finalOmniboxes.Item(0).GetCurrentPattern(
+            [System.Windows.Automation.ValuePattern]::Pattern
+        )
+        $finalUrl = [string]$finalValuePattern.Current.Value
+        $finalUri = [Uri]$finalUrl
+        $finalMatch = [regex]::Match(
+            $finalUri.AbsolutePath,
+            '^/c/([A-Za-z0-9_-]{16,80})/?$'
+        )
+    } catch {
+        throw 'ACTIVE_CHATGPT_THREAD_URL_CHANGED_DURING_FOCUS'
+    }
+    if ($finalUri.Scheme -ne 'https' -or
+        $finalUri.Host -notin @('chatgpt.com', 'chat.openai.com') -or
+        -not $finalMatch.Success -or
+        $finalMatch.Groups[1].Value -ne $threadId -or
+        $finalMatch.Groups[1].Value -ne $expectedThreadId) {
+        throw 'ACTIVE_CHATGPT_THREAD_CHANGED_DURING_FOCUS'
+    }
+    if ([EvaForegroundWindowCheck]::GetForegroundWindow() -ne $targetHwnd) {
+        throw 'ACTIVE_WINDOW_CHANGED_AFTER_THREAD_REVALIDATION'
+    }
+}
 [pscustomobject]@{
     window_title = [string]$window.Name
     process_id = [uint32]$window.ProcessId
     window_handle = [long]$targetHwnd
     url_host = [string]$urlHost
+    thread_id = [string]$threadId
     composer_name = [string]$f.Name
     composer_automation_id = [string]$f.AutomationId
     composer_focused = $true
@@ -551,6 +653,8 @@ if ([EvaForegroundWindowCheck]::GetForegroundWindow() -ne $targetHwnd) {
 """
     script = script.replace("__TARGET_HWND__", str(hwnd))
     script = script.replace("__LAUNCHED_CHATGPT_URL__", "$true" if launched_chatgpt_url else "$false")
+    script = script.replace("__REQUIRE_EXISTING_THREAD__", "$true" if require_existing_thread else "$false")
+    script = script.replace("__EXPECTED_THREAD_ID__", expected_thread_id or "")
     try:
         completed = subprocess.run(
             [
@@ -582,6 +686,11 @@ if ([EvaForegroundWindowCheck]::GetForegroundWindow() -ne $targetHwnd) {
         raise CapabilityError("active_chatgpt_uia_invalid_result") from exc
     if result.get("window_handle") != hwnd or result.get("composer_focused") is not True:
         raise CapabilityError("active_chatgpt_uia_target_mismatch")
+    if require_existing_thread:
+        if not re.fullmatch(r"[A-Za-z0-9_-]{16,80}", str(result.get("thread_id", ""))):
+            raise CapabilityError("active_chatgpt_thread_id_invalid")
+        if result.get("thread_id") != expected_thread_id:
+            raise CapabilityError("active_chatgpt_thread_id_mismatch")
     return result
 
 
@@ -824,6 +933,7 @@ def desktop_action(
         "press_key": {"action", "key"},
         "type_text": {"action", "text"},
         "type_text_and_enter": {"action", "text"},
+        "continue_existing_chatgpt_thread_and_send": {"action", "text", "expected_thread_id"},
     }
     if action not in allowed or set(parameters) != allowed[action]:
         raise CapabilityError("desktop_action_not_allowed")
@@ -844,12 +954,16 @@ def desktop_action(
             raise CapabilityError("invalid_desktop_coordinates")
     elif action == "press_key" and parameters["key"] not in keys:
         raise CapabilityError("desktop_key_not_allowed")
-    elif action in {"type_text", "type_text_and_enter", "open_new_chatgpt_window_and_send"}:
+    elif action in {"type_text", "type_text_and_enter", "open_new_chatgpt_window_and_send", "continue_existing_chatgpt_thread_and_send"}:
         value = parameters["text"]
         if not isinstance(value, str) or len(value) > 1000:
             raise CapabilityError("invalid_desktop_text")
         if SECRET_RE.search(value):
             raise CapabilityError("sensitive_desktop_text")
+    if action == "continue_existing_chatgpt_thread_and_send":
+        expected_thread_id = parameters["expected_thread_id"]
+        if not isinstance(expected_thread_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{16,80}", expected_thread_id):
+            raise CapabilityError("expected_chatgpt_thread_id_invalid")
     details = json.dumps(parameters, ensure_ascii=False, sort_keys=True)
     # Unattended desktop control is opt-in and scoped only to desktop actions.
     # File installation and arbitrary PowerShell execution remain supervised.
@@ -891,18 +1005,20 @@ def desktop_action(
         if user32.GetForegroundWindow() != hwnd:
             raise CapabilityError("new_chatgpt_window_focus_changed")
         text_units, input_events_sent = _paste_text_then_enter(value, int(hwnd))
-    elif action in {"type_text", "type_text_and_enter"}:
+    elif action in {"type_text", "type_text_and_enter", "continue_existing_chatgpt_thread_and_send"}:
         # Do not activate a stale HWND. SendInput is delivered to whichever
         # window is foreground, so fail closed if the active target changed.
         if not hwnd or not user32.IsWindow(hwnd):
             raise CapabilityError("desktop_target_window_invalid")
         if user32.GetForegroundWindow() != hwnd:
             raise CapabilityError("desktop_target_focus_changed_before_text")
-        if action == "type_text_and_enter":
-            # Focus only the composer inside the window that is foreground now.
-            # Do not activate or select another Chrome window; fail closed if
-            # this exact window is not a verified ChatGPT page with one composer.
-            composer_info = _focus_active_chatgpt_composer(int(hwnd))
+        if action in {"type_text_and_enter", "continue_existing_chatgpt_thread_and_send"}:
+            # The new thread-specific action additionally requires a verified /c/<id> URL.
+            composer_info = _focus_active_chatgpt_composer(
+                int(hwnd),
+                require_existing_thread=(action == "continue_existing_chatgpt_thread_and_send"),
+                expected_thread_id=parameters.get("expected_thread_id"),
+            )
             if user32.GetForegroundWindow() != hwnd:
                 raise CapabilityError("desktop_target_focus_changed_after_composer_focus")
             text_units, input_events_sent = _send_text_then_enter(
@@ -912,7 +1028,7 @@ def desktop_action(
             text_units = _send_unicode_text(user32, value, ctypes)
     if action != "press_key":
         foreground_after_action = user32.GetForegroundWindow()
-    return {
+    result = {
         "action": action,
         "active_window_before_action": title_buffer.value,
         "target_hwnd": int(hwnd) if hwnd else None,
@@ -920,13 +1036,20 @@ def desktop_action(
         "foreground_after_action": int(foreground_after_action) if foreground_after_action else None,
         "focus_restore_return": focus_restore_return,
         "input_events_sent": input_events_sent,
-        "text_units_sent": text_units if action in {"type_text", "type_text_and_enter", "open_new_chatgpt_window_and_send"} else None,
-        "enter_sent_after_text": action in {"type_text_and_enter", "open_new_chatgpt_window_and_send"} and input_events_sent == 2,
+        "text_units_sent": text_units if action in {"type_text", "type_text_and_enter", "open_new_chatgpt_window_and_send", "continue_existing_chatgpt_thread_and_send"} else None,
+        "enter_sent_after_text": action in {"type_text_and_enter", "open_new_chatgpt_window_and_send", "continue_existing_chatgpt_thread_and_send"} and input_events_sent == 2,
         "composer_focused": bool(composer_info and composer_info.get("composer_focused")),
         "composer_name": composer_info.get("composer_name") if composer_info else None,
         "active_url_host": composer_info.get("url_host") if composer_info else None,
         "completed": True,
     }
+    if action == "continue_existing_chatgpt_thread_and_send":
+        result["expected_thread_id"] = expected_thread_id
+        result["thread_id"] = composer_info.get("thread_id") if composer_info else None
+        result["same_thread"] = bool(
+            composer_info and composer_info.get("thread_id") == expected_thread_id
+        )
+    return result
 
 
 def run_capability(

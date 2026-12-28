@@ -340,6 +340,89 @@ class ActiveChatGPTComposerTests(unittest.TestCase):
         self.assertNotIn("SetForegroundWindow", script)
         self.assertEqual(run.call_args.kwargs["timeout"], 20)
 
+
+
+    def test_existing_thread_focus_requires_unique_omnibox_and_conversation_route(self):
+        import json
+        from types import SimpleNamespace
+        from bridge_capabilities import _focus_active_chatgpt_composer
+
+        thread_id = "0123456789abcdef0123456789abcdef"
+        payload = {
+            "window_handle": 1444488,
+            "url_host": "chatgpt.com",
+            "thread_id": thread_id,
+            "composer_focused": True,
+            "composer_name": "Message ChatGPT",
+        }
+        completed = SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+        with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"):
+            with patch("bridge_capabilities.subprocess.run", return_value=completed) as run:
+                result = _focus_active_chatgpt_composer(
+                    1444488, require_existing_thread=True,
+                    expected_thread_id=thread_id,
+                )
+
+        self.assertEqual(result["thread_id"], thread_id)
+        script = run.call_args.args[0][-1]
+        self.assertIn("$requireExistingThread = $true", script)
+        self.assertIn("$expectedThreadId = '0123456789abcdef0123456789abcdef'", script)
+        self.assertIn("ACTIVE_CHATGPT_THREAD_ID_MISMATCH", script)
+        self.assertIn("AutomationIdProperty", script)
+        self.assertIn("'omnibox'", script)
+        self.assertIn("ControlType]::Edit", script)
+        self.assertIn("ACTIVE_CHATGPT_THREAD_OMNIBOX_NOT_UNIQUE", script)
+        self.assertIn("ACTIVE_CHATGPT_THREAD_ROUTE_NOT_VERIFIED", script)
+        self.assertIn("ACTIVE_CHATGPT_THREAD_WINDOW_IDENTITY_INVALID", script)
+        self.assertIn("ACTIVE_CHATGPT_THREAD_CHANGED_DURING_FOCUS", script)
+        self.assertIn("Chrome_WidgetWin_1", script)
+        self.assertIn(r"^/c/([A-Za-z0-9_-]{16,80})/?$", script)
+        self.assertLess(script.index("$composer.SetFocus()"), script.index("$finalOmniboxes ="))
+        self.assertLess(script.index("$finalOmniboxes ="), script.rindex("[pscustomobject]@{"))
+        self.assertNotIn("SetForegroundWindow", script)
+
+    def test_existing_thread_focus_rejects_a_different_expected_thread_id(self):
+        import json
+        from types import SimpleNamespace
+        from bridge_capabilities import _focus_active_chatgpt_composer
+
+        payload = {
+            "window_handle": 1444488,
+            "url_host": "chatgpt.com",
+            "thread_id": "ffffffffffffffffffffffffffffffff",
+            "composer_focused": True,
+            "composer_name": "Message ChatGPT",
+        }
+        completed = SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+        with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"):
+            with patch("bridge_capabilities.subprocess.run", return_value=completed):
+                with self.assertRaisesRegex(CapabilityError, "active_chatgpt_thread_id_mismatch"):
+                    _focus_active_chatgpt_composer(
+                        1444488, require_existing_thread=True,
+                        expected_thread_id="0123456789abcdef0123456789abcdef",
+                    )
+
+    def test_existing_thread_focus_rejects_missing_or_malformed_thread_id(self):
+        import json
+        from types import SimpleNamespace
+        from bridge_capabilities import _focus_active_chatgpt_composer
+
+        payload = {
+            "window_handle": 1444488,
+            "url_host": "chatgpt.com",
+            "thread_id": None,
+            "composer_focused": True,
+            "composer_name": "Message ChatGPT",
+        }
+        completed = SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+        with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"):
+            with patch("bridge_capabilities.subprocess.run", return_value=completed):
+                with self.assertRaisesRegex(CapabilityError, "active_chatgpt_thread_id_invalid"):
+                    _focus_active_chatgpt_composer(
+                        1444488, require_existing_thread=True,
+                        expected_thread_id="0123456789abcdef0123456789abcdef",
+                    )
+
     def test_launched_chatgpt_focus_uses_a_real_powershell_boolean(self):
         import json
         from types import SimpleNamespace
@@ -402,6 +485,126 @@ class ActiveChatGPTComposerTests(unittest.TestCase):
                         with self.assertRaisesRegex(CapabilityError, "not verified"):
                             desktop_action({"action": "type_text_and_enter", "text": "EVA focus test"}, auto_approve=True)
         send_text.assert_not_called()
+
+
+
+
+class ExistingThreadContinuationActionTests(unittest.TestCase):
+    def test_legacy_type_text_action_keeps_its_existing_result_shape(self):
+        import ctypes
+        from types import SimpleNamespace
+
+        class FakeUser32:
+            def GetForegroundWindow(self):
+                return 1444488
+            def IsWindow(self, hwnd):
+                return hwnd == 1444488
+            def GetWindowTextW(self, hwnd, buffer, length):
+                buffer.value = "ChatGPT - Google Chrome"
+                return len(buffer.value)
+
+        fake_user32 = FakeUser32()
+        with patch("bridge_capabilities.os.name", "nt"):
+            with patch.object(ctypes, "windll", SimpleNamespace(user32=fake_user32), create=True):
+                with patch("bridge_capabilities._focus_active_chatgpt_composer", return_value={
+                    "composer_focused": True,
+                    "composer_name": "Message ChatGPT",
+                    "url_host": "chatgpt.com",
+                }):
+                    with patch("bridge_capabilities._send_text_then_enter", return_value=(18, 2)):
+                        result = desktop_action({
+                            "action": "type_text_and_enter",
+                            "text": "Legacy behavior check.",
+                        }, auto_approve=True)
+
+        self.assertTrue(result["enter_sent_after_text"])
+        self.assertNotIn("thread_id", result)
+        self.assertNotIn("same_thread", result)
+
+
+    def test_continue_action_rejects_invalid_expected_thread_id_before_approval(self):
+        import ctypes
+        from types import SimpleNamespace
+
+        with patch("bridge_capabilities.os.name", "nt"):
+            with patch.object(ctypes, "windll", SimpleNamespace(user32=object()), create=True):
+                with self.assertRaisesRegex(CapabilityError, "expected_chatgpt_thread_id_invalid"):
+                    desktop_action({
+                        "action": "continue_existing_chatgpt_thread_and_send",
+                        "text": "Nastavi postojeći razgovor.",
+                        "expected_thread_id": "not-a-thread-id",
+                    }, auto_approve=True)
+
+    def test_continue_action_reuses_active_thread_without_open_or_cleanup(self):
+        import ctypes
+        from types import SimpleNamespace
+
+        class FakeUser32:
+            def GetForegroundWindow(self):
+                return 1444488
+            def IsWindow(self, hwnd):
+                return hwnd == 1444488
+            def GetWindowTextW(self, hwnd, buffer, length):
+                buffer.value = "ChatGPT - Google Chrome"
+                return len(buffer.value)
+
+        fake_user32 = FakeUser32()
+        thread_id = "0123456789abcdef0123456789abcdef"
+        with patch("bridge_capabilities.os.name", "nt"):
+            with patch.object(ctypes, "windll", SimpleNamespace(user32=fake_user32), create=True):
+                with patch("bridge_capabilities._focus_active_chatgpt_composer", return_value={
+                    "composer_focused": True,
+                    "composer_name": "Message ChatGPT",
+                    "url_host": "chatgpt.com",
+                    "thread_id": thread_id,
+                }) as focus:
+                    with patch("bridge_capabilities._send_text_then_enter", return_value=(18, 2)) as send:
+                        with patch("bridge_capabilities._open_new_chatgpt_window") as open_window:
+                            result = desktop_action({
+                                "action": "continue_existing_chatgpt_thread_and_send",
+                                "text": "Nastavi postojeći razgovor.",
+                                "expected_thread_id": thread_id,
+                            }, auto_approve=True)
+
+        focus.assert_called_once_with(
+            1444488, require_existing_thread=True, expected_thread_id=thread_id
+        )
+        send.assert_called_once()
+        self.assertEqual(send.call_args.args[1], "Nastavi postojeći razgovor.")
+        self.assertEqual(send.call_args.args[-1], 1444488)
+        open_window.assert_not_called()
+        import inspect
+        self.assertNotIn("_close_previous_chatgpt_window", inspect.getsource(desktop_action))
+        self.assertTrue(result["same_thread"])
+        self.assertEqual(result["thread_id"], thread_id)
+        self.assertTrue(result["enter_sent_after_text"])
+        self.assertNotIn("window_cleanup_success", result)
+
+    def test_continue_action_does_not_send_when_thread_cannot_be_verified(self):
+        import ctypes
+        from types import SimpleNamespace
+
+        class FakeUser32:
+            def GetForegroundWindow(self):
+                return 1444488
+            def IsWindow(self, hwnd):
+                return hwnd == 1444488
+            def GetWindowTextW(self, hwnd, buffer, length):
+                buffer.value = "ChatGPT - Google Chrome"
+                return len(buffer.value)
+
+        fake_user32 = FakeUser32()
+        with patch("bridge_capabilities.os.name", "nt"):
+            with patch.object(ctypes, "windll", SimpleNamespace(user32=fake_user32), create=True):
+                with patch("bridge_capabilities._focus_active_chatgpt_composer", side_effect=CapabilityError("thread route not verified")):
+                    with patch("bridge_capabilities._send_text_then_enter") as send:
+                        with self.assertRaisesRegex(CapabilityError, "thread route not verified"):
+                            desktop_action({
+                                "action": "continue_existing_chatgpt_thread_and_send",
+                                "text": "Nastavi postojeći razgovor.",
+                                "expected_thread_id": "0123456789abcdef0123456789abcdef",
+                            }, auto_approve=True)
+        send.assert_not_called()
 
 
 class NewChatGPTWindowActionTests(unittest.TestCase):

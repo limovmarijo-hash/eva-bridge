@@ -116,6 +116,7 @@ def validate_task(raw: str) -> dict[str, Any]:
             "press_key": {"action", "key"},
             "type_text": {"action", "text"},
             "type_text_and_enter": {"action", "text"},
+            "continue_existing_chatgpt_thread_and_send": {"action", "text", "expected_thread_id"},
         }
         if action not in shapes or set(parameters) != shapes[action]:
             raise BridgeError("desktop_action_not_allowed")
