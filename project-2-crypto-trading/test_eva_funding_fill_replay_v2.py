@@ -1,5 +1,5 @@
 import unittest
-from decimal import Decimal as D
+from decimal import Decimal as D, localcontext
 from eva_funding_fill_replay_v2 import *
 
 class DecimalReplayTests(unittest.TestCase):
@@ -11,6 +11,26 @@ class DecimalReplayTests(unittest.TestCase):
         x.update(kw); return SettlementEvent(**x)
     def run_replay(self, fills, settlement=None, initial=None):
         return replay_funding_positions(self.spec, self.initial if initial is None else initial, fills, [settlement or self.settle()])
+    def test_large_quantity_arithmetic_is_exact_and_context_isolated(self):
+        amount = '999999999999999999999999999999.99'
+        expected = '1999999999999999999999999999999.98'
+        ini = [InitialPosition('X', 'BTCUSDT', amount)]
+        fills = [FillEvent('X', 'BTCUSDT', 500, 1, amount)]
+        with localcontext() as context:
+            context.prec = 7
+            r = self.run_replay(fills, self.settle(), ini)
+            self.assertEqual(str(r[0]['signed_quantity_base']), expected)
+            self.assertEqual(str(r[0]['cashflow_usd']), '199999999999999999999999999999998.00000')
+            self.assertEqual(context.prec, 7)
+
+    def test_large_lot_divisibility_does_not_depend_on_decimal_context(self):
+        amount = '999999999999999999999999999999.99'
+        with localcontext() as context:
+            context.prec = 7
+            r = self.run_replay([], initial=[InitialPosition('X', 'BTCUSDT', amount)])
+            self.assertEqual(str(r[0]['signed_quantity_base']), amount)
+            self.assertEqual(context.prec, 7)
+
     def test_tiny_residual_is_not_zeroed(self):
         r=self.run_replay([FillEvent('X','BTCUSDT',500,1,'0.0000000000001')])
         self.assertEqual(r[0]['signed_quantity_base'],D('0.0000000000001'))
