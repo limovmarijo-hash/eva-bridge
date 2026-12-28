@@ -7,6 +7,7 @@ on:
       - "eva/local-bridge-2026-12-24"
       - "eva/local-bridge-capabilities-2026-12-25"
       - "eva/fix-desktop-text-input-2026-12-26"
+      - "research/project4-bridge-lock-path-guard-cycle60-2026-12-28"
     paths:
       - "project-4-eva-independence/**"
       - "Start-Eva-HandoffActivation.ps1"
