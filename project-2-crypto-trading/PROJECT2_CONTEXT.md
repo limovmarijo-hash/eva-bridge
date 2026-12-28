@@ -206,3 +206,6 @@
 
 
 - Daily Kline cross-check for 2026-12-22: SOLUSDT reconciles exactly; BTCUSDT does not. The daily Kline is lower than aggTrades by 3.275 BTC / 157,326.025 USDT, with the same taker-buy base/quote differences. Both sources pass their own integrity checks; BTC is STRUCTURE_PASS / KLINE_REVIEW_REQUIRED, not corrupted and not volume-reconciled. See BINANCE_UM_AGGTRADES_2026-12-22_VALIDATION.md.
+
+
+- 2026-12-21 aggTrades acquisition has started one symbol per task. SOLUSDT checksum passed (task 02dc18669f2640a3610be43500b52730; 3,015,141 bytes; SHA-256 ee5a9acf3f87e3dfd284f4e454dce778cc408cf9f575e5159b25bad4535b3078). BTCUSDT task 54b0e96051405aeb94937fee537306a2 is still awaiting its result. Structural and daily Kline validation remain pending for both symbols.
