@@ -85,6 +85,11 @@ The BTC daily residuals are now exactly localized to 23:59 and the following day
 
 Next, inspect the raw aggTrades rows contributing to a small set of the largest equal-and-opposite minute pairs and compare their `transact_time` values with the corresponding Kline minute boundaries. Check the relevant Binance data definitions before attributing the behavior to a specific timestamp rule. Do not adjust data or use these BTC intraday buckets for flow/markout claims until this is understood.
 
+### Official source-definition check
+
+Binance's [public-data README](https://github.com/binance/binance-public-data#data-information) identifies USD-M Futures `aggTrades` archives as data from `/fapi/v1/aggTrades` and USD-M Kline archives as data from `/fapi/v1/klines`. It documents the aggTrades timestamp field and Kline open/close-time fields, but does not state a cross-endpoint rule explaining the observed minute-bucket differences. The [Binance API general information](https://developers.binance.com/en/docs/products/derivatives-trading-portfolio-margin-pro/general-info) states that time/timestamp fields are in milliseconds. These definitions confirm the source endpoints and units, not the precise cause of the allocation pattern.
+
+
 
 ## Project boundaries
 
