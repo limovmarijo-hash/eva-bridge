@@ -197,3 +197,6 @@
 
 
 - Daily Kline cross-check for 2026-12-23: SOLUSDT reconciles exactly; BTCUSDT does not. The daily Kline exceeds aggTrades by 3.295 BTC / 158,226.559 USDT, with the same difference in taker-buy base/quote. Both source archives independently pass SHA-256 and ZIP CRC; aggTrades also passes structural checks. Mark BTC 23 Dec as KLINE_REVIEW_REQUIRED, not corrupted and not volume-reconciled. The official aggTrades docs state insurance-fund and ADL trades are not aggregated; this is a possible scope difference, not a proven explanation for this exact discrepancy. See BINANCE_UM_AGGTRADES_2026-12-23_VALIDATION.md.
+
+
+- 2026-12-22 retry: the original two-symbol download timed out. Read-only inspection found the BTC archive valid (SHA-256 and ZIP CRC pass) and the SOL archive partial/invalid. The retry task 8dde8b8fe1f830eb1ab812bad1a3a3f1 reused the validated BTC archive, downloaded only SOL into a separate retry directory, and passed SOL SHA-256. The original partial SOL file remains untouched. Generic structural validation and daily Kline reconciliation are queued for the retry directory.
