@@ -5,7 +5,7 @@ Datum: 2026-12-28 (Europe/Zagreb)
 Razvojna grana: `research/project4-existing-thread-reactivation-2026-12-28`  
 Polazna kontrolna točka: `checkpoint/project4-new-chat-enter-success-2026-12-27-latest`  
 Polazni commit: `bc7a9a0c5ef2dae058e377ca76f4a78a039a2d1c`  
-Status: izolirani kodni prototip; GitHub CI PASS na commit `8eb37c8c17975f080f4d94d73675bc5f1dc8df5e` (run `52220724304`); lokalna Windows UI Automation provjera još nije potvrđena.
+Status: izolirani kodni prototip; GitHub CI PASS na konačnom code/test headu `6866249314d3bef6b3c7c1794d9ed578413606c4` (run `52221172091`); lokalna Windows UI Automation provjera još nije potvrđena.
 
 ## 1. Problem koji se rješava
 
@@ -59,12 +59,13 @@ Ovi testovi su trenutačno samo kod i statičke/regresijske provjere. Ne predsta
 
 ## 4a. CI rezultat
 
-GitHub Actions run `52220724304` na točnom testiranom headu `8eb37c8c17975f080f4d94d73675bc5f1dc8df5e`:
+GitHub Actions run `52221172091` na konačnom code/test headu `6866249314d3bef6b3c7c1794d9ed578413606c4`:
 - Python 3.10, 3.11, 3.12, 3.13 i 3.14: PASS;
 - `py_compile`: PASS na svih pet verzija;
-- Windows PowerShell syntax job: PASS.
+- Windows PowerShell syntax job: PASS;
+- provjere neovisnog `expected_thread_id` i odbijanja nepodudarnog razgovora: uključene u prolazni testni skup.
 
-Tijekom provjere dvije početne regresije u testovima su otkrivene i popravljene: pogrešna pretpostavka o postojanju cleanup funkcije u polaznoj kontrolnoj točki te pogrešna pretpostavka o cleanup polju u rezultatu. Također su osvježene hash-pinne staging instalera i potvrđene prema trenutačnim izvorima.
+Tijekom razvoja otkrivene su i ispravljene regresije u testnim očekivanjima, kompatibilnosti izlaznog oblika postojećih desktop akcija i hash-pinnovima staging instalera. Najnoviji testovi potvrđuju da nova akcija zahtijeva valjani očekivani ID te odbija slanje kada ID iz aktivnog URL-a nije jednak neovisno predanom ID-u.
 
 CI potvrđuje Python testove, sintaksu i konzistentnost pinova. Ne potvrđuje stvarni UI Automation AutomationId, URL dohvat ni ponašanje Chrome prozora na Lenovo računalu.
 
