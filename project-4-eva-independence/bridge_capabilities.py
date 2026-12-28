@@ -913,6 +913,8 @@ def _close_previous_chatgpt_window(
     script = r"""
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -963,12 +965,61 @@ if ($oldClass.ToString() -ne 'Chrome_WidgetWin_1' -or
     -not (Get-Process -Id $actualPid -ErrorAction SilentlyContinue | Where-Object ProcessName -eq 'chrome')) {
     throw 'PREVIOUS_CHATGPT_WINDOW_IDENTITY_CHANGED'
 }
-# The old window's ChatGPT URL was verified while it was foreground, before launch.
-# Revalidate both exact HWNDs, then request graceful close; never kill Chrome.
+# Re-read the current URL from this exact old HWND immediately before close.
+# No title fallback is permitted: inaccessible or ambiguous URL means no cleanup.
+$oldRoot = [System.Windows.Automation.AutomationElement]::FromHandle($oldHandle)
+if (-not $oldRoot) { throw 'PREVIOUS_CHATGPT_URL_UNAVAILABLE_BEFORE_CLOSE' }
+# Chrome exposes its address bar as the uniquely identified "omnibox" edit.
+# Never infer the active tab URL from arbitrary descendants or page content.
+$omniboxCondition = New-Object System.Windows.Automation.PropertyCondition(
+    [System.Windows.Automation.AutomationElement]::AutomationIdProperty,
+    'omnibox'
+)
+$omniboxes = $oldRoot.FindAll(
+    [System.Windows.Automation.TreeScope]::Descendants,
+    $omniboxCondition
+)
+if ($omniboxes.Count -ne 1) {
+    throw 'PREVIOUS_CHATGPT_URL_NOT_VERIFIED_BEFORE_CLOSE'
+}
+$omnibox = $omniboxes.Item(0)
+try {
+    $omniboxProperties = $omnibox.Current
+    if ($omniboxProperties.ProcessId -ne $expectedPid -or
+        $omniboxProperties.ControlType -ne [System.Windows.Automation.ControlType]::Edit) {
+        throw 'PREVIOUS_CHATGPT_URL_NOT_VERIFIED_BEFORE_CLOSE'
+    }
+    $valuePattern = $omnibox.GetCurrentPattern(
+        [System.Windows.Automation.ValuePattern]::Pattern
+    )
+    $candidateUrl = [string]$valuePattern.Current.Value
+} catch {
+    throw 'PREVIOUS_CHATGPT_URL_UNAVAILABLE_BEFORE_CLOSE'
+}
+$activeUri = $null
+if (-not [Uri]::TryCreate($candidateUrl, [UriKind]::Absolute, [ref]$activeUri) -or
+    $activeUri.Scheme -ne 'https' -or
+    $activeUri.Host -notin @('chatgpt.com', 'chat.openai.com')) {
+    throw 'PREVIOUS_CHATGPT_URL_NOT_VERIFIED_BEFORE_CLOSE'
+}
+# Revalidate both exact HWNDs and the old HWND's process/class after UI Automation,
+# immediately before WM_CLOSE. This closes the HWND-reuse gap between the first
+# identity check and the final close request.
+[uint32]$finalOldPid = 0
+[void][EvaPreviousChatGPTWindowCleanup]::GetWindowThreadProcessId($oldHandle, [ref]$finalOldPid)
+$finalOldClass = New-Object System.Text.StringBuilder 256
+[void][EvaPreviousChatGPTWindowCleanup]::GetClassName($oldHandle, $finalOldClass, $finalOldClass.Capacity)
+$finalOldProcess = Get-Process -Id $finalOldPid -ErrorAction SilentlyContinue
 if (-not [EvaPreviousChatGPTWindowCleanup]::IsWindow($newHandle) -or
+    -not [EvaPreviousChatGPTWindowCleanup]::IsWindowVisible($newHandle) -or
     [EvaPreviousChatGPTWindowCleanup]::GetForegroundWindow() -ne $newHandle -or
     -not [EvaPreviousChatGPTWindowCleanup]::IsWindow($oldHandle) -or
-    $oldHandle -eq $newHandle) {
+    -not [EvaPreviousChatGPTWindowCleanup]::IsWindowVisible($oldHandle) -or
+    $oldHandle -eq $newHandle -or
+    $finalOldPid -ne $expectedPid -or
+    $finalOldClass.ToString() -ne 'Chrome_WidgetWin_1' -or
+    -not $finalOldProcess -or
+    $finalOldProcess.ProcessName -ne 'chrome') {
     throw 'WINDOW_IDENTITY_CHANGED_BEFORE_CLOSE'
 }
 $sent = [EvaPreviousChatGPTWindowCleanup]::PostMessage(
