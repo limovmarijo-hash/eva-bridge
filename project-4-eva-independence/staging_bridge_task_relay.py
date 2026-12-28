@@ -166,8 +166,6 @@ class StagingBridgeTaskRelay:
             completed = parse_utc(completed_at)
         except (BridgeError, TypeError):
             raise RelayProtocolError("invalid_result_timestamp") from None
-        created = parse_utc(validated["created_at"])
-        expires = parse_utc(validated["expires_at"])
         if completed < created or completed > expires:
             raise RelayProtocolError("result_timestamp_out_of_range")
 
