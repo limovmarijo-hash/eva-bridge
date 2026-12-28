@@ -27,11 +27,11 @@ Pregled `acquire_lock` otkrio je da se roditeljski direktorij lock datoteke nije
 
 ## 4. Verifikacija
 
-- Bridge source commit: `8b8372e4f360b05b78b37145af7bc231f2c4abd4`.
-- Bridge blob: `b01228d3681fae9d0a035a24ce109395dc2652c6`.
+- Bridge source commit: `0dd2cb502fe8fd1dc56e5a1adfd7004e2351eaeb`.
+- Bridge blob: `1e3fe1ab747962459d5b325b9d7d9943a913bdb3`.
 - Installer je pin-an na taj immutable commit/blob.
-- Završni code/test head: `f3d5f52d6236a18fba270ad73cf0c7a5a25f76e6`.
+- Završni code/test head: `0dd2cb502fe8fd1dc56e5a1adfd7004e2351eaeb`.
 - Testovi provjeravaju da se linked/non-regular lock putanje ne koriste, da se zamijenjeni lock ne briše i da se PID izvan OS raspona tretira kao stale. Health summary i test agregiranja child unittest izlaza izolirani su od sporih Windows WMI/subprocess poziva kako bi testovi ostali deterministički.
-- Prvi CI pokušaj na Windows runneru prekinut je tijekom WMI poziva, a drugi tijekom child subprocess starta u testovima koji provjeravaju samo sažetak rezultata. Oba su testna ulaza deterministički izolirana; završni exact-head CI ponovno se provjerava. Hosted CI ne dokazuje Lenovo runtime round-trip.
+- Prva tri CI pokušaja otkrila su Windows WMI/subprocess latenciju u testovima sažetka i razliku u načinu na koji Windows prijavljuje otvaranje direktorija kao lock datoteke. Testni ulazi su izolirani, a Windows non-regular lock open sada se obrađuje eksplicitno; završni exact-head CI ponovno se provjerava. Hosted CI ne dokazuje Lenovo runtime round-trip.
 
 **Status:** Draft; čeka exact-head CI.
