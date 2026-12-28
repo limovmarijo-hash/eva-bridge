@@ -773,6 +773,12 @@ def acquire_lock(path: Path):
         fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
         os.write(fd, str(os.getpid()).encode("ascii"))
         return fd
+    except PermissionError:
+        if path.is_symlink() or (callable(path_is_junction) and path_is_junction()):
+            raise BridgeError("unsafe_lock_file") from None
+        if path.exists() and not path.is_file():
+            raise BridgeError("lock_path_not_regular_file") from None
+        raise BridgeError("lock_file_unavailable") from None
     except FileExistsError:
         if path.is_symlink() or (callable(path_is_junction) and path_is_junction()):
             raise BridgeError("unsafe_lock_file")
