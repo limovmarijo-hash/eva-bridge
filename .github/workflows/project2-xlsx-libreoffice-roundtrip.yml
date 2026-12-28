@@ -1,0 +1,30 @@
+name: Project 2 XLSX LibreOffice round-trip acceptance
+
+on:
+  pull_request:
+    paths:
+      - "project-2-crypto-trading/other_income_csv_pilot_demo.py"
+      - "project-2-crypto-trading/test_other_income_xlsx_compatibility.py"
+      - ".github/workflows/project2-xlsx-libreoffice-roundtrip.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  libreoffice-roundtrip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test dependencies
+        run: |
+          python -m pip install --disable-pip-version-check openpyxl
+          sudo apt-get update
+          sudo apt-get install -y libreoffice-calc
+      - name: Compile compatibility test
+        run: python -m py_compile project-2-crypto-trading/test_other_income_xlsx_compatibility.py
+      - name: Run LibreOffice save-and-reopen acceptance test
+        working-directory: project-2-crypto-trading
+        run: python -m unittest -v test_other_income_xlsx_compatibility.py
