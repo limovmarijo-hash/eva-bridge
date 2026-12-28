@@ -121,3 +121,26 @@ The same official endpoint documentation also states that RPI orders are aggrega
 ## Project boundaries
 
 Project 2 remains PAPER-only. This review is descriptive data-quality work, not a trading signal, backtest, PnL result or profitability claim. No live orders, funded activity, paid data or subscriptions.
+
+
+### Raw BTC trades verification — 20/21 Dec UTC
+
+A focused read-only scan of the two checksum-verified daily raw-trades archives completed in task `20261228043509000000000000000000`. The source files passed published SHA-256 verification and ZIP CRC while being read to EOF:
+
+- BTCUSDT 2026-12-20: 4,220,905 raw rows; SHA-256 `81d5735908e009291d906b8286d7b4702f6d1ace19bce167bfaac38936dfadc7`.
+- BTCUSDT 2026-12-21: 5,039,586 raw rows; SHA-256 `db12f9d46988f6dacc11e2a94d77d9d61d210bc4d1131dfbb7a925eb81082b9b`.
+
+For all four selected minutes (20 Dec 23:59; 21 Dec 00:00, 16:49 and 16:50), raw trades match the Kline exactly in base volume, quote volume, taker-buy base and taker-buy quote. Raw trades differ from aggTrades by equal-and-opposite amounts across the adjacent minutes:
+
+- 20 Dec 23:59: raw-minus-aggTrades = `−0.214 BTC / −9,933.5162 quote`; 21 Dec 00:00 = `+0.214 BTC / +9,933.5162 quote`.
+- 21 Dec 16:49: raw-minus-aggTrades = `−12.386 BTC / −561,954.0586 quote`; 16:50 = `+12.386 BTC / +561,954.0586 quote`.
+
+The constituent IDs prove the mechanism:
+
+1. **aggTrade 3641938655, IDs 8558348381–8558348387, total 0.216 BTC.** Seven raw trades span `23:59:59.976` to `00:00:00.064` (88 ms). One trade of `0.002 BTC` belongs to 23:59; six trades totalling `0.214 BTC` belong to 00:00. All seven have `isBuyerMaker=true`; raw quantity, quote and side exactly match the aggTrade row. The aggTrade timestamp equals the first raw trade, so the entire 0.216 BTC aggregate is timestamped into 23:59.
+2. **aggTrade 3643410437, IDs 8562192129–8562192148, total 16.583 BTC.** Twenty raw trades span `16:49:59.993` to `16:50:00.002` (9 ms). Nineteen trades totalling `4.197 BTC` belong to 16:49; one trade of `12.386 BTC` belongs to 16:50. All have `isBuyerMaker=true`; raw quantity, quote and side exactly match the aggTrade row. The aggTrade timestamp equals the first raw trade, assigning all 16.583 BTC to 16:49.
+3. **aggTrade 3643410435, IDs 8562192116–8562192127, total 23.291 BTC** is a useful negative control: its 12 raw trades span only 2 ms and all belong to 16:49; it does not cross the minute boundary.
+
+**Conclusion for these tested intervals:** the minute-level Kline/aggTrades discrepancies are explained by aggTrade grouping and first-trade timestamp assignment across minute boundaries, not missing raw trades. This confirms the 100 ms grouping mechanism for the 0.216 BTC and 16.583 BTC groups. Do not generalise this proof to every date/symbol until the remaining BTC 22/23 and SOL cases are checked. For exact minute-level reconciliation, use Klines or raw trades; aggTrades minute buckets are not boundary-exact.
+
+The raw JSON report data was successfully parsed with Python's `JSONDecoder.raw_decode`; its only formatting defect is a trailing literal `\\n` written by the first wrapper version. A separate clean-copy task `20261228044001000000000000000000` is pending. The source analysis file is preserved unchanged; no archive or analysis source was overwritten.
