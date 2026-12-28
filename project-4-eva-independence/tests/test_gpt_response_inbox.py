@@ -648,5 +648,35 @@ class GPTResponseInboxTests(unittest.TestCase):
             self.assertEqual(list(external_inbox.glob("*.json")), [external_receipt])
 
 
+    def test_rejects_real_symlinked_ancestor_before_acknowledging(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            external_parent = root / "external-parent"
+            external_inbox = external_parent / "inbox"
+            external_inbox.mkdir(parents=True)
+            event_id = "a" * 32
+            receipt_text = json.dumps(self.make_receipt(event_id))
+            external_receipt = external_inbox / f"{event_id}.json"
+            external_receipt.write_text(receipt_text, encoding="utf-8")
+
+            linked_parent = root / "linked-parent"
+            try:
+                linked_parent.symlink_to(external_parent, target_is_directory=True)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"directory symlinks unavailable on this runner: {exc}")
+
+            inbox = linked_parent / "inbox"
+            source = inbox / f"{event_id}.json"
+            with self.assertRaisesRegex(
+                ValueError, "response_inbox_path_link_rejected"
+            ):
+                acknowledge_responses(inbox, [source])
+
+            self.assertTrue(linked_parent.is_symlink())
+            self.assertEqual(external_receipt.read_text(encoding="utf-8"), receipt_text)
+            self.assertFalse((external_inbox / "processed").exists())
+            self.assertEqual(list(external_inbox.glob("*.json")), [external_receipt])
+
+
 if __name__ == "__main__":
     unittest.main()
