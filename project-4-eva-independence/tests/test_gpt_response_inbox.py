@@ -268,5 +268,66 @@ class GPTResponseInboxTests(unittest.TestCase):
             self.assertFalse((inbox / "processed").exists())
 
 
+    def test_equal_confirmation_timestamps_fail_closed_and_recover_after_correction(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            inbox = root / "inbox"
+            inbox.mkdir()
+            state_path = root / "state" / "thread.json"
+
+            first_id = "a" * 32
+            second_id = "b" * 32
+            first = self.make_receipt(first_id)
+            second = self.make_receipt(second_id)
+            first["response_received_at"] = "2026-12-28T11:00:00Z"
+            second["response_received_at"] = "2026-12-28T11:00:00+00:00"
+
+            first_path = inbox / f"{first_id}.json"
+            second_path = inbox / f"{second_id}.json"
+            first_path.write_text(json.dumps(first), encoding="utf-8")
+            second_path.write_text(json.dumps(second), encoding="utf-8")
+
+            with self.assertRaisesRegex(
+                ThreadIdentityStateError, "equal_time_confirmation_conflict"
+            ):
+                persist_confirmed_thread_identity(
+                    inbox, state_path,
+                    now=dt.datetime(2026, 12, 28, 12, 0, tzinfo=dt.timezone.utc),
+                )
+
+            # The first receipt is durably saved, but neither source receipt is
+            # acknowledged while the second receipt conflicts at equal time.
+            self.assertEqual(
+                load_confirmed_thread_state(
+                    state_path,
+                    now=dt.datetime(2026, 12, 28, 12, 0, tzinfo=dt.timezone.utc),
+                )["receipt_event_id"],
+                first_id,
+            )
+            self.assertTrue(first_path.is_file())
+            self.assertTrue(second_path.is_file())
+            self.assertFalse((inbox / "processed").exists())
+
+            # Correct the second confirmation time and replay the whole batch.
+            second["response_received_at"] = "2026-12-28T11:00:01Z"
+            second_path.write_text(json.dumps(second), encoding="utf-8")
+            moved = persist_confirmed_thread_identity(
+                inbox, state_path,
+                now=dt.datetime(2026, 12, 28, 12, 0, tzinfo=dt.timezone.utc),
+            )
+
+            self.assertEqual(moved, 2)
+            self.assertEqual(
+                load_confirmed_thread_state(
+                    state_path,
+                    now=dt.datetime(2026, 12, 28, 12, 0, tzinfo=dt.timezone.utc),
+                )["receipt_event_id"],
+                second_id,
+            )
+            self.assertTrue((inbox / "processed" / f"{first_id}.json").is_file())
+            self.assertTrue((inbox / "processed" / f"{second_id}.json").is_file())
+            self.assertEqual(load_pending_responses(inbox), ([], []))
+
+
 if __name__ == "__main__":
     unittest.main()
