@@ -247,6 +247,11 @@ def write_report_exclusive(output: Path, report: dict[str, Any]) -> None:
     replacement of parent directories.
     """
     _reject_output_parent_redirects(output)
+    # Windows O_CREAT | O_EXCL does not reliably reject a dangling symlink.
+    # Reject an existing linked leaf explicitly before attempting creation.
+    is_junction = getattr(output, "is_junction", None)
+    if output.is_symlink() or (is_junction is not None and is_junction()):
+        raise FileExistsError("OUTPUT_ALREADY_EXISTS")
     payload = json.dumps(report, indent=2, default=str) + "\n"
     try:
         descriptor = os.open(
