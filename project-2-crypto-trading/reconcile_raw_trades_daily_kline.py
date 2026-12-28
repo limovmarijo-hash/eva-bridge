@@ -11,6 +11,7 @@ import datetime as dt
 import hashlib
 import io
 import json
+import os
 import re
 import zipfile
 from decimal import Decimal, InvalidOperation
@@ -220,6 +221,27 @@ def reconcile(raw_archive: Path, raw_sidecar: Path, kline_archive: Path, kline_s
     }
 
 
+def write_report_exclusive(output: Path, report: dict[str, Any]) -> None:
+    """Create a report without following/replacing an existing leaf path.
+
+    O_CREAT | O_EXCL makes the leaf creation atomic and rejects regular files,
+    directories, and symlinks (including dangling symlinks) that already exist.
+    """
+    payload = json.dumps(report, indent=2, default=str) + "\n"
+    try:
+        descriptor = os.open(
+            os.fspath(output),
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+            0o600,
+        )
+    except FileExistsError as exc:
+        raise FileExistsError("OUTPUT_ALREADY_EXISTS") from exc
+    with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
+        stream.write(payload)
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Reconcile a verified raw-trades ZIP against a daily Kline ZIP.")
     parser.add_argument("--date", required=True, help="UTC date YYYY-MM-DD")
@@ -230,11 +252,9 @@ def main() -> None:
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
     day = dt.date.fromisoformat(args.date).isoformat()
-    if args.output.exists():
-        raise FileExistsError("OUTPUT_ALREADY_EXISTS")
     report = reconcile(args.raw_zip, args.raw_checksum, args.kline_zip, args.kline_checksum, day)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(report, indent=2, default=str) + "\n", encoding="utf-8")
+    write_report_exclusive(args.output, report)
     print(json.dumps({"status": report["status"], "output": str(args.output)}, ensure_ascii=False))
 
 
