@@ -59,7 +59,15 @@ def load_pending_responses(inbox: Path) -> tuple[list[dict[str, str]], list[Path
             paths.append(path)
         except (OSError, json.JSONDecodeError):
             continue
-    return responses[-5:], paths[-5:]
+    # Keep the batch bounded, but drain the oldest receipts first. Selecting
+    # by filename can persist a newer thread-state receipt while leaving an
+    # older pending receipt behind; the monotonic state store would then reject
+    # that older receipt forever on the next poll.
+    ordered = sorted(
+        zip(responses, paths),
+        key=lambda item: item[0]["response_received_at"],
+    )[:5]
+    return [item[0] for item in ordered], [item[1] for item in ordered]
 
 
 def acknowledge_responses(inbox: Path, paths: list[Path]) -> int:
