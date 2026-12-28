@@ -19,6 +19,7 @@ python -m unittest -v
 
 - Accepted dates: \`YYYY-MM-DD\` and \`DD.MM.YYYY\`.
 - Accepted amounts: integer, decimal dot, decimal comma, or European thousands-dot/decimal-comma form.
+- Amounts with absolute value greater than or equal to `1,000,000,000,000,000,000` EUR are rejected as out of range; the parser does not silently round or crash on values beyond its supported decimal precision.
 - Duplicates are flagged, never automatically deleted.
 - Invalid or blank values are not guessed or repaired; the original source file remains unchanged and is identified by SHA-256.
 - Monthly/category totals include only rows with both a valid date and a valid amount.
