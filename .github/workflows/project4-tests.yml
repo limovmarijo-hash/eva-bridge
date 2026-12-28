@@ -48,38 +48,36 @@ jobs:
         with:
           python-version: "3.12"
       - name: Run Project 4 unit tests on Windows (junction coverage)
-        shell: pwsh
+        shell: cmd
         working-directory: project-4-eva-independence
         run: |
-          $python = (Get-Command python -ErrorAction Stop).Source
-          $patterns = @(
-            "test_thread_identity_state.py",
-            "test_gpt_response_inbox.py",
-            "test_strict_json_contract_parity.py",
-            "test_staging_bridge_task_relay.py",
-            "test_local_bridge.py"
-          )
-          foreach ($pattern in $patterns) {
-            Write-Host "Running $pattern"
-            $stdoutPath = [System.IO.Path]::GetTempFileName()
-            $stderrPath = [System.IO.Path]::GetTempFileName()
-            try {
-              $process = Start-Process -FilePath $python -ArgumentList @(
-                "-m", "unittest", "discover", "-s", "tests", "-p", $pattern, "-v"
-              ) -NoNewWindow -Wait -PassThru -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
-              Get-Content -LiteralPath $stdoutPath | ForEach-Object { Write-Host $_ }
-              Get-Content -LiteralPath $stderrPath | ForEach-Object { Write-Host $_ }
-              $testExitCode = $process.ExitCode
-              Write-Host "Exit code for ${pattern}: $testExitCode"
-            }
-            finally {
-              Remove-Item -LiteralPath $stdoutPath, $stderrPath -Force -ErrorAction SilentlyContinue
-            }
-            if ($testExitCode -ne 0) {
-              exit $testExitCode
-            }
-          }
-          exit 0
+          @echo off
+          echo Running test_thread_identity_state.py
+          python -m unittest discover -s tests -p test_thread_identity_state.py -v
+          set "testExitCode=%ERRORLEVEL%"
+          echo Exit code for test_thread_identity_state.py: %testExitCode%
+          if not "%testExitCode%"=="0" exit /b %testExitCode%
+          echo Running test_gpt_response_inbox.py
+          python -m unittest discover -s tests -p test_gpt_response_inbox.py -v
+          set "testExitCode=%ERRORLEVEL%"
+          echo Exit code for test_gpt_response_inbox.py: %testExitCode%
+          if not "%testExitCode%"=="0" exit /b %testExitCode%
+          echo Running test_strict_json_contract_parity.py
+          python -m unittest discover -s tests -p test_strict_json_contract_parity.py -v
+          set "testExitCode=%ERRORLEVEL%"
+          echo Exit code for test_strict_json_contract_parity.py: %testExitCode%
+          if not "%testExitCode%"=="0" exit /b %testExitCode%
+          echo Running test_staging_bridge_task_relay.py
+          python -m unittest discover -s tests -p test_staging_bridge_task_relay.py -v
+          set "testExitCode=%ERRORLEVEL%"
+          echo Exit code for test_staging_bridge_task_relay.py: %testExitCode%
+          if not "%testExitCode%"=="0" exit /b %testExitCode%
+          echo Running test_local_bridge.py
+          python -m unittest discover -s tests -p test_local_bridge.py -v
+          set "testExitCode=%ERRORLEVEL%"
+          echo Exit code for test_local_bridge.py: %testExitCode%
+          if not "%testExitCode%"=="0" exit /b %testExitCode%
+          exit /b 0
       - name: Parse handoff PowerShell scripts
         shell: pwsh
         run: |
