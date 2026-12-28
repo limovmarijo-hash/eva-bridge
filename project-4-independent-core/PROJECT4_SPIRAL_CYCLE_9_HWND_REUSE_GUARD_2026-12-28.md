@@ -62,6 +62,13 @@ Read-only Bridge rezultat za aktivaciju `88543a3f3ada4beca24dddb622d817d3` potvr
 
 Read-only dijagnostika na računalu `DESKTOP-PACH8IP` potvrdila je da je `EVA Local Bridge (Staging)` u stanju Running. Zadatak `EVA - ChatGPT activation every 10 minutes` bio je Ready; posljednje pokretanje `2026-12-28 04:31:31 +01:00`, `LastTaskResult=0`.
 
+Dodatna read-only provjera odvojene GPT-Handoff komponente:
+- `consumer.log` ponavljao je `handoff_rejected ... reason=handoff_expired` za dva stara događaja, a potrošač je prijavljivao `status=idle`.
+- Događaj `0837fbdf2efd00e75d9b78900508c120` istekao je 2026-12-25 13:09:17 UTC; u `results` grani ima samo receipt `submitted_attempted` od 12:11:32 UTC.
+- Događaj `d5743603081cb1ca8e616ce19a63cb86` istekao je 2026-12-24 22:05:45 UTC; u pregledanoj `results` grani nema activation receipt.
+- Trenutačni repozitorijski izvor `gpt_activation_consumer.py` poziva `validate_handoff_event(..., allow_expired=True)` i predviđa trajno označavanje isteklog događaja. Ponavljano odbijanje zato upućuje na moguću razliku lokalne verzije ili lokalnog statea; to još nije potvrđeno.
+- Nisu mijenjani ni brisani događaji, receipts, consumer konfiguracija ili proces. Ovaj stari handoff put ne koristiti za nove zadatke dok se ne razjasni; sadašnji desetominutni aktivacijski zadatak radi odvojeno.
+
 Nijedna datoteka lokalnog Bridgea, stabilni zadatak, staging instalacija ni desetominutni raspored nije mijenjan ovim ciklusom. Novi kod nije instaliran na računalo.
 
 Odvojena legacy skripta `Close-Eva-OldChatGPTWindows.ps1` nije mijenjana ni pokretana; ne poistovjećivati je s novom provjerom točnog HWND-a.
