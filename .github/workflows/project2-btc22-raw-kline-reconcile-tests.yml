@@ -1,0 +1,35 @@
+name: Project 2 BTC22 raw-trades reconciliation tests
+
+on:
+  push:
+    branches:
+      - research/project2-btc22-raw-kline-reconcile-2026-12-28
+    paths:
+      - project-2-crypto-trading/reconcile_raw_trades_daily_kline.py
+      - project-2-crypto-trading/test_reconcile_raw_trades_daily_kline.py
+      - .github/workflows/project2-btc22-raw-kline-reconcile-tests.yml
+  pull_request:
+    paths:
+      - project-2-crypto-trading/reconcile_raw_trades_daily_kline.py
+      - project-2-crypto-trading/test_reconcile_raw_trades_daily_kline.py
+      - .github/workflows/project2-btc22-raw-kline-reconcile-tests.yml
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile reconciler and tests
+        run: python -m py_compile project-2-crypto-trading/reconcile_raw_trades_daily_kline.py project-2-crypto-trading/test_reconcile_raw_trades_daily_kline.py
+      - name: Run synthetic regression tests
+        run: python -m unittest discover -v -s project-2-crypto-trading -p "test_reconcile_raw_trades_daily_kline.py"
