@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import math
 import re
 import time
 from collections.abc import Callable
@@ -78,12 +79,55 @@ class StagingBridgeTaskRelay:
                 value[key] = item
             return value
 
+        def reject_nonstandard_constant(value: str) -> Any:
+            raise RelayProtocolError(error_code)
+
+        # Enforce a portable nesting ceiling before invoking the platform's
+        # JSON decoder. Decoder recursion limits differ across Python versions.
+        depth = 0
+        in_string = False
+        escaped = False
+        for char in raw:
+            if in_string:
+                if escaped:
+                    escaped = False
+                elif char == "\\":
+                    escaped = True
+                elif char == '"':
+                    in_string = False
+            elif char == '"':
+                in_string = True
+            elif char in "[{":
+                depth += 1
+                if depth > 256:
+                    raise RelayProtocolError(error_code)
+            elif char in "]}":
+                depth -= 1
+
         try:
-            value = json.loads(raw, object_pairs_hook=reject_duplicate_keys)
-        except (json.JSONDecodeError, TypeError):
+            value = json.loads(
+                raw,
+                object_pairs_hook=reject_duplicate_keys,
+                parse_constant=reject_nonstandard_constant,
+            )
+        except (json.JSONDecodeError, TypeError, RecursionError):
             raise RelayProtocolError(error_code) from None
         if not isinstance(value, dict):
             raise RelayProtocolError(error_code)
+
+        # Python's JSON decoder also accepts numeric exponents such as 1e999
+        # and converts them to infinity. Reject non-finite floats recursively
+        # without relying on recursive traversal of attacker-controlled data.
+        pending = [value]
+        while pending:
+            current = pending.pop()
+            if isinstance(current, float):
+                if not math.isfinite(current):
+                    raise RelayProtocolError(error_code)
+            elif isinstance(current, dict):
+                pending.extend(current.values())
+            elif isinstance(current, list):
+                pending.extend(current)
         return value
 
     def submit(self, task: dict[str, Any]) -> dict[str, str]:
