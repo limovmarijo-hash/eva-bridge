@@ -79,6 +79,56 @@ class ThreadIdentityStateTests(unittest.TestCase):
             with self.assertRaisesRegex(ThreadIdentityStateError, "state_parent_symlink_rejected"):
                 load_confirmed_thread_state(linked_parent / "thread.json")
 
+    def test_rejects_parent_traversal_after_symlink_on_save(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            actual_parent = root / "actual"
+            linked_target = actual_parent / "child"
+            unexpected_parent = actual_parent / "victim"
+            linked_target.mkdir(parents=True)
+            unexpected_parent.mkdir()
+            linked_parent = root / "linked"
+            try:
+                linked_parent.symlink_to(linked_target, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("directory symlinks are unavailable on this host")
+            path = linked_parent / ".." / "victim" / "thread.json"
+            with self.assertRaisesRegex(
+                ThreadIdentityStateError, "state_parent_path_traversal_rejected"
+            ):
+                save_confirmed_thread_state(
+                    path,
+                    thread_id="0123456789abcdef0123456789abcdef",
+                    receipt=self.make_receipt(),
+                )
+            self.assertFalse((unexpected_parent / "thread.json").exists())
+
+    def test_rejects_parent_traversal_after_symlink_on_load(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            actual_parent = root / "actual"
+            linked_target = actual_parent / "child"
+            unexpected_parent = actual_parent / "victim"
+            linked_target.mkdir(parents=True)
+            unexpected_parent.mkdir()
+            state_path = unexpected_parent / "thread.json"
+            save_confirmed_thread_state(
+                state_path,
+                thread_id="0123456789abcdef0123456789abcdef",
+                receipt=self.make_receipt(),
+            )
+            linked_parent = root / "linked"
+            try:
+                linked_parent.symlink_to(linked_target, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("directory symlinks are unavailable on this host")
+            with self.assertRaisesRegex(
+                ThreadIdentityStateError, "state_parent_path_traversal_rejected"
+            ):
+                load_confirmed_thread_state(
+                    linked_parent / ".." / "victim" / "thread.json"
+                )
+
     def test_rejects_older_receipt_replacing_newer_state(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "thread.json"
