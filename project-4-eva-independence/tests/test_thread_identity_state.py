@@ -365,10 +365,6 @@ class ThreadIdentityStateTests(unittest.TestCase):
             self.assertEqual(load_confirmed_thread_state(actual_state), saved)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_rejects_windows_junction_at_state_leaf_on_save_and_load(self):
         if os.name != "nt":
             self.skipTest("Windows junction behavior is tested on Windows only")
@@ -411,3 +407,7 @@ if __name__ == "__main__":
             ):
                 load_confirmed_thread_state(junction_leaf)
             self.assertEqual(load_confirmed_thread_state(existing_state), saved)
+
+
+if __name__ == "__main__":
+    unittest.main()
