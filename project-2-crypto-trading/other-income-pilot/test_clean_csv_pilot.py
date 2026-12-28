@@ -186,5 +186,27 @@ class CleanCsvPilotTests(unittest.TestCase):
                 clean_csv(source, root / "out")
 
 
+    def test_formula_like_header_name_is_neutralized_in_metadata_cell(self):
+        unsafe_header = "\u2003=HYPERLINK(1)"
+        sample = (
+            "datum;oznaka_naloga;kategorija;opis;iznos_eur;" + unsafe_header + "\n"
+            "2026-12-01;N-102;Usluga;Opis;10,00;=1+1\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "header_metadata_formula_input.csv"
+            source.write_text(sample, encoding="utf-8")
+            output = root / "out"
+
+            clean_csv(source, output)
+
+            safe_header = "'" + unsafe_header
+            with (output / "cleaned.csv").open(encoding="utf-8", newline="") as handle:
+                row = next(csv.DictReader(handle, delimiter=";"))
+            self.assertTrue(row[safe_header].startswith("'="))
+            self.assertEqual(row["neutralized_fields"], safe_header)
+            self.assertTrue(row["neutralized_fields"].startswith("'"))
+
+
 if __name__ == "__main__":
     unittest.main()

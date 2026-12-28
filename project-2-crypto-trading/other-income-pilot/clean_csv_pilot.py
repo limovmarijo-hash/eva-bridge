@@ -183,7 +183,7 @@ def clean_csv(input_path: Path, output_dir: Path, delimiter: str = ";") -> dict[
                     safe_value, neutralized = neutralize_for_spreadsheet(value)
                 cleaned[field] = safe_value
                 if neutralized:
-                    neutralized_fields.append(field)
+                    neutralized_fields.append(safe_header_map[field])
                     neutralized_cells += 1
 
             cleaned["datum_iso"] = parsed_date.isoformat() if parsed_date else ""
