@@ -97,6 +97,36 @@ def _open_directory_for_links(path: Path):
     return handle
 
 
+def _get_handle_identity(file_handle):
+    class FileTime(ctypes.Structure):
+        _fields_ = [("LowDateTime", wintypes.DWORD), ("HighDateTime", wintypes.DWORD)]
+
+    class ByHandleFileInformation(ctypes.Structure):
+        _fields_ = [
+            ("FileAttributes", wintypes.DWORD),
+            ("CreationTime", FileTime),
+            ("LastAccessTime", FileTime),
+            ("LastWriteTime", FileTime),
+            ("VolumeSerialNumber", wintypes.DWORD),
+            ("FileSizeHigh", wintypes.DWORD),
+            ("FileSizeLow", wintypes.DWORD),
+            ("NumberOfLinks", wintypes.DWORD),
+            ("FileIndexHigh", wintypes.DWORD),
+            ("FileIndexLow", wintypes.DWORD),
+        ]
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    get_info = kernel32.GetFileInformationByHandle
+    get_info.argtypes = [wintypes.HANDLE, ctypes.POINTER(ByHandleFileInformation)]
+    get_info.restype = wintypes.BOOL
+    info = ByHandleFileInformation()
+    if not get_info(file_handle, ctypes.byref(info)):
+        error = ctypes.get_last_error()
+        raise OSError(error, ctypes.FormatError(error))
+    file_index = (int(info.FileIndexHigh) << 32) | int(info.FileIndexLow)
+    return int(info.VolumeSerialNumber), file_index
+
+
 def _get_link_count(file_handle) -> int:
     class FileTime(ctypes.Structure):
         _fields_ = [("LowDateTime", wintypes.DWORD), ("HighDateTime", wintypes.DWORD)]
@@ -190,6 +220,12 @@ class WindowsNativeHandleLinkProbeTests(unittest.TestCase):
             replacement = b'{"writer":"replacement"}'
             fd = _create_open_file(source, original)
             directory_handle = _open_directory_for_links(inbox)
+            directory_handle_identity = _get_handle_identity(directory_handle)
+            directory_path_stat = os.stat(inbox)
+            print(
+                f"NT_DIR_ID handle={directory_handle_identity} "
+                f"path=({directory_path_stat.st_dev},{directory_path_stat.st_ino})"
+            )
             try:
                 if target_exists:
                     target.write_bytes(b"pre-existing-target")
