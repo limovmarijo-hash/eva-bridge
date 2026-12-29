@@ -740,5 +740,78 @@ class NewChatGPTWindowActionTests(unittest.TestCase):
                 with self.assertRaisesRegex(CapabilityError, "new_chatgpt_window_invalid_result"):
                     _open_new_chatgpt_window()
 
+
+class ExistingThreadUIAFocusTests(unittest.TestCase):
+    THREAD_ID = "0123456789abcdef0123456789abcdef"
+
+    def _focus(self, payload, expected_thread_id=None, returncode=0, stderr=""):
+        import json
+        from types import SimpleNamespace
+        from bridge_capabilities import _focus_active_chatgpt_composer
+        completed = SimpleNamespace(
+            returncode=returncode, stdout=json.dumps(payload), stderr=stderr
+        )
+        with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"), \\
+             patch("bridge_capabilities.subprocess.run", return_value=completed) as run:
+            result = _focus_active_chatgpt_composer(
+                1444488, require_existing_thread=True,
+                expected_thread_id=expected_thread_id or self.THREAD_ID,
+            )
+        return result, run
+
+    def test_existing_thread_route_and_expected_id_are_checked_in_uia_script(self):
+        payload = {
+            "window_handle": 1444488, "composer_focused": True,
+            "thread_id": self.THREAD_ID, "url_host": "chatgpt.com",
+            "composer_name": "Message", "composer_automation_id": "prompt-textarea",
+        }
+        result, run = self._focus(payload)
+        script = run.call_args.args[0][-1]
+        self.assertEqual(result["thread_id"], self.THREAD_ID)
+        self.assertIn("$requireExistingThread = $true", script)
+        self.assertIn(self.THREAD_ID, script)
+        self.assertIn("^/c/([A-Za-z0-9_-]{16,80})/?$", script)
+        self.assertIn("ACTIVE_CHATGPT_THREAD_CHANGED_DURING_FOCUS", script)
+
+    def test_mismatched_observed_thread_is_rejected(self):
+        payload = {
+            "window_handle": 1444488, "composer_focused": True,
+            "thread_id": "f" * 32, "url_host": "chatgpt.com",
+        }
+        with self.assertRaisesRegex(CapabilityError, "active_chatgpt_thread_id_mismatch"):
+            self._focus(payload)
+
+    def test_changed_window_handle_is_rejected(self):
+        payload = {
+            "window_handle": 1444499, "composer_focused": True,
+            "thread_id": self.THREAD_ID, "url_host": "chatgpt.com",
+        }
+        with self.assertRaisesRegex(CapabilityError, "active_chatgpt_uia_target_mismatch"):
+            self._focus(payload)
+
+    def test_invalid_expected_thread_id_is_rejected_before_powershell(self):
+        from bridge_capabilities import _focus_active_chatgpt_composer
+        with patch("bridge_capabilities.shutil.which") as which:
+            with self.assertRaisesRegex(CapabilityError, "expected_chatgpt_thread_id_invalid"):
+                _focus_active_chatgpt_composer(
+                    1444488, require_existing_thread=True, expected_thread_id="bad id"
+                )
+        which.assert_not_called()
+
+    def test_unverified_conversation_route_fails_closed(self):
+        import json
+        from types import SimpleNamespace
+        from bridge_capabilities import _focus_active_chatgpt_composer
+        completed = SimpleNamespace(
+            returncode=1, stdout="", stderr="ACTIVE_CHATGPT_THREAD_ROUTE_NOT_VERIFIED"
+        )
+        with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"), \\
+             patch("bridge_capabilities.subprocess.run", return_value=completed):
+            with self.assertRaisesRegex(CapabilityError, "ACTIVE_CHATGPT_THREAD_ROUTE_NOT_VERIFIED"):
+                _focus_active_chatgpt_composer(
+                    1444488, require_existing_thread=True,
+                    expected_thread_id=self.THREAD_ID,
+                )
+
 if __name__ == "__main__":
     unittest.main()
