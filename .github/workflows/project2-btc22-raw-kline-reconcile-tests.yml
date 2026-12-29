@@ -44,6 +44,8 @@ jobs:
         run: python -m py_compile project-2-crypto-trading/reconcile_raw_trades_daily_kline.py project-2-crypto-trading/test_reconcile_raw_trades_daily_kline.py
       - name: Run synthetic regression tests
         run: python -m unittest discover -v -s project-2-crypto-trading -p "test_reconcile_raw_trades_daily_kline.py"
+      - name: Run adjacent-day trade-ID boundary regressions
+        run: python -m unittest discover -v -s project-2-crypto-trading -p "test_trade_id_boundaries.py"
 
   windows-path-guard:
     runs-on: windows-latest
