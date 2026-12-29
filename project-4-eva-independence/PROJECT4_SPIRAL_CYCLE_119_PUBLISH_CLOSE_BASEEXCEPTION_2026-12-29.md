@@ -15,6 +15,7 @@ Postojeći kod čuva primarnu publish iznimku kada CloseHandle vrati neuspjeh il
 - U finally bloku _publish_windows uhvatiti BaseException iz zatvaranja direktorijskog handlea.
 - Ako je publish iznimka već aktivna, sačuvati je i ne dopustiti da je sekundarni close kvar zamijeni.
 - Ako publish nije prethodno pao, BaseException iz CloseHandle i dalje se propagira.
+- KeyboardInterrupt, SystemExit i GeneratorExit ne smiju se potisnuti ni kada postoji primarna publish iznimka.
 - Ne mijenjati rename/disposition cleanup, putanje, sigurnosne granice ni protokol objave.
 
 ## Regresijski test
