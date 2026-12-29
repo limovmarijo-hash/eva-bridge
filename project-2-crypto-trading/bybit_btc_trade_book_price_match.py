@@ -285,6 +285,8 @@ def match_trade_book_streams(
         bool(book_metrics["snapshot_comparisons"])
         and all(item["matches"] for item in book_metrics["snapshot_comparisons"])
     )
+    book_metrics["zip_crc_checked"] = True
+    trade_metrics["gzip_crc_checked"] = True
     book_metrics["all_snapshot_comparisons_match"] = all_snapshot_comparisons_match
     book_metrics["final_snapshot_matches"] = (
         bool(book_metrics["snapshot_comparisons"])
@@ -309,6 +311,7 @@ def match_trade_book_streams(
         and book_metrics["update_id_regressions"] == 0
         and book_metrics["update_id_gap_events"] == 0
         and book_metrics["sequence_regressions"] == 0
+        and book_metrics["deletion_misses"] == 0
         and book_metrics["snapshot_count"] >= 2
         and book_metrics["delta_count"] > 0
         and all_snapshot_comparisons_match
