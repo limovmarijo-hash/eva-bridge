@@ -210,7 +210,7 @@ def match_trade_book_streams(
     }
     book_line_iterator = iter(book_lines)
     next_event = _next_book_event(book_line_iterator, book_metrics)
-    reader = csv.DictReader(trade_stream)
+    reader = csv.DictReader(trade_stream, strict=True)
     header = reader.fieldnames or []
     required = {"timestamp", "symbol", "side", "size", "price", "trdMatchID"}
     missing_columns = sorted(required - set(header))
@@ -223,6 +223,7 @@ def match_trade_book_streams(
         "duplicate_columns": duplicate_columns,
         "row_count": 0,
         "invalid_rows": 0,
+        "csv_parse_errors": 0,
         "symbol_mismatches": 0,
         "timestamp_regressions": 0,
         "trades_before_first_book": 0,
@@ -239,7 +240,16 @@ def match_trade_book_streams(
     trade_metrics["schema_ok"] = True
     previous_trade_timestamp = None
 
-    for row in reader:
+    def _iter_trade_rows():
+        try:
+            yield from reader
+        except csv.Error:
+            # A malformed CSV record is an invalid row, not a successful partial audit.
+            trade_metrics["row_count"] += 1
+            trade_metrics["invalid_rows"] += 1
+            trade_metrics["csv_parse_errors"] += 1
+
+    for row in _iter_trade_rows():
         trade_metrics["row_count"] += 1
         # DictReader uses None for surplus cells and missing trailing fields.
         if None in row or any(value is None for value in row.values()):
