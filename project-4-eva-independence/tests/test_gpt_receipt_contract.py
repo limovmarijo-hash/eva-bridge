@@ -149,7 +149,7 @@ class GPTReceiptContractTests(unittest.TestCase):
             downgraded["thread_id"] = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
             downgraded.pop("receipt_sha256")
             receipt_path.write_text(
-                json.dumps(downgraded, ensure_ascii=False, sort_keys=True, indent=2) + "\\n",
+                json.dumps(downgraded, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
                 encoding="utf-8",
             )
             git("-C", str(relay_path), "add", "--", f"activations/{event['event_id']}.json")
@@ -166,7 +166,7 @@ class GPTReceiptContractTests(unittest.TestCase):
             legacy["schema_version"] = 1
             legacy.pop("receipt_sha256")
             receipt_path.write_text(
-                json.dumps(legacy, ensure_ascii=False, sort_keys=True, indent=2) + "\\n",
+                json.dumps(legacy, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
                 encoding="utf-8",
             )
             git("-C", str(relay_path), "add", "--", f"activations/{event['event_id']}.json")
