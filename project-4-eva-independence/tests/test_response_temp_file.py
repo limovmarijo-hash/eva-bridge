@@ -30,6 +30,38 @@ class LinuxResponseTempFileTests(unittest.TestCase):
                 self.assertEqual(stream.read(), PAYLOAD)
 
     @unittest.skipUnless(sys.platform == "linux", "Linux O_TMPFILE tests")
+    def test_cleanup_after_success_is_idempotent(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            inbox = root / "inbox"
+            inbox.mkdir()
+            target = inbox / "response.json"
+            temporary = ResponseTempFile.create(root)
+            temporary.write_bytes(PAYLOAD)
+            temporary.publish(target)
+
+            real_close = os.close
+            closed_fds = []
+
+            def counted_close(fd):
+                closed_fds.append(fd)
+                return real_close(fd)
+
+            with patch("response_temp_file.os.close", side_effect=counted_close):
+                self.assertTrue(temporary.cleanup())
+                self.assertFalse(temporary.cleanup())
+
+            self.assertEqual(len(closed_fds), 1)
+            self.assertEqual(closed_fds, [temporary.fd])
+            self.assertTrue(temporary.closed)
+            self.assertIsNone(temporary.path)
+            self.assertEqual(target.read_bytes(), PAYLOAD)
+            self.assertEqual(list(root.iterdir()), [inbox])
+
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux O_TMPFILE tests")
     def test_existing_target_is_not_replaced(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
