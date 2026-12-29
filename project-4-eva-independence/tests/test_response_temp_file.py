@@ -113,6 +113,38 @@ class WindowsResponseTempFileTests(unittest.TestCase):
             self.assertEqual(target.read_bytes(), existing_payload)
 
     @unittest.skipUnless(os.name == "nt", "Windows handle-bound cleanup tests")
+    def test_rename_failure_preserves_private_file_and_closes_handle(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            temporary = ResponseTempFile.create(root)
+            temp_path = temporary.path
+            self.assertIsNotNone(temp_path)
+            temporary.write_bytes(PAYLOAD)
+
+            class SetInformationProxy:
+                def __init__(self):
+                    self.argtypes = None
+                    self.restype = None
+
+                def __call__(self, handle, information_class, information, size):
+                    return 0  # Fail the initial FileRenameInfoEx operation.
+
+            class Kernel32Proxy:
+                def __init__(self):
+                    self.SetFileInformationByHandle = SetInformationProxy()
+
+            with patch("response_temp_file.ctypes.WinDLL", return_value=Kernel32Proxy()):
+                self.assertFalse(temporary.cleanup())
+
+            self.assertTrue(temporary.closed)
+            self.assertTrue(temp_path.is_file())
+            self.assertEqual(temp_path.read_bytes(), PAYLOAD)
+            self.assertEqual(list(root.iterdir()), [temp_path])
+
+
+    @unittest.skipUnless(os.name == "nt", "Windows handle-bound cleanup tests")
     def test_disposition_failure_leaves_tombstone_and_closes_handle(self):
         from ctypes import wintypes
         from unittest.mock import patch
