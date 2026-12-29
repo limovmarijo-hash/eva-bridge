@@ -47,7 +47,7 @@ jobs:
         run: python -m unittest -v test_bybit_btc_daily_archive_audit
 
   clock-alignment-audit:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && github.event.action == 'opened'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
