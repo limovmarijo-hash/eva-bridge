@@ -338,8 +338,8 @@ def main() -> int:
         parser.error("--timeout must be >0 and <=180 seconds")
     report = run_audit(args.timeout)
     report["checked_at_utc"] = dt.datetime.now(dt.timezone.utc).isoformat()
-    rendered = json.dumps(report, indent=2, sort_keys=True) + "\\n"
-    with args.output.open("x", encoding="utf-8", newline="\\n") as stream:
+    rendered = json.dumps(report, indent=2, sort_keys=True) + "\n"
+    with args.output.open("x", encoding="utf-8", newline="\n") as stream:
         stream.write(rendered)
     print(rendered, end="")
     return 0 if report["overall_status"] == "ARCHIVE_STREAM_AUDIT_OK" else 2
