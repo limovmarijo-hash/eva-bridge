@@ -142,5 +142,26 @@ class ResponseTempDirectoryIdentityTests(unittest.TestCase):
             self.assertEqual(temp_path.read_bytes(), replacement)
 
 
+class UnicodeResponseTempFileTests(unittest.TestCase):
+    def test_unicode_directory_and_target_name_publish(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            private_directory = root / "privremeno-čćžšđ"
+            inbox = root / "ulaz-čćžšđ"
+            private_directory.mkdir()
+            inbox.mkdir()
+            target = inbox / "odgovor-čćžšđ.json"
+            temporary = ResponseTempFile.create(private_directory)
+            try:
+                temporary.write_bytes(PAYLOAD)
+                temporary.publish(target)
+            finally:
+                self.assertTrue(temporary.cleanup())
+            self.assertTrue(target.is_file())
+            self.assertEqual(target.read_bytes(), PAYLOAD)
+            if temporary.path is not None:
+                self.assertFalse(temporary.path.exists())
+
+
 if __name__ == "__main__":
     unittest.main()
