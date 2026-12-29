@@ -3,6 +3,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from response_temp_file import ResponseTempFile
 
@@ -141,6 +142,50 @@ class ResponseTempDirectoryIdentityTests(unittest.TestCase):
                 temporary.cleanup()
             self.assertEqual(temp_path.read_bytes(), replacement)
 
+
+
+    @unittest.skipUnless(os.name == "nt", "Windows handle-bound directory publication")
+    def test_publish_stays_bound_to_open_inbox_after_path_replacement(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            inbox = root / "inbox"
+            inbox.mkdir()
+            expected_stat = inbox.stat()
+            expected_identity = (expected_stat.st_dev, expected_stat.st_ino)
+            displaced = root / "displaced-inbox"
+            target = inbox / "response.json"
+            temporary = ResponseTempFile.create(root)
+            try:
+                temporary.write_bytes(PAYLOAD)
+                original_identity = temporary._windows_handle_identity
+                identity_calls = 0
+
+                def replace_directory_path_after_handle_open(handle):
+                    nonlocal identity_calls
+                    identity = original_identity(handle)
+                    identity_calls += 1
+                    if identity_calls == 1:
+                        inbox.rename(displaced)
+                        inbox.mkdir()
+                    return identity
+
+                with patch.object(
+                    temporary,
+                    "_windows_handle_identity",
+                    new=replace_directory_path_after_handle_open,
+                ):
+                    temporary.publish(
+                        target,
+                        expected_directory_identity=expected_identity,
+                    )
+
+                self.assertEqual(identity_calls, 2)
+                self.assertFalse(target.exists())
+                self.assertEqual((displaced / target.name).read_bytes(), PAYLOAD)
+                self.assertEqual(list(inbox.iterdir()), [])
+            finally:
+                if not temporary.closed:
+                    temporary.cleanup()
 
 if __name__ == "__main__":
     unittest.main()
