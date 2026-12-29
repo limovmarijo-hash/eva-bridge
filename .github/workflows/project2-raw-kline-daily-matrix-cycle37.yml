@@ -46,7 +46,7 @@ jobs:
           python-version: "3.12"
       - name: Run matrix tests on Windows
         working-directory: project-2-crypto-trading
-        run: python -m unittest -v test_reconcile_raw_kline_daily_matrix
+        run: python -m unittest -v test_reconcile_raw_trades_daily_kline test_reconcile_raw_kline_daily_matrix
 
   real-daily-reconciliation:
     runs-on: ubuntu-latest
