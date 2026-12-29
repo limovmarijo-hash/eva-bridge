@@ -1021,6 +1021,9 @@ class WindowsResponseTempFileTests(unittest.TestCase):
                 information = ctypes.create_string_buffer(52)
                 # Probe the closed handle before opening the published target;
                 # otherwise that open could reuse the numeric HANDLE value.
+                # Clear ctypes' thread-local last-error slot so a stale value
+                # cannot make a failed API call appear to report error 6.
+                ctypes.set_last_error(0)
                 self.assertFalse(
                     get_file_information(close_calls[0], ctypes.byref(information))
                 )
