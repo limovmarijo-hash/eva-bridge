@@ -55,6 +55,17 @@ def utc_now() -> dt.datetime:
     return dt.datetime.now(dt.timezone.utc)
 
 
+def gpt_response_receipt_digest(receipt: dict[str, Any]) -> str:
+    """Hash every response-receipt field except the digest field itself.
+
+    This detects accidental or partial receipt mutation; it is not a signature
+    and does not authenticate a writer who can replace the whole Git object.
+    """
+    payload = {key: value for key, value in receipt.items() if key != "receipt_sha256"}
+    canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
 def parse_utc(value: str) -> dt.datetime:
     if not isinstance(value, str):
         raise BridgeError("invalid_timestamp")
@@ -454,6 +465,7 @@ class Relay:
 
                 required = common | {
                     "response_received_at", "response_sha256", "response_text", "thread_id",
+                    "receipt_sha256",
                 }
                 if set(receipt) != required:
                     raise BridgeError("invalid_gpt_response_receipt")
@@ -478,6 +490,9 @@ class Relay:
                 digest = hashlib.sha256(response_text.encode("utf-8")).hexdigest()
                 if not isinstance(receipt["response_sha256"], str) or digest != receipt["response_sha256"]:
                     raise BridgeError("gpt_response_hash_mismatch")
+                receipt_digest = gpt_response_receipt_digest(receipt)
+                if not isinstance(receipt["receipt_sha256"], str) or receipt_digest != receipt["receipt_sha256"]:
+                    raise BridgeError("gpt_receipt_hash_mismatch")
                 inbox.mkdir(parents=True, exist_ok=True)
                 fd, temporary_name = tempfile.mkstemp(prefix=".gpt-response-", suffix=".tmp", dir=inbox)
                 try:
