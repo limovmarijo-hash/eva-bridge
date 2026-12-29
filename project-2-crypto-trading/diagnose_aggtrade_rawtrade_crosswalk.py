@@ -392,6 +392,9 @@ def diagnose_crosswalk(
         "raw_trade_count": raw_trade_count,
         "agg_trade_count": agg_trade_count,
         "raw_uncovered_count": raw_uncovered_count,
+        # This describes ID-range coverage only; it does not classify why a
+        # raw trade lies outside aggTrade ranges or imply data corruption.
+        "raw_trade_id_range_coverage_complete": raw_uncovered_count == 0,
         "raw_uncovered_before_count": raw_uncovered_before_count,
         "raw_uncovered_between_count": raw_uncovered_between_count,
         "raw_uncovered_after_count": raw_uncovered_after_count,
