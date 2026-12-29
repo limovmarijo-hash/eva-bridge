@@ -463,6 +463,62 @@ class WindowsResponseTempFileTests(unittest.TestCase):
             self.assertEqual(list(inbox.iterdir()), [target])
 
 
+
+    @unittest.skipUnless(os.name == "nt", "Windows handle-bound cleanup tests")
+    def test_tombstone_name_collision_preserves_both_files_and_is_idempotent(self):
+        from ctypes import wintypes
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            temporary = ResponseTempFile.create(root)
+            temp_path = temporary.path
+            self.assertIsNotNone(temp_path)
+            temporary.write_bytes(PAYLOAD)
+
+            # Force the private cleanup destination to collide with an existing
+            # file. The no-replace rename must preserve both files byte-for-byte.
+            tombstone = temp_path.with_name(f"{temp_path.name}.cleanup-fixed")
+            sentinel = b'{"writer":"pre-existing tombstone"}'
+            tombstone.write_bytes(sentinel)
+
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            real_set_information = kernel32.SetFileInformationByHandle
+            real_set_information.argtypes = [
+                wintypes.HANDLE, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD,
+            ]
+            real_set_information.restype = wintypes.BOOL
+
+            class SetInformationProxy:
+                def __init__(self):
+                    self.argtypes = None
+                    self.restype = None
+                    self.calls = []
+
+                def __call__(self, handle, information_class, information, size):
+                    self.calls.append(information_class)
+                    return real_set_information(handle, information_class, information, size)
+
+            class Kernel32Proxy:
+                def __init__(self):
+                    self.SetFileInformationByHandle = SetInformationProxy()
+
+            proxy = Kernel32Proxy()
+            with patch("response_temp_file.uuid.uuid4", return_value=SimpleNamespace(hex="fixed")):
+                with patch("response_temp_file.ctypes.WinDLL", return_value=proxy):
+                    self.assertFalse(temporary.cleanup())
+                    self.assertFalse(temporary.cleanup())
+
+            self.assertEqual(proxy.SetFileInformationByHandle.calls, [22])
+            self.assertTrue(temporary.closed)
+            self.assertTrue(temp_path.is_file())
+            self.assertEqual(temp_path.read_bytes(), PAYLOAD)
+            self.assertTrue(tombstone.is_file())
+            self.assertEqual(tombstone.read_bytes(), sentinel)
+            self.assertEqual({p.name for p in root.iterdir()}, {temp_path.name, tombstone.name})
+
+
 class ResponseTempDirectoryIdentityTests(unittest.TestCase):
     def test_replaced_inbox_directory_fails_before_publication(self):
         with tempfile.TemporaryDirectory() as directory:
