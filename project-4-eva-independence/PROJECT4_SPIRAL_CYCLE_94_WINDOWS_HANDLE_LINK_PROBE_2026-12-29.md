@@ -37,3 +37,15 @@ A passing probe would provide a candidate for replacing Windows os.link path-bas
 A failure rejects the tested native class/structure combination; do not silently fall back to unsafe path-based linking in the probe.
 
 No production importer, installer, local runtime, stable activation, or main changes. No merge, new dependencies, secrets, paid services, financial activity, or local Lenovo changes.
+
+## Exact-head results — 2026-12-29
+
+Code/test head: bb2511e3e0abf42c058e38a1def8cd80fe6b4392. GitHub Actions run [52448621383](https://github.com/limovmarijo-hash/eva-bridge/actions/runs/52448621383).
+
+All six Windows native-link tests passed. Both FileLinkInformationEx (class 72) and legacy FileLinkInformation (class 11) behaved as follows:
+
+- Normal source name: STATUS_SUCCESS (0x00000000); the destination contains the original payload and the open file object's link count is 2.
+- Existing destination: STATUS_OBJECT_NAME_COLLISION (0xC0000035); the existing target is unchanged and the source object's link count remains 1.
+- Source pathname replaced before publication: STATUS_ACCESS_DENIED (0xC0000022); no destination is created, the replacement remains untouched, and the original open object has zero links.
+
+This is the desired fail-closed behavior: the handle-based operation never links the replacement pathname. Class 72 is the modern FileLinkInformationEx route and is supported from Windows 10 version 1809; the user's recorded Windows 10 build 19045 is newer, but no test has been run on the Lenovo itself. The GitHub Windows runner is the only verified environment so far.
