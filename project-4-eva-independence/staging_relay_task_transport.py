@@ -239,6 +239,7 @@ class StagingRelayTaskTransport:
 
     def read_task_result(
         self, task_id: str, *, now: dt.datetime | None = None,
+        expires_at: str | None = None,
     ) -> dict[str, Any]:
         if not isinstance(task_id, str) or not _TASK_ID_RE.fullmatch(task_id):
             raise RelayTransportError("transport_task_id_invalid")
@@ -263,8 +264,20 @@ class StagingRelayTaskTransport:
             or result.get("task_id") != task_id
         ):
             raise RelayTransportError("transport_result_correlation_mismatch")
-        _utc(result.get("completed_at"), "transport_result_timestamp_invalid")
+        completed_at = _utc(
+            result.get("completed_at"), "transport_result_timestamp_invalid",
+        )
+        task_expires_at = (
+            _utc(expires_at, "transport_task_expiry_invalid")
+            if expires_at is not None else None
+        )
         if result.get("status") == "success":
+            if task_expires_at is not None and completed_at >= task_expires_at:
+                return {
+                    "status": "failed",
+                    "task_id": task_id,
+                    "error_code": "task_expired",
+                }
             if set(result) != common | {"result"} or result.get("operation") != "desktop_action":
                 raise RelayTransportError("transport_success_result_schema_invalid")
             if not isinstance(result.get("result"), dict):
