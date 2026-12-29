@@ -75,6 +75,7 @@ class AggTradeRawTradeCrosswalkTests(unittest.TestCase):
             self.assertEqual(result["agg_trade_count"], 2)
             self.assertEqual(result["exact_range_match_count"], 2)
             self.assertEqual(result["raw_uncovered_count"], 1)
+            self.assertFalse(result["raw_trade_id_range_coverage_complete"])
             self.assertEqual(result["raw_uncovered_after_count"], 1)
             self.assertEqual(result["total_agg_quantity"], "6")
             self.assertEqual(result["total_raw_quantity_inside_agg_ranges"], "6")
@@ -90,6 +91,14 @@ class AggTradeRawTradeCrosswalkTests(unittest.TestCase):
                 "buyer_maker": False,
             }])
             self.assertFalse(result["raw_uncovered_sample_truncated"])
+
+    def test_all_raw_ids_inside_aggregate_ranges_reports_complete_id_range_coverage(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result = self.diagnose(
+                directory, raw_rows=self.raw_rows[:3], agg_rows=self.agg_rows,
+            )
+        self.assertEqual(result["raw_uncovered_count"], 0)
+        self.assertTrue(result["raw_trade_id_range_coverage_complete"])
 
     def test_nonmatching_raw_trade_inside_range_is_reported_not_silently_counted(self):
         agg_rows = [
