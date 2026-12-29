@@ -7,12 +7,12 @@ Polazna točka: PR #144 / ciklus 72, test cleanup-a nakon `os.fsync` pogreške.
 
 Pregled `Relay.import_gpt_responses` otkrio je rubni resursni slučaj: `tempfile.mkstemp` vraća otvoreni file descriptor, a izraz `os.fdopen(fd, ...)` nalazi se unutar cleanup bloka. Ako sam `os.fdopen` baci prije nego što vrati file object/context manager, descriptor potencijalno ostaje otvoren iako se pokušava ukloniti privremena datoteka.
 
-## 2. Izolirana promjena
+## 2. Potvrda i korekcija
 
-- Dodan regresijski test koji bilježi descriptor i putanju stvarne privremene datoteke.
-- Prisiljava `os.fdopen` da baci `OSError`.
-- Provjerava da se descriptor zatvorio, privremena datoteka uklonila i finalni inbox target nije nastao.
-- Test namjerno bilježi stanje prije čišćenja fixturea kako ne bi sakrio eventualno curenje resursa.
+- Prvi valjan regresijski CI test na headu `74ff4ac329838d1e0e9ad1cf42ed374eacaaaae5` potvrdio je da descriptor ostaje otvoren kada `os.fdopen` baci `OSError` (workflow run `52422175451`, Python 3.12).
+- Produkcijski kod sada eksplicitno zatvara sirovi descriptor ako `os.fdopen` ne uspije vratiti file object; pogreška se zatim ponovno podiže, a postojeći `finally` uklanja temp datoteku.
+- Test bilježi descriptor i putanju stvarne privremene datoteke te provjerava zatvaranje, uklanjanje i izostanak finalnog inbox targeta.
+- Korekcija je ograničena na ovaj resource-cleanup rubni slučaj.
 
 ## 3. Granice
 
@@ -23,4 +23,4 @@ Pregled `Relay.import_gpt_responses` otkrio je rubni resursni slučaj: `tempfile
 
 ## 4. Verifikacija
 
-Čeka se hosted CI na točnom PR headu. Ako test potvrdi leak, sljedeći izolirani korak bit će najmanja moguća korekcija zatvaranja descriptor-a uz ponovnu provjeru svih testova.
+Hosted CI na novom exact PR headu nakon korekcije je u tijeku. Lokalni Lenovo runtime nije testiran.
