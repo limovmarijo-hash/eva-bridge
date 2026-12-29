@@ -124,7 +124,9 @@ def load_pending_responses(
                 **({"receipt_sha256": receipt_digest} if version == 2 else {}),
             })
             paths.append(path)
-        except (OSError, json.JSONDecodeError):
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            # Invalid UTF-8 files and escaped lone surrogates are malformed receipts.
+            # Skip them without aborting the rest of the inbox batch.
             continue
     # Keep the batch bounded, but drain the oldest receipts first. Selecting
     # by filename can persist a newer thread-state receipt while leaving an
