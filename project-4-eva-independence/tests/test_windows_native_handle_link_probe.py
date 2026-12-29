@@ -183,7 +183,8 @@ class WindowsNativeHandleLinkProbeTests(unittest.TestCase):
                 return status
             finally:
                 _windows_api()[2](directory_handle)
-                os.close(fd)
+                if fd is not None:
+                    os.close(fd)
 
     def test_file_link_information_ex_publishes_by_handle(self):
         self._link(72)
