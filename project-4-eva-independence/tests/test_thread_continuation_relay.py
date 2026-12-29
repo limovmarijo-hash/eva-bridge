@@ -132,7 +132,9 @@ class ThreadContinuationRelayTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "thread_state_missing"):
             build_existing_thread_task(missing, "Test.", now=self.now)
         self.assertEqual(self.git.writes, [])
-        self._save_state(self.now - dt.timedelta(days=8))
+        state = json.loads(self.state_path.read_text(encoding="utf-8"))
+        state["confirmed_at"] = (self.now - dt.timedelta(days=8)).isoformat().replace("+00:00", "Z")
+        self.state_path.write_text(json.dumps(state), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "thread_state_stale"):
             build_existing_thread_task(self.state_path, "Test.", now=self.now)
         self.assertEqual(self.git.writes, [])
@@ -204,9 +206,18 @@ class ThreadContinuationRelayTests(unittest.TestCase):
         self.assertEqual(result["task_id"], self.task_id)
 
     def test_task_id_mismatch_is_rejected(self):
+        class MismatchedRelay:
+            def wait_for_result(self, task_id, **kwargs):
+                return {
+                    "status": "success",
+                    "task_id": "c" * 32,
+                    "operation": "desktop_action",
+                    "result": {},
+                }
+
         with self.assertRaisesRegex(ThreadContinuationRelayError, "result_task_id_mismatch"):
             wait_for_existing_thread_result(
-                self.relay, {"status": "queued", "task_id": self.task_id},
+                MismatchedRelay(), {"status": "queued", "task_id": self.task_id},
                 timeout_seconds=0,
             )
 
