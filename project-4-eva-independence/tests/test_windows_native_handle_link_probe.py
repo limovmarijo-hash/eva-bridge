@@ -132,22 +132,33 @@ class WindowsNativeHandleLinkProbeTests(unittest.TestCase):
             replacement = b'{"writer":"replacement"}'
             fd = _create_open_file(source, original)
             directory_handle = _open_directory_for_links(inbox)
+            displaced = root / "displaced-original.tmp"
             try:
                 if target_exists:
                     target.write_bytes(b"pre-existing-target")
                 if replace_source:
-                    os.unlink(source)
+                    # Rename the original away while its handle remains open,
+                    # then reuse the old source name for a different file.
+                    os.replace(source, displaced)
                     source.write_bytes(replacement)
 
                 file_handle = msvcrt.get_osfhandle(fd)
                 status, iosb_status = _nt_link_by_handle(
                     file_handle, directory_handle, target.name, info_class
                 )
+                # The DELETE-capable source handle prevents Python's default
+                # path open from sharing access until it is closed. Close it
+                # before validating path contents; the published link remains.
+                if fd is not None:
+                    os.close(fd)
+                fd = None
 
                 if target_exists:
                     self.assertEqual(status, STATUS_OBJECT_NAME_COLLISION)
                     self.assertEqual(target.read_bytes(), b"pre-existing-target")
                     self.assertEqual(source.read_bytes(), original if not replace_source else replacement)
+                    if replace_source:
+                        self.assertEqual(displaced.read_bytes(), original)
                 elif replace_source:
                     # Either the native operation can link the still-open
                     # original object, or it must fail closed. It must never
@@ -162,6 +173,7 @@ class WindowsNativeHandleLinkProbeTests(unittest.TestCase):
                         })
                         self.assertFalse(target.exists())
                     self.assertEqual(source.read_bytes(), replacement)
+                    self.assertEqual(displaced.read_bytes(), original)
                 else:
                     self.assertEqual(status, STATUS_SUCCESS)
                     self.assertEqual(target.read_bytes(), original)
