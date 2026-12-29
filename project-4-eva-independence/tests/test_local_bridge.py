@@ -2010,6 +2010,45 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
             self.assertEqual(list(displaced.iterdir()), [])
 
 
+    def test_import_gpt_responses_does_not_count_replaced_leaf_after_publish(self):
+        import os
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            inbox = root / "inbox"
+            event_id = "6" * 32
+            target = inbox / f"{event_id}.json"
+            replacement_content = '{"writer":"concurrent leaf replacement"}'
+            receipt = LocalBridgeOperationTests.make_response_receipt(self, event_id)
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            original_stat = os.stat
+            original_unlink = Path.unlink
+            replaced = []
+
+            def replace_leaf_after_identity_check(path, *args, **kwargs):
+                result = original_stat(path, *args, **kwargs)
+                if Path(path) == target and not replaced:
+                    original_unlink(target)
+                    target.write_text(replacement_content, encoding="utf-8")
+                    replaced.append(True)
+                return result
+
+            with patch(
+                "eva_local_bridge.git",
+                side_effect=LocalBridgeOperationTests.fake_response_git(self, event_id, receipt),
+            ):
+                with patch(
+                    "eva_local_bridge.os.stat",
+                    side_effect=replace_leaf_after_identity_check,
+                ):
+                    imported = relay.import_gpt_responses(inbox)
+
+            self.assertEqual(replaced, [True])
+            self.assertEqual(imported, 0)
+            self.assertEqual(target.read_text(encoding="utf-8"), replacement_content)
+
+
     @unittest.skipIf(sys.platform == "linux", "Windows named-temp cleanup race regression")
     def test_import_gpt_responses_does_not_unlink_replaced_temp_leaf_during_cleanup(self):
         import os
