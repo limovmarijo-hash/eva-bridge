@@ -37,6 +37,14 @@ Točan HEAD mora proći postojeći Project 4 CI na Pythonu 3.10–3.14 i Windows
 
 Draft only. Bez mergea u main, lokalne Lenovo instalacije ili promjena stabilnog Bridgea, aktivacije, Task Schedulera, baza ili modela. Bez novih ovisnosti, plaćenih servisa, tajni ili financijskih aktivnosti.
 
-## Sljedeći korak
+## Exact-head verification — 2026-12-29
 
-Nakon prolaza provjeriti samo preostale iznimne granice publish/cleanup lifecyclea koje nisu već izravno pokrivene; ne ponavljati potvrđene slučajeve.
+- Final code head: `2f6e4794aa283a79930a084ccc15447cf190aa4a`; final PR head after installer/docs: `ff97db659127176bfd97bfd387d99416c375bea9`.
+- Project 4 run `52602935849`: all six jobs passed (Python 3.10–3.14 and Windows/PowerShell).
+- Windows log confirms `test_base_exception_from_directory_close_does_not_mask_publication_error` passed and the existing `test_process_interrupt_during_close_is_not_suppressed_by_publication_error` also passed; 29 response-temp tests ran.
+- Staging installer now pins the exact reviewed source commit and response_temp_file.py blob; all three installer source blob pins were independently checked.
+- No local Lenovo deployment or stable runtime change.
+
+## Next step
+
+Continue only with untested publish/cleanup exception boundaries; do not repeat already verified cases.
