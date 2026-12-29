@@ -519,6 +519,37 @@ class WindowsResponseTempFileTests(unittest.TestCase):
             self.assertEqual({p.name for p in root.iterdir()}, {temp_path.name, tombstone.name})
 
 
+
+    @unittest.skipUnless(os.name == "nt", "Windows handle-bound cleanup tests")
+    def test_cleanup_api_setup_exception_closes_once_and_preserves_private_file(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            temporary = ResponseTempFile.create(root)
+            temp_path = temporary.path
+            self.assertIsNotNone(temp_path)
+            temporary.write_bytes(PAYLOAD)
+
+            real_close = os.close
+            closed_fds = []
+
+            def counted_close(fd):
+                closed_fds.append(fd)
+                return real_close(fd)
+
+            with patch("response_temp_file.ctypes.WinDLL", side_effect=OSError("simulated native API load failure")):
+                with patch("response_temp_file.os.close", side_effect=counted_close):
+                    with self.assertRaisesRegex(OSError, "simulated native API load failure"):
+                        temporary.cleanup()
+                    self.assertFalse(temporary.cleanup())
+
+            self.assertEqual(closed_fds, [temporary.fd])
+            self.assertTrue(temporary.closed)
+            self.assertTrue(temp_path.is_file())
+            self.assertEqual(temp_path.read_bytes(), PAYLOAD)
+            self.assertEqual(list(root.iterdir()), [temp_path])
+
 class ResponseTempDirectoryIdentityTests(unittest.TestCase):
     def test_replaced_inbox_directory_fails_before_publication(self):
         with tempfile.TemporaryDirectory() as directory:
