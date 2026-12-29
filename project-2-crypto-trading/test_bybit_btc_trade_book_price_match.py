@@ -294,5 +294,19 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
 
+
+    def test_duplicate_required_trade_csv_header_forces_review_required(self):
+        # DictReader otherwise silently keeps the last value for a duplicate name.
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,price,trdMatchID\\n"
+            "1.050,BTCUSDT,Buy,0.1,101,999,id-1\\n"
+        )
+        report = match_trade_book_streams(trades, self._book_lines(), depth=1)
+        self.assertEqual(report["trade"]["duplicate_columns"], ["price"])
+        self.assertEqual(report["trade"]["missing_columns"], [])
+        self.assertFalse(report["trade"]["schema_ok"])
+        self.assertEqual(report["trade"]["row_count"], 0)
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
 if __name__ == "__main__":
     unittest.main()
