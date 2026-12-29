@@ -1640,9 +1640,11 @@ class LinuxTemporaryDescriptorPostCloseProcessControlTests(unittest.TestCase):
 
                         self.assertEqual(close_attempts, [temporary.fd])
                         self.assertTrue(temporary.published)
-                        self.assertEqual(target.read_bytes(), PAYLOAD)
+                        # Check the descriptor before opening the published target:
+                        # a later open could reuse the just-closed descriptor number.
                         with self.assertRaises(OSError):
                             os.fstat(close_attempts[0])
+                        self.assertEqual(target.read_bytes(), PAYLOAD)
                     finally:
                         if not temporary.closed:
                             temporary.cleanup()
