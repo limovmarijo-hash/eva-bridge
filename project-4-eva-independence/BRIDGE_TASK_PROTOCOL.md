@@ -72,6 +72,19 @@ Version 2 operations:
 - \`powershell_exec\`: exact parameters \`script_base64\`, \`sha256\`, \`timeout_seconds\`. UTF-8 PowerShell script maximum 32 KiB; timeout 1–600 seconds. The complete script and hash are shown in a local approval dialog before execution.
 - \`desktop_action\`: supported shapes are \`{"action":"inspect_active_window"}\`, \`{"action":"click","x":100,"y":100}\`, \`{"action":"press_key","key":"ENTER"}\`, and \`{"action":"type_text","text":"..."}\`. Only the listed key names are accepted. Mutating actions require local approval.
 
+
+  Existing-thread continuation is also supported by the exact shape:
+
+  ```json
+  {
+    "action": "continue_existing_chatgpt_thread_and_send",
+    "text": "...",
+    "expected_thread_id": "previously confirmed thread ID"
+  }
+  ```
+
+  The expected thread ID must come from the previously confirmed local receipt/state, never from the currently active browser URL. Before sending, the Windows UIA gate requires the foreground Chrome window to be a ChatGPT conversation route /c/<thread_id>, checks that it matches the expected ID, focuses exactly one composer, and rechecks the route and foreground HWND. A successful Bridge result reports the expected and observed thread IDs, same_thread, target HWND, foreground HWND before/after, input event count, and Enter-after-text confirmation. Any mismatch fails closed.
+
 All file writes, PowerShell scripts, and desktop mutations fail closed if the local interactive approval dialog is unavailable, times out, or is denied. This confirmation is separate from ChatGPT-side authorization.
 
 PowerShell executes as the logged-in Bridge user without requesting elevation by default. It is arbitrary code execution with that user's existing permissions, not a sandbox. A script can access resources available to that user and may attempt to launch other processes. The dialog displays the complete script, but it must be reviewed carefully. Output is bounded and common secret patterns are redacted; redaction is not guaranteed.
