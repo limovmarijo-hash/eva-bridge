@@ -24,7 +24,7 @@ The synthetic identity regressions are green, but they do not prove that the par
 
 ## Verification
 
-- Final dual-symbol code/workflow head `299977422ebbfdcc22e4d7d308f93019e997a44c`: GitHub Actions run [52420058953](https://github.com/limovmarijo-hash/eva-bridge/actions/runs/52420058953) **SUCCESS, 7/7 jobs** — five Python versions, Windows path guard and both real-data reconciliations.
+- Final dual-symbol code/workflow head `299977422ebbfdcc22e4d7d308f93019e997a44c`: push run [52420058953](https://github.com/limovmarijo-hash/eva-bridge/actions/runs/52420058953) and PR run [52420065528](https://github.com/limovmarijo-hash/eva-bridge/actions/runs/52420065528) both **SUCCESS, 7/7 jobs** — five Python versions, Windows path guard and both real-data reconciliations.
 - Both BTCUSDT and SOLUSDT raw-trades/Kline ZIP pairs downloaded successfully; all four Binance SHA-256 sidecars verified **OK**.
 - BTCUSDT USD-M Futures, 2026-12-22: **`VOLUME_RECONCILED`**. Raw/Kline counts both `7,618,201`; base volume `334560.986`; quote volume `15478758137.03020`; taker-buy base `170590.578`; taker-buy quote `7894786481.46610`; all volume and trade-count differences are zero.
 - SOLUSDT USD-M Futures, 2026-12-22: **`VOLUME_RECONCILED`**. Raw/Kline counts both `1,960,073`; base volume `23934094.21`; quote volume `1405826957.240200`; taker-buy base `11978843.99`; taker-buy quote `703376516.690900`; all volume and trade-count differences are zero.
