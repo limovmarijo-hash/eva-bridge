@@ -79,6 +79,41 @@ class LinuxResponseTempFileTests(unittest.TestCase):
             self.assertEqual(target.read_bytes(), b"pre-existing")
 
 
+    @unittest.skipUnless(sys.platform == "linux", "Linux O_TMPFILE tests")
+    def test_cleanup_after_publication_collision_is_idempotent(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            inbox = root / "inbox"
+            inbox.mkdir()
+            target = inbox / "response.json"
+            existing_payload = b'{"writer":"pre-existing"}'
+            target.write_bytes(existing_payload)
+            temporary = ResponseTempFile.create(root)
+            temporary.write_bytes(PAYLOAD)
+
+            with self.assertRaises(FileExistsError):
+                temporary.publish(target)
+
+            real_close = os.close
+            closed_fds = []
+
+            def counted_close(fd):
+                closed_fds.append(fd)
+                return real_close(fd)
+
+            with patch("response_temp_file.os.close", side_effect=counted_close):
+                self.assertTrue(temporary.cleanup())
+                self.assertFalse(temporary.cleanup())
+
+            self.assertEqual(closed_fds, [temporary.fd])
+            self.assertTrue(temporary.closed)
+            self.assertIsNone(temporary.path)
+            self.assertEqual(target.read_bytes(), existing_payload)
+            self.assertEqual(list(root.iterdir()), [inbox])
+
+
 class WindowsResponseTempFileTests(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt", "Windows handle-bound cleanup tests")
     def test_normal_publish_renames_and_disposes_only_private_link(self):
