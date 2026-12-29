@@ -255,18 +255,21 @@ class ResponseTempFile:
                     ("Information", ctypes.c_void_p),
                 ]
 
+            target_name_utf16 = target.name.encode("utf-16-le")
+            target_name_units = len(target_name_utf16) // 2
+
             class FileLinkInformationEx(ctypes.Structure):
                 _fields_ = [
                     ("Flags", wintypes.ULONG),
                     ("RootDirectory", wintypes.HANDLE),
                     ("FileNameLength", wintypes.ULONG),
-                    ("FileName", wintypes.WCHAR * (len(target.name) + 1)),
+                    ("FileName", wintypes.WCHAR * (target_name_units + 1)),
                 ]
 
             link_info = FileLinkInformationEx()
             link_info.Flags = 0  # create-if-absent; no replace or POSIX override
             link_info.RootDirectory = directory_handle
-            link_info.FileNameLength = len(target.name.encode("utf-16-le"))
+            link_info.FileNameLength = len(target_name_utf16)
             link_info.FileName = target.name
             iosb = IoStatusBlock()
 
@@ -331,19 +334,23 @@ class ResponseTempFile:
             f"{self.path.name}.cleanup-{uuid.uuid4().hex}"
         )
 
+        tombstone_name = str(tombstone)
+        tombstone_name_utf16 = tombstone_name.encode("utf-16-le")
+        tombstone_name_units = len(tombstone_name_utf16) // 2
+
         class FileRenameInfoEx(ctypes.Structure):
             _fields_ = [
                 ("Flags", wintypes.DWORD),
                 ("RootDirectory", wintypes.HANDLE),
                 ("FileNameLength", wintypes.DWORD),
-                ("FileName", wintypes.WCHAR * (len(str(tombstone)) + 1)),
+                ("FileName", wintypes.WCHAR * (tombstone_name_units + 1)),
             ]
 
         rename_info = FileRenameInfoEx()
         rename_info.Flags = 0
         rename_info.RootDirectory = None
-        rename_info.FileNameLength = len(str(tombstone).encode("utf-16-le"))
-        rename_info.FileName = str(tombstone)
+        rename_info.FileNameLength = len(tombstone_name_utf16)
+        rename_info.FileName = tombstone_name
         renamed = set_information(
             handle, 22, ctypes.byref(rename_info), ctypes.sizeof(rename_info)
         )
