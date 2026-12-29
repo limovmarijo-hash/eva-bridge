@@ -14,4 +14,12 @@ Extend the verified four-day BTCUSDT/SOLUSDT raw-trades versus daily Kline recon
 Public read-only Binance Vision archives on ephemeral GitHub Actions runners only. No exchange credentials, account access, orders, funds, production strategy changes, paid services, new dependencies or local Lenovo file changes. Project 2 remains historical/PAPER-only. This data-integrity exercise is not evidence of strategy profitability.
 
 ## Verification
-Pending exact-head GitHub Actions run. Results will be recorded only after inspecting all archive checksums, all 14 reconciliation reports, and every CI job.
+- Tested code/workflow head: `e94ffb8cb478dca826b2f376194907fa585b6fa2`.
+- GitHub Actions push run [52425939333](https://github.com/limovmarijo-hash/eva-bridge/actions/runs/52425939333): **SUCCESS, 7/7 jobs** — real archive reconciliation, Python 3.10–3.14 and Windows path guard.
+- Final PR head: `8c521764598b93998330d3f3473852c8ba566282`. Independent commit comparison confirms the only commit after the tested code/workflow head adds this cycle record; no executable code or workflow changes.
+- All **28 SHA-256 sidecars** (14 raw-trades ZIPs and 14 Kline ZIPs) verified **OK** before parsing.
+- All **14 symbol/day reports** returned `VOLUME_RECONCILED`: BTCUSDT and SOLUSDT for every UTC date 2026-12-16 through 2026-12-22.
+- For every pair, raw-trade and Kline trade counts matched exactly; base-volume, quote-volume and trade-count differences were all zero. No pair returned `REVIEW_REQUIRED`.
+- The PR-triggered workflow for the final documentation-inclusive head is also being checked separately; the successful code/workflow-head run above proves the exact executable changes.
+- These results establish archive/data reconciliation only, not trading performance, profitability or a strategy edge.
+
