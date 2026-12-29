@@ -351,6 +351,28 @@ class ThreadIdentityStateTests(unittest.TestCase):
             ):
                 load_confirmed_thread_state(path)
 
+    def test_rejects_escaped_duplicate_json_keys_in_persisted_state(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "thread.json"
+            save_confirmed_thread_state(
+                path,
+                thread_id="0123456789abcdef0123456789abcdef",
+                receipt=self.make_receipt(),
+            )
+            raw = path.read_text(encoding="utf-8")
+            original = '  "thread_id": "0123456789abcdef0123456789abcdef"' + chr(10)
+            duplicate = (
+                original.replace(chr(10), "," + chr(10), 1)
+                + '  "\\u0074hread_id": "fedcba9876543210fedcba9876543210"'
+                + chr(10)
+            )
+            self.assertIn(original, raw)
+            path.write_text(raw.replace(original, duplicate, 1), encoding="utf-8")
+            with self.assertRaisesRegex(
+                ThreadIdentityStateError, "thread_state_duplicate_json_key"
+            ):
+                load_confirmed_thread_state(path)
+
     def test_save_refuses_to_overwrite_duplicate_key_state(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "thread.json"
