@@ -16,6 +16,7 @@ from thread_continuation_adapter import (
     dispatch_existing_thread_continuation,
     submit_periodic_reactivation,
 )
+from staging_bridge_task_relay import StagingBridgeTaskRelay
 from thread_identity_state import (
     ThreadIdentityStateError,
     load_confirmed_thread_state,
@@ -146,6 +147,45 @@ class ThreadContinuationAdapterTests(unittest.TestCase):
                 CONTINUATION_ACTION,
             )
             self.assertFalse(hasattr(relay, "get_status"))
+
+
+    def test_periodic_reactivation_task_passes_real_staging_relay_validation(self):
+        class MemoryGit:
+            def __init__(self):
+                self.files = {}
+
+            def read(self, branch, path):
+                return self.files.get((branch, path))
+
+            def create(self, branch, path, payload):
+                key = (branch, path)
+                if key in self.files:
+                    raise FileExistsError(path)
+                self.files[key] = payload
+
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "thread-identity.json"
+            now = dt.datetime.now(dt.timezone.utc)
+            self.save_state(path, now=now)
+            git = MemoryGit()
+            relay = StagingBridgeTaskRelay(
+                request_branch="requests-v2",
+                result_branch="results-v2",
+                read_file=git.read,
+                create_file=git.create,
+            )
+
+            receipt = submit_periodic_reactivation(path, relay, now=now)
+
+            self.assertEqual(receipt["status"], "queued")
+            task = json.loads(
+                git.read("requests-v2", f"tasks/{receipt['task_id']}.json")
+            )
+            self.assertEqual(task["operation"], "desktop_action")
+            self.assertEqual(task["parameters"]["action"], CONTINUATION_ACTION)
+            self.assertEqual(
+                task["parameters"]["expected_thread_id"], self.THREAD_ID
+            )
 
     def test_periodic_reactivation_fails_closed_without_confirmed_thread_state(self):
         class SubmitOnlyRelay:
