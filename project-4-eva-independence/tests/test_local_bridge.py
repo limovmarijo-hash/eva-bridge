@@ -555,6 +555,53 @@ class LocalBridgeOperationTests(unittest.TestCase):
                 item.name.startswith(".gpt-response-") for item in root.iterdir()
             ))
 
+    def test_import_gpt_responses_does_not_ack_after_published_target_replacement(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            inbox = root / "inbox"
+            inbox.mkdir()
+            event_id = "8" * 32
+            receipt = self.make_response_receipt(event_id)
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            target = inbox / f"{event_id}.json"
+            original_stat = os.stat
+            target_identity_checks = 0
+            replacement = b'{"writer":"replacement"}\\n'
+
+            def replace_target_before_final_identity_check(path, *args, **kwargs):
+                nonlocal target_identity_checks
+                if (
+                    os.fspath(path) == os.fspath(target)
+                    and kwargs.get("follow_symlinks") is False
+                ):
+                    try:
+                        observed = original_stat(path, *args, **kwargs)
+                    except FileNotFoundError:
+                        raise
+                    target_identity_checks += 1
+                    if target_identity_checks == 2:
+                        target.unlink()
+                        target.write_bytes(replacement)
+                        return original_stat(path, *args, **kwargs)
+                    return observed
+                return original_stat(path, *args, **kwargs)
+
+            with patch("eva_local_bridge.os.stat", side_effect=replace_target_before_final_identity_check):
+                with patch(
+                    "eva_local_bridge.git",
+                    side_effect=self.fake_response_git(event_id, receipt),
+                ):
+                    imported = relay.import_gpt_responses(inbox)
+
+            self.assertEqual(target_identity_checks, 2)
+            self.assertEqual(imported, 0)
+            self.assertEqual(target.read_bytes(), replacement)
+            self.assertFalse((inbox / "processed").exists())
+            self.assertFalse(any(
+                item.name.startswith(".gpt-response-") for item in root.iterdir()
+            ))
+
     def test_import_gpt_responses_rejects_symlinked_inbox_before_receipt_read(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
