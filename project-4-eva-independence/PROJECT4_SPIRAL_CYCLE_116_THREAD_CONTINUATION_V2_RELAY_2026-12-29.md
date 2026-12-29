@@ -41,8 +41,17 @@ Novi testovi koriste memorijski Git adapter i stvarni \`StagingBridgeTaskRelay\`
 - Nema izmjena na \`main\`, nema mergea ni lokalne instalacije.
 - Nema novih ovisnosti, tajni, plaćenih servisa ili financijskih aktivnosti.
 
-## 5. Prihvatni kriteriji
+## 5. Exact-head verification
 
-CI mora proći Python 3.10–3.14, Windows regresije, sve postojeće Bridge relay i thread-state testove. Uspjeh CI-ja potvrđuje samo izolirani protokolni adapter, ne i stvarno Lenovo izvršenje ili nastavak razgovora.
+- Final exact head: `d7dab349cf00ddeb339e57e72785ffdc78f5e486`.
+- GitHub Actions PR run `52598328980`: all jobs passed (Python 3.10–3.14 and Windows/PowerShell).
+- Windows PowerShell job explicitly executed the new thread-continuation adapter suite: 7 tests passed.
+- Windows PowerShell job explicitly executed the new staging relay integration suite: 11 tests passed.
+- Existing Windows suites also passed: response-temp 20, staging relay 27, strict JSON 8, local Bridge 28, GPT inbox 90; PowerShell syntax passed under both supported PowerShell checks.
+- The full Python 3.10 suite on the preceding code-equivalent head passed 411 tests (42 expected skips); the final head adds only Windows test coverage and documentation.
+
+An initial CI attempt caught two test-fixture errors (stale-state setup violated the state writer's monotonicity rule; the mismatch test queried a nonexistent queued task). Both fixtures were corrected based on the exact logs, and the final exact-head run passed. No production behavior was changed to silence the failures.
+
+Uspjeh CI-ja potvrđuje samo izolirani protokolni adapter, ne i stvarno Lenovo izvršenje ili nastavak razgovora.
 
 **Sljedeći stvarni integracijski prag:** zasebno testirati consumer → staging relay → lokalni Bridge → potvrđeni postojeći ChatGPT razgovor na Lenovo računalu, uz nadzor. Do tada stabilni consumer ostaje netaknut.
