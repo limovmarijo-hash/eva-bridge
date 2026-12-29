@@ -214,9 +214,13 @@ def match_trade_book_streams(
     header = reader.fieldnames or []
     required = {"timestamp", "symbol", "side", "size", "price", "trdMatchID"}
     missing_columns = sorted(required - set(header))
+    duplicate_columns = sorted(
+        name for name, count in Counter(header).items() if count > 1
+    )
     trade_metrics: dict[str, Any] = {
         "header": header,
         "missing_columns": missing_columns,
+        "duplicate_columns": duplicate_columns,
         "row_count": 0,
         "invalid_rows": 0,
         "symbol_mismatches": 0,
@@ -229,7 +233,7 @@ def match_trade_book_streams(
         "rpi_value_counts": Counter(),
         "by_side": {"Buy": _side_metrics(), "Sell": _side_metrics()},
     }
-    if missing_columns:
+    if missing_columns or duplicate_columns:
         trade_metrics["schema_ok"] = False
         return {"trade": trade_metrics, "book": book_metrics, "overall_status": "REVIEW_REQUIRED"}
     trade_metrics["schema_ok"] = True
