@@ -89,8 +89,16 @@ class WindowsResponseTempFileTests(unittest.TestCase):
 
                 # A rejected no-replace publication must preserve both files.
                 self.assertEqual(target.read_bytes(), existing_payload)
-                self.assertTrue(temp_path.is_file())
-                self.assertEqual(temp_path.read_bytes(), PAYLOAD)
+                self.assertTrue(temp_path.exists())
+                # Read through the already-open source handle. Reopening this
+                # DELETE-capable Windows handle by pathname is not a valid
+                # assumption about share-mode behavior after native collision.
+                current_position = os.lseek(temporary.fd, 0, os.SEEK_CUR)
+                try:
+                    os.lseek(temporary.fd, 0, os.SEEK_SET)
+                    self.assertEqual(os.read(temporary.fd, len(PAYLOAD)), PAYLOAD)
+                finally:
+                    os.lseek(temporary.fd, current_position, os.SEEK_SET)
                 self.assertFalse(temporary.published)
 
                 # The still-open source remains safely cleanable after collision.
