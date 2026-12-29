@@ -3,6 +3,7 @@ import hashlib
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 import uuid
@@ -249,6 +250,41 @@ class ThreadContinuationCoordinatorTests(unittest.TestCase):
             REQUEST_BRANCH, f"tasks/{self.task_id}.json",
         )
         self.assertEqual(restarted_task_bytes, original_task_bytes)
+
+        # Cross an actual OS-process boundary: a fresh interpreter rebuilds
+        # the backend, transport, and coordinator from the persisted state
+        # path and the existing Git remote, then replays the same immutable
+        # task. This remains a synthetic temporary relay, not a private relay
+        # or a live Bridge/desktop/ChatGPT activation.
+        child_script = """
+import datetime as dt
+import json
+import sys
+from staging_relay_task_transport import GitCliBackend, StagingRelayTaskTransport
+from thread_continuation_coordinator import ThreadContinuationCoordinator
+
+work, state_path, task_id, now_text = sys.argv[1:]
+now = dt.datetime.fromisoformat(now_text)
+transport = StagingRelayTaskTransport(GitCliBackend(work))
+coordinator = ThreadContinuationCoordinator(state_path=state_path, transport=transport)
+result = coordinator.submit(
+    "Nastavi postojeći razgovor.", now=now, task_id=task_id,
+)
+print(json.dumps(result, sort_keys=True))
+"""
+        child = subprocess.run(
+            [
+                sys.executable, "-c", child_script, str(work),
+                str(self.state_path), self.task_id, self.now.isoformat(),
+            ],
+            cwd=Path(__file__).resolve().parents[1],
+            check=True, capture_output=True, text=True, timeout=90,
+        )
+        self.assertEqual(json.loads(child.stdout), queued)
+        process_replay_bytes = backend.read_file(
+            REQUEST_BRANCH, f"tasks/{self.task_id}.json",
+        )
+        self.assertEqual(process_replay_bytes, original_task_bytes)
 
         with self.assertRaises(RelayConflict):
             coordinator.submit(
