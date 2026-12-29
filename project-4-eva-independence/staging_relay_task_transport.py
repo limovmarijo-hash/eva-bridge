@@ -196,6 +196,47 @@ class StagingRelayTaskTransport:
             raise RelayTransportError("transport_publish_outcome_invalid")
         return {"status": "queued", "task_id": task_id, "publication": outcome}
 
+    def read_published_task(self, task_id: str) -> dict[str, Any] | None:
+        """Read the immutable queued task to recover its trusted expected thread ID."""
+        if not isinstance(task_id, str) or not _TASK_ID_RE.fullmatch(task_id):
+            raise RelayTransportError("transport_task_id_invalid")
+        raw = self.backend.read_file(REQUEST_BRANCH, f"tasks/{task_id}.json")
+        if raw is None:
+            return None
+        if len(raw) > 16_384:
+            raise RelayTransportError("transport_task_too_large")
+        try:
+            task = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise RelayTransportError("transport_task_invalid_json") from exc
+        required = {
+            "schema_version", "task_id", "created_at", "expires_at",
+            "operation", "parameters",
+        }
+        params = task.get("parameters") if isinstance(task, dict) else None
+        if (
+            not isinstance(task, dict)
+            or set(task) != required
+            or type(task.get("schema_version")) is not int
+            or task["schema_version"] != 2
+            or task.get("task_id") != task_id
+            or task.get("operation") != "desktop_action"
+            or not isinstance(params, dict)
+            or set(params) != {"action", "text", "expected_thread_id"}
+            or params.get("action") != "continue_existing_chatgpt_thread_and_send"
+            or not isinstance(params.get("text"), str)
+            or not params["text"].strip()
+            or len(params["text"]) > 1000
+            or not isinstance(params.get("expected_thread_id"), str)
+            or not _THREAD_ID_RE.fullmatch(params["expected_thread_id"])
+        ):
+            raise RelayTransportError("transport_published_task_schema_invalid")
+        created = _utc(task.get("created_at"), "transport_created_at_invalid")
+        expires = _utc(task.get("expires_at"), "transport_expires_at_invalid")
+        if expires <= created or expires - created > dt.timedelta(minutes=5):
+            raise RelayTransportError("transport_task_lifetime_invalid")
+        return task
+
     def read_task_result(
         self, task_id: str, *, now: dt.datetime | None = None,
     ) -> dict[str, Any]:
