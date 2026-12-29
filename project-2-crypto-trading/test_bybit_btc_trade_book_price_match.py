@@ -181,8 +181,8 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
 
     def test_book_clock_and_sequence_fields_must_be_json_integers(self):
         trades_text = (
-            "timestamp,symbol,side,size,price,trdMatchID\\n"
-            "1.050,BTCUSDT,Buy,0.1,101,id-1\\n"
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.050,BTCUSDT,Buy,0.1,101,id-1\n"
         )
         invalid_fields = (
             ("ts", True, "message"),
