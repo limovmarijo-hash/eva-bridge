@@ -223,10 +223,14 @@ class WindowsHandleDispositionProbeTests(unittest.TestCase):
                         directory,
                         "cleanup-legacy.tmp" if info_class == 3 else "cleanup-ex.tmp",
                     )
+                    collision_path = os.path.join(directory, "occupied.tmp")
                     original = b'{"writer":"original"}'
                     replacement = b'{"writer":"replacement"}'
+                    collision_bytes = b'{"writer":"pre-existing"}'
                     with open(temporary_path, "wb") as stream:
                         stream.write(original)
+                    with open(collision_path, "wb") as stream:
+                        stream.write(collision_bytes)
                     os.link(temporary_path, published_path)
 
                     handle = create_file(
@@ -244,21 +248,21 @@ class WindowsHandleDispositionProbeTests(unittest.TestCase):
                         with open(temporary_path, "wb") as stream:
                             stream.write(replacement)
 
-                        target_name = renamed_path
-                        encoded_name = target_name.encode("utf-16-le")
-                        if info_class == 3:
-                            class FileRenameInfo(ctypes.Structure):
-                                _fields_ = [
-                                    ("ReplaceIfExists", wintypes.BOOLEAN),
-                                    ("RootDirectory", wintypes.HANDLE),
-                                    ("FileNameLength", wintypes.DWORD),
-                                    ("FileName", wintypes.WCHAR * (len(target_name) + 1)),
-                                ]
+                        def build_rename_info(target_name):
+                            encoded_name = target_name.encode("utf-16-le")
+                            if info_class == 3:
+                                class FileRenameInfo(ctypes.Structure):
+                                    _fields_ = [
+                                        ("ReplaceIfExists", wintypes.BOOLEAN),
+                                        ("RootDirectory", wintypes.HANDLE),
+                                        ("FileNameLength", wintypes.DWORD),
+                                        ("FileName", wintypes.WCHAR * (len(target_name) + 1)),
+                                    ]
 
-                            info = FileRenameInfo(
-                                False, None, len(encoded_name), target_name
-                            )
-                        else:
+                                return FileRenameInfo(
+                                    False, None, len(encoded_name), target_name
+                                )
+
                             class FileRenameInfoEx(ctypes.Structure):
                                 _fields_ = [
                                     ("Flags", wintypes.DWORD),
@@ -269,10 +273,26 @@ class WindowsHandleDispositionProbeTests(unittest.TestCase):
 
                             # Zero flags means no replacement; the destination
                             # must not already exist.
-                            info = FileRenameInfoEx(
+                            return FileRenameInfoEx(
                                 0, None, len(encoded_name), target_name
                             )
 
+                        # First prove that the no-replace form refuses a
+                        # pre-existing destination and leaves its bytes intact.
+                        collision_info = build_rename_info(collision_path)
+                        collision_succeeded = set_file_information(
+                            handle, info_class, ctypes.byref(collision_info),
+                            ctypes.sizeof(collision_info),
+                        )
+                        self.assertFalse(
+                            collision_succeeded,
+                            "handle-bound rename replaced an existing destination",
+                        )
+                        self.assertFalse(os.path.exists(renamed_path))
+                        with open(collision_path, "rb") as stream:
+                            self.assertEqual(stream.read(), collision_bytes)
+
+                        info = build_rename_info(renamed_path)
                         succeeded = set_file_information(
                             handle, info_class, ctypes.byref(info), ctypes.sizeof(info)
                         )
