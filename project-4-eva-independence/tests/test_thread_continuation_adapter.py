@@ -7,7 +7,7 @@ import tempfile
 import unittest
 import uuid
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from thread_continuation_adapter import (
     CONTINUATION_ACTION,
@@ -166,7 +166,8 @@ class ThreadContinuationAdapterTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "thread-identity.json"
-            now = dt.datetime.now(dt.timezone.utc)
+            slot_start = dt.datetime(2026, 12, 30, 0, 40, tzinfo=dt.timezone.utc)
+            now = slot_start + dt.timedelta(minutes=1)
             self.save_state(path, now=now)
             git = MemoryGit()
             relay = StagingBridgeTaskRelay(
@@ -176,7 +177,11 @@ class ThreadContinuationAdapterTests(unittest.TestCase):
                 create_file=git.create,
             )
 
-            receipt = submit_periodic_reactivation(path, relay, now=now)
+            # The task deliberately expires at the next ten-minute boundary.
+            # Freeze the Bridge validator clock so this test cannot cross that
+            # boundary while the CI runner is executing it.
+            with patch("eva_local_bridge.utc_now", return_value=now):
+                receipt = submit_periodic_reactivation(path, relay, now=now)
 
             self.assertEqual(receipt["status"], "queued")
             task = json.loads(
