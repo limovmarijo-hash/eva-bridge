@@ -108,6 +108,8 @@ jobs:
               report = json.load(stream)
           allowed = {
               "BOUNDARY_CANDIDATES_MATCHED",
+              "BOUNDARY_MINUTE_ATTRIBUTION_MATCHED",
+              "BOUNDARY_MINUTE_ATTRIBUTION_REVIEW_REQUIRED",
               "BOUNDARY_ATTRIBUTION_REVIEW_REQUIRED",
               "BOUNDARY_CANDIDATE_REVIEW_REQUIRED",
               "NO_BOUNDARY_CROSSING_GROUPS_FOUND",
@@ -119,6 +121,7 @@ jobs:
                   "status", "candidate_aggtrade_count", "crossing_group_count",
                   "non_crossing_candidate_count", "rejected_group_count",
                   "matched_group_count", "unexplained_group_count",
+                  "affected_minute_count", "matched_minute_count", "unexplained_minute_count",
               )
           }, sort_keys=True))
           PY

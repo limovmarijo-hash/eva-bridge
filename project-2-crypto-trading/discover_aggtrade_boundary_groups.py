@@ -237,12 +237,61 @@ def discover_boundary_attributions(
             },
         })
 
+    # A minute may be affected by two distinct boundaries: one group moves
+    # volume into it from the previous minute, while another moves volume out
+    # into the next minute. Compare the net contribution from every verified
+    # boundary before assigning a day-level attribution status.
+    minute_predicted: dict[int, dict[str, Decimal]] = {}
+    minute_observed: dict[int, dict[str, Decimal]] = {}
+    for boundary in boundaries:
+        for minute_text, values in boundary["predicted_kline_minus_aggtrade_delta"].items():
+            minute = int(minute_text)
+            totals = minute_predicted.setdefault(minute, _zero_totals())
+            for metric in METRICS:
+                totals[metric] = _add_exact(totals[metric], Decimal(values[metric]))
+        for minute_text, values in boundary["observed_kline_minus_aggtrade_delta"].items():
+            minute = int(minute_text)
+            observed_values = {metric: Decimal(values[metric]) for metric in METRICS}
+            previous = minute_observed.get(minute)
+            if previous is not None and previous != observed_values:
+                raise ValueError(
+                    f"conflicting observed Kline-minus-aggTrades values for minute {minute}"
+                )
+            minute_observed[minute] = observed_values
+
+    minute_attributions = []
+    matched_minutes = 0
+    unexplained_minutes = 0
+    for minute in sorted(minute_observed):
+        observed_values = minute_observed[minute]
+        predicted_values = minute_predicted.get(minute, _zero_totals())
+        matches = {
+            metric: observed_values[metric] == predicted_values[metric]
+            for metric in METRICS
+        }
+        all_match = all(matches.values())
+        if all_match:
+            matched_minutes += 1
+        else:
+            unexplained_minutes += 1
+        minute_attributions.append({
+            "status": "MINUTE_ATTRIBUTION_MATCHED" if all_match else "MINUTE_ATTRIBUTION_NOT_EXPLAINED",
+            "minute_open_timestamp_ms": minute,
+            "predicted_kline_minus_aggtrade_delta": {
+                key: str(value) for key, value in predicted_values.items()
+            },
+            "observed_kline_minus_aggtrade_delta": {
+                key: str(value) for key, value in observed_values.items()
+            },
+            "metric_matches": matches,
+        })
+
     if rejected:
         status = "BOUNDARY_CANDIDATE_REVIEW_REQUIRED"
-    elif unexplained_boundaries:
-        status = "BOUNDARY_ATTRIBUTION_REVIEW_REQUIRED"
-    elif matched_boundaries:
-        status = "BOUNDARY_CANDIDATES_MATCHED"
+    elif unexplained_minutes:
+        status = "BOUNDARY_MINUTE_ATTRIBUTION_REVIEW_REQUIRED"
+    elif matched_minutes:
+        status = "BOUNDARY_MINUTE_ATTRIBUTION_MATCHED"
     else:
         status = "NO_BOUNDARY_CROSSING_GROUPS_FOUND"
 
@@ -256,12 +305,18 @@ def discover_boundary_attributions(
         "boundary_count": len(boundaries),
         "matched_boundary_count": matched_boundaries,
         "unexplained_boundary_count": unexplained_boundaries,
+        "affected_minute_count": len(minute_attributions),
+        "matched_minute_count": matched_minutes,
+        "unexplained_minute_count": unexplained_minutes,
         "groups": groups,
         "boundaries": boundaries,
+        "minute_attributions": minute_attributions,
         "interpretation_limit": (
             "Results apply only to discovered candidate groups in this one symbol and UTC day. "
-            "Groups sharing one minute boundary are compared as a combined transfer. "
-            "They do not establish a universal Binance timestamp-allocation rule."
+            "Boundary-local comparisons are diagnostic; the day-level verdict sums all verified "
+            "cross-boundary transfers affecting each minute, including both its incoming and "
+            "outgoing boundary contributions. They do not establish a universal Binance "
+            "timestamp-allocation rule."
         ),
     }
 
