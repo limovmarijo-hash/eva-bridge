@@ -28,16 +28,25 @@ class BybitBtcArchiveAuditTests(unittest.TestCase):
         self.assertEqual(report["rpi_value_counts"], {"false": 1, "true": 1})
         self.assertEqual(report["timestamp_regressions"], 0)
 
-    def test_trade_stream_flags_invalid_rows_and_timestamp_regressions(self):
+    def test_trade_stream_flags_invalid_rows(self):
         source = io.StringIO(
-            "timestamp,symbol,side,size,price,trdMatchID\n"
-            "1797724800.002,BTCUSDT,Buy,0.01,90000.0,id-1\n"
-            "1797724800.001,BTCUSDT,Hold,0.00,90001.0,id-2\n"
+            "timestamp,symbol,side,size,price,trdMatchID\\n"
+            "1797724800.002,BTCUSDT,Buy,0.01,90000.0,id-1\\n"
+            "1797724800.003,BTCUSDT,Hold,0.02,90001.0,id-2\\n"
         )
         report = audit_trade_stream(source)
         self.assertEqual(report["row_count"], 2)
         self.assertEqual(report["invalid_rows"], 1)
-        self.assertEqual(report["timestamp_regressions"], 0)
+
+    def test_trade_stream_detects_valid_timestamp_regression(self):
+        source = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\\n"
+            "1797724800.002,BTCUSDT,Buy,0.01,90000.0,id-1\\n"
+            "1797724800.001,BTCUSDT,Sell,0.02,90001.0,id-2\\n"
+        )
+        report = audit_trade_stream(source)
+        self.assertEqual(report["invalid_rows"], 0)
+        self.assertEqual(report["timestamp_regressions"], 1)
 
     def test_trade_archive_streams_to_eof_and_checks_gzip_crc(self):
         with tempfile.TemporaryDirectory() as directory:
