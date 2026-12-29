@@ -256,10 +256,10 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
             book_message("snapshot", 1300, 1300, 4, 13, [], [])
         ).replace(
             '"s": "BTCUSDT"',
-            r'"s": "BTCUSDT", "\\u0073": "ETHUSDT"',
+            r'"s": "BTCUSDT", "\u0073": "ETHUSDT"',
             1,
         )
-        self.assertIn(r'"\\u0073": "ETHUSDT"', escaped_duplicate)
+        self.assertIn(r'"\u0073": "ETHUSDT"', escaped_duplicate)
         report = match_trade_book_streams(
             trades, [*self._book_lines(), escaped_duplicate], depth=1
         )
