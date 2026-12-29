@@ -1618,6 +1618,53 @@ class LocalBridgeOperationTests(unittest.TestCase):
 
 
 
+    def test_import_gpt_responses_does_not_overwrite_target_created_at_publish(self):
+        import os
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            inbox = root / "inbox"
+            event_id = "1" * 32
+            target = inbox / f"{event_id}.json"
+            receipt = self.make_response_receipt(event_id)
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            original_link = os.link
+            temporary_paths = []
+            original_content = '{"preexisting":"keep"}'
+
+            def competing_link(source, destination, *args, **kwargs):
+                Path(destination).write_text(original_content, encoding="utf-8")
+                return original_link(source, destination, *args, **kwargs)
+
+            original_mkstemp = tempfile.mkstemp
+
+            def tracked_mkstemp(*args, **kwargs):
+                descriptor, name = original_mkstemp(*args, **kwargs)
+                temporary_paths.append(Path(name))
+                return descriptor, name
+
+            with patch(
+                "eva_local_bridge.git",
+                side_effect=self.fake_response_git(event_id, receipt),
+            ):
+                with patch(
+                    "eva_local_bridge.tempfile.mkstemp",
+                    side_effect=tracked_mkstemp,
+                ):
+                    with patch(
+                        "eva_local_bridge.os.link",
+                        side_effect=competing_link,
+                    ) as publish_link:
+                        self.assertEqual(relay.import_gpt_responses(inbox), 0)
+
+            self.assertEqual(publish_link.call_count, 1)
+            self.assertEqual(target.read_text(encoding="utf-8"), original_content)
+            self.assertEqual(len(temporary_paths), 1)
+            self.assertFalse(temporary_paths[0].exists())
+            self.assertEqual(list(inbox.iterdir()), [target])
+
+
     def test_import_gpt_responses_cleans_temp_when_temp_flush_fails(self):
         import os
 
