@@ -118,6 +118,22 @@ The same official endpoint documentation also states that RPI orders are aggrega
 
 
 
+### Follow-up verification — daily raw-trades/Kline matrix (2026-12-29)
+
+The cycle-37 exact-head workflow independently reconciled the official daily raw-trades and daily Kline archives for BTCUSDT 20–23 Dec and SOLUSDT 20 Dec. All ten archive SHA-256 sidecars and ZIP CRCs passed. Run \`52603265088\`, exact code head \`78dfe819f3c4f9efa150a069e3f555bea65f9c6c\`, completed all seven jobs successfully. Evidence artifact \`18177909903\`; JSON SHA-256 \`de182a0b6e891017e79c1a5a06ee3531702626acccea1c812ad8c9d48293f369\`.
+
+| Pair | Raw/Kline trade count | Base, quote, taker-buy base/quote differences |
+|---|---:|---|
+| BTCUSDT 20 Dec | 4,220,905 / 4,220,905 | all exactly zero |
+| BTCUSDT 21 Dec | 5,039,586 / 5,039,586 | all exactly zero |
+| BTCUSDT 22 Dec | 7,618,201 / 7,618,201 | all exactly zero |
+| BTCUSDT 23 Dec | 5,565,483 / 5,565,483 | all exactly zero |
+| SOLUSDT 20 Dec | 1,349,761 / 1,349,761 | all exactly zero |
+
+This supersedes the earlier pending raw/Kline inclusion check for these five pairs. The previously listed BTC 22/23 and SOL boundary candidates have now also been inspected at raw-constituent level in cycles 33, 35 and 36. Together with the already verified BTC 20/21 and 21 Dec 16:49/16:50 groups, the selected boundary groups show the 100 ms aggregate timestamp-bucketing mechanism across BTC and SOL. The exact REST \`nq\`/RPI semantics remain a separate source-definition caveat for other endpoints/dates; they do not produce a daily raw-trades/Kline discrepancy in the five archive pairs tested here.
+
+For these verified samples, use raw trades or Klines for exact minute-level flow. Do not treat aggTrades minute buckets as constituent-time-exact, and do not infer a universal rule beyond the inspected groups.
+
 ## Project boundaries
 
 Project 2 remains PAPER-only. This review is descriptive data-quality work, not a trading signal, backtest, PnL result or profitability claim. No live orders, funded activity, paid data or subscriptions.

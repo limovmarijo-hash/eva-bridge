@@ -7,13 +7,11 @@ on:
     paths:
       - project-2-crypto-trading/reconcile_raw_kline_daily_matrix.py
       - project-2-crypto-trading/test_reconcile_raw_kline_daily_matrix.py
-      - project-2-crypto-trading/PROJECT2_RAW_KLINE_DAILY_MATRIX_CYCLE37_2026-12-29.md
       - .github/workflows/project2-raw-kline-daily-matrix-cycle37.yml
   pull_request:
     paths:
       - project-2-crypto-trading/reconcile_raw_kline_daily_matrix.py
       - project-2-crypto-trading/test_reconcile_raw_kline_daily_matrix.py
-      - project-2-crypto-trading/PROJECT2_RAW_KLINE_DAILY_MATRIX_CYCLE37_2026-12-29.md
       - .github/workflows/project2-raw-kline-daily-matrix-cycle37.yml
 
 permissions:
@@ -49,6 +47,7 @@ jobs:
         run: python -m unittest -v test_reconcile_raw_trades_daily_kline test_reconcile_raw_kline_daily_matrix
 
   real-daily-reconciliation:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
