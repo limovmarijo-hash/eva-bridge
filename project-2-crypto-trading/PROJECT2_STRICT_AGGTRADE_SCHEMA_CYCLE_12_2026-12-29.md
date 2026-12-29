@@ -46,3 +46,9 @@ Synthetic tests cover missing/extra columns, malformed IDs and flags, reversed u
 - The 30-day raw-trades/Kline verification remains a separate data-quality result.
 - No live orders, funded activity, trading API keys, paid services, new external dependencies, or changes to main.
 - Keep Draft until exact-head Python 3.10–3.14 and Windows test results are independently checked.
+
+## Additional source audit finding — v4 import blocker
+
+The first cycle-12 CI run compiled v5 but its test import failed because the default-branch v4 module began with a single quote instead of an opening triple-quoted docstring. A direct raw-file read confirmed that v4 was not importable from the current public default branch, despite an earlier research log describing synthetic v4 tests as passed.
+
+This cycle applies only the one-character docstring delimiter correction to v4; its runtime logic is unchanged. The workflow now compiles and runs both v4 and v5 tests on Python 3.10–3.14 and Windows. This branch-local repair is not yet a change to main. Exact-head tests must confirm the repair and v5 suite before the PR can be considered stable.
