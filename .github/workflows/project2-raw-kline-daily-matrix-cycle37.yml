@@ -1,0 +1,133 @@
+name: Project 2 raw-trades daily Kline matrix
+
+on:
+  push:
+    branches:
+      - research/project2-raw-kline-daily-matrix-cycle37-2026-12-29
+    paths:
+      - project-2-crypto-trading/reconcile_raw_kline_daily_matrix.py
+      - project-2-crypto-trading/test_reconcile_raw_kline_daily_matrix.py
+      - project-2-crypto-trading/PROJECT2_RAW_KLINE_DAILY_MATRIX_CYCLE37_2026-12-29.md
+      - .github/workflows/project2-raw-kline-daily-matrix-cycle37.yml
+  pull_request:
+    paths:
+      - project-2-crypto-trading/reconcile_raw_kline_daily_matrix.py
+      - project-2-crypto-trading/test_reconcile_raw_kline_daily_matrix.py
+      - project-2-crypto-trading/PROJECT2_RAW_KLINE_DAILY_MATRIX_CYCLE37_2026-12-29.md
+      - .github/workflows/project2-raw-kline-daily-matrix-cycle37.yml
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile matrix runner and tests
+        run: python -m py_compile project-2-crypto-trading/reconcile_raw_kline_daily_matrix.py project-2-crypto-trading/test_reconcile_raw_kline_daily_matrix.py
+      - name: Run focused matrix tests
+        working-directory: project-2-crypto-trading
+        run: python -m unittest -v test_reconcile_raw_kline_daily_matrix
+
+  windows-path-guard:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run matrix tests on Windows
+        working-directory: project-2-crypto-trading
+        run: python -m unittest -v test_reconcile_raw_kline_daily_matrix
+
+  real-daily-reconciliation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download five raw-trades and daily-Kline archive pairs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/raw-kline-matrix"
+          cd "$RUNNER_TEMP/raw-kline-matrix"
+          base="https://data.binance.vision/data/futures/um/daily"
+          for day in 2026-12-20 2026-12-21 2026-12-22 2026-12-23; do
+            symbol="BTCUSDT"
+            curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/trades/$symbol/$symbol-trades-$day.zip" -o "$symbol-trades-$day.zip"
+            curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/trades/$symbol/$symbol-trades-$day.zip.CHECKSUM" -o "$symbol-trades-$day.zip.CHECKSUM"
+            curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/klines/$symbol/1d/$symbol-1d-$day.zip" -o "$symbol-1d-$day.zip"
+            curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/klines/$symbol/1d/$symbol-1d-$day.zip.CHECKSUM" -o "$symbol-1d-$day.zip.CHECKSUM"
+          done
+          symbol="SOLUSDT"
+          day="2026-12-20"
+          curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/trades/$symbol/$symbol-trades-$day.zip" -o "$symbol-trades-$day.zip"
+          curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/trades/$symbol/$symbol-trades-$day.zip.CHECKSUM" -o "$symbol-trades-$day.zip.CHECKSUM"
+          curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/klines/$symbol/1d/$symbol-1d-$day.zip" -o "$symbol-1d-$day.zip"
+          curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/klines/$symbol/1d/$symbol-1d-$day.zip.CHECKSUM" -o "$symbol-1d-$day.zip.CHECKSUM"
+      - name: Verify all official SHA-256 sidecars and ZIP CRCs
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/raw-kline-matrix"
+          for archive in *.zip; do
+            sha256sum -c "$archive.CHECKSUM"
+            python - "$archive" <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as archive:
+              bad = archive.testzip()
+              if bad is not None:
+                  raise SystemExit(f"ZIP CRC failure: {archive.filename}:{bad}")
+              members = [name for name in archive.namelist() if not name.endswith("/")]
+              if len(members) != 1:
+                  raise SystemExit(f"Unexpected ZIP member count: {archive.filename}:{len(members)}")
+          PY
+          done
+      - name: Build exact archive manifest and reconcile daily totals
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - "$RUNNER_TEMP/raw-kline-matrix" <<'PY'
+          import json, sys
+          from pathlib import Path
+          root = Path(sys.argv[1])
+          pairs = [("BTCUSDT", day) for day in ("2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23")]
+          pairs.append(("SOLUSDT", "2026-12-20"))
+          manifest = []
+          for symbol, day in pairs:
+              manifest.append({
+                  "date": day, "symbol": symbol,
+                  "raw_zip": str(root / f"{symbol}-trades-{day}.zip"),
+                  "raw_checksum": str(root / f"{symbol}-trades-{day}.zip.CHECKSUM"),
+                  "kline_zip": str(root / f"{symbol}-1d-{day}.zip"),
+                  "kline_checksum": str(root / f"{symbol}-1d-{day}.zip.CHECKSUM"),
+              })
+          (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+          PY
+          python project-2-crypto-trading/reconcile_raw_kline_daily_matrix.py \
+            --manifest "$RUNNER_TEMP/raw-kline-matrix/manifest.json" \
+            --output "$RUNNER_TEMP/raw-kline-matrix/daily-raw-kline-reconciliation.json"
+          python - "$RUNNER_TEMP/raw-kline-matrix/daily-raw-kline-reconciliation.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as stream:
+              report = json.load(stream)
+          print(json.dumps(report, indent=2, sort_keys=True))
+          PY
+      - name: Upload daily raw/Kline evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: raw-kline-daily-matrix
+          path: ${{ runner.temp }}/raw-kline-matrix/daily-raw-kline-reconciliation.json
+          if-no-files-found: error
+          retention-days: 14
