@@ -8,6 +8,7 @@ from eva_tick_causal_flow_v6 import (
 
 UM = ["42", "100.25", "0.5", "900", "901", "1760000000000", "false"]
 SPOT = UM + ["true"]
+UM_REST_WITH_NORMAL_QUANTITY = ["42", "100.25", "0.5", "0.49", "900", "901", "1760000000000", "false"]
 
 
 class MarketSpecificAggTradeV6Tests(unittest.TestCase):
@@ -22,6 +23,12 @@ class MarketSpecificAggTradeV6Tests(unittest.TestCase):
     def test_rejects_eight_columns_for_usdm(self):
         with self.assertRaisesRegex(ValueError, "exactly 7"):
             parse_aggtrade_row(SPOT, market_type="um", timestamp_unit="ms")
+
+    def test_rejects_distinct_eight_field_usdm_rest_payload(self):
+        # REST includes nq (normal quantity); this archive CSV parser must not
+        # silently reinterpret that field as a Spot best-match flag.
+        with self.assertRaisesRegex(ValueError, "exactly 7"):
+            parse_aggtrade_row(UM_REST_WITH_NORMAL_QUANTITY, market_type="um", timestamp_unit="ms")
 
     def test_parses_exact_eight_column_spot_row(self):
         record = parse_aggtrade_row(SPOT, market_type="spot", timestamp_unit="ms")
