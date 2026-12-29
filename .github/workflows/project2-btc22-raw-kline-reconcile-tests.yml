@@ -18,6 +18,7 @@ on:
       - research/project2-market-specific-aggtrade-schema-cycle13-2026-12-29
       - research/project2-spot-aggtrade-real-archive-cycle14-2026-12-29
       - research/project2-um-aggtrade-30day-cycle14-2026-12-29
+      - research/project2-aggtrade-rawtrade-crosswalk-cycle15-2026-12-29
     paths:
       - project-2-crypto-trading/reconcile_raw_trades_daily_kline.py
       - project-2-crypto-trading/test_reconcile_raw_trades_daily_kline.py
@@ -31,7 +32,10 @@ on:
       - project-2-crypto-trading/test_validate_binance_aggtrade_archive.py
       - project-2-crypto-trading/validate_binance_aggtrade_window.py
       - project-2-crypto-trading/test_validate_binance_aggtrade_window.py
+      - project-2-crypto-trading/diagnose_aggtrade_rawtrade_crosswalk.py
+      - project-2-crypto-trading/test_diagnose_aggtrade_rawtrade_crosswalk.py
       - project-2-crypto-trading/PROJECT2_UM_AGGTRADE_30DAY_VALIDATION_CYCLE_14_2026-12-29.md
+      - project-2-crypto-trading/PROJECT2_AGGTRADE_RAWTRADE_CROSSWALK_CYCLE_15_2026-12-29.md
       - project-2-crypto-trading/PROJECT2_MARKET_SPECIFIC_AGGTRADE_SCHEMA_CYCLE_13_2026-12-29.md
       - .github/workflows/project2-btc22-raw-kline-reconcile-tests.yml
       - project-2-crypto-trading/REAL_UM_ARCHIVE_RECONCILIATION_CYCLE_11_2026-12-29.md
@@ -49,6 +53,9 @@ on:
       - project-2-crypto-trading/test_validate_binance_aggtrade_archive.py
       - project-2-crypto-trading/validate_binance_aggtrade_window.py
       - project-2-crypto-trading/test_validate_binance_aggtrade_window.py
+      - project-2-crypto-trading/diagnose_aggtrade_rawtrade_crosswalk.py
+      - project-2-crypto-trading/test_diagnose_aggtrade_rawtrade_crosswalk.py
+      - project-2-crypto-trading/PROJECT2_AGGTRADE_RAWTRADE_CROSSWALK_CYCLE_15_2026-12-29.md
       - project-2-crypto-trading/PROJECT2_UM_AGGTRADE_30DAY_VALIDATION_CYCLE_14_2026-12-29.md
       - project-2-crypto-trading/PROJECT2_MARKET_SPECIFIC_AGGTRADE_SCHEMA_CYCLE_13_2026-12-29.md
       - .github/workflows/project2-btc22-raw-kline-reconcile-tests.yml
@@ -70,7 +77,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Compile reconciler and tests
-        run: python -m py_compile project-2-crypto-trading/reconcile_raw_trades_daily_kline.py project-2-crypto-trading/test_reconcile_raw_trades_daily_kline.py project-2-crypto-trading/eva_tick_causal_flow_v4.py project-2-crypto-trading/test_eva_tick_causal_flow_v4.py project-2-crypto-trading/eva_tick_causal_flow_v5.py project-2-crypto-trading/test_eva_tick_causal_flow_v5.py project-2-crypto-trading/eva_tick_causal_flow_v6.py project-2-crypto-trading/test_eva_tick_causal_flow_v6.py project-2-crypto-trading/validate_binance_aggtrade_archive.py project-2-crypto-trading/test_validate_binance_aggtrade_archive.py project-2-crypto-trading/validate_binance_aggtrade_window.py project-2-crypto-trading/test_validate_binance_aggtrade_window.py
+        run: python -m py_compile project-2-crypto-trading/reconcile_raw_trades_daily_kline.py project-2-crypto-trading/test_reconcile_raw_trades_daily_kline.py project-2-crypto-trading/eva_tick_causal_flow_v4.py project-2-crypto-trading/test_eva_tick_causal_flow_v4.py project-2-crypto-trading/eva_tick_causal_flow_v5.py project-2-crypto-trading/test_eva_tick_causal_flow_v5.py project-2-crypto-trading/eva_tick_causal_flow_v6.py project-2-crypto-trading/test_eva_tick_causal_flow_v6.py project-2-crypto-trading/validate_binance_aggtrade_archive.py project-2-crypto-trading/test_validate_binance_aggtrade_archive.py project-2-crypto-trading/validate_binance_aggtrade_window.py project-2-crypto-trading/test_validate_binance_aggtrade_window.py project-2-crypto-trading/diagnose_aggtrade_rawtrade_crosswalk.py project-2-crypto-trading/test_diagnose_aggtrade_rawtrade_crosswalk.py
       - name: Run synthetic regression tests
         run: |
           python -m unittest discover -v -s project-2-crypto-trading -p "test_reconcile_raw_trades_daily_kline.py"
@@ -79,6 +86,7 @@ jobs:
           python -m unittest discover -v -s project-2-crypto-trading -p "test_eva_tick_causal_flow_v6.py"
           python -m unittest discover -v -s project-2-crypto-trading -p "test_validate_binance_aggtrade_archive.py"
           python -m unittest discover -v -s project-2-crypto-trading -p "test_validate_binance_aggtrade_window.py"
+          python -m unittest discover -v -s project-2-crypto-trading -p "test_diagnose_aggtrade_rawtrade_crosswalk.py"
 
   windows-path-guard:
     runs-on: windows-latest
@@ -99,9 +107,10 @@ jobs:
         run: |
           python -m unittest discover -v -s project-2-crypto-trading -p "test_validate_binance_aggtrade_archive.py"
           python -m unittest discover -v -s project-2-crypto-trading -p "test_validate_binance_aggtrade_window.py"
+          python -m unittest discover -v -s project-2-crypto-trading -p "test_diagnose_aggtrade_rawtrade_crosswalk.py"
 
   real-archive-reconciliation:
-    if: (github.event_name == 'push' && (github.ref_name == 'research/project2-real-btc22-archive-smoke-cycle4-2026-12-29' || github.ref_name == 'research/project2-real-archive-two-day-cycle5-2026-12-29' || github.ref_name == 'research/project2-real-archive-three-day-cycle6-2026-12-29' || github.ref_name == 'research/project2-real-archive-four-day-cycle7-2026-12-29' || github.ref_name == 'research/project2-real-archive-seven-day-cycle8-2026-12-29' || github.ref_name == 'research/project2-real-archive-fourteen-day-cycle9-2026-12-29' || github.ref_name == 'research/project2-real-archive-thirty-day-available-cycle11-2026-12-29')) || (github.event_name == 'pull_request' && startsWith(github.event.pull_request.head.ref, 'research/project2-') && github.event.pull_request.head.ref != 'research/project2-market-specific-aggtrade-schema-cycle13-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-spot-aggtrade-real-archive-cycle14-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-um-aggtrade-30day-cycle14-2026-12-29')
+    if: (github.event_name == 'push' && (github.ref_name == 'research/project2-real-btc22-archive-smoke-cycle4-2026-12-29' || github.ref_name == 'research/project2-real-archive-two-day-cycle5-2026-12-29' || github.ref_name == 'research/project2-real-archive-three-day-cycle6-2026-12-29' || github.ref_name == 'research/project2-real-archive-four-day-cycle7-2026-12-29' || github.ref_name == 'research/project2-real-archive-seven-day-cycle8-2026-12-29' || github.ref_name == 'research/project2-real-archive-fourteen-day-cycle9-2026-12-29' || github.ref_name == 'research/project2-real-archive-thirty-day-available-cycle11-2026-12-29')) || (github.event_name == 'pull_request' && startsWith(github.event.pull_request.head.ref, 'research/project2-') && github.event.pull_request.head.ref != 'research/project2-market-specific-aggtrade-schema-cycle13-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-spot-aggtrade-real-archive-cycle14-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-um-aggtrade-30day-cycle14-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-aggtrade-rawtrade-crosswalk-cycle15-2026-12-29')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -268,3 +277,44 @@ jobs:
             --days 30 \
             --market-type um \
             --timestamp-unit ms
+
+
+  real-aggtrade-rawtrade-crosswalk:
+    if: (github.event_name == 'push' && github.ref_name == 'research/project2-aggtrade-rawtrade-crosswalk-cycle15-2026-12-29') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/project2-aggtrade-rawtrade-crosswalk-cycle15-2026-12-29')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download one-day UM rawTrades and aggTrades archives for BTCUSDT and SOLUSDT
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/aggtrade-rawtrade-crosswalk"
+          cd "$RUNNER_TEMP/aggtrade-rawtrade-crosswalk"
+          base="https://data.binance.vision/data/futures/um/daily"
+          day="2026-12-26"
+          for symbol in BTCUSDT SOLUSDT; do
+            raw="$symbol-trades-$day.zip"
+            agg="$symbol-aggTrades-$day.zip"
+            curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/trades/$symbol/$raw" -o "$raw"
+            curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/trades/$symbol/$raw.CHECKSUM" -o "$raw.CHECKSUM"
+            curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/aggTrades/$symbol/$agg" -o "$agg"
+            curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/aggTrades/$symbol/$agg.CHECKSUM" -o "$agg.CHECKSUM"
+            sha256sum -c "$raw.CHECKSUM"
+            sha256sum -c "$agg.CHECKSUM"
+          done
+      - name: Diagnose aggregate-to-raw trade ID ranges without assuming Kline equivalence
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/aggtrade-rawtrade-crosswalk"
+          for symbol in BTCUSDT SOLUSDT; do
+            python "$GITHUB_WORKSPACE/project-2-crypto-trading/diagnose_aggtrade_rawtrade_crosswalk.py" \
+              --date 2026-12-26 \
+              --symbol "$symbol" \
+              --raw-zip "$symbol-trades-2026-12-26.zip" \
+              --raw-checksum "$symbol-trades-2026-12-26.zip.CHECKSUM" \
+              --agg-zip "$symbol-aggTrades-2026-12-26.zip" \
+              --agg-checksum "$symbol-aggTrades-2026-12-26.zip.CHECKSUM"
+          done
