@@ -1,7 +1,8 @@
-"""Market-specific Binance aggTrade adapters for historical PAPER research.
+"""Market-specific Binance Vision aggTrade archive CSV adapters for PAPER research.
 
-USD-M Futures archives contain seven columns; Spot archives contain eight.
-This module keeps those source contracts separate and does not model fills.
+The documented USD-M Futures archive CSV has seven columns; Spot archive CSVs
+have eight. Current USD-M REST JSON has a different contract (including `nq`)
+and is intentionally not parsed here. This module does not model fills.
 """
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
@@ -88,7 +89,7 @@ class BinanceAggTradeV6:
 def parse_aggtrade_row(
     row: Sequence[str], *, market_type: str, timestamp_unit: str
 ) -> BinanceAggTradeV6:
-    """Parse exactly seven USD-M or eight Spot aggTrade CSV columns."""
+    """Parse exactly seven USD-M or eight Spot Binance Vision archive CSV columns."""
     if market_type not in {"um", "spot"}:
         raise ValueError("market_type must be 'um' or 'spot'")
     expected = 7 if market_type == "um" else 8
