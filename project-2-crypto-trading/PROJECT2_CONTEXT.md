@@ -215,3 +215,12 @@
 
 
 - BTC22 raw-trades follow-up (2026-12-28): the pre-existing 13,340,644-byte ZIP failed ZIP opening and remains preserved/unmodified; no checksum or CRC claim applies to that file. Candidate-only task `20261228050900000000000000000000` then passed (PowerShell exit 0): the separate 57,013,013-byte candidate matched the official Binance SHA-256 `0ef20f6e8f806750808a7805895025dc3d8f6b08b6da6aeb70a5eb02e5c9f2b3`, passed ZIP CRC, parsed 7,618,201 six-column rows, kept all timestamps on 2026-12-22 UTC and trade IDs strictly increasing. First/last IDs: 8563388436/8571007437. Record is intentionally `candidate verified`, not full dataset VERIFIED: independent Kline aggregate reconciliation, explicit timestamp-monotonicity check and review of any trade-ID gaps remain open. See `BTC22_RAW_TRADES_CANDIDATE_VERIFICATION_2026-12-28.md`. Do not re-download BTC20/21 or overwrite the preserved invalid ZIP.
+
+
+## Research run — 2026-12-29 (cross-day constituent closure)
+- PR #219 / cycle 25 established that 29 BTCUSDT raw trade IDs from 2026-12-15, 2026-12-21, 2026-12-22 and 2026-12-23 were outside their own UTC-day aggTrades ID ranges but inside preceding-day aggregate ranges.
+- PR #221 / cycle 26 independently reconstructed all raw constituents for the four exact matched aggregates from both UTC-day raw archives. Exact-head run 52493131013 passed all seven applicable jobs: Python 3.10–3.14, Windows path guard, and the focused checksum-verified constituent audit.
+- The focused real-data output verified 12 archive ZIPs and all 12 official SHA-256 sidecars. The four aggregates comprise 33/33 contiguous raw constituents: four from the preceding UTC day and all 29 previously uncovered current-day rows. Quantity and quote-quantity sums are exact; price and buyer-maker/taking-side flags match; every constituent timestamp is 0–99 ms after its aggregate timestamp.
+- For these four samples only, the 29 rows are now directly supported as cross-UTC-boundary aggregate constituents. Do not assign them an unsupported special trade type, and do not generalize this result to all symbols/dates. The existing per-day coverage gate remains unchanged.
+- Detailed exact aggregate IDs/ranges and quantities: `PROJECT2_CROSSDAY_BOUNDARY_CONSTITUENT_EVIDENCE_CYCLE27_2026-12-29.md`.
+- Historical/PAPER-only. This is data-integrity evidence, not strategy, profitability, execution, or trading-readiness evidence. No live orders, funds, credentials, paid services, strategy changes, or main/stable-runtime changes.
