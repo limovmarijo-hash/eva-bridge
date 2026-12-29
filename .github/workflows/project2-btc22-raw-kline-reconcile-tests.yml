@@ -12,6 +12,7 @@ on:
       - research/project2-real-archive-two-day-cycle5-2026-12-29
       - research/project2-real-archive-three-day-cycle6-2026-12-29
       - research/project2-real-archive-four-day-cycle7-2026-12-29
+      - research/project2-real-archive-seven-day-cycle8-2026-12-29
     paths:
       - project-2-crypto-trading/reconcile_raw_trades_daily_kline.py
       - project-2-crypto-trading/test_reconcile_raw_trades_daily_kline.py
@@ -53,7 +54,7 @@ jobs:
         run: python -m unittest discover -v -s project-2-crypto-trading -p "test_reconcile_raw_trades_daily_kline.py"
 
   real-archive-reconciliation:
-    if: (github.event_name == 'push' && (github.ref_name == 'research/project2-real-btc22-archive-smoke-cycle4-2026-12-29' || github.ref_name == 'research/project2-real-archive-two-day-cycle5-2026-12-29' || github.ref_name == 'research/project2-real-archive-three-day-cycle6-2026-12-29' || github.ref_name == 'research/project2-real-archive-four-day-cycle7-2026-12-29')) || (github.event_name == 'pull_request' && startsWith(github.event.pull_request.head.ref, 'research/project2-'))
+    if: (github.event_name == 'push' && (github.ref_name == 'research/project2-real-btc22-archive-smoke-cycle4-2026-12-29' || github.ref_name == 'research/project2-real-archive-two-day-cycle5-2026-12-29' || github.ref_name == 'research/project2-real-archive-three-day-cycle6-2026-12-29' || github.ref_name == 'research/project2-real-archive-four-day-cycle7-2026-12-29' || github.ref_name == 'research/project2-real-archive-seven-day-cycle8-2026-12-29')) || (github.event_name == 'pull_request' && startsWith(github.event.pull_request.head.ref, 'research/project2-'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -61,13 +62,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Download public Binance USD-M Futures archives for four consecutive UTC days
+      - name: Download public Binance USD-M Futures archives for seven consecutive UTC days
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/btc22"
           cd "$RUNNER_TEMP/btc22"
           base="https://data.binance.vision/data/futures/um/daily"
-          for day in 2026-12-19 2026-12-20 2026-12-21 2026-12-22; do
+          for day in 2026-12-16 2026-12-17 2026-12-18 2026-12-19 2026-12-20 2026-12-21 2026-12-22; do
             for symbol in BTCUSDT SOLUSDT; do
               curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/trades/$symbol/$symbol-trades-$day.zip" -o "$symbol-trades-$day.zip"
               curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/trades/$symbol/$symbol-trades-$day.zip.CHECKSUM" -o "$symbol-trades-$day.zip.CHECKSUM"
@@ -79,7 +80,7 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/btc22"
-          for day in 2026-12-19 2026-12-20 2026-12-21 2026-12-22; do
+          for day in 2026-12-16 2026-12-17 2026-12-18 2026-12-19 2026-12-20 2026-12-21 2026-12-22; do
             for symbol in BTCUSDT SOLUSDT; do
               sha256sum -c "$symbol-trades-$day.zip.CHECKSUM"
               sha256sum -c "$symbol-1d-$day.zip.CHECKSUM"
@@ -88,7 +89,7 @@ jobs:
       - name: Reconcile every symbol and UTC day without trading
         run: |
           set -euo pipefail
-          for day in 2026-12-19 2026-12-20 2026-12-21 2026-12-22; do
+          for day in 2026-12-16 2026-12-17 2026-12-18 2026-12-19 2026-12-20 2026-12-21 2026-12-22; do
             for symbol in BTCUSDT SOLUSDT; do
               python project-2-crypto-trading/reconcile_raw_trades_daily_kline.py \
                 --date "$day" \
