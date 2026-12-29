@@ -20,6 +20,6 @@ Public read-only Binance Vision archives on ephemeral GitHub Actions runners onl
 - All **28 SHA-256 sidecars** (14 raw-trades ZIPs and 14 Kline ZIPs) verified **OK** before parsing.
 - All **14 symbol/day reports** returned `VOLUME_RECONCILED`: BTCUSDT and SOLUSDT for every UTC date 2026-12-16 through 2026-12-22.
 - For every pair, raw-trade and Kline trade counts matched exactly; base-volume, quote-volume and trade-count differences were all zero. No pair returned `REVIEW_REQUIRED`.
-- Final PR head `d4534a2870fc28d6d5ca91e6e3dd93efeba9ceca`: GitHub Actions PR run [52427353427](https://github.com/limovmarijo-hash/eva-bridge/actions/runs/52427353427) **SUCCESS, 7/7 jobs**, including the exact final documentation-inclusive head.
+- Verification of executable changes and the preceding documentation-inclusive head `d4534a2870fc28d6d5ca91e6e3dd93efeba9ceca`: GitHub Actions PR run [52427353427](https://github.com/limovmarijo-hash/eva-bridge/actions/runs/52427353427) **SUCCESS, 7/7 jobs**. The latest follow-up commit only corrects this evidence note; it does not change executable code or workflow.
 - These results establish archive/data reconciliation only, not trading performance, profitability or a strategy edge.
 
