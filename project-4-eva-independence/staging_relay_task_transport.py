@@ -76,14 +76,14 @@ class GitCliBackend:
         ref = self._ref(branch)
         self._fetch(branch)
         object_name = f"{ref}:{path}"
-        exists = subprocess.run(
-            ["git", "-C", str(self.repository), "cat-file", "-e", object_name],
+        listing = subprocess.run(
+            ["git", "-C", str(self.repository), "ls-tree", "-r", "--name-only", ref, "--", path],
             capture_output=True, check=False, timeout=20,
         )
-        if exists.returncode == 1:
-            return None
-        if exists.returncode:
+        if listing.returncode:
             raise RelayTransportError("git_read_failed")
+        if path.encode("utf-8") not in listing.stdout.splitlines():
+            return None
         return self._run(["show", object_name])
 
     def create_immutable_file(self, branch: str, path: str, content: bytes) -> str:
