@@ -165,8 +165,8 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
 
     def test_malformed_trailing_book_event_forces_review_required(self):
         trades = io.StringIO(
-            "timestamp,symbol,side,size,price,trdMatchID\\n"
-            "1.050,BTCUSDT,Buy,0.1,101,id-1\\n"
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.050,BTCUSDT,Buy,0.1,101,id-1\n"
         )
         # The malformed event occurs after the final trade and after the
         # end-of-day snapshot. The EOF drain must still record it.
