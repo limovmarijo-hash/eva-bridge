@@ -80,6 +80,16 @@ class AggTradeRawTradeCrosswalkTests(unittest.TestCase):
             self.assertEqual(result["total_raw_quantity_inside_agg_ranges"], "6")
             self.assertEqual(result["total_agg_quote_quantity"], "603")
             self.assertEqual(result["total_raw_quote_quantity_inside_agg_ranges"], "603")
+            self.assertEqual(result["raw_uncovered_sample"], [{
+                "bucket": "after",
+                "trade_id": 13,
+                "timestamp_ms": START_MS + 3000,
+                "price": "100",
+                "quantity": "4",
+                "quote_quantity": "400",
+                "buyer_maker": False,
+            }])
+            self.assertFalse(result["raw_uncovered_sample_truncated"])
 
     def test_nonmatching_raw_trade_inside_range_is_reported_not_silently_counted(self):
         agg_rows = [
@@ -181,6 +191,43 @@ class AggTradeRawTradeCrosswalkTests(unittest.TestCase):
                 diagnose_crosswalk(
                     raw_path, raw_sum, agg_path, agg_sum, day=DAY, symbol="BTCUSDT"
                 )
+
+
+    def test_leading_uncovered_rows_include_exact_ids_and_market_fields(self):
+        raw_rows = [
+            ["8", "99", "1", "99", str(START_MS + 800), "true"],
+            ["9", "99", "2", "198", str(START_MS + 900), "true"],
+            ["10", "100", "1", "100", str(START_MS + 1000), "false"],
+            ["11", "100", "2", "200", str(START_MS + 1100), "false"],
+        ]
+        agg_rows = [
+            ["5", "100", "3", "10", "11", str(START_MS + 1100), "false"],
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            result = self.diagnose(directory, raw_rows=raw_rows, agg_rows=agg_rows)
+        self.assertEqual(result["raw_uncovered_before_count"], 2)
+        self.assertEqual([row["trade_id"] for row in result["raw_uncovered_sample"]], [8, 9])
+        self.assertEqual([row["bucket"] for row in result["raw_uncovered_sample"]], ["before", "before"])
+        self.assertEqual(result["raw_uncovered_sample"][0]["price"], "99")
+        self.assertEqual(result["raw_uncovered_sample"][0]["buyer_maker"], True)
+        self.assertFalse(result["raw_uncovered_sample_truncated"])
+
+    def test_uncovered_sample_is_bounded_and_reports_truncation(self):
+        raw_rows = [
+            [str(trade_id), "100", "1", "100", str(START_MS + trade_id), "false"]
+            for trade_id in range(1, 106)
+        ]
+        agg_rows = [
+            ["5", "100", "1", "105", "105", str(START_MS + 105), "false"],
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            result = self.diagnose(directory, raw_rows=raw_rows, agg_rows=agg_rows)
+        self.assertEqual(result["raw_uncovered_count"], 104)
+        self.assertEqual(result["raw_uncovered_sample_limit"], 100)
+        self.assertEqual(len(result["raw_uncovered_sample"]), 100)
+        self.assertTrue(result["raw_uncovered_sample_truncated"])
+        self.assertEqual(result["raw_uncovered_sample"][0]["trade_id"], 1)
+        self.assertEqual(result["raw_uncovered_sample"][-1]["trade_id"], 100)
 
 
 if __name__ == "__main__":
