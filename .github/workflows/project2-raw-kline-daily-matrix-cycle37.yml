@@ -7,7 +7,6 @@ on:
     paths:
       - project-2-crypto-trading/reconcile_raw_kline_daily_matrix.py
       - project-2-crypto-trading/test_reconcile_raw_kline_daily_matrix.py
-      - .github/workflows/project2-raw-kline-daily-matrix-cycle37.yml
   pull_request:
     paths:
       - project-2-crypto-trading/reconcile_raw_kline_daily_matrix.py
