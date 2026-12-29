@@ -972,6 +972,70 @@ class WindowsResponseTempFileTests(unittest.TestCase):
 
 
     @unittest.skipUnless(os.name == "nt", "Windows handle-bound publication")
+    def test_closed_directory_handle_is_invalid_before_published_target_is_opened(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "response.json"
+            temporary = ResponseTempFile.create(root)
+            temp_path = temporary.path
+            self.assertIsNotNone(temp_path)
+            real_windll = ctypes.WinDLL
+            kernel32 = real_windll("kernel32", use_last_error=True)
+            real_close_handle = kernel32.CloseHandle
+            real_close_handle.argtypes = [ctypes.c_void_p]
+            real_close_handle.restype = ctypes.c_int
+            close_calls = []
+
+            class Kernel32Proxy:
+                def __init__(self, library):
+                    self.library = library
+
+                def __getattr__(self, name):
+                    if name == "CloseHandle":
+                        def close_then_raise(handle):
+                            close_calls.append(handle)
+                            self_test.assertTrue(real_close_handle(handle))
+                            raise RuntimeError("simulated CloseHandle wrapper exception")
+                        return close_then_raise
+                    return getattr(self.library, name)
+
+            def load_library(name, *args, **kwargs):
+                library = real_windll(name, *args, **kwargs)
+                if name.lower() == "kernel32":
+                    return Kernel32Proxy(library)
+                return library
+
+            self_test = self
+            try:
+                temporary.write_bytes(PAYLOAD)
+                with patch("response_temp_file.ctypes.WinDLL", side_effect=load_library):
+                    with self.assertRaisesRegex(RuntimeError, "simulated CloseHandle"):
+                        temporary.publish(target)
+
+                self.assertEqual(len(close_calls), 1)
+                get_file_information = kernel32.GetFileInformationByHandle
+                get_file_information.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+                get_file_information.restype = ctypes.c_int
+                information = ctypes.create_string_buffer(52)
+                # Probe the closed handle before opening the published target;
+                # otherwise that open could reuse the numeric HANDLE value.
+                self.assertFalse(
+                    get_file_information(close_calls[0], ctypes.byref(information))
+                )
+                self.assertTrue(temporary.published)
+                self.assertTrue(target.is_file())
+                self.assertEqual(target.read_bytes(), PAYLOAD)
+            finally:
+                if not temporary.closed:
+                    self.assertTrue(temporary.cleanup())
+
+            self.assertTrue(temporary.closed)
+            self.assertFalse(temp_path.exists())
+            self.assertEqual(target.read_bytes(), PAYLOAD)
+
+    @unittest.skipUnless(os.name == "nt", "Windows handle-bound publication")
     def test_close_exception_does_not_mask_publication_collision(self):
         from unittest.mock import patch
 
