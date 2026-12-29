@@ -21,6 +21,7 @@ on:
       - research/project2-aggtrade-rawtrade-crosswalk-cycle15-2026-12-29
       - research/project2-aggtrade-rawtrade-crosswalk-7day-cycle16-2026-12-29
       - research/project2-aggtrade-rawtrade-crosswalk-14day-cycle17-2026-12-29
+      - research/project2-uncovered-rawtrade-samples-cycle18-2026-12-29
     paths:
       - project-2-crypto-trading/reconcile_raw_trades_daily_kline.py
       - project-2-crypto-trading/test_reconcile_raw_trades_daily_kline.py
@@ -40,6 +41,7 @@ on:
       - project-2-crypto-trading/PROJECT2_AGGTRADE_RAWTRADE_CROSSWALK_CYCLE_15_2026-12-29.md
       - project-2-crypto-trading/PROJECT2_AGGTRADE_RAWTRADE_CROSSWALK_7DAY_CYCLE_16_2026-12-29.md
       - project-2-crypto-trading/PROJECT2_AGGTRADE_RAWTRADE_CROSSWALK_14DAY_CYCLE_17_2026-12-29.md
+      - project-2-crypto-trading/PROJECT2_UNCOVERED_RAWTRADE_SAMPLES_CYCLE_18_2026-12-29.md
       - project-2-crypto-trading/PROJECT2_MARKET_SPECIFIC_AGGTRADE_SCHEMA_CYCLE_13_2026-12-29.md
       - .github/workflows/project2-btc22-raw-kline-reconcile-tests.yml
       - project-2-crypto-trading/REAL_UM_ARCHIVE_RECONCILIATION_CYCLE_11_2026-12-29.md
@@ -62,6 +64,7 @@ on:
       - project-2-crypto-trading/PROJECT2_AGGTRADE_RAWTRADE_CROSSWALK_CYCLE_15_2026-12-29.md
       - project-2-crypto-trading/PROJECT2_AGGTRADE_RAWTRADE_CROSSWALK_7DAY_CYCLE_16_2026-12-29.md
       - project-2-crypto-trading/PROJECT2_AGGTRADE_RAWTRADE_CROSSWALK_14DAY_CYCLE_17_2026-12-29.md
+      - project-2-crypto-trading/PROJECT2_UNCOVERED_RAWTRADE_SAMPLES_CYCLE_18_2026-12-29.md
       - project-2-crypto-trading/PROJECT2_UM_AGGTRADE_30DAY_VALIDATION_CYCLE_14_2026-12-29.md
       - project-2-crypto-trading/PROJECT2_MARKET_SPECIFIC_AGGTRADE_SCHEMA_CYCLE_13_2026-12-29.md
       - .github/workflows/project2-btc22-raw-kline-reconcile-tests.yml
@@ -376,3 +379,67 @@ jobs:
               --agg-zip "$SYMBOL-aggTrades-$day.zip" \
               --agg-checksum "$SYMBOL-aggTrades-$day.zip.CHECKSUM"
           done
+
+  real-aggtrade-rawtrade-uncovered-samples:
+    if: (github.event_name == 'push' && github.ref_name == 'research/project2-uncovered-rawtrade-samples-cycle18-2026-12-29') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/project2-uncovered-rawtrade-samples-cycle18-2026-12-29')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download the four BTC days with uncovered raw rows
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/btc-uncovered-samples"
+          cd "$RUNNER_TEMP/btc-uncovered-samples"
+          base="https://data.binance.vision/data/futures/um/daily"
+          for day in 2026-12-15 2026-12-21 2026-12-22 2026-12-23; do
+            raw="BTCUSDT-trades-$day.zip"
+            agg="BTCUSDT-aggTrades-$day.zip"
+            curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/trades/BTCUSDT/$raw" -o "$raw"
+            curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/trades/BTCUSDT/$raw.CHECKSUM" -o "$raw.CHECKSUM"
+            curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/aggTrades/BTCUSDT/$agg" -o "$agg"
+            curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/aggTrades/BTCUSDT/$agg.CHECKSUM" -o "$agg.CHECKSUM"
+            sha256sum -c "$raw.CHECKSUM"
+            sha256sum -c "$agg.CHECKSUM"
+          done
+      - name: Emit exact bounded uncovered rows and verify all 29
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/btc-uncovered-samples"
+          for day in 2026-12-15 2026-12-21 2026-12-22 2026-12-23; do
+            python "$GITHUB_WORKSPACE/project-2-crypto-trading/diagnose_aggtrade_rawtrade_crosswalk.py" \
+              --date "$day" \
+              --symbol BTCUSDT \
+              --raw-zip "BTCUSDT-trades-$day.zip" \
+              --raw-checksum "BTCUSDT-trades-$day.zip.CHECKSUM" \
+              --agg-zip "BTCUSDT-aggTrades-$day.zip" \
+              --agg-checksum "BTCUSDT-aggTrades-$day.zip.CHECKSUM" \
+              | tee "BTCUSDT-$day-report.json"
+          done
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          expected = {
+              "2026-12-15": 1,
+              "2026-12-21": 6,
+              "2026-12-22": 1,
+              "2026-12-23": 21,
+          }
+          all_samples = []
+          for day, expected_count in expected.items():
+              report = json.loads(Path(f"BTCUSDT-{day}-report.json").read_text(encoding="utf-8"))
+              sample = report["raw_uncovered_sample"]
+              assert report["raw_uncovered_count"] == expected_count, (day, report["raw_uncovered_count"])
+              assert len(sample) == expected_count, (day, len(sample))
+              assert report["raw_uncovered_sample_truncated"] is False
+              assert all(row["bucket"] == "before" for row in sample)
+              assert [row["trade_id"] for row in sample] == sorted(row["trade_id"] for row in sample)
+              all_samples.extend(sample)
+          assert len(all_samples) == 29
+          assert len({row["trade_id"] for row in all_samples}) == 29
+          print(json.dumps({"verified_uncovered_rows": len(all_samples), "classification": "all_before_first_agg_range", "samples": all_samples}, ensure_ascii=False, indent=2))
+          PY
