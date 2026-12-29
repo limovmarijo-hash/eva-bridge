@@ -2156,7 +2156,7 @@ class LinuxResponseTempFileImporterIntegrationTests(unittest.TestCase):
             (root / ".git").mkdir()
             inbox = root / "inbox"
             relay = Relay(root, "origin")
-            listing = f"events/{event_id}.json\\nactivations/{event_id}.json"
+            listing = f"events/{event_id}.json\nactivations/{event_id}.json"
 
             def fake_git(repo, *args, timeout=90):
                 if args[:3] == ("ls-tree", "-r", "--name-only"):
