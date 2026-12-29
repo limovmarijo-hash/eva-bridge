@@ -365,7 +365,7 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         # DictReader parses fieldnames lazily; strict header errors must be
         # reported as schema failures rather than escaping the audit.
         trades = io.StringIO(
-            '"timestamp,symbol,side,size,price,trdMatchID\\n'
+            '"timestamp,symbol,side,size,price,trdMatchID\n'
         )
         report = match_trade_book_streams(trades, self._book_lines(), depth=1)
         self.assertEqual(report["trade"]["header"], [])
