@@ -114,6 +114,30 @@ class LinuxResponseTempFileTests(unittest.TestCase):
             self.assertEqual(list(root.iterdir()), [inbox])
 
 
+    def test_cleanup_close_exception_marks_descriptor_closed_and_is_idempotent(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as directory:
+            temporary = ResponseTempFile.create(Path(directory))
+            temporary.platform = "linux"
+            real_close = os.close
+            closed_fds = []
+
+            def close_then_raise(fd):
+                closed_fds.append(fd)
+                real_close(fd)
+                raise OSError("simulated close failure after descriptor close")
+
+            with patch("response_temp_file.os.close", side_effect=close_then_raise):
+                with self.assertRaisesRegex(OSError, "simulated close failure"):
+                    temporary.cleanup()
+                self.assertTrue(temporary.closed)
+                self.assertFalse(temporary.cleanup())
+
+            self.assertEqual(closed_fds, [temporary.fd])
+            self.assertTrue(temporary.closed)
+
+
 class WindowsResponseTempFileTests(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt", "Windows handle-bound cleanup tests")
     def test_normal_publish_renames_and_disposes_only_private_link(self):

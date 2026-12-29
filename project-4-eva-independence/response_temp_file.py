@@ -314,8 +314,10 @@ class ResponseTempFile:
                 return self._cleanup_windows()
             return False
         finally:
-            os.close(self.fd)
+            # Never retry close after an error: the descriptor may already be closed
+            # and its numeric value may be reused by an unrelated file.
             self.closed = True
+            os.close(self.fd)
 
     def _cleanup_windows(self) -> bool:
         import msvcrt
