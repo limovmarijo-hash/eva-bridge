@@ -99,10 +99,10 @@ class BoundaryCandidateDiscoveryTests(unittest.TestCase):
             buyer_maker=True, best_match=None,
         )
         aggregates = [
-            self.aggregate_rows[0],
+            self.background_aggregates[0],
             self.aggregate,
             second,
-            self.aggregate_rows[2],
+            self.background_aggregates[1],
         ]
         rows = self.raw_rows + [
             {"trade_id": 103, "price": Decimal("10"), "quantity": Decimal("0.200"),
