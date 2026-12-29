@@ -120,5 +120,48 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(report["trade_checks_passed"], False)
 
 
+    def test_all_book_events_at_trade_cts_are_applied_before_trade(self):
+        messages = [
+            book_message("snapshot", 1000, 1000, 1, 10,
+                         [["100", "1"]], [["101", "1"]]),
+            book_message("delta", 1100, 1100, 2, 11,
+                         [], [["101", "0"], ["102", "1"]]),
+            book_message("delta", 1100, 1100, 3, 12,
+                         [], [["102", "0"], ["103", "1"]]),
+            book_message("delta", 1200, 1200, 4, 13,
+                         [], [["103", "0"], ["104", "1"]]),
+            book_message("snapshot", 1300, 1300, 5, 14,
+                         [["100", "1"]], [["104", "1"]]),
+        ]
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\\n"
+            "1.100,BTCUSDT,Buy,0.1,103,id-equal-cts\\n"
+            "1.200,BTCUSDT,Buy,0.1,104,id-next-equal-cts\\n"
+        )
+        report = match_trade_book_streams(
+            trades, [json.dumps(item) for item in messages], depth=1
+        )
+        self.assertEqual(report["overall_status"], "TRADE_BOOK_MATCH_AUDIT_OK")
+        buy = report["trade"]["by_side"]["Buy"]
+        self.assertEqual(buy["trades"], 2)
+        self.assertEqual(buy["price_in_opposite_book"], 2)
+        self.assertEqual(buy["price_at_best_opposite"], 2)
+        self.assertEqual(report["book"]["cts_regressions"], 0)
+        self.assertTrue(report["book"]["final_snapshot_matches"])
+
+    def test_malformed_book_event_forces_review_required(self):
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\\n"
+            "1.050,BTCUSDT,Buy,0.1,101,id-1\\n"
+        )
+        report = match_trade_book_streams(
+            trades, ["not-json", *self._book_lines()], depth=1
+        )
+        self.assertEqual(report["book"]["parse_errors"], 1)
+        self.assertTrue(report["trade_checks_passed"])
+        self.assertFalse(report["book_checks_passed"])
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
+
 if __name__ == "__main__":
     unittest.main()
