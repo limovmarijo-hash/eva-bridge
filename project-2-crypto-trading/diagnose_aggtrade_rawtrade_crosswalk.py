@@ -389,7 +389,8 @@ def diagnose_crosswalk(
         "total_matching_raw_quote_quantity_inside_agg_ranges": str(total_matching_raw_quote_quantity),
         "interpretation": (
             "Uncovered raw trades and non-exact ranges are diagnostic observations, not automatically errors. "
-            "USD-M aggTrades contain market-trade aggregates; insurance-fund and ADL trades are not aggregated. "
+            "USD-M aggTrades aggregate market fills by price and taking side over 100ms; insurance-fund and ADL trades are not aggregated. "
+            "RPI orders are included in aggregate quantity q without a separate archive tag. "
             "Do not infer exact Kline equivalence or execution completeness from this crosswalk."
         ),
     }
