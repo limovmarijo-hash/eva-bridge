@@ -1,0 +1,214 @@
+"""Race-resistant temporary response publication primitives.
+
+Linux uses O_TMPFILE so no private temporary pathname exists.
+Windows creates the file with a DELETE-capable native handle, then removes only
+its private directory entry by handle (rename to a tombstone + disposition).
+This module is experimental until integrated importer tests pass.
+"""
+import ctypes
+import errno
+import os
+import sys
+import uuid
+from pathlib import Path
+
+
+class ResponseTempFile:
+    def __init__(self, fd: int, path: Path | None, platform: str):
+        self.fd = fd
+        self.path = path
+        self.platform = platform
+        self.closed = False
+        self.published = False
+
+    @classmethod
+    def create(cls, parent: Path):
+        parent = Path(parent)
+        if sys.platform == "linux":
+            flag = getattr(os, "O_TMPFILE", None)
+            if flag is None:
+                raise OSError(errno.ENOTSUP, "O_TMPFILE is unavailable")
+            fd = os.open(parent, flag | os.O_RDWR, 0o600)
+            return cls(fd, None, "linux")
+        if os.name == "nt":
+            return cls._create_windows(parent)
+        raise OSError(errno.ENOTSUP, f"unsupported response-temp platform: {sys.platform}")
+
+    @classmethod
+    def _create_windows(cls, parent: Path):
+        import msvcrt
+        from ctypes import wintypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        create_file = kernel32.CreateFileW
+        create_file.argtypes = [
+            wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+            wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD,
+            wintypes.HANDLE,
+        ]
+        create_file.restype = wintypes.HANDLE
+        close_handle = kernel32.CloseHandle
+        close_handle.argtypes = [wintypes.HANDLE]
+        close_handle.restype = wintypes.BOOL
+
+        generic_read = 0x80000000
+        generic_write = 0x40000000
+        delete_access = 0x00010000
+        share_all = 0x00000001 | 0x00000002 | 0x00000004
+        create_new = 1
+        file_attribute_normal = 0x00000080
+        invalid_handle = ctypes.c_void_p(-1).value
+
+        for _ in range(8):
+            path = parent / f".gpt-response-{uuid.uuid4().hex}.tmp"
+            handle = create_file(
+                str(path), generic_read | generic_write | delete_access,
+                share_all, None, create_new, file_attribute_normal, None,
+            )
+            if handle == invalid_handle:
+                error = ctypes.get_last_error()
+                if error in (80, 183):
+                    continue
+                raise OSError(error, ctypes.FormatError(error), str(path))
+            raw_handle = handle if isinstance(handle, int) else handle.value
+            try:
+                fd = msvcrt.open_osfhandle(raw_handle, os.O_RDWR | os.O_BINARY)
+            except BaseException:
+                close_handle(handle)
+                raise
+            return cls(fd, path, "windows")
+        raise FileExistsError("could not allocate a unique response temporary name")
+
+    def _ensure_open(self):
+        if self.closed:
+            raise ValueError("response temporary file is closed")
+
+    def write_bytes(self, payload: bytes):
+        self._ensure_open()
+        if not isinstance(payload, bytes):
+            raise TypeError("response payload must be bytes")
+        view = memoryview(payload)
+        offset = 0
+        while offset < len(view):
+            written = os.write(self.fd, view[offset:])
+            if written <= 0:
+                raise OSError(errno.EIO, "short response temporary write")
+            offset += written
+        os.fsync(self.fd)
+
+    def publish(self, target: Path):
+        self._ensure_open()
+        target = Path(target)
+        if self.platform == "linux":
+            self._publish_linux(target)
+        elif self.platform == "windows":
+            self._publish_windows(target)
+        else:
+            raise OSError(errno.ENOTSUP, "unsupported response-temp platform")
+        self.published = True
+
+    def _publish_linux(self, target: Path):
+        directory_fd = os.open(
+            target.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+        )
+        try:
+            libc = ctypes.CDLL(None, use_errno=True)
+            linkat = libc.linkat
+            linkat.argtypes = [
+                ctypes.c_int, ctypes.c_char_p,
+                ctypes.c_int, ctypes.c_char_p,
+                ctypes.c_int,
+            ]
+            linkat.restype = ctypes.c_int
+            source = f"/proc/self/fd/{self.fd}".encode("ascii")
+            destination = os.fsencode(target.name)
+            result = linkat(
+                -100, source, directory_fd, destination, 0x400
+            )
+            if result != 0:
+                error = ctypes.get_errno()
+                if error == errno.EEXIST:
+                    raise FileExistsError(error, os.strerror(error), str(target))
+                raise OSError(error, os.strerror(error), str(target))
+        finally:
+            os.close(directory_fd)
+
+    def _publish_windows(self, target: Path):
+        if self.path is None:
+            raise OSError(errno.EINVAL, "Windows temporary pathname is missing")
+        descriptor_stat = os.fstat(self.fd)
+        source_stat = os.stat(self.path, follow_symlinks=False)
+        if (source_stat.st_dev, source_stat.st_ino) != (
+            descriptor_stat.st_dev, descriptor_stat.st_ino
+        ):
+            raise OSError(errno.ESTALE, "temporary pathname no longer names the open file")
+        os.link(self.path, target)
+        published_stat = os.stat(target, follow_symlinks=False)
+        if (published_stat.st_dev, published_stat.st_ino) != (
+            descriptor_stat.st_dev, descriptor_stat.st_ino
+        ):
+            raise OSError(errno.ESTALE, "published target does not name the open file")
+
+    def cleanup(self) -> bool:
+        """Close safely; on Windows remove only the private link by handle.
+
+        False means Windows could not safely identify/clean the private link.
+        No path-based unlink fallback is ever attempted.
+        """
+        if self.closed:
+            return False
+        try:
+            if self.platform == "linux":
+                return True
+            if self.platform == "windows":
+                return self._cleanup_windows()
+            return False
+        finally:
+            os.close(self.fd)
+            self.closed = True
+
+    def _cleanup_windows(self) -> bool:
+        import msvcrt
+        from ctypes import wintypes
+
+        if self.path is None:
+            return False
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        set_information = kernel32.SetFileInformationByHandle
+        set_information.argtypes = [
+            wintypes.HANDLE, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD,
+        ]
+        set_information.restype = wintypes.BOOL
+        handle = msvcrt.get_osfhandle(self.fd)
+
+        tombstone = self.path.with_name(
+            f"{self.path.name}.cleanup-{uuid.uuid4().hex}"
+        )
+
+        class FileRenameInfoEx(ctypes.Structure):
+            _fields_ = [
+                ("Flags", wintypes.DWORD),
+                ("RootDirectory", wintypes.HANDLE),
+                ("FileNameLength", wintypes.DWORD),
+                ("FileName", wintypes.WCHAR * (len(str(tombstone)) + 1)),
+            ]
+
+        rename_info = FileRenameInfoEx()
+        rename_info.Flags = 0
+        rename_info.RootDirectory = None
+        rename_info.FileNameLength = len(str(tombstone).encode("utf-16-le"))
+        rename_info.FileName = str(tombstone)
+        renamed = set_information(
+            handle, 22, ctypes.byref(rename_info), ctypes.sizeof(rename_info)
+        )
+        if not renamed:
+            return False
+
+        class FileDispositionInfoEx(ctypes.Structure):
+            _fields_ = [("Flags", wintypes.DWORD)]
+
+        disposition = FileDispositionInfoEx(0x00000001 | 0x00000002)
+        deleted = set_information(
+            handle, 21, ctypes.byref(disposition), ctypes.sizeof(disposition)
+        )
+        return bool(deleted)
