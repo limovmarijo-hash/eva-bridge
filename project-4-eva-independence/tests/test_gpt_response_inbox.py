@@ -132,6 +132,38 @@ class GPTResponseInboxTests(unittest.TestCase):
 
                 self.assertEqual(load_pending_responses(inbox), ([], []))
 
+    def test_rejects_nested_duplicate_keys_and_continues_loading_other_receipts(self):
+        for version in (1, 2):
+            with self.subTest(schema_version=version), tempfile.TemporaryDirectory() as temp:
+                inbox = Path(temp)
+                duplicate_id = "8" * 32
+                valid_id = "9" * 32
+                duplicate = self.make_receipt(duplicate_id)
+                duplicate["metadata"] = {"relay": {"source": "trusted"}}
+                if version == 2:
+                    duplicate["schema_version"] = 2
+                    duplicate["receipt_sha256"] = gpt_response_receipt_digest(duplicate)
+
+                raw = json.dumps(duplicate)
+                nested_field = '"source": "trusted"'
+                self.assertIn(nested_field, raw)
+                # Duplicate keys inside a nested object must be rejected too.
+                raw = raw.replace(
+                    nested_field,
+                    '"source": "untrusted", "source": "trusted"',
+                    1,
+                )
+                (inbox / f"{duplicate_id}.json").write_text(raw, encoding="utf-8")
+
+                valid = self.make_receipt(valid_id)
+                (inbox / f"{valid_id}.json").write_text(
+                    json.dumps(valid), encoding="utf-8"
+                )
+
+                responses, paths = load_pending_responses(inbox)
+                self.assertEqual([item["event_id"] for item in responses], [valid_id])
+                self.assertEqual([path.name for path in paths], [f"{valid_id}.json"])
+
 
     def test_persists_confirmed_thread_state_before_acknowledging(self):
         with tempfile.TemporaryDirectory() as temp:
