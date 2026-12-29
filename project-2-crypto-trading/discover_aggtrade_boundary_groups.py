@@ -1,0 +1,235 @@
+"""Discover and audit every plausible 100 ms aggTrade group crossing a UTC minute.
+
+Historical Binance USD-M data-quality research only. No trading signals.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+from decimal import Decimal
+from pathlib import Path
+
+from audit_aggtrade_boundary_minute_attribution import audit_attribution, _zero_totals
+from diagnose_aggtrade_rawtrade_crosswalk import (
+    _agg_trade_rows, _multiply_exact, _raw_trade_rows,
+)
+from reconcile_raw_trades_daily_kline import _add_exact
+from reconcile_aggtrades_1m_kline import METRICS, minute_open_ms, read_1m_klines, utc_day_bounds
+
+
+def candidate_boundary_ms(timestamp_ms: int, day_end_ms: int) -> int | None:
+    """Return the next minute boundary only when the aggregate starts <=100 ms before it."""
+    boundary_ms = minute_open_ms(timestamp_ms) + 60_000
+    distance_ms = boundary_ms - timestamp_ms
+    if boundary_ms >= day_end_ms or not 0 < distance_ms <= 100:
+        return None
+    return boundary_ms
+
+
+def discover_boundary_attributions(
+    raw_rows,
+    aggregate_rows,
+    kline_totals: dict[int, dict[str, Decimal]],
+    *,
+    day_start_ms: int,
+    day_end_ms: int,
+) -> dict:
+    """Discover candidate aggregates, collect their raw ranges once, and audit crossings."""
+    candidates = []
+    aggregate_minute_totals: dict[int, dict[str, Decimal]] = {}
+
+    for record in aggregate_rows:
+        timestamp_ms = record.timestamp_us // 1000
+        if not day_start_ms <= timestamp_ms < day_end_ms:
+            raise ValueError("aggregate timestamp falls outside the requested UTC day")
+        minute_ms = minute_open_ms(timestamp_ms)
+        totals = aggregate_minute_totals.setdefault(minute_ms, _zero_totals())
+        quote = _multiply_exact(record.price, record.quantity)
+        totals["base_volume"] = _add_exact(totals["base_volume"], record.quantity)
+        totals["quote_volume"] = _add_exact(totals["quote_volume"], quote)
+        if not record.buyer_maker:
+            totals["taker_buy_base"] = _add_exact(totals["taker_buy_base"], record.quantity)
+            totals["taker_buy_quote"] = _add_exact(totals["taker_buy_quote"], quote)
+
+        boundary_ms = candidate_boundary_ms(timestamp_ms, day_end_ms)
+        if boundary_ms is not None:
+            candidates.append({
+                "aggregate": record,
+                "boundary_ms": boundary_ms,
+                "first_trade_id": record.first_trade_id,
+                "last_trade_id": record.last_trade_id,
+            })
+
+    ordered = sorted(candidates, key=lambda item: item["first_trade_id"])
+    for previous, current in zip(ordered, ordered[1:]):
+        if current["first_trade_id"] <= previous["last_trade_id"]:
+            raise ValueError("candidate aggregate raw-ID ranges overlap")
+
+    selected_raw = [[] for _ in ordered]
+    ranges = [
+        (item["first_trade_id"], item["last_trade_id"], index)
+        for index, item in enumerate(ordered)
+    ]
+    range_index = 0
+    for row in raw_rows:
+        trade_id = row["trade_id"]
+        while range_index < len(ranges) and trade_id > ranges[range_index][1]:
+            range_index += 1
+        if range_index < len(ranges):
+            first_id, last_id, candidate_index = ranges[range_index]
+            if first_id <= trade_id <= last_id:
+                selected_raw[candidate_index].append(row)
+
+    groups = []
+    non_crossing = 0
+    rejected = 0
+    matched = 0
+    unexplained = 0
+
+    for item, rows in zip(ordered, selected_raw):
+        first_id = item["first_trade_id"]
+        last_id = item["last_trade_id"]
+        expected_ids = list(range(first_id, last_id + 1))
+        actual_ids = [row["trade_id"] for row in rows]
+        boundary_ms = item["boundary_ms"]
+        aggregate = item["aggregate"]
+
+        if actual_ids != expected_ids:
+            rejected += 1
+            groups.append({
+                "status": "BOUNDARY_GROUP_REJECTED",
+                "reason": "raw constituent IDs are missing, duplicated, or outside the expected range",
+                "aggregate_id": aggregate.agg_id,
+                "first_trade_id": first_id,
+                "last_trade_id": last_id,
+                "boundary_timestamp_ms": boundary_ms,
+                "observed_raw_count": len(rows),
+                "expected_raw_count": len(expected_ids),
+            })
+            continue
+
+        timestamps = [row["timestamp_ms"] for row in rows]
+        if not timestamps[0] < boundary_ms <= timestamps[-1]:
+            non_crossing += 1
+            continue
+
+        previous_minute = boundary_ms - 60_000
+        next_minute = boundary_ms
+        try:
+            report = audit_attribution(
+                rows,
+                aggregate,
+                boundary_ms=boundary_ms,
+                expected_first_id=first_id,
+                expected_last_id=last_id,
+                aggregate_minute_totals={
+                    previous_minute: aggregate_minute_totals.get(previous_minute, _zero_totals()),
+                    next_minute: aggregate_minute_totals.get(next_minute, _zero_totals()),
+                },
+                kline_minute_totals={
+                    previous_minute: kline_totals[previous_minute],
+                    next_minute: kline_totals[next_minute],
+                },
+            )
+        except (KeyError, ValueError) as exc:
+            rejected += 1
+            groups.append({
+                "status": "BOUNDARY_GROUP_REJECTED",
+                "reason": str(exc),
+                "aggregate_id": aggregate.agg_id,
+                "first_trade_id": first_id,
+                "last_trade_id": last_id,
+                "boundary_timestamp_ms": boundary_ms,
+            })
+            continue
+
+        if report["status"] == "BOUNDARY_ATTRIBUTION_MATCHED":
+            matched += 1
+        else:
+            unexplained += 1
+        report["candidate_boundary_timestamp_ms"] = boundary_ms
+        groups.append(report)
+
+    if rejected:
+        status = "BOUNDARY_CANDIDATE_REVIEW_REQUIRED"
+    elif unexplained:
+        status = "BOUNDARY_ATTRIBUTION_REVIEW_REQUIRED"
+    elif matched:
+        status = "BOUNDARY_CANDIDATES_MATCHED"
+    else:
+        status = "NO_BOUNDARY_CROSSING_GROUPS_FOUND"
+
+    return {
+        "status": status,
+        "candidate_aggtrade_count": len(ordered),
+        "crossing_group_count": matched + unexplained + rejected,
+        "non_crossing_candidate_count": non_crossing,
+        "rejected_group_count": rejected,
+        "matched_group_count": matched,
+        "unexplained_group_count": unexplained,
+        "groups": groups,
+        "interpretation_limit": (
+            "Results apply only to discovered candidate groups in this one symbol and UTC day. "
+            "They do not establish a universal Binance timestamp-allocation rule."
+        ),
+    }
+
+
+def audit_archives(
+    raw_archive: Path,
+    raw_sidecar: Path,
+    agg_archive: Path,
+    agg_sidecar: Path,
+    kline_archive: Path,
+    *,
+    day: str,
+    symbol: str,
+) -> dict:
+    day_start_ms, day_end_ms = utc_day_bounds(day)
+    raw_iter, raw_sha = _raw_trade_rows(raw_archive, raw_sidecar, day, symbol)
+    agg_iter, agg_sha = _agg_trade_rows(agg_archive, agg_sidecar, day, symbol)
+    kline_totals, kline_meta = read_1m_klines(kline_archive, day)
+
+    report = discover_boundary_attributions(
+        raw_iter,
+        agg_iter,
+        kline_totals,
+        day_start_ms=day_start_ms,
+        day_end_ms=day_end_ms,
+    )
+    report.update({
+        "date_utc": day,
+        "symbol": symbol,
+        "market": "Binance USD-M Futures",
+        "raw_archive_sha256": raw_sha,
+        "agg_archive_sha256": agg_sha,
+        "kline_archive": kline_meta,
+    })
+    return report
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--date", required=True)
+    parser.add_argument("--symbol", required=True)
+    parser.add_argument("--raw-zip", required=True, type=Path)
+    parser.add_argument("--raw-checksum", required=True, type=Path)
+    parser.add_argument("--agg-zip", required=True, type=Path)
+    parser.add_argument("--agg-checksum", required=True, type=Path)
+    parser.add_argument("--kline-zip", required=True, type=Path)
+    args = parser.parse_args()
+    report = audit_archives(
+        args.raw_zip,
+        args.raw_checksum,
+        args.agg_zip,
+        args.agg_checksum,
+        args.kline_zip,
+        day=args.date,
+        symbol=args.symbol,
+    )
+    print(json.dumps(report, indent=2, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()
