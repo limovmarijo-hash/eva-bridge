@@ -25,6 +25,7 @@ Nakon provjere symlink/junction svojstava i processed receipt cilja, `Relay.impo
 
 - Hosted CI treba potvrditi točan završni head kroz Python 3.10–3.14 i Windows PowerShell provjere.
 - Do završetka exact-head CI-ja promjena ostaje kandidatna, ne potvrđena.
+- Tijekom inicijalnog CI pokretanja otkriven je neispravan escape separator u novom branch-specific workflow triggeru; separator je ispravljen u zasebnom commitu. Završni exact-head CI ostaje obvezan.
 - Lokalni Lenovo runtime nije testiran.
 
 **Status:** Draft razvojna grana; no merge to main.
