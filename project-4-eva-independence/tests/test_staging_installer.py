@@ -8,7 +8,7 @@ class StagingInstallerIntegrityTests(unittest.TestCase):
     def test_pinned_source_blob_hashes_match_agent_files(self):
         project_root = Path(__file__).resolve().parents[1]
         installer = (project_root / "Install-EVA-Local-Bridge-Staging.ps1").read_text(encoding="utf-8")
-        for filename in ("eva_local_bridge.py", "bridge_capabilities.py"):
+        for filename in ("eva_local_bridge.py", "bridge_capabilities.py", "response_temp_file.py"):
             with self.subTest(filename=filename):
                 match = re.search(
                     rf'Name = "{re.escape(filename)}"; BlobSha = "([a-f0-9]{{40}})"',
