@@ -66,11 +66,6 @@ class StagingRelayTaskTransportTests(unittest.TestCase):
         self.transport.publish_existing_thread_task(self.task, now=self.now)
         changed = dict(self.task)
         changed["parameters"] = dict(self.task["parameters"], text="Different payload")
-        self.backend.create_immutable_file = lambda branch, path, content: (
-            (_ for _ in ()).throw(RelayConflict("relay_immutable_task_conflict"))
-            if (branch, path) in self.backend.files and self.backend.files[(branch, path)] != content
-            else "created"
-        )
         with self.assertRaises(RelayConflict):
             self.transport.publish_existing_thread_task(changed, now=self.now)
 
