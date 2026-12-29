@@ -1925,5 +1925,70 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
             self.assertFalse((displaced / temporary_paths[0].name).exists())
             self.assertEqual(list(inbox.iterdir()), [])
 
+
+    def test_import_gpt_responses_does_not_unlink_replacement_leaf_after_parent_swap(self):
+        import os
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            inbox = root / "inbox"
+            displaced = root / "displaced-inbox"
+            event_id = "5" * 32
+            target = inbox / f"{event_id}.json"
+            replacement_content = '{"writer":"concurrent replacement"}'
+            receipt = LocalBridgeOperationTests.make_response_receipt(self, event_id)
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            original_link = os.link
+            original_unlink = Path.unlink
+            temporary_paths = []
+            replaced = []
+
+            def replace_parent_before_publish(source, destination, *args, **kwargs):
+                inbox.rename(displaced)
+                inbox.mkdir()
+                return original_link(source, destination, *args, **kwargs)
+
+            original_mkstemp = tempfile.mkstemp
+
+            def tracked_mkstemp(*args, **kwargs):
+                descriptor, name = original_mkstemp(*args, **kwargs)
+                temporary_paths.append(Path(name))
+                return descriptor, name
+
+            def replace_leaf_before_cleanup(path, *args, **kwargs):
+                if path == target and not replaced:
+                    # Model a competing writer replacing the checked inode
+                    # after the implementation's lstat but before unlink.
+                    original_unlink(path)
+                    path.write_text(replacement_content, encoding="utf-8")
+                    replaced.append(True)
+                return original_unlink(path, *args, **kwargs)
+
+            with patch(
+                "eva_local_bridge.git",
+                side_effect=LocalBridgeOperationTests.fake_response_git(self, event_id, receipt),
+            ):
+                with patch(
+                    "eva_local_bridge.tempfile.mkstemp",
+                    side_effect=tracked_mkstemp,
+                ):
+                    with patch(
+                        "eva_local_bridge.os.link",
+                        side_effect=replace_parent_before_publish,
+                    ):
+                        with patch(
+                            "pathlib.Path.unlink",
+                            new=replace_leaf_before_cleanup,
+                        ):
+                            self.assertEqual(relay.import_gpt_responses(inbox), 0)
+
+            self.assertEqual(replaced, [True])
+            self.assertTrue(target.is_file())
+            self.assertEqual(target.read_text(encoding="utf-8"), replacement_content)
+            self.assertEqual(len(temporary_paths), 1)
+            self.assertFalse(temporary_paths[0].exists())
+            self.assertFalse((displaced / temporary_paths[0].name).exists())
+
 if __name__ == "__main__":
     unittest.main()
