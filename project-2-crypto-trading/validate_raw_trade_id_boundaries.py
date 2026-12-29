@@ -10,7 +10,10 @@ def validate_raw_trade_id_boundaries(
 ) -> dict[str, dict[str, int | bool]]:
     """Validate adjacent-day boundaries; gaps inside one archive are allowed."""
     rows = list(records)
-    ordered_days = list(days)
+    ordered_days = sorted(days)
+    if len(set(ordered_days)) != len(ordered_days):
+        raise ValueError("Expected UTC days must be unique")
+
     result: dict[str, dict[str, int | bool]] = {}
 
     for symbol in symbols:
@@ -22,6 +25,13 @@ def validate_raw_trade_id_boundaries(
             raise ValueError(
                 f"Expected {len(ordered_days)} reports for {symbol}, "
                 f"found {len(symbol_rows)}"
+            )
+
+        actual_days = [row.get("date_utc") for row in symbol_rows]
+        if actual_days != ordered_days:
+            raise ValueError(
+                f"Expected one report for each UTC day for {symbol}; "
+                f"found dates {actual_days!r}"
             )
 
         checked = 0
