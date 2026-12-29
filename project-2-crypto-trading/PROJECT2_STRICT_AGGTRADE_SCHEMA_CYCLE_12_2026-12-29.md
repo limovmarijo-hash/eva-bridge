@@ -52,3 +52,15 @@ Synthetic tests cover missing/extra columns, malformed IDs and flags, reversed u
 The first cycle-12 CI run compiled v5 but its test import failed because the default-branch v4 module began with a single quote instead of an opening triple-quoted docstring. A direct raw-file read confirmed that v4 was not importable from the current public default branch, despite an earlier research log describing synthetic v4 tests as passed.
 
 This cycle applies only the one-character docstring delimiter correction to v4; its runtime logic is unchanged. The workflow now compiles and runs both v4 and v5 tests on Python 3.10–3.14 and Windows. This branch-local repair is not yet a change to main. Exact-head tests must confirm the repair and v5 suite before the PR can be considered stable.
+
+## Exact-head verification — 2026-12-29
+
+Final code/test head: f012ac4ecdc484c0d7ca4567140bd565f515b298. GitHub Actions run [52446596365](https://github.com/limovmarijo-hash/eva-bridge/actions/runs/52446596365).
+
+- All six required CI jobs passed: Python 3.10, 3.11, 3.12, 3.13, 3.14, and Windows path guard.
+- Existing raw-trades/Kline reconciler suite: 25 tests passed on Python 3.13 and Windows (one platform-specific skip in the Python run).
+- Repaired v4 causal-flow suite: 10/10 passed on Python 3.13 and Windows.
+- New v5 strict schema suite: 13/13 passed on Python 3.13 and Windows.
+- The 30-day real-archive job was intentionally skipped for this branch; it was already independently verified on PR #161 and was not needed for this synthetic schema change.
+
+This is exact-head software verification, not a market backtest or profitability result. No L2 data, strategy PnL, or edge evidence was generated.
