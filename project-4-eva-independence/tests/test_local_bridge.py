@@ -508,6 +508,52 @@ class LocalBridgeOperationTests(unittest.TestCase):
             self.assertTrue(target.is_file())
             self.assertEqual(json.loads(target.read_text(encoding="utf-8")), receipt)
 
+
+    @unittest.skipUnless(os.name == "nt", "Windows handle-bound inbox directory race")
+    def test_import_gpt_responses_does_not_ack_after_inbox_path_replacement(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            inbox = root / "inbox"
+            inbox.mkdir()
+            displaced = root / "displaced-inbox"
+            event_id = "9" * 32
+            receipt = self.make_response_receipt(event_id)
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            original_identity = ResponseTempFile._windows_handle_identity
+            identity_calls = 0
+
+            def replace_directory_path_after_handle_open(handle):
+                nonlocal identity_calls
+                identity = original_identity(handle)
+                identity_calls += 1
+                if identity_calls == 1:
+                    inbox.rename(displaced)
+                    inbox.mkdir()
+                return identity
+
+            with patch.object(
+                ResponseTempFile,
+                "_windows_handle_identity",
+                new=staticmethod(replace_directory_path_after_handle_open),
+            ):
+                with patch(
+                    "eva_local_bridge.git",
+                    side_effect=self.fake_response_git(event_id, receipt),
+                ):
+                    imported = relay.import_gpt_responses(inbox)
+
+            self.assertEqual(identity_calls, 2)
+            self.assertEqual(imported, 0)
+            published = displaced / f"{event_id}.json"
+            self.assertEqual(json.loads(published.read_text(encoding="utf-8")), receipt)
+            self.assertEqual(list(inbox.iterdir()), [])
+            self.assertFalse((inbox / "processed").exists())
+            self.assertFalse((displaced / "processed").exists())
+            self.assertFalse(any(
+                item.name.startswith(".gpt-response-") for item in root.iterdir()
+            ))
+
     def test_import_gpt_responses_rejects_symlinked_inbox_before_receipt_read(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
