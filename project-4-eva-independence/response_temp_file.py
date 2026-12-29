@@ -128,22 +128,33 @@ class ResponseTempFile:
             offset += written
         os.fsync(self.fd)
 
-    def publish(self, target: Path):
+    def publish(
+        self,
+        target: Path,
+        expected_directory_identity: tuple[int, int] | None = None,
+    ):
         self._ensure_open()
         target = Path(target)
         if self.platform == "linux":
-            self._publish_linux(target)
+            self._publish_linux(target, expected_directory_identity)
         elif self.platform == "windows":
-            self._publish_windows(target)
+            self._publish_windows(target, expected_directory_identity)
         else:
             raise OSError(errno.ENOTSUP, "unsupported response-temp platform")
         self.published = True
 
-    def _publish_linux(self, target: Path):
+    def _publish_linux(
+        self, target: Path, expected_directory_identity: tuple[int, int] | None
+    ):
         directory_fd = os.open(
             target.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
         )
         try:
+            directory_stat = os.fstat(directory_fd)
+            if expected_directory_identity is not None and (
+                directory_stat.st_dev, directory_stat.st_ino
+            ) != expected_directory_identity:
+                raise OSError(errno.ESTALE, "response inbox directory changed", str(target.parent))
             libc = ctypes.CDLL(None, use_errno=True)
             linkat = libc.linkat
             linkat.argtypes = [
@@ -163,21 +174,127 @@ class ResponseTempFile:
         finally:
             os.close(directory_fd)
 
-    def _publish_windows(self, target: Path):
-        if self.path is None:
-            raise OSError(errno.EINVAL, "Windows temporary pathname is missing")
-        descriptor_stat = os.fstat(self.fd)
-        source_stat = os.stat(self.path, follow_symlinks=False)
-        if (source_stat.st_dev, source_stat.st_ino) != (
-            descriptor_stat.st_dev, descriptor_stat.st_ino
-        ):
-            raise OSError(errno.ESTALE, "temporary pathname no longer names the open file")
-        os.link(self.path, target)
-        published_stat = os.stat(target, follow_symlinks=False)
-        if (published_stat.st_dev, published_stat.st_ino) != (
-            descriptor_stat.st_dev, descriptor_stat.st_ino
-        ):
-            raise OSError(errno.ESTALE, "published target does not name the open file")
+    @staticmethod
+    def _windows_handle_identity(handle):
+        from ctypes import wintypes
+
+        class FileTime(ctypes.Structure):
+            _fields_ = [
+                ("LowDateTime", wintypes.DWORD),
+                ("HighDateTime", wintypes.DWORD),
+            ]
+
+        class ByHandleFileInformation(ctypes.Structure):
+            _fields_ = [
+                ("FileAttributes", wintypes.DWORD),
+                ("CreationTime", FileTime),
+                ("LastAccessTime", FileTime),
+                ("LastWriteTime", FileTime),
+                ("VolumeSerialNumber", wintypes.DWORD),
+                ("FileSizeHigh", wintypes.DWORD),
+                ("FileSizeLow", wintypes.DWORD),
+                ("NumberOfLinks", wintypes.DWORD),
+                ("FileIndexHigh", wintypes.DWORD),
+                ("FileIndexLow", wintypes.DWORD),
+            ]
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        get_info = kernel32.GetFileInformationByHandle
+        get_info.argtypes = [
+            wintypes.HANDLE, ctypes.POINTER(ByHandleFileInformation)
+        ]
+        get_info.restype = wintypes.BOOL
+        info = ByHandleFileInformation()
+        if not get_info(handle, ctypes.byref(info)):
+            error = ctypes.get_last_error()
+            raise OSError(error, ctypes.FormatError(error))
+        file_index = (int(info.FileIndexHigh) << 32) | int(info.FileIndexLow)
+        return int(info.VolumeSerialNumber), file_index
+
+    def _publish_windows(
+        self, target: Path, expected_directory_identity: tuple[int, int] | None
+    ):
+        import msvcrt
+        from ctypes import wintypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        create_file = kernel32.CreateFileW
+        create_file.argtypes = [
+            wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+            wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD,
+            wintypes.HANDLE,
+        ]
+        create_file.restype = wintypes.HANDLE
+        close_handle = kernel32.CloseHandle
+        close_handle.argtypes = [wintypes.HANDLE]
+        close_handle.restype = wintypes.BOOL
+
+        directory_handle = create_file(
+            str(target.parent),
+            0x00000002 | 0x00000080,  # FILE_ADD_FILE | FILE_READ_ATTRIBUTES
+            0x00000001 | 0x00000002 | 0x00000004,
+            None, 3, 0x02000000, None,  # OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS
+        )
+        if directory_handle == ctypes.c_void_p(-1).value:
+            error = ctypes.get_last_error()
+            raise OSError(error, ctypes.FormatError(error), str(target.parent))
+        try:
+            directory_volume, directory_index = self._windows_handle_identity(directory_handle)
+            source_volume, _ = self._windows_handle_identity(msvcrt.get_osfhandle(self.fd))
+            if source_volume != directory_volume:
+                raise OSError(errno.EXDEV, "response inbox is on a different volume", str(target.parent))
+            if (
+                expected_directory_identity is not None
+                and directory_index != expected_directory_identity[1]
+            ):
+                raise OSError(errno.ESTALE, "response inbox directory changed", str(target.parent))
+
+            class IoStatusBlock(ctypes.Structure):
+                _fields_ = [
+                    ("Status", wintypes.LONG),
+                    ("Information", ctypes.c_void_p),
+                ]
+
+            class FileLinkInformationEx(ctypes.Structure):
+                _fields_ = [
+                    ("Flags", wintypes.ULONG),
+                    ("RootDirectory", wintypes.HANDLE),
+                    ("FileNameLength", wintypes.ULONG),
+                    ("FileName", wintypes.WCHAR * (len(target.name) + 1)),
+                ]
+
+            link_info = FileLinkInformationEx()
+            link_info.Flags = 0  # create-if-absent; no replace or POSIX override
+            link_info.RootDirectory = directory_handle
+            link_info.FileNameLength = len(target.name.encode("utf-16-le"))
+            link_info.FileName = target.name
+            iosb = IoStatusBlock()
+
+            ntdll = ctypes.WinDLL("ntdll")
+            nt_set = ntdll.NtSetInformationFile
+            nt_set.argtypes = [
+                wintypes.HANDLE, ctypes.POINTER(IoStatusBlock), wintypes.LPVOID,
+                wintypes.ULONG, wintypes.ULONG,
+            ]
+            nt_set.restype = wintypes.LONG
+            status = int(nt_set(
+                msvcrt.get_osfhandle(self.fd),
+                ctypes.byref(iosb),
+                ctypes.byref(link_info),
+                ctypes.sizeof(link_info),
+                72,  # FileLinkInformationEx (Windows 10 version 1809+)
+            )) & 0xFFFFFFFF
+            if status == 0xC0000035:  # STATUS_OBJECT_NAME_COLLISION
+                raise FileExistsError(errno.EEXIST, "response target already exists", str(target))
+            if status != 0:
+                error = errno.EACCES if status in (0xC0000022, 0xC0000056) else errno.EIO
+                raise OSError(
+                    error,
+                    f"NtSetInformationFile(FileLinkInformationEx) failed: NTSTATUS=0x{status:08X}",
+                    str(target),
+                )
+        finally:
+            close_handle(directory_handle)
 
     def cleanup(self) -> bool:
         """Close safely; on Windows remove only the private link by handle.

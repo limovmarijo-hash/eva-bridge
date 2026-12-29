@@ -93,5 +93,75 @@ class WindowsResponseTempFileTests(unittest.TestCase):
             self.assertEqual(target.read_bytes(), PAYLOAD)
 
 
+class ResponseTempDirectoryIdentityTests(unittest.TestCase):
+    def test_replaced_inbox_directory_fails_before_publication(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            inbox = root / "inbox"
+            inbox.mkdir()
+            expected_stat = inbox.stat()
+            expected_identity = (expected_stat.st_dev, expected_stat.st_ino)
+            displaced = root / "displaced-inbox"
+            temporary = ResponseTempFile.create(root)
+            try:
+                temporary.write_bytes(PAYLOAD)
+                inbox.rename(displaced)
+                inbox.mkdir()
+                with self.assertRaises(OSError):
+                    temporary.publish(
+                        inbox / "response.json",
+                        expected_directory_identity=expected_identity,
+                    )
+            finally:
+                temporary.cleanup()
+            self.assertFalse((inbox / "response.json").exists())
+            self.assertEqual(list(inbox.iterdir()), [])
+            self.assertEqual(list(displaced.iterdir()), [])
+
+    @unittest.skipUnless(os.name == "nt", "Windows handle-bound publication")
+    def test_replaced_source_path_fails_closed_before_publication(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            inbox = root / "inbox"
+            inbox.mkdir()
+            target = inbox / "response.json"
+            temporary = ResponseTempFile.create(root)
+            temp_path = temporary.path
+            self.assertIsNotNone(temp_path)
+            try:
+                temporary.write_bytes(PAYLOAD)
+                os.unlink(temp_path)
+                replacement = b'{"writer":"replacement"}'
+                temp_path.write_bytes(replacement)
+                with self.assertRaises(OSError):
+                    temporary.publish(target)
+                self.assertFalse(target.exists())
+                self.assertEqual(temp_path.read_bytes(), replacement)
+            finally:
+                temporary.cleanup()
+            self.assertEqual(temp_path.read_bytes(), replacement)
+
+
+class UnicodeResponseTempFileTests(unittest.TestCase):
+    def test_unicode_directory_and_target_name_publish(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            private_directory = root / "privremeno-čćžšđ"
+            inbox = root / "ulaz-čćžšđ"
+            private_directory.mkdir()
+            inbox.mkdir()
+            target = inbox / "odgovor-čćžšđ.json"
+            temporary = ResponseTempFile.create(private_directory)
+            try:
+                temporary.write_bytes(PAYLOAD)
+                temporary.publish(target)
+            finally:
+                self.assertTrue(temporary.cleanup())
+            self.assertTrue(target.is_file())
+            self.assertEqual(target.read_bytes(), PAYLOAD)
+            if temporary.path is not None:
+                self.assertFalse(temporary.path.exists())
+
+
 if __name__ == "__main__":
     unittest.main()

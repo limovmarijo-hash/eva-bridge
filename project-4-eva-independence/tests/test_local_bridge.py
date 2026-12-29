@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from response_temp_file import ResponseTempFile
 from eva_local_bridge import (
     ALLOWED_OPERATIONS,
     BridgeError,
@@ -616,7 +617,7 @@ class LocalBridgeOperationTests(unittest.TestCase):
             receipt = self.make_response_receipt(event_id)
             relay = Relay(root, "origin", "requests-v2", "results-v2")
             original_is_symlink = Path.is_symlink
-            original_mkstemp = tempfile.mkstemp
+            original_create = ResponseTempFile.create
             target_probes = []
             temporary_paths = []
 
@@ -627,10 +628,11 @@ class LocalBridgeOperationTests(unittest.TestCase):
                         raise PermissionError("final inbox target symlink metadata unavailable")
                 return original_is_symlink(candidate)
 
-            def tracked_mkstemp(*args, **kwargs):
-                descriptor, name = original_mkstemp(*args, **kwargs)
-                temporary_paths.append(Path(name))
-                return descriptor, name
+            def tracked_create(parent):
+                temporary_file = original_create(parent)
+                if temporary_file.path is not None:
+                    temporary_paths.append(temporary_file.path)
+                return temporary_file
 
             with patch(
                 "eva_local_bridge.git",
@@ -638,8 +640,8 @@ class LocalBridgeOperationTests(unittest.TestCase):
             ) as fake_git:
                 with patch.object(Path, "is_symlink", new=inaccessible):
                     with patch(
-                        "eva_local_bridge.tempfile.mkstemp",
-                        side_effect=tracked_mkstemp,
+                        "eva_local_bridge.ResponseTempFile.create",
+                        side_effect=tracked_create,
                     ):
                         self.assertEqual(relay.import_gpt_responses(inbox), 0)
 
@@ -660,21 +662,22 @@ class LocalBridgeOperationTests(unittest.TestCase):
             target = inbox / f"{event_id}.json"
             receipt = self.make_response_receipt(event_id)
             relay = Relay(root, "origin", "requests-v2", "results-v2")
-            original_mkstemp = tempfile.mkstemp
+            original_create = ResponseTempFile.create
             temporary_paths = []
 
-            def tracked_mkstemp(*args, **kwargs):
-                descriptor, name = original_mkstemp(*args, **kwargs)
-                temporary_paths.append(Path(name))
-                return descriptor, name
+            def tracked_create(parent):
+                temporary_file = original_create(parent)
+                if temporary_file.path is not None:
+                    temporary_paths.append(temporary_file.path)
+                return temporary_file
 
             with patch(
                 "eva_local_bridge.git",
                 side_effect=self.fake_response_git(event_id, receipt),
             ) as fake_git:
                 with patch(
-                    "eva_local_bridge.tempfile.mkstemp",
-                    side_effect=tracked_mkstemp,
+                    "eva_local_bridge.ResponseTempFile.create",
+                    side_effect=tracked_create,
                 ):
                     with patch(
                         "eva_local_bridge.os.fsync",
@@ -701,23 +704,24 @@ class LocalBridgeOperationTests(unittest.TestCase):
             target = inbox / f"{event_id}.json"
             receipt = self.make_response_receipt(event_id)
             relay = Relay(root, "origin", "requests-v2", "results-v2")
-            original_mkstemp = tempfile.mkstemp
+            original_create = ResponseTempFile.create
             descriptors = []
             temporary_paths = []
 
-            def tracked_mkstemp(*args, **kwargs):
-                descriptor, name = original_mkstemp(*args, **kwargs)
-                descriptors.append(descriptor)
-                temporary_paths.append(Path(name))
-                return descriptor, name
+            def tracked_create(parent):
+                temporary_file = original_create(parent)
+                descriptors.append(temporary_file.fd)
+                if temporary_file.path is not None:
+                    temporary_paths.append(temporary_file.path)
+                return temporary_file
 
             with patch(
                 "eva_local_bridge.git",
                 side_effect=self.fake_response_git(event_id, receipt),
             ) as fake_git:
                 with patch(
-                    "eva_local_bridge.tempfile.mkstemp",
-                    side_effect=tracked_mkstemp,
+                    "eva_local_bridge.ResponseTempFile.create",
+                    side_effect=tracked_create,
                 ):
                     with patch(
                         "eva_local_bridge.os.fdopen",
@@ -752,30 +756,33 @@ class LocalBridgeOperationTests(unittest.TestCase):
             target = inbox / f"{event_id}.json"
             receipt = self.make_response_receipt(event_id)
             relay = Relay(root, "origin", "requests-v2", "results-v2")
-            original_mkstemp = tempfile.mkstemp
+            original_create = ResponseTempFile.create
             temporary_paths = []
+            publish_calls = []
 
-            def tracked_mkstemp(*args, **kwargs):
-                descriptor, name = original_mkstemp(*args, **kwargs)
-                temporary_paths.append(Path(name))
-                return descriptor, name
+            def tracked_create(parent):
+                temporary_file = original_create(parent)
+                if temporary_file.path is not None:
+                    temporary_paths.append(temporary_file.path)
+                return temporary_file
+
+            def fail_publish(temporary_file, destination, expected_directory_identity=None):
+                publish_calls.append(True)
+                raise OSError("simulated atomic inbox publish failure")
 
             with patch(
                 "eva_local_bridge.git",
                 side_effect=self.fake_response_git(event_id, receipt),
             ) as fake_git:
                 with patch(
-                    "eva_local_bridge.tempfile.mkstemp",
-                    side_effect=tracked_mkstemp,
+                    "eva_local_bridge.ResponseTempFile.create",
+                    side_effect=tracked_create,
                 ):
-                    with patch(
-                        "eva_local_bridge.os.link",
-                        side_effect=OSError("simulated atomic inbox publish failure"),
-                    ) as link:
+                    with patch.object(ResponseTempFile, "publish", new=fail_publish):
                         self.assertEqual(relay.import_gpt_responses(inbox), 0)
 
             self.assertEqual(fake_git.call_count, 2)
-            self.assertEqual(link.call_count, 1)
+            self.assertEqual(len(publish_calls), 1)
             self.assertEqual(len(temporary_paths), 1)
             self.assertFalse(temporary_paths[0].exists())
             self.assertFalse(target.exists())
@@ -813,14 +820,15 @@ class LocalBridgeOperationTests(unittest.TestCase):
             target = inbox / f"{event_id}.json"
             receipt = self.make_response_receipt(event_id)
             relay = Relay(root, "origin", "requests-v2", "results-v2")
-            original_mkstemp = tempfile.mkstemp
+            original_create = ResponseTempFile.create
             original_fdopen = os.fdopen
             temporary_paths = []
 
-            def tracked_mkstemp(*args, **kwargs):
-                descriptor, name = original_mkstemp(*args, **kwargs)
-                temporary_paths.append(Path(name))
-                return descriptor, name
+            def tracked_create(parent):
+                temporary_file = original_create(parent)
+                if temporary_file.path is not None:
+                    temporary_paths.append(temporary_file.path)
+                return temporary_file
 
             def write_failing_fdopen(descriptor, *args, **kwargs):
                 return WriteFailingHandle(original_fdopen(descriptor, *args, **kwargs))
@@ -830,8 +838,8 @@ class LocalBridgeOperationTests(unittest.TestCase):
                 side_effect=self.fake_response_git(event_id, receipt),
             ) as fake_git:
                 with patch(
-                    "eva_local_bridge.tempfile.mkstemp",
-                    side_effect=tracked_mkstemp,
+                    "eva_local_bridge.ResponseTempFile.create",
+                    side_effect=tracked_create,
                 ):
                     with patch(
                         "eva_local_bridge.os.fdopen",
@@ -878,14 +886,15 @@ class LocalBridgeOperationTests(unittest.TestCase):
             target = inbox / f"{event_id}.json"
             receipt = self.make_response_receipt(event_id)
             relay = Relay(root, "origin", "requests-v2", "results-v2")
-            original_mkstemp = tempfile.mkstemp
+            original_create = ResponseTempFile.create
             original_fdopen = os.fdopen
             temporary_paths = []
 
-            def tracked_mkstemp(*args, **kwargs):
-                descriptor, name = original_mkstemp(*args, **kwargs)
-                temporary_paths.append(Path(name))
-                return descriptor, name
+            def tracked_create(parent):
+                temporary_file = original_create(parent)
+                if temporary_file.path is not None:
+                    temporary_paths.append(temporary_file.path)
+                return temporary_file
 
             def close_failing_fdopen(descriptor, *args, **kwargs):
                 return CloseFailingHandle(original_fdopen(descriptor, *args, **kwargs))
@@ -895,8 +904,8 @@ class LocalBridgeOperationTests(unittest.TestCase):
                 side_effect=self.fake_response_git(event_id, receipt),
             ) as fake_git:
                 with patch(
-                    "eva_local_bridge.tempfile.mkstemp",
-                    side_effect=tracked_mkstemp,
+                    "eva_local_bridge.ResponseTempFile.create",
+                    side_effect=tracked_create,
                 ):
                     with patch(
                         "eva_local_bridge.os.fdopen",
@@ -1637,36 +1646,38 @@ class LocalBridgeOperationTests(unittest.TestCase):
             target = inbox / f"{event_id}.json"
             receipt = LocalBridgeOperationTests.make_response_receipt(self, event_id)
             relay = Relay(root, "origin", "requests-v2", "results-v2")
-            original_link = os.link
+            original_publish = ResponseTempFile.publish
+            original_create = ResponseTempFile.create
             temporary_paths = []
+            publish_calls = []
             original_content = '{"preexisting":"keep"}'
 
-            def competing_link(source, destination, *args, **kwargs):
+            def competing_publish(temporary_file, destination, expected_directory_identity=None):
+                publish_calls.append(True)
                 Path(destination).write_text(original_content, encoding="utf-8")
-                return original_link(source, destination, *args, **kwargs)
+                return original_publish(
+                    temporary_file, destination,
+                    expected_directory_identity=expected_directory_identity,
+                )
 
-            original_mkstemp = tempfile.mkstemp
-
-            def tracked_mkstemp(*args, **kwargs):
-                descriptor, name = original_mkstemp(*args, **kwargs)
-                temporary_paths.append(Path(name))
-                return descriptor, name
+            def tracked_create(parent):
+                temporary_file = original_create(parent)
+                if temporary_file.path is not None:
+                    temporary_paths.append(temporary_file.path)
+                return temporary_file
 
             with patch(
                 "eva_local_bridge.git",
                 side_effect=LocalBridgeOperationTests.fake_response_git(self, event_id, receipt),
             ):
                 with patch(
-                    "eva_local_bridge.tempfile.mkstemp",
-                    side_effect=tracked_mkstemp,
+                    "eva_local_bridge.ResponseTempFile.create",
+                    side_effect=tracked_create,
                 ):
-                    with patch(
-                        "eva_local_bridge.os.link",
-                        side_effect=competing_link,
-                    ) as publish_link:
+                    with patch.object(ResponseTempFile, "publish", new=competing_publish):
                         self.assertEqual(relay.import_gpt_responses(inbox), 0)
 
-            self.assertEqual(publish_link.call_count, 1)
+            self.assertEqual(len(publish_calls), 1)
             self.assertEqual(target.read_text(encoding="utf-8"), original_content)
             self.assertEqual(len(temporary_paths), 1)
             self.assertFalse(temporary_paths[0].exists())
@@ -1709,15 +1720,16 @@ class LocalBridgeOperationTests(unittest.TestCase):
             target = inbox / f"{event_id}.json"
             receipt = self.make_response_receipt(event_id)
             relay = Relay(root, "origin", "requests-v2", "results-v2")
-            original_mkstemp = tempfile.mkstemp
+            original_create = ResponseTempFile.create
             original_fdopen = os.fdopen
             temporary_paths = []
             handles = []
 
-            def tracked_mkstemp(*args, **kwargs):
-                descriptor, name = original_mkstemp(*args, **kwargs)
-                temporary_paths.append(Path(name))
-                return descriptor, name
+            def tracked_create(parent):
+                temporary_file = original_create(parent)
+                if temporary_file.path is not None:
+                    temporary_paths.append(temporary_file.path)
+                return temporary_file
 
             def flush_failing_fdopen(descriptor, *args, **kwargs):
                 handle = FlushFailingHandle(original_fdopen(descriptor, *args, **kwargs))
@@ -1729,8 +1741,8 @@ class LocalBridgeOperationTests(unittest.TestCase):
                 side_effect=self.fake_response_git(event_id, receipt),
             ) as fake_git:
                 with patch(
-                    "eva_local_bridge.tempfile.mkstemp",
-                    side_effect=tracked_mkstemp,
+                    "eva_local_bridge.ResponseTempFile.create",
+                    side_effect=tracked_create,
                 ):
                     with patch(
                         "eva_local_bridge.os.fdopen",
@@ -1798,35 +1810,37 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
             target = inbox / f"{event_id}.json"
             receipt = LocalBridgeOperationTests.make_response_receipt(self, event_id)
             relay = Relay(root, "origin", "requests-v2", "results-v2")
-            original_link = os.link
+            original_publish = ResponseTempFile.publish
+            original_create = ResponseTempFile.create
             temporary_paths = []
+            publish_calls = []
 
-            def competing_link(source, destination, *args, **kwargs):
+            def competing_publish(temporary_file, destination, expected_directory_identity=None):
+                publish_calls.append(True)
                 Path(destination).mkdir()
-                return original_link(source, destination, *args, **kwargs)
+                return original_publish(
+                    temporary_file, destination,
+                    expected_directory_identity=expected_directory_identity,
+                )
 
-            original_mkstemp = tempfile.mkstemp
-
-            def tracked_mkstemp(*args, **kwargs):
-                descriptor, name = original_mkstemp(*args, **kwargs)
-                temporary_paths.append(Path(name))
-                return descriptor, name
+            def tracked_create(parent):
+                temporary_file = original_create(parent)
+                if temporary_file.path is not None:
+                    temporary_paths.append(temporary_file.path)
+                return temporary_file
 
             with patch(
                 "eva_local_bridge.git",
                 side_effect=LocalBridgeOperationTests.fake_response_git(self, event_id, receipt),
             ):
                 with patch(
-                    "eva_local_bridge.tempfile.mkstemp",
-                    side_effect=tracked_mkstemp,
+                    "eva_local_bridge.ResponseTempFile.create",
+                    side_effect=tracked_create,
                 ):
-                    with patch(
-                        "eva_local_bridge.os.link",
-                        side_effect=competing_link,
-                    ) as publish_link:
+                    with patch.object(ResponseTempFile, "publish", new=competing_publish):
                         self.assertEqual(relay.import_gpt_responses(inbox), 0)
 
-            self.assertEqual(publish_link.call_count, 1)
+            self.assertEqual(len(publish_calls), 1)
             self.assertTrue(target.is_dir())
             self.assertEqual(len(temporary_paths), 1)
             self.assertFalse(temporary_paths[0].exists())
@@ -1849,35 +1863,37 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
             outside.write_text(original_content, encoding="utf-8")
             receipt = LocalBridgeOperationTests.make_response_receipt(self, event_id)
             relay = Relay(root, "origin", "requests-v2", "results-v2")
-            original_link = os.link
+            original_publish = ResponseTempFile.publish
+            original_create = ResponseTempFile.create
             temporary_paths = []
+            publish_calls = []
 
-            def competing_link(source, destination, *args, **kwargs):
+            def competing_publish(temporary_file, destination, expected_directory_identity=None):
+                publish_calls.append(True)
                 Path(destination).symlink_to(outside)
-                return original_link(source, destination, *args, **kwargs)
+                return original_publish(
+                    temporary_file, destination,
+                    expected_directory_identity=expected_directory_identity,
+                )
 
-            original_mkstemp = tempfile.mkstemp
-
-            def tracked_mkstemp(*args, **kwargs):
-                descriptor, name = original_mkstemp(*args, **kwargs)
-                temporary_paths.append(Path(name))
-                return descriptor, name
+            def tracked_create(parent):
+                temporary_file = original_create(parent)
+                if temporary_file.path is not None:
+                    temporary_paths.append(temporary_file.path)
+                return temporary_file
 
             with patch(
                 "eva_local_bridge.git",
                 side_effect=LocalBridgeOperationTests.fake_response_git(self, event_id, receipt),
             ):
                 with patch(
-                    "eva_local_bridge.tempfile.mkstemp",
-                    side_effect=tracked_mkstemp,
+                    "eva_local_bridge.ResponseTempFile.create",
+                    side_effect=tracked_create,
                 ):
-                    with patch(
-                        "eva_local_bridge.os.link",
-                        side_effect=competing_link,
-                    ) as publish_link:
+                    with patch.object(ResponseTempFile, "publish", new=competing_publish):
                         self.assertEqual(relay.import_gpt_responses(inbox), 0)
 
-            self.assertEqual(publish_link.call_count, 1)
+            self.assertEqual(len(publish_calls), 1)
             self.assertTrue(target.is_symlink())
             self.assertTrue(os.path.samefile(target, outside))
             self.assertEqual(outside.read_text(encoding="utf-8"), original_content)
@@ -1900,51 +1916,50 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
             target = inbox / f"{event_id}.json"
             receipt = LocalBridgeOperationTests.make_response_receipt(self, event_id)
             relay = Relay(root, "origin", "requests-v2", "results-v2")
-            original_link = os.link
+            original_publish = ResponseTempFile.publish
+            original_create = ResponseTempFile.create
             temporary_paths = []
+            publish_calls = []
 
-            def replace_parent_before_publish(source, destination, *args, **kwargs):
+            def replace_parent_before_publish(temporary_file, destination, expected_directory_identity=None):
+                publish_calls.append(True)
                 inbox.rename(displaced)
                 inbox.mkdir()
-                # The source temp file must remain outside the replaceable inbox.
-                return original_link(source, destination, *args, **kwargs)
+                # The helper must compare the opened directory handle with the
+                # captured inbox identity and refuse to publish into the replacement.
+                return original_publish(
+                    temporary_file, destination,
+                    expected_directory_identity=expected_directory_identity,
+                )
 
-            original_mkstemp = tempfile.mkstemp
-
-            def tracked_mkstemp(*args, **kwargs):
-                descriptor, name = original_mkstemp(*args, **kwargs)
-                temporary_paths.append(Path(name))
-                return descriptor, name
+            def tracked_create(parent):
+                temporary_file = original_create(parent)
+                if temporary_file.path is not None:
+                    temporary_paths.append(temporary_file.path)
+                return temporary_file
 
             with patch(
                 "eva_local_bridge.git",
                 side_effect=LocalBridgeOperationTests.fake_response_git(self, event_id, receipt),
             ):
                 with patch(
-                    "eva_local_bridge.tempfile.mkstemp",
-                    side_effect=tracked_mkstemp,
+                    "eva_local_bridge.ResponseTempFile.create",
+                    side_effect=tracked_create,
                 ):
-                    with patch(
-                        "eva_local_bridge.os.link",
-                        side_effect=replace_parent_before_publish,
-                    ) as publish_link:
+                    with patch.object(ResponseTempFile, "publish", new=replace_parent_before_publish):
                         self.assertEqual(relay.import_gpt_responses(inbox), 0)
 
-            self.assertEqual(publish_link.call_count, 1)
-            # Publication raced with replacement of the inbox directory.
-            # The relay fails closed but never deletes a file through the
-            # now-untrusted inbox path.
-            self.assertTrue(target.is_file())
+            self.assertEqual(len(publish_calls), 1)
+            self.assertFalse(target.exists())
             self.assertEqual(len(temporary_paths), 1)
             self.assertFalse(temporary_paths[0].exists())
-            self.assertFalse((displaced / temporary_paths[0].name).exists())
-            self.assertEqual(list(inbox.iterdir()), [target])
+            self.assertEqual(list(inbox.iterdir()), [])
+            self.assertEqual(list(displaced.iterdir()), [])
 
 
     @unittest.skipIf(sys.platform == "linux", "Linux uses O_TMPFILE; covered by response-temp helper tests")
+    @unittest.skipIf(sys.platform == "linux", "Windows named-temp directory-swap regression")
     def test_import_gpt_responses_does_not_unlink_replacement_leaf_after_parent_swap(self):
-        import os
-
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / ".git").mkdir()
@@ -1955,59 +1970,44 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
             replacement_content = '{"writer":"concurrent replacement"}'
             receipt = LocalBridgeOperationTests.make_response_receipt(self, event_id)
             relay = Relay(root, "origin", "requests-v2", "results-v2")
-            original_link = os.link
-            original_stat = os.stat
-            original_unlink = Path.unlink
+            original_publish = ResponseTempFile.publish
+            original_create = ResponseTempFile.create
             temporary_paths = []
-            replaced = []
+            publish_calls = []
 
-            def replace_parent_before_publish(source, destination, *args, **kwargs):
+            def replace_parent_and_leaf(temporary_file, destination, expected_directory_identity=None):
+                publish_calls.append(True)
                 inbox.rename(displaced)
                 inbox.mkdir()
-                return original_link(source, destination, *args, **kwargs)
+                target.write_text(replacement_content, encoding="utf-8")
+                return original_publish(
+                    temporary_file, destination,
+                    expected_directory_identity=expected_directory_identity,
+                )
 
-            original_mkstemp = tempfile.mkstemp
-
-            def tracked_mkstemp(*args, **kwargs):
-                descriptor, name = original_mkstemp(*args, **kwargs)
-                temporary_paths.append(Path(name))
-                return descriptor, name
-
-            def replace_leaf_after_identity_check(path, *args, **kwargs):
-                result = original_stat(path, *args, **kwargs)
-                if Path(path) == target and not replaced:
-                    # Replace the just-published inode immediately after the
-                    # implementation has observed its identity. The subsequent
-                    # inbox-parent check must fail without unlinking this leaf.
-                    original_unlink(target)
-                    target.write_text(replacement_content, encoding="utf-8")
-                    replaced.append(True)
-                return result
+            def tracked_create(parent):
+                temporary_file = original_create(parent)
+                if temporary_file.path is not None:
+                    temporary_paths.append(temporary_file.path)
+                return temporary_file
 
             with patch(
                 "eva_local_bridge.git",
                 side_effect=LocalBridgeOperationTests.fake_response_git(self, event_id, receipt),
             ):
                 with patch(
-                    "eva_local_bridge.tempfile.mkstemp",
-                    side_effect=tracked_mkstemp,
+                    "eva_local_bridge.ResponseTempFile.create",
+                    side_effect=tracked_create,
                 ):
-                    with patch(
-                        "eva_local_bridge.os.link",
-                        side_effect=replace_parent_before_publish,
-                    ):
-                        with patch(
-                            "eva_local_bridge.os.stat",
-                            side_effect=replace_leaf_after_identity_check,
-                        ):
-                            self.assertEqual(relay.import_gpt_responses(inbox), 0)
+                    with patch.object(ResponseTempFile, "publish", new=replace_parent_and_leaf):
+                        self.assertEqual(relay.import_gpt_responses(inbox), 0)
 
-            self.assertEqual(replaced, [True])
+            self.assertEqual(len(publish_calls), 1)
             self.assertTrue(target.is_file())
             self.assertEqual(target.read_text(encoding="utf-8"), replacement_content)
             self.assertEqual(len(temporary_paths), 1)
             self.assertFalse(temporary_paths[0].exists())
-            self.assertFalse((displaced / temporary_paths[0].name).exists())
+            self.assertEqual(list(displaced.iterdir()), [])
 
 
     def test_import_gpt_responses_does_not_count_replaced_leaf_after_publish(self):
@@ -2029,8 +2029,6 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
             def replace_leaf_after_identity_check(path, *args, **kwargs):
                 result = original_stat(path, *args, **kwargs)
                 if Path(path) == target and not replaced:
-                    # Replace the just-verified published leaf while the
-                    # inbox parent remains unchanged.
                     original_unlink(target)
                     target.write_text(replacement_content, encoding="utf-8")
                     replaced.append(True)
@@ -2047,12 +2045,11 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
                     imported = relay.import_gpt_responses(inbox)
 
             self.assertEqual(replaced, [True])
-            # A replaced leaf must not be reported as a successful import.
             self.assertEqual(imported, 0)
             self.assertEqual(target.read_text(encoding="utf-8"), replacement_content)
 
 
-    @unittest.skipIf(sys.platform == "linux", "Linux uses O_TMPFILE; covered by response-temp helper tests")
+    @unittest.skipIf(sys.platform == "linux", "Windows named-temp cleanup race regression")
     def test_import_gpt_responses_does_not_unlink_replaced_temp_leaf_during_cleanup(self):
         import os
 
@@ -2065,17 +2062,18 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
             replacement_content = '{"writer":"concurrent temp replacement"}'
             receipt = LocalBridgeOperationTests.make_response_receipt(self, event_id)
             relay = Relay(root, "origin", "requests-v2", "results-v2")
-            original_mkstemp = tempfile.mkstemp
+            original_create = ResponseTempFile.create
             original_stat = os.stat
             original_unlink = Path.unlink
             temporary_paths = []
             replaced = []
             target_stat_calls = []
 
-            def capture_temporary(*args, **kwargs):
-                descriptor, name = original_mkstemp(*args, **kwargs)
-                temporary_paths.append(Path(name))
-                return descriptor, name
+            def capture_temporary(parent):
+                temporary_file = original_create(parent)
+                if temporary_file.path is not None:
+                    temporary_paths.append(temporary_file.path)
+                return temporary_file
 
             def replace_temp_after_final_target_check(path, *args, **kwargs):
                 result = original_stat(path, *args, **kwargs)
@@ -2091,7 +2089,7 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
                 "eva_local_bridge.git",
                 side_effect=LocalBridgeOperationTests.fake_response_git(self, event_id, receipt),
             ):
-                with patch("eva_local_bridge.tempfile.mkstemp", side_effect=capture_temporary):
+                with patch("eva_local_bridge.ResponseTempFile.create", side_effect=capture_temporary):
                     with patch("eva_local_bridge.os.stat", side_effect=replace_temp_after_final_target_check):
                         imported = relay.import_gpt_responses(inbox)
 
@@ -2101,7 +2099,7 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
             self.assertEqual(temporary_paths[0].read_text(encoding="utf-8"), replacement_content)
 
 
-    @unittest.skipIf(sys.platform == "linux", "Linux uses O_TMPFILE; covered by response-temp helper tests")
+    @unittest.skipIf(sys.platform == "linux", "Windows named-temp handle cleanup regression")
     def test_import_gpt_responses_preserves_temp_replacement_between_identity_check_and_unlink(self):
         import os
 
@@ -2111,11 +2109,9 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
             inbox = root / "inbox"
             event_id = "8" * 32
             target = inbox / f"{event_id}.json"
-            replacement_content = '{"writer":"replacement in stat-unlink window"}'
+            replacement_content = '{"writer":"replacement before handle cleanup"}'
             receipt = LocalBridgeOperationTests.make_response_receipt(self, event_id)
             relay = Relay(root, "origin", "requests-v2", "results-v2")
-            original_mkstemp = tempfile.mkstemp
-            from response_temp_file import ResponseTempFile
             original_cleanup = ResponseTempFile.cleanup
             temporary_paths = []
             replaced = []
