@@ -777,6 +777,8 @@ class LocalBridgeOperationTests(unittest.TestCase):
             self.assertEqual(list(inbox.iterdir()), [])
 
     def test_import_gpt_responses_cleans_temp_when_temp_close_fails(self):
+        import os
+
         class CloseFailingHandle:
             def __init__(self, wrapped):
                 self.wrapped = wrapped
@@ -807,7 +809,7 @@ class LocalBridgeOperationTests(unittest.TestCase):
             receipt = self.make_response_receipt(event_id)
             relay = Relay(root, "origin", "requests-v2", "results-v2")
             original_mkstemp = tempfile.mkstemp
-            original_fdopen = open
+            original_fdopen = os.fdopen
             temporary_paths = []
 
             def tracked_mkstemp(*args, **kwargs):
@@ -816,7 +818,7 @@ class LocalBridgeOperationTests(unittest.TestCase):
                 return descriptor, name
 
             def close_failing_fdopen(descriptor, *args, **kwargs):
-                return CloseFailingHandle(__import__("os").fdopen(descriptor, *args, **kwargs))
+                return CloseFailingHandle(original_fdopen(descriptor, *args, **kwargs))
 
             with patch(
                 "eva_local_bridge.git",
