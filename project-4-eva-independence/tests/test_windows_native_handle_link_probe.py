@@ -190,11 +190,14 @@ class WindowsNativeHandleLinkProbeTests(unittest.TestCase):
             replacement = b'{"writer":"replacement"}'
             fd = _create_open_file(source, original)
             directory_handle = _open_directory_for_links(inbox)
+            displaced = root / "displaced-original.tmp"
             try:
                 if target_exists:
                     target.write_bytes(b"pre-existing-target")
                 if replace_source:
-                    os.unlink(source)
+                    # Rename the original away while its handle remains open,
+                    # then reuse the old source name for a different file.
+                    os.replace(source, displaced)
                     source.write_bytes(replacement)
 
                 file_handle = msvcrt.get_osfhandle(fd)
@@ -212,6 +215,8 @@ class WindowsNativeHandleLinkProbeTests(unittest.TestCase):
                     self.assertEqual(status, STATUS_OBJECT_NAME_COLLISION)
                     self.assertEqual(_read_path_with_share_delete(target), b"pre-existing-target")
                     self.assertEqual(_read_path_with_share_delete(source), original if not replace_source else replacement)
+                    if replace_source:
+                        self.assertEqual(_read_path_with_share_delete(displaced), original)
                 elif replace_source:
                     # Either the native operation can link the still-open
                     # original object, or it must fail closed. It must never
@@ -225,10 +230,11 @@ class WindowsNativeHandleLinkProbeTests(unittest.TestCase):
                             STATUS_OBJECT_NAME_NOT_FOUND,
                         })
                         self.assertFalse(target.exists())
-                    self.assertEqual(source.read_bytes(), replacement)
+                    self.assertEqual(_read_path_with_share_delete(source), replacement)
+                    self.assertEqual(_read_path_with_share_delete(displaced), original)
                 else:
                     self.assertEqual(status, STATUS_SUCCESS)
-                    self.assertEqual(target.read_bytes(), original)
+                    self.assertEqual(_read_path_with_share_delete(target), original)
                     self.assertEqual(_read_path_with_share_delete(source), original)
                 if status == STATUS_SUCCESS:
                     self.assertEqual(iosb_status, STATUS_SUCCESS)
