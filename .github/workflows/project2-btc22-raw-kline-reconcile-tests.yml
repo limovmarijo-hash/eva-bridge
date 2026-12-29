@@ -655,15 +655,15 @@ jobs:
           r = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
           fields = ("base_volume_difference", "quote_volume_difference", "taker_buy_base_difference", "taker_buy_quote_difference", "trade_count_difference")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
-              out.write("## BTCUSDT 2026-12-22 raw-trade / daily-Kline result\\n\\n")
-              out.write(f"**Classification:** `{r['status']}`\\n\\n")
-              out.write(f"- Raw trades: {r['raw_trade_count']:,}\\n")
-              out.write(f"- First / last ID: {r['first_trade_id']} / {r['last_trade_id']}\\n")
-              out.write(f"- Raw SHA-256: `{r['raw_sha256']}`\\n")
-              out.write(f"- Kline SHA-256: `{r['kline_sha256']}`\\n")
+              out.write("## BTCUSDT 2026-12-22 raw-trade / daily-Kline result\n\n")
+              out.write(f"**Classification:** `{r['status']}`\n\n")
+              out.write(f"- Raw trades: {r['raw_trade_count']:,}\n")
+              out.write(f"- First / last ID: {r['first_trade_id']} / {r['last_trade_id']}\n")
+              out.write(f"- Raw SHA-256: `{r['raw_sha256']}`\n")
+              out.write(f"- Kline SHA-256: `{r['kline_sha256']}`\n")
               for field in fields:
-                  out.write(f"- {field}: `{r[field]}`\\n")
-              out.write("\\nA `REVIEW_REQUIRED` result is evidence, not a pass.\\n")
+                  out.write(f"- {field}: `{r[field]}`\n")
+              out.write("\nA `REVIEW_REQUIRED` result is evidence, not a pass.\n")
           print(json.dumps({k: r[k] for k in ("status", "raw_trade_count", "first_trade_id", "last_trade_id", *fields)}, indent=2))
           PY
       - name: Preserve the bounded reconciliation report
@@ -719,15 +719,15 @@ jobs:
           r = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
           fields = ("base_volume_difference", "quote_volume_difference", "taker_buy_base_difference", "taker_buy_quote_difference", "trade_count_difference")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
-              out.write("## SOLUSDT 2026-12-22 raw-trade / daily-Kline result\\n\\n")
-              out.write(f"**Classification:** `{r['status']}`\\n\\n")
-              out.write(f"- Raw trades: {r['raw_trade_count']:,}\\n")
-              out.write(f"- First / last ID: {r['first_trade_id']} / {r['last_trade_id']}\\n")
-              out.write(f"- Raw SHA-256: `{r['raw_sha256']}`\\n")
-              out.write(f"- Kline SHA-256: `{r['kline_sha256']}`\\n")
+              out.write("## SOLUSDT 2026-12-22 raw-trade / daily-Kline result\n\n")
+              out.write(f"**Classification:** `{r['status']}`\n\n")
+              out.write(f"- Raw trades: {r['raw_trade_count']:,}\n")
+              out.write(f"- First / last ID: {r['first_trade_id']} / {r['last_trade_id']}\n")
+              out.write(f"- Raw SHA-256: `{r['raw_sha256']}`\n")
+              out.write(f"- Kline SHA-256: `{r['kline_sha256']}`\n")
               for field in fields:
-                  out.write(f"- {field}: `{r[field]}`\\n")
-              out.write("\\nA `REVIEW_REQUIRED` result is evidence, not a pass.\\n")
+                  out.write(f"- {field}: `{r[field]}`\n")
+              out.write("\nA `REVIEW_REQUIRED` result is evidence, not a pass.\n")
           print(json.dumps({k: r[k] for k in ("status", "raw_trade_count", "first_trade_id", "last_trade_id", *fields)}, indent=2))
           PY
       - name: Preserve the bounded reconciliation report
