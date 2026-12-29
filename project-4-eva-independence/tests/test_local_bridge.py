@@ -1786,7 +1786,7 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
             inbox = root / "inbox"
             event_id = "2" * 32
             target = inbox / f"{event_id}.json"
-            receipt = self.make_response_receipt(event_id)
+            receipt = LocalBridgeOperationTests.make_response_receipt(self, event_id)
             relay = Relay(root, "origin", "requests-v2", "results-v2")
             original_link = os.link
             temporary_paths = []
@@ -1804,7 +1804,7 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
 
             with patch(
                 "eva_local_bridge.git",
-                side_effect=self.fake_response_git(event_id, receipt),
+                side_effect=LocalBridgeOperationTests.fake_response_git(self, event_id, receipt),
             ):
                 with patch(
                     "eva_local_bridge.tempfile.mkstemp",
