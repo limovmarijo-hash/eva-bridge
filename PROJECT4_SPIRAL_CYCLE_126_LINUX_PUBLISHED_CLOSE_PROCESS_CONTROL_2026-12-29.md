@@ -1,7 +1,7 @@
-# Projekt 4 — Spiralni sustav napretka Eve, ciklus 125
+# Projekt 4 — Spiralni sustav napretka Eve, ciklus 126
 
 Datum: 2026-12-29
-Polazna točka: PR #308 / ciklus 124.
+Polazna točka: PR #310 / ciklus 125.
 
 ## Izolirana granica
 
@@ -11,8 +11,9 @@ Ciklus 124 provjerava da sekundarni neuspjeh zatvaranja Linux directory descript
 
 - Koristi stvarni Linux `O_TMPFILE` i nepostojeće odredište.
 - Objavi poznati payload.
-- Ubrizga RuntimeError nakon što se stvarni directory descriptor zatvori.
-- Zahtijeva propagiranje close pogreške.
+- U ciklusu 125 potvrđeni RuntimeError nakon što se stvarni directory descriptor zatvori.
+- U ovom ciklusu ubrizgava svaku od triju procesnih kontrolnih iznimaka nakon uspješnog `linkat` poziva.
+- Zahtijeva propagiranje close iznimke i očuvanje već objavljenog cilja.
 - Neovisno potvrđuje da je odredišna datoteka ipak objavljena, da bajtovi odgovaraju izvornom payloadu i da je `temporary.published` istinit.
 - Zatvara preostali privremeni descriptor kroz postojeći cleanup put.
 - Za svaku procesnu kontrolnu iznimku neovisno provjerava da ciljna datoteka već postoji, sadrži točne bajtove i da je `temporary.published` istinit.
