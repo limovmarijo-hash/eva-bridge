@@ -190,7 +190,8 @@ def match_trade_book_streams(
         "first_ts": None, "last_ts": None,
         "first_cts": None, "last_cts": None,
     }
-    next_event = _next_book_event(book_lines, book_metrics)
+    book_line_iterator = iter(book_lines)
+    next_event = _next_book_event(book_line_iterator, book_metrics)
     reader = csv.DictReader(trade_stream)
     header = reader.fieldnames or []
     required = {"timestamp", "symbol", "side", "size", "price", "trdMatchID"}
@@ -245,7 +246,7 @@ def match_trade_book_streams(
         trade_ms = int(timestamp * Decimal(1000))
         while next_event is not None and next_event["cts"] <= trade_ms:
             _apply_book_event(next_event, state, book_metrics, depth)
-            next_event = _next_book_event(book_lines, book_metrics)
+            next_event = _next_book_event(book_line_iterator, book_metrics)
 
         if not state["initialized"]:
             trade_metrics["trades_before_first_book"] += 1
@@ -271,7 +272,7 @@ def match_trade_book_streams(
     # Consume the rest of the book stream, including the end-of-day full snapshot.
     while next_event is not None:
         _apply_book_event(next_event, state, book_metrics, depth)
-        next_event = _next_book_event(book_lines, book_metrics)
+        next_event = _next_book_event(book_line_iterator, book_metrics)
 
     for side, values in trade_metrics["by_side"].items():
         total = values["trades"]
