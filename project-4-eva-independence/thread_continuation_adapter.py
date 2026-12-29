@@ -46,7 +46,7 @@ def build_existing_thread_task(
         raise ThreadContinuationError("continuation_text_invalid")
     if _SECRET_RE.search(text):
         raise ThreadContinuationError("continuation_sensitive_text_rejected")
-    identifier = task_id or uuid.uuid4().hex
+    identifier = uuid.uuid4().hex if task_id is None else task_id
     if not isinstance(identifier, str) or not _TASK_ID_RE.fullmatch(identifier):
         raise ThreadContinuationError("continuation_task_id_invalid")
 
