@@ -8,44 +8,45 @@ from unittest.mock import patch
 
 from eva_tick_causal_flow_v6 import BinanceAggTradeV6
 from audit_aggtrade_crossday_boundary_attribution import audit_crossday_archives
+from audit_aggtrade_boundary_minute_attribution import _utc_epoch_ms
 
 
 class CrossdayBoundaryAttributionTests(unittest.TestCase):
     def setUp(self):
-        self.boundary = 86_400_000
+        self.boundary = _utc_epoch_ms("2026-12-21T00:00:00Z")
         self.aggregate = BinanceAggTradeV6(
             market_type="um", agg_id=3641938655,
             price=Decimal("10"), quantity=Decimal("0.216"),
             first_trade_id=100, last_trade_id=106,
-            timestamp_us=86_399_976 * 1000, buyer_maker=True, best_match=None,
+            timestamp_us=self.boundary - 24 * 1000, buyer_maker=True, best_match=None,
         )
         self.raw_before = [
             {"trade_id": 100, "price": Decimal("10"), "quantity": Decimal("0.001"),
-             "quote_quantity": Decimal("0.010"), "timestamp_ms": 86_399_976, "buyer_maker": True},
+             "quote_quantity": Decimal("0.010"), "timestamp_ms": self.boundary - 24, "buyer_maker": True},
             {"trade_id": 101, "price": Decimal("10"), "quantity": Decimal("0.001"),
-             "quote_quantity": Decimal("0.010"), "timestamp_ms": 86_399_980, "buyer_maker": True},
+             "quote_quantity": Decimal("0.010"), "timestamp_ms": self.boundary - 20, "buyer_maker": True},
         ]
         self.raw_after = [
             {"trade_id": 102, "price": Decimal("10"), "quantity": Decimal("0.050"),
-             "quote_quantity": Decimal("0.500"), "timestamp_ms": 86_400_001, "buyer_maker": True},
+             "quote_quantity": Decimal("0.500"), "timestamp_ms": self.boundary + 1, "buyer_maker": True},
             {"trade_id": 103, "price": Decimal("10"), "quantity": Decimal("0.040"),
-             "quote_quantity": Decimal("0.400"), "timestamp_ms": 86_400_005, "buyer_maker": True},
+             "quote_quantity": Decimal("0.400"), "timestamp_ms": self.boundary + 5, "buyer_maker": True},
             {"trade_id": 104, "price": Decimal("10"), "quantity": Decimal("0.040"),
-             "quote_quantity": Decimal("0.400"), "timestamp_ms": 86_400_010, "buyer_maker": True},
+             "quote_quantity": Decimal("0.400"), "timestamp_ms": self.boundary + 10, "buyer_maker": True},
             {"trade_id": 105, "price": Decimal("10"), "quantity": Decimal("0.040"),
-             "quote_quantity": Decimal("0.400"), "timestamp_ms": 86_400_014, "buyer_maker": True},
+             "quote_quantity": Decimal("0.400"), "timestamp_ms": self.boundary + 14, "buyer_maker": True},
             {"trade_id": 106, "price": Decimal("10"), "quantity": Decimal("0.044"),
-             "quote_quantity": Decimal("0.440"), "timestamp_ms": 86_400_018, "buyer_maker": True},
+             "quote_quantity": Decimal("0.440"), "timestamp_ms": self.boundary + 18, "buyer_maker": True},
         ]
         self.agg_before = [
             BinanceAggTradeV6(
                 market_type="um", agg_id=1, price=Decimal("10"), quantity=Decimal("8"),
-                first_trade_id=1, last_trade_id=10, timestamp_us=86_399_000 * 1000,
+                first_trade_id=1, last_trade_id=10, timestamp_us=self.boundary - 1000 * 1000,
                 buyer_maker=True, best_match=None,
             ),
             BinanceAggTradeV6(
                 market_type="um", agg_id=2, price=Decimal("10"), quantity=Decimal("2"),
-                first_trade_id=11, last_trade_id=20, timestamp_us=86_399_100 * 1000,
+                first_trade_id=11, last_trade_id=20, timestamp_us=self.boundary - 900 * 1000,
                 buyer_maker=False, best_match=None,
             ),
             self.aggregate,
@@ -53,23 +54,23 @@ class CrossdayBoundaryAttributionTests(unittest.TestCase):
         self.agg_after = [
             BinanceAggTradeV6(
                 market_type="um", agg_id=3, price=Decimal("10"), quantity=Decimal("17"),
-                first_trade_id=200, last_trade_id=210, timestamp_us=86_400_100 * 1000,
+                first_trade_id=200, last_trade_id=210, timestamp_us=self.boundary + 100 * 1000,
                 buyer_maker=True, best_match=None,
             ),
             BinanceAggTradeV6(
                 market_type="um", agg_id=4, price=Decimal("10"), quantity=Decimal("3"),
-                first_trade_id=211, last_trade_id=220, timestamp_us=86_400_200 * 1000,
+                first_trade_id=211, last_trade_id=220, timestamp_us=self.boundary + 200 * 1000,
                 buyer_maker=False, best_match=None,
             ),
         ]
         self.kline_before = {
-            86_340_000: {
+            self.boundary - 60_000: {
                 "base_volume": Decimal("10.002"), "quote_volume": Decimal("100.020"),
                 "taker_buy_base": Decimal("2"), "taker_buy_quote": Decimal("20"),
             }
         }
         self.kline_after = {
-            86_400_000: {
+            self.boundary: {
                 "base_volume": Decimal("20.214"), "quote_volume": Decimal("202.140"),
                 "taker_buy_base": Decimal("3"), "taker_buy_quote": Decimal("30"),
             }
@@ -106,18 +107,18 @@ class CrossdayBoundaryAttributionTests(unittest.TestCase):
         self.assertEqual(report["raw_before_boundary"]["base_volume"], "0.002")
         self.assertEqual(report["raw_at_or_after_boundary"]["base_volume"], "0.214")
         self.assertEqual(
-            report["observed_kline_minus_aggtrade_delta"]["86340000"]["base_volume"],
+            report["observed_kline_minus_aggtrade_delta"][str(self.boundary - 60_000)]["base_volume"],
             "-0.214",
         )
         self.assertEqual(
-            report["observed_kline_minus_aggtrade_delta"]["86400000"]["base_volume"],
+            report["observed_kline_minus_aggtrade_delta"][str(self.boundary)]["base_volume"],
             "0.214",
         )
 
     def test_unexplained_residual_is_reported_not_forced_to_match(self):
         changed = dict(self.kline_after)
-        changed[86_400_000] = dict(changed[86_400_000])
-        changed[86_400_000]["base_volume"] += Decimal("0.001")
+        changed[self.boundary] = dict(changed[self.boundary])
+        changed[self.boundary]["base_volume"] += Decimal("0.001")
         report = self.run_audit(kline_after=changed)
         self.assertEqual(report["status"], "BOUNDARY_ATTRIBUTION_NOT_EXPLAINED")
 
