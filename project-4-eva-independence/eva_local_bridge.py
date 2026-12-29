@@ -648,7 +648,7 @@ class Relay:
                     write_fd = os.dup(temporary.fd)
                     try:
                         handle = os.fdopen(
-                            write_fd, "w", encoding="utf-8", newline="\\n"
+                            write_fd, "w", encoding="utf-8"
                         )
                     except BaseException:
                         try:
