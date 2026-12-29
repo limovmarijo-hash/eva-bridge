@@ -1,18 +1,20 @@
 # Projekt 4 — Spiralni ciklus 81: zamjena inbox roditelja prije atomskog objavljivanja
 
-## Hipoteza i test-first provjera
-Ciklusi 78–80 provjerili su konkurentno stvaranje finalnog inbox targeta. Ovaj ciklus izolirano provjerava drugi dio iste granice: zamjenu cijelog inbox direktorija nakon stvaranja privremene datoteke, ali neposredno prije `os.link` objavljivanja.
+## Test-first nalaz
+Ciklusi 78–80 pokrili su konkurentno stvaranje finalnog inbox targeta. Ciklus 81 dodao je provjeru zamjene cijelog inbox direktorija neposredno prije atomskog `os.link` objavljivanja.
 
-Test modelira:
-- stvarni privremeni direktorij i privremenu datoteku koju je Bridge stvorio;
-- premještanje izvornog inbox direktorija i stvaranje novog direktorija na istoj putanji;
-- konkurentno postavljanje datoteke na ponovno korištenoj putanji privremene datoteke;
-- pokušaj atomskog objavljivanja kroz ponovno razriješenu putanju.
+Prvi exact-head CI dokazao je problem: na Pythonu 3.11 i 3.12 test je pao jer je import vratio 1 umjesto 0, a status je prijavio `gpt_responses_loaded: 1`. Konkurentna zamjena direktorija i ponovno korištenje privremene putanje omogućili su objavljivanje pogrešnog sadržaja.
 
-Očekivanje je fail-closed: import ne smije prijaviti odgovor kao uvezen, ne smije objaviti target u zamijenjenom direktoriju i mora očistiti privremenu datoteku iz izvornog direktorija.
-
-## Granice
-Test-only, naslagan na Spiralni ciklus 80. Ne mijenja produkcijski Bridge, installer, konfiguraciju, aktivaciju ni stabilni runtime. Sintetički filesystem; ne dokazuje Lenovo runtime. Bez promjena na `main`, bez mergea, tajni, novih ovisnosti, plaćenih servisa ili financijskih aktivnosti.
+## Izolirana korekcija
+- Privremena GPT response datoteka sada se stvara u roditeljskom direktoriju inboxa, a ne unutar zamjenjivog inbox direktorija.
+- Bilježi se identitet inbox direktorija i privremene datoteke.
+- Prije objavljivanja provjeravaju se identitet direktorija i identitet privremenog izvora.
+- Nakon atomskog linkanja provjerava se identitet objavljenog inode-a i inbox direktorija.
+- Ako je inbox zamijenjen, uklanja se samo target koji je dokazivo hardlink na privremenu datoteku koju je ovaj import stvorio.
+- Test provjerava da zamjena inbox direktorija ne uzrokuje objavljivanje targeta ni curenje privremene datoteke.
 
 ## Verifikacija
-Test-first rezultat i exact-head CI moraju biti pregledani prije zaključka. PR ostaje Draft.
+Test-first neuspjeh zabilježen u runu 52433997159. Nova korekcija mora proći exact-head Python 3.10–3.14 i Windows/PowerShell CI prije potvrde. Staging installer blob pin osvježen je za promijenjeni Bridge izvor.
+
+## Granice
+Izolirana istraživačka grana i Draft PR. Bez promjena na `main`, bez mergea, lokalne instalacije, aktivacije ili stabilnog runtimea. CI filesystem testovi ne dokazuju Lenovo runtime ni race-free sandbox. Bez tajni, novih ovisnosti, plaćenih servisa ili financijskih aktivnosti.

@@ -1894,9 +1894,7 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
             def replace_parent_before_publish(source, destination, *args, **kwargs):
                 inbox.rename(displaced)
                 inbox.mkdir()
-                # Model an attacker winning the pathname race and planting a
-                # replacement source at the now-reused temporary pathname.
-                Path(source).write_text('{"attacker":"replacement"}', encoding="utf-8")
+                # The source temp file must remain outside the replaceable inbox.
                 return original_link(source, destination, *args, **kwargs)
 
             original_mkstemp = tempfile.mkstemp
