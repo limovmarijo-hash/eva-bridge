@@ -1,3 +1,4 @@
+import ctypes
 import os
 import sys
 import tempfile
@@ -110,6 +111,51 @@ class WindowsResponseTempFileTests(unittest.TestCase):
             self.assertTrue(temporary.closed)
             self.assertFalse(temp_path.exists())
             self.assertEqual(target.read_bytes(), existing_payload)
+
+    @unittest.skipUnless(os.name == "nt", "Windows handle-bound cleanup tests")
+    def test_disposition_failure_leaves_tombstone_and_closes_handle(self):
+        from ctypes import wintypes
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            temporary = ResponseTempFile.create(root)
+            temp_path = temporary.path
+            self.assertIsNotNone(temp_path)
+            temporary.write_bytes(PAYLOAD)
+
+            # Keep the real rename call, but force only the later disposition
+            # call to fail so the post-rename recovery state is observable.
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            real_set_information = kernel32.SetFileInformationByHandle
+            real_set_information.argtypes = [
+                wintypes.HANDLE, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD,
+            ]
+            real_set_information.restype = wintypes.BOOL
+
+            class SetInformationProxy:
+                def __init__(self):
+                    self.argtypes = None
+                    self.restype = None
+
+                def __call__(self, handle, information_class, information, size):
+                    if information_class == 21:  # FileDispositionInfoEx
+                        return 0
+                    return real_set_information(handle, information_class, information, size)
+
+            class Kernel32Proxy:
+                def __init__(self):
+                    self.SetFileInformationByHandle = SetInformationProxy()
+
+            with patch("response_temp_file.ctypes.WinDLL", return_value=Kernel32Proxy()):
+                self.assertFalse(temporary.cleanup())
+
+            self.assertTrue(temporary.closed)
+            self.assertFalse(temp_path.exists())
+            tombstones = list(root.glob(f"{temp_path.name}.cleanup-*"))
+            self.assertEqual(len(tombstones), 1)
+            self.assertEqual(tombstones[0].read_bytes(), PAYLOAD)
+
 
     @unittest.skipUnless(os.name == "nt", "Windows handle-bound cleanup tests")
     def test_replaced_private_name_fails_closed_without_deleting_replacement(self):
