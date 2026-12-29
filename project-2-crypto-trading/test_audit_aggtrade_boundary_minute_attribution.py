@@ -125,7 +125,8 @@ class BoundaryMinuteAttributionTests(unittest.TestCase):
         klines[23940000]["taker_buy_quote"] = Decimal("1.390")
         klines[24000000]["taker_buy_base"] = Decimal("5.917")
         klines[24000000]["taker_buy_quote"] = Decimal("59.170")
-        report = self.audit(aggregate=aggregate, aggregate_minutes=agg, kline_minutes=klines)
+        rows = [dict(row, buyer_maker=False) for row in self.rows]
+        report = self.audit(rows=rows, aggregate=aggregate, aggregate_minutes=agg, kline_minutes=klines)
         self.assertEqual(report["status"], "BOUNDARY_ATTRIBUTION_MATCHED")
         self.assertEqual(
             report["observed_kline_minus_aggtrade_delta"]["23940000"]["taker_buy_base"],
