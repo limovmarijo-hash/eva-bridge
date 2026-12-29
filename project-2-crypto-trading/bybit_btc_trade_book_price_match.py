@@ -1,0 +1,387 @@
+"""Compare each BTC trade with the preceding reconstructed Bybit L2 book.
+
+Historical/PAPER data-quality diagnostic only; not a fill simulator.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import datetime as dt
+import gzip
+import io
+import json
+import math
+import tempfile
+import zipfile
+from collections import Counter
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from typing import Any, TextIO
+
+from bybit_btc_daily_archive_audit import BOOK_URL, DATE, SYMBOL, TRADE_URL, download_archive
+from bybit_btc_orderbook_snapshot_delta_replay import _parse_side, compare_snapshot
+
+
+def _next_book_event(lines, metrics: dict[str, Any]):
+    for raw_line in lines:
+        if not raw_line.strip():
+            continue
+        try:
+            message = json.loads(raw_line)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            metrics["parse_errors"] += 1
+            continue
+        if not isinstance(message, dict):
+            metrics["parse_errors"] += 1
+            continue
+        message_type = message.get("type")
+        if message_type not in ("snapshot", "delta"):
+            metrics["parse_errors"] += 1
+            continue
+        data = message.get("data")
+        if not isinstance(data, dict):
+            metrics["missing_fields"] += 1
+            continue
+        if data.get("s") != SYMBOL:
+            if data.get("s") is None:
+                metrics["missing_fields"] += 1
+            else:
+                metrics["symbol_mismatches"] += 1
+        try:
+            ts = int(message["ts"])
+            cts = int(message["cts"])
+            update_id = int(data["u"])
+            sequence = int(data["seq"])
+            bids = data["b"]
+            asks = data["a"]
+            _parse_side(bids)
+            _parse_side(asks)
+        except (KeyError, TypeError, ValueError, InvalidOperation):
+            metrics["missing_fields"] += 1
+            continue
+        return {
+            "type": message_type,
+            "ts": ts,
+            "cts": cts,
+            "u": update_id,
+            "seq": sequence,
+            "b": bids,
+            "a": asks,
+        }
+    return None
+
+
+def _apply_book_event(event, state: dict[str, Any], metrics: dict[str, Any], depth: int):
+    metrics["message_count"] += 1
+    metrics["message_types"][event["type"]] += 1
+    ts, cts, update_id, sequence = event["ts"], event["cts"], event["u"], event["seq"]
+
+    if state["previous_ts"] is not None and ts < state["previous_ts"]:
+        metrics["timestamp_regressions"] += 1
+    if state["previous_cts"] is not None and cts < state["previous_cts"]:
+        metrics["cts_regressions"] += 1
+    if state["previous_u"] is not None and update_id < state["previous_u"]:
+        if event["type"] == "snapshot" and update_id == 1:
+            metrics["reset_snapshots"] += 1
+        else:
+            metrics["update_id_regressions"] += 1
+    elif state["previous_u"] is not None and event["type"] == "delta" and update_id > state["previous_u"] + 1:
+        metrics["update_id_gap_events"] += 1
+        metrics["update_ids_skipped"] += update_id - state["previous_u"] - 1
+    if state["previous_seq"] is not None and sequence < state["previous_seq"]:
+        metrics["sequence_regressions"] += 1
+    state["previous_ts"], state["previous_cts"] = ts, cts
+    state["previous_u"], state["previous_seq"] = update_id, sequence
+    if state["first_ts"] is None:
+        state["first_ts"], state["first_cts"] = ts, cts
+    state["last_ts"], state["last_cts"] = ts, cts
+
+    message_bids = _parse_side(event["b"])
+    message_asks = _parse_side(event["a"])
+    if event["type"] == "snapshot":
+        metrics["snapshot_count"] += 1
+        metrics["snapshot_depths"].append({
+            "bid_levels": len(message_bids),
+            "ask_levels": len(message_asks),
+            "ts": ts,
+            "cts": cts,
+            "update_id": update_id,
+        })
+        if state["initialized"]:
+            metrics["snapshot_comparisons"].append(
+                compare_snapshot(state["bids"], state["asks"], message_bids, message_asks, depth)
+            )
+        state["bids"], state["asks"] = message_bids, message_asks
+        state["initialized"] = True
+    else:
+        metrics["delta_count"] += 1
+        if not state["initialized"]:
+            metrics["parse_errors"] += 1
+            return
+        metrics["delta_price_updates"] += len(event["b"]) + len(event["a"])
+        for price_raw, size_raw in event["b"]:
+            price, size = Decimal(str(price_raw)), Decimal(str(size_raw))
+            if size == 0:
+                metrics["zero_size_deletions"] += 1
+                if state["bids"].pop(price, None) is None:
+                    metrics["deletion_misses"] += 1
+            else:
+                state["bids"][price] = size
+        for price_raw, size_raw in event["a"]:
+            price, size = Decimal(str(price_raw)), Decimal(str(size_raw))
+            if size == 0:
+                metrics["zero_size_deletions"] += 1
+                if state["asks"].pop(price, None) is None:
+                    metrics["deletion_misses"] += 1
+            else:
+                state["asks"][price] = size
+    metrics["max_book_bid_levels"] = max(metrics["max_book_bid_levels"], len(state["bids"]))
+    metrics["max_book_ask_levels"] = max(metrics["max_book_ask_levels"], len(state["asks"]))
+
+
+def _side_metrics():
+    return {
+        "trades": 0,
+        "price_in_opposite_book": 0,
+        "price_at_best_opposite": 0,
+        "price_at_or_beyond_best_opposite": 0,
+        "no_opposite_book": 0,
+    }
+
+
+def _percent(value: int, total: int) -> float | None:
+    return round(100.0 * value / total, 4) if total else None
+
+
+def match_trade_book_streams(
+    trade_stream: TextIO, book_lines, depth: int = 200
+) -> dict[str, Any]:
+    book_metrics: dict[str, Any] = {
+        "message_count": 0,
+        "message_types": Counter(),
+        "parse_errors": 0,
+        "missing_fields": 0,
+        "symbol_mismatches": 0,
+        "timestamp_regressions": 0,
+        "cts_regressions": 0,
+        "update_id_regressions": 0,
+        "update_id_gap_events": 0,
+        "update_ids_skipped": 0,
+        "sequence_regressions": 0,
+        "reset_snapshots": 0,
+        "snapshot_count": 0,
+        "delta_count": 0,
+        "snapshot_depths": [],
+        "snapshot_comparisons": [],
+        "delta_price_updates": 0,
+        "zero_size_deletions": 0,
+        "deletion_misses": 0,
+        "max_book_bid_levels": 0,
+        "max_book_ask_levels": 0,
+        "first_ts": None,
+        "last_ts": None,
+        "first_cts": None,
+        "last_cts": None,
+    }
+    state = {
+        "bids": {}, "asks": {}, "initialized": False,
+        "previous_ts": None, "previous_cts": None,
+        "previous_u": None, "previous_seq": None,
+        "first_ts": None, "last_ts": None,
+        "first_cts": None, "last_cts": None,
+    }
+    next_event = _next_book_event(book_lines, book_metrics)
+    reader = csv.DictReader(trade_stream)
+    header = reader.fieldnames or []
+    required = {"timestamp", "symbol", "side", "size", "price", "trdMatchID"}
+    missing_columns = sorted(required - set(header))
+    trade_metrics: dict[str, Any] = {
+        "header": header,
+        "missing_columns": missing_columns,
+        "row_count": 0,
+        "invalid_rows": 0,
+        "symbol_mismatches": 0,
+        "timestamp_regressions": 0,
+        "trades_before_first_book": 0,
+        "trades_with_preceding_book": 0,
+        "first_timestamp": None,
+        "last_timestamp": None,
+        "taker_side_counts": Counter(),
+        "rpi_value_counts": Counter(),
+        "by_side": {"Buy": _side_metrics(), "Sell": _side_metrics()},
+    }
+    if missing_columns:
+        trade_metrics["schema_ok"] = False
+        return {"trade": trade_metrics, "book": book_metrics, "overall_status": "REVIEW_REQUIRED"}
+    trade_metrics["schema_ok"] = True
+    previous_trade_timestamp = None
+
+    for row in reader:
+        trade_metrics["row_count"] += 1
+        try:
+            timestamp = Decimal(row["timestamp"])
+            price = Decimal(row["price"])
+            size = Decimal(row["size"])
+            side = row["side"]
+            if not timestamp.is_finite() or not price.is_finite() or not size.is_finite():
+                raise ValueError("non_finite_trade_field")
+            if timestamp <= 0 or price <= 0 or size <= 0 or side not in ("Buy", "Sell"):
+                raise ValueError("invalid_trade_field")
+        except (KeyError, InvalidOperation, ValueError):
+            trade_metrics["invalid_rows"] += 1
+            continue
+        if row["symbol"] != SYMBOL:
+            trade_metrics["symbol_mismatches"] += 1
+        if previous_trade_timestamp is not None and timestamp < previous_trade_timestamp:
+            trade_metrics["timestamp_regressions"] += 1
+        if trade_metrics["first_timestamp"] is None:
+            trade_metrics["first_timestamp"] = str(timestamp)
+        trade_metrics["last_timestamp"] = str(timestamp)
+        previous_trade_timestamp = timestamp
+        trade_metrics["taker_side_counts"][side] += 1
+        if "RPI" in row and row["RPI"] is not None:
+            trade_metrics["rpi_value_counts"][row["RPI"].strip().lower()] += 1
+
+        trade_ms = int(timestamp * Decimal(1000))
+        while next_event is not None and next_event["cts"] <= trade_ms:
+            _apply_book_event(next_event, state, book_metrics, depth)
+            next_event = _next_book_event(book_lines, book_metrics)
+
+        if not state["initialized"]:
+            trade_metrics["trades_before_first_book"] += 1
+            continue
+
+        trade_metrics["trades_with_preceding_book"] += 1
+        side_report = trade_metrics["by_side"][side]
+        side_report["trades"] += 1
+        opposite = state["asks"] if side == "Buy" else state["bids"]
+        if not opposite:
+            side_report["no_opposite_book"] += 1
+            continue
+        best_opposite = min(opposite) if side == "Buy" else max(opposite)
+        if price in opposite:
+            side_report["price_in_opposite_book"] += 1
+        if price == best_opposite:
+            side_report["price_at_best_opposite"] += 1
+        if (side == "Buy" and price >= best_opposite) or (
+            side == "Sell" and price <= best_opposite
+        ):
+            side_report["price_at_or_beyond_best_opposite"] += 1
+
+    # Consume the rest of the book stream, including the end-of-day full snapshot.
+    while next_event is not None:
+        _apply_book_event(next_event, state, book_metrics, depth)
+        next_event = _next_book_event(book_lines, book_metrics)
+
+    for side, values in trade_metrics["by_side"].items():
+        total = values["trades"]
+        values["price_in_opposite_book_pct"] = _percent(values["price_in_opposite_book"], total)
+        values["price_at_best_opposite_pct"] = _percent(values["price_at_best_opposite"], total)
+        values["price_at_or_beyond_best_opposite_pct"] = _percent(
+            values["price_at_or_beyond_best_opposite"], total
+        )
+
+    all_snapshot_comparisons_match = (
+        bool(book_metrics["snapshot_comparisons"])
+        and all(item["matches"] for item in book_metrics["snapshot_comparisons"])
+    )
+    book_metrics["all_snapshot_comparisons_match"] = all_snapshot_comparisons_match
+    book_metrics["final_snapshot_matches"] = (
+        bool(book_metrics["snapshot_comparisons"])
+        and book_metrics["snapshot_comparisons"][-1]["matches"]
+    )
+    book_metrics["zip_crc_checked"] = True
+    trade_ok = (
+        trade_metrics["schema_ok"]
+        and trade_metrics["row_count"] > 0
+        and trade_metrics["invalid_rows"] == 0
+        and trade_metrics["symbol_mismatches"] == 0
+        and trade_metrics["timestamp_regressions"] == 0
+        and trade_metrics["trades_with_preceding_book"] > 0
+    )
+    book_ok = (
+        book_metrics["message_count"] > 0
+        and book_metrics["parse_errors"] == 0
+        and book_metrics["missing_fields"] == 0
+        and book_metrics["symbol_mismatches"] == 0
+        and book_metrics["timestamp_regressions"] == 0
+        and book_metrics["cts_regressions"] == 0
+        and book_metrics["update_id_regressions"] == 0
+        and book_metrics["update_id_gap_events"] == 0
+        and book_metrics["sequence_regressions"] == 0
+        and book_metrics["snapshot_count"] >= 2
+        and book_metrics["delta_count"] > 0
+        and all_snapshot_comparisons_match
+        and all(
+            item["bid_levels"] == depth and item["ask_levels"] == depth
+            for item in book_metrics["snapshot_depths"]
+        )
+    )
+    return {
+        "trade": trade_metrics,
+        "book": book_metrics,
+        "trade_checks_passed": bool(trade_ok),
+        "book_checks_passed": bool(book_ok),
+        "overall_status": "TRADE_BOOK_MATCH_AUDIT_OK" if trade_ok and book_ok else "REVIEW_REQUIRED",
+        "interpretation": (
+            "Descriptive price/side presence against the preceding cts book only; "
+            "not a fill, queue, latency or profitability simulation."
+        ),
+    }
+
+
+def run_audit(timeout: float = 180.0) -> dict[str, Any]:
+    report: dict[str, Any] = {
+        "schema_version": 1,
+        "date_utc": DATE,
+        "symbol": SYMBOL,
+        "clock": "cts",
+        "depth": 200,
+        "scope": "trade price/side presence against preceding reconstructed L2 state",
+        "overall_status": "REVIEW_REQUIRED",
+    }
+    with tempfile.TemporaryDirectory(prefix="eva-bybit-btc-trade-book-match-") as directory:
+        root = Path(directory)
+        trade_path = root / "trades.csv.gz"
+        book_path = root / "orderbook.data.zip"
+        try:
+            report["book_download"] = download_archive(BOOK_URL, book_path, timeout)
+            report["trade_download"] = download_archive(TRADE_URL, trade_path, timeout)
+            with zipfile.ZipFile(book_path, "r") as archive:
+                members = [item for item in archive.infolist() if not item.is_dir()]
+                if len(members) != 1:
+                    raise ValueError(f"expected_one_orderbook_member_found_{len(members)}")
+                with archive.open(members[0], "r") as raw:
+                    with io.TextIOWrapper(raw, encoding="utf-8") as book_stream:
+                        with gzip.open(trade_path, "rt", encoding="utf-8", newline="") as trade_stream:
+                            report["audit"] = match_trade_book_streams(
+                                trade_stream, book_stream, depth=200
+                            )
+            report["orderbook_member"] = members[0].filename
+            report["gzip_crc_checked"] = True
+        except Exception as exc:
+            report["error"] = f"{type(exc).__name__}:{exc}"
+    if "audit" in report:
+        report["overall_status"] = report["audit"]["overall_status"]
+        report["retained_archive_bytes"] = 0
+    return report
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--timeout", type=float, default=180.0)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    if not math.isfinite(args.timeout) or args.timeout <= 0 or args.timeout > 300:
+        parser.error("--timeout must be >0 and <=300 seconds")
+    report = run_audit(args.timeout)
+    report["checked_at_utc"] = dt.datetime.now(dt.timezone.utc).isoformat()
+    rendered = json.dumps(report, indent=2, sort_keys=True) + "\n"
+    with args.output.open("x", encoding="utf-8", newline="\n") as stream:
+        stream.write(rendered)
+    print(rendered, end="")
+    return 0 if report["overall_status"] == "TRADE_BOOK_MATCH_AUDIT_OK" else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
