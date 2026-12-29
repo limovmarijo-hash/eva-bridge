@@ -392,5 +392,38 @@ class RawTradesDailyKlineTests(unittest.TestCase):
                 reconcile(*paths, DAY)
 
 
+
+
+    def test_raw_parser_rejects_archive_day_different_from_requested_day(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = root / "BTCUSDT-trades-2026-12-22.zip"
+            sidecar = write_zip(
+                archive,
+                "BTCUSDT-trades-2026-12-22.csv",
+                raw_rows([(1, 1000, "2", "20", "false")]),
+            )
+            renamed = root / "BTCUSDT-trades-2026-12-23.zip"
+            renamed_sidecar = Path(str(renamed) + ".CHECKSUM")
+            archive.rename(renamed)
+            sidecar.rename(renamed_sidecar)
+            with self.assertRaisesRegex(
+                ArchiveValidationError, "RAW_ARCHIVE_IDENTITY_MISMATCH"
+            ):
+                summarize_raw_trades(renamed, renamed_sidecar, DAY, expected_symbol="BTCUSDT")
+
+    def test_kline_parser_rejects_archive_day_different_from_requested_day(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = root / "BTCUSDT-1d-2026-12-22.zip"
+            sidecar = write_zip(archive, "BTCUSDT-1d-2026-12-22.csv", kline_rows())
+            renamed = root / "BTCUSDT-1d-2026-12-23.zip"
+            renamed_sidecar = Path(str(renamed) + ".CHECKSUM")
+            archive.rename(renamed)
+            sidecar.rename(renamed_sidecar)
+            with self.assertRaisesRegex(
+                ArchiveValidationError, "KLINE_ARCHIVE_IDENTITY_MISMATCH"
+            ):
+                read_daily_kline(renamed, renamed_sidecar, DAY, expected_symbol="BTCUSDT")
 if __name__ == "__main__":
     unittest.main()
