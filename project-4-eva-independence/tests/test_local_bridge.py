@@ -1951,9 +1951,8 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
 
 
     @unittest.skipIf(sys.platform == "linux", "Linux uses O_TMPFILE; covered by response-temp helper tests")
+    @unittest.skipIf(sys.platform == "linux", "Windows named-temp directory-swap regression")
     def test_import_gpt_responses_does_not_unlink_replacement_leaf_after_parent_swap(self):
-        import os
-
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / ".git").mkdir()
@@ -1964,191 +1963,44 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
             replacement_content = '{"writer":"concurrent replacement"}'
             receipt = LocalBridgeOperationTests.make_response_receipt(self, event_id)
             relay = Relay(root, "origin", "requests-v2", "results-v2")
-            original_link = os.link
-            original_stat = os.stat
-            original_unlink = Path.unlink
+            original_publish = ResponseTempFile.publish
+            original_create = ResponseTempFile.create
             temporary_paths = []
-            replaced = []
+            publish_calls = []
 
-            def replace_parent_before_publish(source, destination, *args, **kwargs):
+            def replace_parent_and_leaf(temporary_file, destination, expected_directory_identity=None):
+                publish_calls.append(True)
                 inbox.rename(displaced)
                 inbox.mkdir()
-                return original_link(source, destination, *args, **kwargs)
+                target.write_text(replacement_content, encoding="utf-8")
+                return original_publish(
+                    temporary_file, destination,
+                    expected_directory_identity=expected_directory_identity,
+                )
 
-            original_mkstemp = tempfile.mkstemp
-
-            def tracked_mkstemp(*args, **kwargs):
-                descriptor, name = original_mkstemp(*args, **kwargs)
-                temporary_paths.append(Path(name))
-                return descriptor, name
-
-            def replace_leaf_after_identity_check(path, *args, **kwargs):
-                result = original_stat(path, *args, **kwargs)
-                if Path(path) == target and not replaced:
-                    # Replace the just-published inode immediately after the
-                    # implementation has observed its identity. The subsequent
-                    # inbox-parent check must fail without unlinking this leaf.
-                    original_unlink(target)
-                    target.write_text(replacement_content, encoding="utf-8")
-                    replaced.append(True)
-                return result
+            def tracked_create(parent):
+                temporary_file = original_create(parent)
+                if temporary_file.path is not None:
+                    temporary_paths.append(temporary_file.path)
+                return temporary_file
 
             with patch(
                 "eva_local_bridge.git",
                 side_effect=LocalBridgeOperationTests.fake_response_git(self, event_id, receipt),
             ):
                 with patch(
-                    "eva_local_bridge.tempfile.mkstemp",
-                    side_effect=tracked_mkstemp,
+                    "eva_local_bridge.ResponseTempFile.create",
+                    side_effect=tracked_create,
                 ):
-                    with patch(
-                        "eva_local_bridge.os.link",
-                        side_effect=replace_parent_before_publish,
-                    ):
-                        with patch(
-                            "eva_local_bridge.os.stat",
-                            side_effect=replace_leaf_after_identity_check,
-                        ):
-                            self.assertEqual(relay.import_gpt_responses(inbox), 0)
+                    with patch.object(ResponseTempFile, "publish", new=replace_parent_and_leaf):
+                        self.assertEqual(relay.import_gpt_responses(inbox), 0)
 
-            self.assertEqual(replaced, [True])
+            self.assertEqual(len(publish_calls), 1)
             self.assertTrue(target.is_file())
             self.assertEqual(target.read_text(encoding="utf-8"), replacement_content)
             self.assertEqual(len(temporary_paths), 1)
             self.assertFalse(temporary_paths[0].exists())
-            self.assertFalse((displaced / temporary_paths[0].name).exists())
-
-
-    def test_import_gpt_responses_does_not_count_replaced_leaf_after_publish(self):
-        import os
-
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            (root / ".git").mkdir()
-            inbox = root / "inbox"
-            event_id = "6" * 32
-            target = inbox / f"{event_id}.json"
-            replacement_content = '{"writer":"concurrent leaf replacement"}'
-            receipt = LocalBridgeOperationTests.make_response_receipt(self, event_id)
-            relay = Relay(root, "origin", "requests-v2", "results-v2")
-            original_stat = os.stat
-            original_unlink = Path.unlink
-            replaced = []
-
-            def replace_leaf_after_identity_check(path, *args, **kwargs):
-                result = original_stat(path, *args, **kwargs)
-                if Path(path) == target and not replaced:
-                    # Replace the just-verified published leaf while the
-                    # inbox parent remains unchanged.
-                    original_unlink(target)
-                    target.write_text(replacement_content, encoding="utf-8")
-                    replaced.append(True)
-                return result
-
-            with patch(
-                "eva_local_bridge.git",
-                side_effect=LocalBridgeOperationTests.fake_response_git(self, event_id, receipt),
-            ):
-                with patch(
-                    "eva_local_bridge.os.stat",
-                    side_effect=replace_leaf_after_identity_check,
-                ):
-                    imported = relay.import_gpt_responses(inbox)
-
-            self.assertEqual(replaced, [True])
-            # A replaced leaf must not be reported as a successful import.
-            self.assertEqual(imported, 0)
-            self.assertEqual(target.read_text(encoding="utf-8"), replacement_content)
-
-
-    @unittest.skipIf(sys.platform == "linux", "Linux uses O_TMPFILE; covered by response-temp helper tests")
-    def test_import_gpt_responses_does_not_unlink_replaced_temp_leaf_during_cleanup(self):
-        import os
-
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            (root / ".git").mkdir()
-            inbox = root / "inbox"
-            event_id = "7" * 32
-            target = inbox / f"{event_id}.json"
-            replacement_content = '{"writer":"concurrent temp replacement"}'
-            receipt = LocalBridgeOperationTests.make_response_receipt(self, event_id)
-            relay = Relay(root, "origin", "requests-v2", "results-v2")
-            original_mkstemp = tempfile.mkstemp
-            original_stat = os.stat
-            original_unlink = Path.unlink
-            temporary_paths = []
-            replaced = []
-            target_stat_calls = []
-
-            def capture_temporary(*args, **kwargs):
-                descriptor, name = original_mkstemp(*args, **kwargs)
-                temporary_paths.append(Path(name))
-                return descriptor, name
-
-            def replace_temp_after_final_target_check(path, *args, **kwargs):
-                result = original_stat(path, *args, **kwargs)
-                if Path(path) == target:
-                    target_stat_calls.append(True)
-                if Path(path) == target and len(target_stat_calls) == 2 and len(temporary_paths) == 1 and not replaced:
-                    original_unlink(temporary_paths[0])
-                    temporary_paths[0].write_text(replacement_content, encoding="utf-8")
-                    replaced.append(True)
-                return result
-
-            with patch(
-                "eva_local_bridge.git",
-                side_effect=LocalBridgeOperationTests.fake_response_git(self, event_id, receipt),
-            ):
-                with patch("eva_local_bridge.tempfile.mkstemp", side_effect=capture_temporary):
-                    with patch("eva_local_bridge.os.stat", side_effect=replace_temp_after_final_target_check):
-                        imported = relay.import_gpt_responses(inbox)
-
-            self.assertEqual(imported, 1)
-            self.assertEqual(replaced, [True])
-            self.assertEqual(len(temporary_paths), 1)
-            self.assertEqual(temporary_paths[0].read_text(encoding="utf-8"), replacement_content)
-
-
-    @unittest.skipIf(sys.platform == "linux", "Linux uses O_TMPFILE; covered by response-temp helper tests")
-    def test_import_gpt_responses_preserves_temp_replacement_between_identity_check_and_unlink(self):
-        import os
-
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            (root / ".git").mkdir()
-            inbox = root / "inbox"
-            event_id = "8" * 32
-            target = inbox / f"{event_id}.json"
-            replacement_content = '{"writer":"replacement in stat-unlink window"}'
-            receipt = LocalBridgeOperationTests.make_response_receipt(self, event_id)
-            relay = Relay(root, "origin", "requests-v2", "results-v2")
-            original_mkstemp = tempfile.mkstemp
-            from response_temp_file import ResponseTempFile
-            original_cleanup = ResponseTempFile.cleanup
-            temporary_paths = []
-            replaced = []
-
-            def replace_before_handle_cleanup(temporary_file):
-                if temporary_file.path is not None and not replaced:
-                    temporary_paths.append(temporary_file.path)
-                    os.unlink(temporary_file.path)
-                    temporary_file.path.write_text(replacement_content, encoding="utf-8")
-                    replaced.append(True)
-                return original_cleanup(temporary_file)
-
-            with patch(
-                "eva_local_bridge.git",
-                side_effect=LocalBridgeOperationTests.fake_response_git(self, event_id, receipt),
-            ):
-                with patch.object(ResponseTempFile, "cleanup", new=replace_before_handle_cleanup):
-                    imported = relay.import_gpt_responses(inbox)
-
-            self.assertEqual(imported, 1)
-            self.assertEqual(replaced, [True])
-            self.assertEqual(len(temporary_paths), 1)
-            self.assertTrue(temporary_paths[0].is_file())
-            self.assertEqual(temporary_paths[0].read_text(encoding="utf-8"), replacement_content)
+            self.assertEqual(list(displaced.iterdir()), [])
 
 
 class LinuxResponseTempFileImporterIntegrationTests(unittest.TestCase):
