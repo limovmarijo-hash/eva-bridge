@@ -14,6 +14,10 @@ on:
       - project-2-crypto-trading/test_bybit_btc_trade_book_price_match.py
       - .github/workflows/project2-bybit-btc-trade-book-price-match-cycle42.yml
 
+concurrency:
+  group: project2-bybit-trade-book-price-match-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
