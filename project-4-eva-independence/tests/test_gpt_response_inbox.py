@@ -910,3 +910,32 @@ class GPTResponseInboxTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_rejects_nonstandard_json_constants_and_continues_loading_other_receipts(self):
+        for version in (1, 2):
+            for token in ("NaN", "Infinity", "-Infinity"):
+                with self.subTest(schema_version=version, token=token), tempfile.TemporaryDirectory() as temp:
+                    inbox = Path(temp)
+                    invalid_id = "a" * 32
+                    valid_id = "b" * 32
+                    invalid = self.make_receipt(invalid_id)
+                    invalid["metadata"] = {"measurement": "finite"}
+                    if version == 2:
+                        invalid["schema_version"] = 2
+                        invalid["receipt_sha256"] = gpt_response_receipt_digest(invalid)
+
+                    raw = json.dumps(invalid)
+                    raw = raw.replace(
+                        '"measurement": "finite"',
+                        f'"measurement": {token}',
+                        1,
+                    )
+                    (inbox / f"{invalid_id}.json").write_text(raw, encoding="utf-8")
+
+                    valid = self.make_receipt(valid_id)
+                    (inbox / f"{valid_id}.json").write_text(
+                        json.dumps(valid), encoding="utf-8"
+                    )
+                    responses, paths = load_pending_responses(inbox)
+                    self.assertEqual([item["event_id"] for item in responses], [valid_id])
+                    self.assertEqual([path.name for path in paths], [f"{valid_id}.json"])
