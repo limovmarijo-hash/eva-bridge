@@ -972,7 +972,8 @@ class GPTResponseInboxTests(unittest.TestCase):
             invalid_id = "e" * 32
             valid_id = "f" * 32
             (inbox / f"{invalid_id}.json").write_bytes(
-                b'{"event_id":"' + invalid_id.encode("ascii") + b'","response_text":"\\xff"}'
+                b'{"event_id":"' + invalid_id.encode("ascii")
+                + b'","response_text":"' + bytes([0xFF]) + b'"}'
             )
 
             valid = self.make_receipt(valid_id)
