@@ -21,11 +21,33 @@ Does the timestamp split of these exact 63 raw constituents account for the obse
 - Compare observed Kline-minus-aggTrades deltas with the exact predicted transfer from raw constituents timestamped at/after the boundary.
 - Report all four metrics (base, quote, taker-buy base, taker-buy quote). If other deltas remain, report \`BOUNDARY_ATTRIBUTION_NOT_EXPLAINED\`; do not force a match.
 
-## Verification
+## Exact-head verification — 2026-12-29
 
-- Synthetic tests cover exact adjacent-minute attribution, missing IDs, quantity/quote mismatch, missing boundary crossing, >100 ms spans, aggregate timestamp mismatch, unexplained residuals and buyer-aggressor taker-buy handling.
-- Exact-head CI must pass Python 3.10–3.14 and Windows path/regression tests.
-- The focused real-archive job must verify all three official SHA-256 sidecars and ZIP CRCs, publish a JSON artifact, and independently inspect the artifact.
+- GitHub Actions push run 52596870908 completed successfully on exact head `67053cc438c1c066b624206b4fb0c3255301198d`.
+- Python 3.10–3.14 synthetic tests: PASS; Windows path/regression job: PASS.
+- Focused real-archive job: PASS. All three official SHA-256 sidecars and ZIP CRCs passed.
+- Raw archive SHA-256: `0ef20f6e8f806750808a7805895025dc3d8f6b08b6da6aeb70a5eb02e5c9f2b3`.
+- aggTrades archive SHA-256: `7a712b294c85e78397cb0d7c083b92a6f2bd2f7ef565f27c88b41dbf2b9bbb26`.
+- 1m Kline archive SHA-256: `d3d27b257eef2b314270355487e49e2605b32990e132bfda741a3272b1e15c2d`.
+- Evidence artifact: `18175868098`; JSON SHA-256: `07708be090c638dd45629371475431bd082d92d7c867664e83253f59e9ac144d`.
+
+### Verified result
+
+The 63 raw constituents split into 2 before and 61 at/after 04:00 UTC:
+- Before: 0.139 BTC / 6,370.1754 USDT.
+- At/after: 5.917 BTC / 271,167.8262 USDT.
+- The aggregate timestamp equals the first raw timestamp; total group span is 42 ms.
+
+For 03:59 and 04:00 UTC, the observed Kline-minus-aggTrades deltas exactly equal the predicted raw-constituent transfer:
+- Base: -5.917 / +5.917 BTC.
+- Quote: -271,167.8262 / +271,167.8262 USDT.
+- Taker-buy base and quote: zero delta on both minutes.
+
+All eight adjacent-minute metric comparisons matched. Result: `BOUNDARY_ATTRIBUTION_MATCHED`.
+
+This explains the full observed residual for this one selected aggregate and its two adjacent minutes. It does not establish a universal Binance timestamp-allocation rule.
+
+Synthetic tests cover exact adjacent-minute attribution, missing IDs, quantity/quote mismatch, missing boundary crossing, >100 ms spans, aggregate timestamp mismatch, unexplained residuals and buyer-aggressor taker-buy handling.
 
 ## Interpretation limits and safeguards
 
