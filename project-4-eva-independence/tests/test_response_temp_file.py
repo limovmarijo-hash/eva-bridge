@@ -1303,9 +1303,10 @@ class UnicodeResponseTempFileTests(unittest.TestCase):
             with self.subTest(exception_type=exception_type.__name__):
                 created_paths = []
                 close_calls = []
+                original_mkstemp = tempfile.mkstemp
 
                 def capture_mkstemp(*args, **kwargs):
-                    fd, raw_path = tempfile.mkstemp(*args, **kwargs)
+                    fd, raw_path = original_mkstemp(*args, **kwargs)
                     created_paths.append(Path(raw_path))
                     return fd, raw_path
 
