@@ -1520,3 +1520,40 @@ class LinuxDirectoryCloseAfterSuccessfulPublishProcessControlTests(unittest.Test
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LinuxDirectoryCloseBeforeSuccessfulPublishProcessControlTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "linux", "Linux O_TMPFILE publication")
+    def test_process_control_close_failure_before_close_preserves_published_target(self):
+        from unittest.mock import patch
+
+        for exception_type in (KeyboardInterrupt, SystemExit, GeneratorExit):
+            with self.subTest(exception_type=exception_type.__name__):
+                with tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    target = root / "response.json"
+                    temporary = ResponseTempFile.create(root)
+                    real_close = os.close
+                    close_attempts = []
+
+                    def raise_before_close(fd):
+                        close_attempts.append(fd)
+                        raise exception_type("process-control close failure before close")
+
+                    try:
+                        temporary.write_bytes(PAYLOAD)
+                        with patch("response_temp_file.os.close", side_effect=raise_before_close):
+                            with self.assertRaises(exception_type):
+                                temporary.publish(target)
+
+                        self.assertEqual(len(close_attempts), 1)
+                        self.assertTrue(temporary.published)
+                        self.assertEqual(target.read_bytes(), PAYLOAD)
+                        # The injected close failed before closing the directory fd.
+                        # Confirm it remains valid, then release it explicitly.
+                        os.fstat(close_attempts[0])
+                    finally:
+                        if close_attempts:
+                            real_close(close_attempts[0])
+                        if not temporary.closed:
+                            self.assertTrue(temporary.cleanup())
