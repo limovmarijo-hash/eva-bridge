@@ -226,8 +226,8 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
 
     def test_duplicate_json_object_key_inside_nested_book_data_forces_review_required(self):
         trades = io.StringIO(
-            "timestamp,symbol,side,size,price,trdMatchID\\n"
-            "1.050,BTCUSDT,Buy,0.1,101,id-1\\n"
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.050,BTCUSDT,Buy,0.1,101,id-1\n"
         )
         nested_duplicate = json.dumps(
             book_message("snapshot", 1300, 1300, 4, 13, [], [])
