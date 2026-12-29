@@ -741,7 +741,14 @@ class Relay:
                             imported += 1
                 finally:
                     try:
-                        os.unlink(temporary_name)
+                        # The private temporary pathname may have been replaced
+                        # after publication. Remove it only when it still names
+                        # the inode created by this import operation.
+                        cleanup_stat = os.stat(temporary_name, follow_symlinks=False)
+                        if (
+                            cleanup_stat.st_dev, cleanup_stat.st_ino
+                        ) == temporary_identity:
+                            os.unlink(temporary_name)
                     except FileNotFoundError:
                         pass
             except (BridgeError, json.JSONDecodeError, OSError, TypeError) as exc:

@@ -1,12 +1,13 @@
 # Project 4 — Spiral cycle 86: preserve a replacement at the private temp name
 
 ## Test-first finding
-Cycle 85 verifies the published inbox leaf at its final observation point. The importer then removes its private temporary pathname in a finally block. This cycle injects a concurrent replacement of that temporary pathname after the final published-target identity check and before cleanup.
+The exact-head regression replaces the private temporary pathname after the final published-target identity observation but before the importer's finally cleanup. On the cycle-85 implementation, the replacement was deleted by the unconditional pathname unlink. GitHub Actions reproduced the failure on Windows (Python 3.12) and Linux (Python 3.14); remaining matrix jobs were cancelled after the confirmed failure.
 
-The regression asserts that cleanup must not delete a different file that has reused the private temporary name. It is intentionally test-only: no production Bridge code, installer, configuration, local runtime, or stable activation changes.
+## Isolated correction
+The importer now performs a no-follow identity check on the temporary pathname and unlinks it only if its device/inode still match the temporary file created by this import. A replaced leaf is left untouched. The test remains unchanged and is retained as the acceptance regression. The staging installer source pin is updated to immutable source commit 942b7ae3d4bb6a64fc37f0a2175e332a27cce535 and bridge blob 7232f72aeb6e3d03806e9ebb3fda952e82c9b305; no installation is performed.
 
 ## Verification status
-Pending exact-head GitHub Actions. A failing regression is expected against the cycle-85 implementation and is evidence for a separate isolated correction, not a production-ready change.
+Correction is pending exact-head GitHub Actions across Python and Windows jobs. No claim of success until those jobs complete.
 
 ## Scope and limits
-The test addresses replacement before cleanup's identity decision. It does not claim that a path-based stat-then-unlink sequence is race-free; the correction must document any remaining platform boundary. No merge, no main changes, no paid services, new dependencies, secrets, financial activity, or local Lenovo changes.
+This closes the demonstrated replacement-before-cleanup-check case. A path-based stat-then-unlink sequence still has a residual race if replacement occurs between the identity check and unlink; this is not a race-free filesystem sandbox and does not establish a general hostile-writer boundary. No local installation, stable runtime, configuration, activation, merge, or main changes. No new dependencies, secrets, paid services, or financial activity.
