@@ -225,6 +225,17 @@ class ThreadContinuationCoordinatorTests(unittest.TestCase):
             "Nastavi postojeći razgovor.", now=self.now, task_id=self.task_id,
         )
         self.assertEqual(queued["status"], "queued")
+        # Replaying the exact same immutable task is idempotent over the real
+        # Git CLI relay; reusing its ID for different bytes must conflict.
+        replayed = coordinator.submit(
+            "Nastavi postojeći razgovor.", now=self.now, task_id=self.task_id,
+        )
+        self.assertEqual(replayed, queued)
+        with self.assertRaises(RelayConflict):
+            coordinator.submit(
+                "Drugačiji sadržaj za isti identifikator.",
+                now=self.now, task_id=self.task_id,
+            )
         published = transport.read_published_task(self.task_id)
         self.assertEqual(
             published["parameters"]["expected_thread_id"], self.thread_id,
