@@ -23,3 +23,5 @@ This is a narrow lifecycle-state correction; no path cleanup, publication, inbox
 Require exact-head Project 4 portable-core CI on Python 3.10–3.14 and Windows/PowerShell. Confirm the new regression executes and passes on the matrix and Windows. Preserve all cycle-105 through cycle-110 cleanup regressions.
 
 Draft only. No merge to main, no local Lenovo deployment, no stable runtime or activation changes, no secrets, paid services, new dependencies, or financial activity.
+
+Implementation note: the staging installer source-blob integrity pin was refreshed to the exact Git blob SHA of the updated response_temp_file.py; the stable installer and deployed Lenovo runtime remain untouched.
