@@ -575,10 +575,16 @@ class LocalBridgeOperationTests(unittest.TestCase):
                     os.fspath(path) == os.fspath(target)
                     and kwargs.get("follow_symlinks") is False
                 ):
+                    try:
+                        observed = original_stat(path, *args, **kwargs)
+                    except FileNotFoundError:
+                        raise
                     target_identity_checks += 1
                     if target_identity_checks == 2:
                         target.unlink()
                         target.write_bytes(replacement)
+                        return original_stat(path, *args, **kwargs)
+                    return observed
                 return original_stat(path, *args, **kwargs)
 
             with patch("eva_local_bridge.os.stat", side_effect=replace_target_before_final_identity_check):
