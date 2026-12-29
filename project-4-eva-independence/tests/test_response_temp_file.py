@@ -62,6 +62,39 @@ class LinuxResponseTempFileTests(unittest.TestCase):
 
 
     @unittest.skipUnless(sys.platform == "linux", "Linux O_TMPFILE tests")
+    def test_publish_state_survives_directory_close_error_after_link(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            inbox = root / "inbox"
+            inbox.mkdir()
+            target = inbox / "response.json"
+            temporary = ResponseTempFile.create(root)
+            try:
+                temporary.write_bytes(PAYLOAD)
+                real_close = os.close
+                closed_fds = []
+
+                def close_then_raise(fd):
+                    closed_fds.append(fd)
+                    real_close(fd)
+                    raise OSError("simulated directory close failure after publication")
+
+                with patch("response_temp_file.os.close", side_effect=close_then_raise):
+                    with self.assertRaisesRegex(OSError, "directory close failure"):
+                        temporary.publish(target)
+
+                self.assertTrue(target.is_file())
+                self.assertEqual(target.read_bytes(), PAYLOAD)
+                self.assertTrue(temporary.published)
+                self.assertEqual(len(closed_fds), 1)
+            finally:
+                if not temporary.closed:
+                    temporary.cleanup()
+
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux O_TMPFILE tests")
     def test_existing_target_is_not_replaced(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
