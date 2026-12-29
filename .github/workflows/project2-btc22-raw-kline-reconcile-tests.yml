@@ -45,9 +45,6 @@ on:
       - project-2-crypto-trading/verify_crossday_aggregate_constituents.py
       - project-2-crypto-trading/test_verify_crossday_aggregate_constituents.py
       - project-2-crypto-trading/PROJECT2_CROSSDAY_AGGREGATE_CONSTITUENTS_CYCLE26_2026-12-29.md
-      - project-2-crypto-trading/verify_crossday_aggregate_constituents.py
-      - project-2-crypto-trading/test_verify_crossday_aggregate_constituents.py
-      - project-2-crypto-trading/PROJECT2_CROSSDAY_AGGREGATE_CONSTITUENTS_CYCLE26_2026-12-29.md
       - project-2-crypto-trading/test_diagnose_aggtrade_rawtrade_crosswalk.py
       - project-2-crypto-trading/PROJECT2_UM_AGGTRADE_30DAY_VALIDATION_CYCLE_14_2026-12-29.md
       - project-2-crypto-trading/PROJECT2_AGGTRADE_RAWTRADE_CROSSWALK_CYCLE_15_2026-12-29.md
