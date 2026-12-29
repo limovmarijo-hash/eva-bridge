@@ -764,13 +764,13 @@ class LocalBridgeOperationTests(unittest.TestCase):
                     side_effect=tracked_mkstemp,
                 ):
                     with patch(
-                        "eva_local_bridge.os.replace",
+                        "eva_local_bridge.os.link",
                         side_effect=OSError("simulated atomic inbox publish failure"),
-                    ) as replace:
+                    ) as link:
                         self.assertEqual(relay.import_gpt_responses(inbox), 0)
 
             self.assertEqual(fake_git.call_count, 2)
-            self.assertEqual(replace.call_count, 1)
+            self.assertEqual(link.call_count, 1)
             self.assertEqual(len(temporary_paths), 1)
             self.assertFalse(temporary_paths[0].exists())
             self.assertFalse(target.exists())
