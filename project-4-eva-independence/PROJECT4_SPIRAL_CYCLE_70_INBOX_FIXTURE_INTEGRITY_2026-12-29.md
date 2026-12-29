@@ -27,8 +27,9 @@ Neovisni pregled cijelog `test_local_bridge.py` pronašao je još četiri lažno
 ## 4. Verifikacija
 
 - Prethodni code/test head `8b7d519c573d5ae27f2b2805ba2f18e01a4dee74` prošao je GitHub Actions runove [52419356958](https://github.com/limovmarijo-hash/eva-bridge/actions/runs/52419356958) i [52419375227](https://github.com/limovmarijo-hash/eva-bridge/actions/runs/52419375227), **SUCCESS, 6/6 jobs**.
-- Dodatna četvrta fixture korekcija i provjera receipt validationa dodane su u code/test head `18be3ce3cb0ae6b30442fb881950b2176c4e5da6`; exact-head CI je obvezan prije potvrde ciklusa.
-- Ovaj dokumentacijski commit ne mijenja izvršni kod ni testove; njegov exact-head CI također treba potvrditi.
+- Dodatna četvrta fixture korekcija i provjera receipt validationa dodane su u code/test head `18be3ce3cb0ae6b30442fb881950b2176c4e5da6`.
+- Završni exact PR head `e12e2f72fdb738abd4a97e38c74bc9c290aea6ac`: GitHub Actions run [52419620483](https://github.com/limovmarijo-hash/eva-bridge/actions/runs/52419620483) **SUCCESS, 6/6 jobs** — Python 3.10–3.14 i Windows PowerShell.
+- Lokalni Lenovo runtime nije testiran.
 - Lokalni Lenovo runtime nije testiran.
 
 **Status:** Draft razvojna grana; no merge to main.
