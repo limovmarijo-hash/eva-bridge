@@ -22,6 +22,7 @@ on:
       - research/project2-aggtrade-rawtrade-crosswalk-7day-cycle16-2026-12-29
       - research/project2-aggtrade-rawtrade-crosswalk-14day-cycle17-2026-12-29
       - research/project2-uncovered-rawtrade-samples-cycle18-2026-12-29
+      - research/project2-explicit-raw-coverage-gate-cycle21-2026-12-29
     paths:
       - project-2-crypto-trading/reconcile_raw_trades_daily_kline.py
       - project-2-crypto-trading/test_reconcile_raw_trades_daily_kline.py
@@ -119,7 +120,7 @@ jobs:
           python -m unittest discover -v -s project-2-crypto-trading -p "test_diagnose_aggtrade_rawtrade_crosswalk.py"
 
   real-archive-reconciliation:
-    if: (github.event_name == 'push' && (github.ref_name == 'research/project2-real-btc22-archive-smoke-cycle4-2026-12-29' || github.ref_name == 'research/project2-real-archive-two-day-cycle5-2026-12-29' || github.ref_name == 'research/project2-real-archive-three-day-cycle6-2026-12-29' || github.ref_name == 'research/project2-real-archive-four-day-cycle7-2026-12-29' || github.ref_name == 'research/project2-real-archive-seven-day-cycle8-2026-12-29' || github.ref_name == 'research/project2-real-archive-fourteen-day-cycle9-2026-12-29' || github.ref_name == 'research/project2-real-archive-thirty-day-available-cycle11-2026-12-29')) || (github.event_name == 'pull_request' && startsWith(github.event.pull_request.head.ref, 'research/project2-') && github.event.pull_request.head.ref != 'research/project2-market-specific-aggtrade-schema-cycle13-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-spot-aggtrade-real-archive-cycle14-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-um-aggtrade-30day-cycle14-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-aggtrade-rawtrade-crosswalk-cycle15-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-aggtrade-rawtrade-crosswalk-7day-cycle16-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-aggtrade-rawtrade-crosswalk-14day-cycle17-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-uncovered-rawtrade-samples-cycle18-2026-12-29')
+    if: (github.event_name == 'push' && (github.ref_name == 'research/project2-real-btc22-archive-smoke-cycle4-2026-12-29' || github.ref_name == 'research/project2-real-archive-two-day-cycle5-2026-12-29' || github.ref_name == 'research/project2-real-archive-three-day-cycle6-2026-12-29' || github.ref_name == 'research/project2-real-archive-four-day-cycle7-2026-12-29' || github.ref_name == 'research/project2-real-archive-seven-day-cycle8-2026-12-29' || github.ref_name == 'research/project2-real-archive-fourteen-day-cycle9-2026-12-29' || github.ref_name == 'research/project2-real-archive-thirty-day-available-cycle11-2026-12-29')) || (github.event_name == 'pull_request' && startsWith(github.event.pull_request.head.ref, 'research/project2-') && github.event.pull_request.head.ref != 'research/project2-market-specific-aggtrade-schema-cycle13-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-spot-aggtrade-real-archive-cycle14-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-um-aggtrade-30day-cycle14-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-aggtrade-rawtrade-crosswalk-cycle15-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-aggtrade-rawtrade-crosswalk-7day-cycle16-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-aggtrade-rawtrade-crosswalk-14day-cycle17-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-uncovered-rawtrade-samples-cycle18-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-explicit-raw-coverage-gate-cycle21-2026-12-29')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -381,7 +382,7 @@ jobs:
           done
 
   real-aggtrade-rawtrade-uncovered-samples:
-    if: (github.event_name == 'push' && github.ref_name == 'research/project2-uncovered-rawtrade-samples-cycle18-2026-12-29') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/project2-uncovered-rawtrade-samples-cycle18-2026-12-29')
+    if: (github.event_name == 'push' && (github.ref_name == 'research/project2-uncovered-rawtrade-samples-cycle18-2026-12-29' || github.ref_name == 'research/project2-explicit-raw-coverage-gate-cycle21-2026-12-29')) || (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'research/project2-uncovered-rawtrade-samples-cycle18-2026-12-29' || github.event.pull_request.head.ref == 'research/project2-explicit-raw-coverage-gate-cycle21-2026-12-29'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -436,6 +437,7 @@ jobs:
               assert report["raw_uncovered_count"] == expected_count, (day, report["raw_uncovered_count"])
               assert len(sample) == expected_count, (day, len(sample))
               assert report["raw_uncovered_sample_truncated"] is False
+              assert report["raw_trade_id_range_coverage_complete"] is False
               assert all(row["bucket"] == "before" for row in sample)
               assert [row["trade_id"] for row in sample] == sorted(row["trade_id"] for row in sample)
               all_samples.extend(sample)
