@@ -2056,6 +2056,7 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
             original_unlink = Path.unlink
             temporary_paths = []
             replaced = []
+            target_stat_calls = []
 
             def capture_temporary(*args, **kwargs):
                 descriptor, name = original_mkstemp(*args, **kwargs)
@@ -2064,7 +2065,9 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
 
             def replace_temp_after_final_target_check(path, *args, **kwargs):
                 result = original_stat(path, *args, **kwargs)
-                if Path(path) == target and len(temporary_paths) == 1 and not replaced:
+                if Path(path) == target:
+                    target_stat_calls.append(True)
+                if Path(path) == target and len(target_stat_calls) == 2 and len(temporary_paths) == 1 and not replaced:
                     original_unlink(temporary_paths[0])
                     temporary_paths[0].write_text(replacement_content, encoding="utf-8")
                     replaced.append(True)
