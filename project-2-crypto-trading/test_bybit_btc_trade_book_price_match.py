@@ -323,8 +323,8 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
 
     def test_missing_trailing_trade_csv_fields_are_rejected(self):
         trades = io.StringIO(
-            "timestamp,symbol,side,size,price,trdMatchID\\n"
-            "1.050,BTCUSDT,Buy,0.1\\n"
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.050,BTCUSDT,Buy,0.1\n"
         )
         report = match_trade_book_streams(trades, self._book_lines(), depth=1)
         self.assertTrue(report["trade"]["schema_ok"])
