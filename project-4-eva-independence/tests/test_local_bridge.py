@@ -2010,6 +2010,95 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
             self.assertEqual(list(displaced.iterdir()), [])
 
 
+    @unittest.skipIf(sys.platform == "linux", "Windows named-temp cleanup race regression")
+    def test_import_gpt_responses_does_not_unlink_replaced_temp_leaf_during_cleanup(self):
+        import os
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            inbox = root / "inbox"
+            event_id = "7" * 32
+            target = inbox / f"{event_id}.json"
+            replacement_content = '{"writer":"concurrent temp replacement"}'
+            receipt = LocalBridgeOperationTests.make_response_receipt(self, event_id)
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            original_create = ResponseTempFile.create
+            original_stat = os.stat
+            original_unlink = Path.unlink
+            temporary_paths = []
+            replaced = []
+            target_stat_calls = []
+
+            def capture_temporary(parent):
+                temporary_file = original_create(parent)
+                if temporary_file.path is not None:
+                    temporary_paths.append(temporary_file.path)
+                return temporary_file
+
+            def replace_temp_after_final_target_check(path, *args, **kwargs):
+                result = original_stat(path, *args, **kwargs)
+                if Path(path) == target:
+                    target_stat_calls.append(True)
+                if Path(path) == target and len(target_stat_calls) == 2 and len(temporary_paths) == 1 and not replaced:
+                    original_unlink(temporary_paths[0])
+                    temporary_paths[0].write_text(replacement_content, encoding="utf-8")
+                    replaced.append(True)
+                return result
+
+            with patch(
+                "eva_local_bridge.git",
+                side_effect=LocalBridgeOperationTests.fake_response_git(self, event_id, receipt),
+            ):
+                with patch("eva_local_bridge.ResponseTempFile.create", side_effect=capture_temporary):
+                    with patch("eva_local_bridge.os.stat", side_effect=replace_temp_after_final_target_check):
+                        imported = relay.import_gpt_responses(inbox)
+
+            self.assertEqual(imported, 1)
+            self.assertEqual(replaced, [True])
+            self.assertEqual(len(temporary_paths), 1)
+            self.assertEqual(temporary_paths[0].read_text(encoding="utf-8"), replacement_content)
+
+
+    @unittest.skipIf(sys.platform == "linux", "Windows named-temp handle cleanup regression")
+    def test_import_gpt_responses_preserves_temp_replacement_between_identity_check_and_unlink(self):
+        import os
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            inbox = root / "inbox"
+            event_id = "8" * 32
+            target = inbox / f"{event_id}.json"
+            replacement_content = '{"writer":"replacement before handle cleanup"}'
+            receipt = LocalBridgeOperationTests.make_response_receipt(self, event_id)
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            original_cleanup = ResponseTempFile.cleanup
+            temporary_paths = []
+            replaced = []
+
+            def replace_before_handle_cleanup(temporary_file):
+                if temporary_file.path is not None and not replaced:
+                    temporary_paths.append(temporary_file.path)
+                    os.unlink(temporary_file.path)
+                    temporary_file.path.write_text(replacement_content, encoding="utf-8")
+                    replaced.append(True)
+                return original_cleanup(temporary_file)
+
+            with patch(
+                "eva_local_bridge.git",
+                side_effect=LocalBridgeOperationTests.fake_response_git(self, event_id, receipt),
+            ):
+                with patch.object(ResponseTempFile, "cleanup", new=replace_before_handle_cleanup):
+                    imported = relay.import_gpt_responses(inbox)
+
+            self.assertEqual(imported, 1)
+            self.assertEqual(replaced, [True])
+            self.assertEqual(len(temporary_paths), 1)
+            self.assertTrue(temporary_paths[0].is_file())
+            self.assertEqual(temporary_paths[0].read_text(encoding="utf-8"), replacement_content)
+
+
 class LinuxResponseTempFileImporterIntegrationTests(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "linux", "Linux O_TMPFILE importer integration")
     def test_import_uses_unnamed_temp_file_and_publishes_receipt(self):
