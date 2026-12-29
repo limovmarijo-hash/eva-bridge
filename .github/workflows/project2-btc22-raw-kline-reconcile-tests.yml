@@ -116,7 +116,7 @@ jobs:
               return 1
             fi
           }
-          for symbol in BTCUSDT SOLUSDT; do
+          for symbol in BTCUSDT SOLUSDT ETHUSDT; do
             raw="$symbol-trades-$day.zip"
             raw_sum="$raw.CHECKSUM"
             kline="$symbol-1d-$day.zip"
@@ -210,16 +210,16 @@ jobs:
               "2026-12-25",
               "2026-12-26",
           ]
-          symbols = ("BTCUSDT", "SOLUSDT")
+          symbols = ("BTCUSDT", "SOLUSDT", "ETHUSDT")
           expected = {(symbol, day) for symbol in symbols for day in days}
           files = sorted(root.glob("*-report.json"))
-          if len(files) != 60:
-              raise SystemExit(f"Expected 60 reports, found {len(files)}")
+          if len(files) != 90:
+              raise SystemExit(f"Expected 90 reports, found {len(files)}")
 
           seen = set()
           records = []
           for path in files:
-              match = re.fullmatch(r"(BTCUSDT|SOLUSDT)-(\d{4}-\d{2}-\d{2})-report\.json", path.name)
+              match = re.fullmatch(r"(BTCUSDT|SOLUSDT|ETHUSDT)-(\d{4}-\d{2}-\d{2})-report\.json", path.name)
               if match is None:
                   raise SystemExit(f"Unexpected report filename: {path.name}")
               symbol, day = match.groups()
@@ -261,7 +261,7 @@ jobs:
           summary = {
               "window_utc": {"start": days[0], "end": days[-1], "days": len(days)},
               "symbols": list(symbols),
-              "expected_report_count": 60,
+              "expected_report_count": 90,
               "actual_report_count": len(records),
               "status_counts": dict(counts),
               "per_symbol_status_counts": per_symbol,
@@ -271,10 +271,10 @@ jobs:
               json.dumps(summary, indent=2) + "\n", encoding="utf-8"
           )
           lines = [
-              "# 30-day BTCUSDT/SOLUSDT raw-trades vs daily-Kline reconciliation",
+              "# 30-day BTCUSDT/SOLUSDT/ETHUSDT raw-trades vs daily-Kline reconciliation",
               "",
               f"UTC window: {days[0]} through {days[-1]} ({len(days)} days)",
-              f"Reports verified: {len(records)}/60",
+              f"Reports verified: {len(records)}/90",
               f"VOLUME_RECONCILED: {counts.get('VOLUME_RECONCILED', 0)}",
               f"REVIEW_REQUIRED: {counts.get('REVIEW_REQUIRED', 0)}",
               "",
