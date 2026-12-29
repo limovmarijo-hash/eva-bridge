@@ -686,6 +686,56 @@ class LocalBridgeOperationTests(unittest.TestCase):
             self.assertFalse(target.exists())
             self.assertEqual(list(inbox.iterdir()), [])
 
+    def test_import_gpt_responses_closes_temp_descriptor_when_fdopen_fails(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            inbox = root / "inbox"
+            event_id = "a" * 32
+            target = inbox / f"{event_id}.json"
+            receipt = self.make_response_receipt(event_id)
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            original_mkstemp = tempfile.mkstemp
+            descriptors = []
+            temporary_paths = []
+
+            def tracked_mkstemp(*args, **kwargs):
+                descriptor, name = original_mkstemp(*args, **kwargs)
+                descriptors.append(descriptor)
+                temporary_paths.append(Path(name))
+                return descriptor, name
+
+            with patch(
+                "eva_local_bridge.git",
+                side_effect=self.fake_response_git(event_id, receipt),
+            ) as fake_git:
+                with patch(
+                    "eva_local_bridge.tempfile.mkstemp",
+                    side_effect=tracked_mkstemp,
+                ):
+                    with patch(
+                        "eva_local_bridge.os.fdopen",
+                        side_effect=OSError("simulated fdopen failure"),
+                    ) as fdopen:
+                        self.assertEqual(relay.import_gpt_responses(inbox), 0)
+
+            self.assertEqual(fake_git.call_count, 2)
+            self.assertEqual(fdopen.call_count, 1)
+            self.assertEqual(len(descriptors), 1)
+            try:
+                os.fstat(descriptors[0])
+                descriptor_open = True
+            except OSError:
+                descriptor_open = False
+            temporary_exists = temporary_paths[0].exists()
+            if descriptor_open:
+                os.close(descriptors[0])
+            if temporary_exists:
+                temporary_paths[0].unlink()
+            self.assertFalse(descriptor_open)
+            self.assertFalse(temporary_exists)
+            self.assertFalse(target.exists())
+
     def make_handoff_event(self):
         now = dt.datetime.now(dt.timezone.utc)
         task_id = "cycle57-task"
