@@ -23,6 +23,15 @@ from bybit_btc_orderbook_snapshot_delta_replay import _parse_side, compare_snaps
 
 
 
+def _reject_duplicate_json_object_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate_json_object_key")
+        result[key] = value
+    return result
+
+
 def _required_json_integer(value: Any) -> int:
     # JSON booleans are Python ints, and int() silently truncates floats or
     # accepts numeric strings. Bybit's ts/cts/u/seq fields are JSON integers.
@@ -36,8 +45,8 @@ def _next_book_event(lines, metrics: dict[str, Any]):
         if not raw_line.strip():
             continue
         try:
-            message = json.loads(raw_line)
-        except (json.JSONDecodeError, UnicodeDecodeError):
+            message = json.loads(raw_line, object_pairs_hook=_reject_duplicate_json_object_keys)
+        except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
             metrics["parse_errors"] += 1
             continue
         if not isinstance(message, dict):
