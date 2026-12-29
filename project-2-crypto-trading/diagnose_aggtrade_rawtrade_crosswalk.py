@@ -233,6 +233,7 @@ def diagnose_crosswalk(
             and aggregate.first_trade_id <= previous_agg_last_id
         ):
             endpoint_mismatch_count += 1
+            internal_endpoint_mismatch_count += 1
 
         if not range_rows:
             boundary_range_count += 1
