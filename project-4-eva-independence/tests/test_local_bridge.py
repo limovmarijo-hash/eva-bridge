@@ -775,7 +775,7 @@ class LocalBridgeOperationTests(unittest.TestCase):
             def fake_git(repo, *args, timeout=90):
                 calls.append(args)
                 if args[:3] == ("ls-tree", "-r", "--name-only"):
-                    return f"events/{event_id}.json\\nactivations/{event_id}.json"
+                    return f"events/{event_id}.json\nactivations/{event_id}.json"
                 raise AssertionError(args)
 
             relay = Relay(root, "origin", "requests-v2", "results-v2")
