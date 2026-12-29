@@ -359,8 +359,6 @@ class WindowsHandleDispositionProbeTests(unittest.TestCase):
                         stream.write(payload)
                         stream.flush()
                         os.fsync(stream.fileno())
-                    with open(published_path, "wb") as stream:
-                        stream.write(collision_bytes)
 
                     handle = create_file(
                         temporary_path, delete_access, share_all, None,
@@ -371,6 +369,11 @@ class WindowsHandleDispositionProbeTests(unittest.TestCase):
                         f"CreateFileW failed: {ctypes.get_last_error()}",
                     )
                     try:
+                        # Simulate the destination appearing after the source
+                        # handle is opened, immediately before no-replace publish.
+                        with open(published_path, "wb") as stream:
+                            stream.write(collision_bytes)
+
                         def build_rename_info():
                             encoded_name = published_path.encode("utf-16-le")
                             if info_class == 3:
