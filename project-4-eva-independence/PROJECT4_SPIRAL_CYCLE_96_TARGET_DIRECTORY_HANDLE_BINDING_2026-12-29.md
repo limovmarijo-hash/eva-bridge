@@ -15,6 +15,10 @@ Adds two Windows-only tests, one for `FileLinkInformation` (class 11) and one fo
 
 This verifies destination-directory identity independently from source-file identity. The helper is test-only; no production code is changed.
 
+## Exact-head verification
+
+GitHub Actions run 52448846339 completed successfully: all six required jobs passed (Python 3.10–3.14 and Windows). The Windows native probe ran **8/8 tests successfully**, including both information classes publishing only into the originally opened directory after its pathname was moved and replaced. The same test suite also passed the source-path replacement and no-overwrite collision cases.
+
 ## Boundaries
 
 A pass on GitHub Windows runners remains experimental evidence only. Before production integration, the exact helper still needs local Windows 10 verification and importer-level tests for path replacement, collision, cleanup, and failure handling.
