@@ -34,4 +34,12 @@ Draft only; nema mergea u `main`, deploya, tajni, plaćenih servisa ili novih ov
 
 ## Status
 
-Izolirana korekcija i regresijski test dodani su na granu ciklusa 123. Uspjeh nije potvrđen dok se ne završe i pregledaju točni CI poslovi.
+## Exact-head verification — 2026-12-29
+
+- Cycle-specific workflow run `52611844597`: all 6 jobs passed (Python 3.10–3.14 and Windows).
+- Windows log explicitly includes `test_initial_fstat_failure_closes_descriptor_and_preserves_error_precedence`; the full response-temp suite ran 33 tests with 5 expected platform skips.
+- Portable-core workflow run `52611844713`: all 6 jobs passed (Python 3.10–3.14 and PowerShell syntax).
+- The staging installer source-blob integrity test passed after the `response_temp_file.py` pin was updated to `c8a5d7201fe6b10f6a3b65700606b442cc8e2bfa`.
+- Python portable-core logs reported 408 tests; no local Lenovo deployment was performed.
+
+The verified code head is `d173c844ad852768015a86a1a932be082152b6ac`. This is hosted CI evidence only, not a local runtime test.
