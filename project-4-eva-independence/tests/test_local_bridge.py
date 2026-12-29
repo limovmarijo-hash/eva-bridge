@@ -796,6 +796,41 @@ class LocalBridgeOperationTests(unittest.TestCase):
             self.assertEqual(processed_target.read_text(encoding="utf-8"), "preserve-me")
             self.assertFalse((inbox / f"{event_id}.json").exists())
 
+    def test_import_gpt_responses_fails_closed_when_processed_target_symlink_probe_errors(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            inbox = root / "inbox"
+            processed = inbox / "processed"
+            processed.mkdir(parents=True)
+            event_id = "9" * 32
+            processed_target = processed / f"{event_id}.json"
+            processed_target.write_text("preserve-me", encoding="utf-8")
+            calls = []
+
+            def fake_git(repo, *args, timeout=90):
+                calls.append(args)
+                if args[:3] == ("ls-tree", "-r", "--name-only"):
+                    return f"events/{event_id}.json\\nactivations/{event_id}.json"
+                raise AssertionError(args)
+
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            original_is_symlink = Path.is_symlink
+
+            def inaccessible(candidate):
+                if candidate == processed_target:
+                    raise PermissionError("processed target symlink metadata unavailable")
+                return original_is_symlink(candidate)
+
+            with patch("eva_local_bridge.git", side_effect=fake_git):
+                with patch.object(Path, "is_symlink", new=inaccessible):
+                    self.assertEqual(relay.import_gpt_responses(inbox), 0)
+
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(calls[0][:3], ("ls-tree", "-r", "--name-only"))
+            self.assertEqual(processed_target.read_text(encoding="utf-8"), "preserve-me")
+            self.assertFalse((inbox / f"{event_id}.json").exists())
+
     def test_import_gpt_responses_rejects_junctioned_ancestor_directory(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
