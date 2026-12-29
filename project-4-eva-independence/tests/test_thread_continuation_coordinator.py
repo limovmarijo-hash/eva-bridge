@@ -259,6 +259,36 @@ class ThreadContinuationCoordinatorTests(unittest.TestCase):
         self.assertEqual(confirmed["status"], "same_thread_send_confirmed")
         self.assertEqual(confirmed["confirmation"]["thread_id"], self.thread_id)
 
+        # Exercise the expiry gate through the same real Git transport. A
+        # synthetically published success completed after the task's immutable
+        # five-minute deadline must remain failed even when polled before it.
+        expired_task_id = "d" * 32
+        expired_queued = coordinator.submit(
+            "Nastavi postojeći razgovor.", now=self.now,
+            task_id=expired_task_id,
+        )
+        self.assertEqual(expired_queued["status"], "queued")
+        expired_result = {
+            "schema_version": 1,
+            "task_id": expired_task_id,
+            "operation": "desktop_action",
+            "status": "success",
+            "completed_at": (self.now + dt.timedelta(minutes=6)).isoformat(),
+            "result": self.valid_bridge_result(),
+        }
+        backend.create_immutable_file(
+            RESULT_BRANCH,
+            f"results/{expired_task_id}.json",
+            json.dumps(expired_result, sort_keys=True).encode("utf-8"),
+        )
+        expired = coordinator.poll(
+            expired_task_id, now=self.now + dt.timedelta(minutes=4),
+        )
+        self.assertEqual(expired, {
+            "status": "failed", "task_id": expired_task_id,
+            "error_code": "task_expired",
+        })
+
         self.assertEqual(git_output("rev-parse", "HEAD"), head_before)
         self.assertEqual(git_output("branch", "--show-current"), branch_before)
         self.assertEqual(git_output("status", "--porcelain"), "")
