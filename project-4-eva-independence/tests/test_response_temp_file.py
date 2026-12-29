@@ -1275,7 +1275,15 @@ class WindowsDirectoryCloseFalseReturnPreservationTests(unittest.TestCase):
                 self.assertEqual(len(close_calls), 1)
                 self.assertFalse(temporary.published)
                 self.assertTrue(temp_path.is_file())
-                self.assertEqual(temp_path.read_bytes(), PAYLOAD)
+                # Windows sharing rules can deny a second pathname open while
+                # the DELETE-capable temporary handle is still owned by us.
+                # Verify bytes through that already-open CRT descriptor.
+                position = os.lseek(temporary.fd, 0, os.SEEK_CUR)
+                try:
+                    os.lseek(temporary.fd, 0, os.SEEK_SET)
+                    self.assertEqual(os.read(temporary.fd, len(PAYLOAD)), PAYLOAD)
+                finally:
+                    os.lseek(temporary.fd, position, os.SEEK_SET)
                 self.assertEqual(target.read_bytes(), existing_payload)
             finally:
                 # The proxy deliberately simulates FALSE without releasing the
