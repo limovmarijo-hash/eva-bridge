@@ -235,6 +235,21 @@ class ThreadContinuationCoordinatorTests(unittest.TestCase):
             "Nastavi postojeći razgovor.", now=self.now, task_id=self.task_id,
         )
         self.assertEqual(replayed, queued)
+
+        # Reconstruct the coordinator over the same persisted state and relay.
+        # This is an object-recreation boundary, not a separate-process test.
+        restarted_coordinator = ThreadContinuationCoordinator(
+            state_path=self.state_path, transport=transport,
+        )
+        restarted_replay = restarted_coordinator.submit(
+            "Nastavi postojeći razgovor.", now=self.now, task_id=self.task_id,
+        )
+        self.assertEqual(restarted_replay, queued)
+        restarted_task_bytes = backend.read_file(
+            REQUEST_BRANCH, f"tasks/{self.task_id}.json",
+        )
+        self.assertEqual(restarted_task_bytes, original_task_bytes)
+
         with self.assertRaises(RelayConflict):
             coordinator.submit(
                 "Drugačiji sadržaj za isti identifikator.",
