@@ -27,6 +27,8 @@ from reconcile_raw_trades_daily_kline import (
     verified_zip_member,
 )
 
+UNCOVERED_SAMPLE_LIMIT = 100
+
 AGG_HEADER = [
     "agg_trade_id", "price", "quantity", "first_trade_id",
     "last_trade_id", "transact_time", "is_buyer_maker",
@@ -172,6 +174,8 @@ def diagnose_crosswalk(
     raw_uncovered_after_count = 0
     raw_uncovered_first_id = None
     raw_uncovered_last_id = None
+    raw_uncovered_sample = []
+    raw_uncovered_sample_truncated = False
     exact_range_count = 0
     filtered_quantity_match_count = 0
     quantity_mismatch_count = 0
@@ -197,7 +201,20 @@ def diagnose_crosswalk(
     def mark_uncovered(raw_row, bucket):
         nonlocal raw_uncovered_count, raw_uncovered_first_id, raw_uncovered_last_id
         nonlocal raw_uncovered_before_count, raw_uncovered_between_count, raw_uncovered_after_count
+        nonlocal raw_uncovered_sample_truncated
         raw_uncovered_count += 1
+        if len(raw_uncovered_sample) < UNCOVERED_SAMPLE_LIMIT:
+            raw_uncovered_sample.append({
+                "bucket": bucket,
+                "trade_id": raw_row["trade_id"],
+                "timestamp_ms": raw_row["timestamp_ms"],
+                "price": str(raw_row["price"]),
+                "quantity": str(raw_row["quantity"]),
+                "quote_quantity": str(raw_row["quote_quantity"]),
+                "buyer_maker": raw_row["buyer_maker"],
+            })
+        else:
+            raw_uncovered_sample_truncated = True
         raw_uncovered_first_id = (
             raw_row["trade_id"] if raw_uncovered_first_id is None
             else min(raw_uncovered_first_id, raw_row["trade_id"])
@@ -380,6 +397,9 @@ def diagnose_crosswalk(
         "raw_uncovered_after_count": raw_uncovered_after_count,
         "raw_uncovered_first_id": raw_uncovered_first_id,
         "raw_uncovered_last_id": raw_uncovered_last_id,
+        "raw_uncovered_sample": raw_uncovered_sample,
+        "raw_uncovered_sample_limit": UNCOVERED_SAMPLE_LIMIT,
+        "raw_uncovered_sample_truncated": raw_uncovered_sample_truncated,
         "exact_range_match_count": exact_range_count,
         "filtered_quantity_match_count": filtered_quantity_match_count,
         "quantity_mismatch_count": quantity_mismatch_count,
