@@ -23,6 +23,7 @@ on:
       - research/project2-aggtrade-rawtrade-crosswalk-14day-cycle17-2026-12-29
       - research/project2-uncovered-rawtrade-samples-cycle18-2026-12-29
       - research/project2-explicit-raw-coverage-gate-cycle21-2026-12-29
+      - research/project2-coverage-boundary-regressions-cycle22-2026-12-29
     paths:
       - project-2-crypto-trading/reconcile_raw_trades_daily_kline.py
       - project-2-crypto-trading/test_reconcile_raw_trades_daily_kline.py
