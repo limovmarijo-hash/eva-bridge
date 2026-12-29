@@ -75,6 +75,16 @@ def _utc_now(value: dt.datetime | None = None) -> dt.datetime:
     return result.astimezone(dt.timezone.utc)
 
 
+def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Reject ambiguous duplicate keys in persisted thread-state JSON."""
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ThreadIdentityStateError("thread_state_duplicate_json_key")
+        result[key] = value
+    return result
+
+
 def _parse_utc(value: Any) -> dt.datetime:
     if not isinstance(value, str) or not value:
         raise ThreadIdentityStateError("invalid_confirmation_timestamp")
@@ -234,7 +244,7 @@ def load_confirmed_thread_state(
     except (OSError, UnicodeError) as exc:
         raise ThreadIdentityStateError("thread_state_unreadable") from exc
     try:
-        state = json.loads(raw)
+        state = json.loads(raw, object_pairs_hook=_reject_duplicate_json_keys)
     except json.JSONDecodeError as exc:
         raise ThreadIdentityStateError("thread_state_invalid_json") from exc
     if not isinstance(state, dict) or set(state) != _STATE_KEYS:

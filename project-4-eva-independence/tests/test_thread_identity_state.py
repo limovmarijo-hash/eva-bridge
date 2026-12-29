@@ -332,6 +332,25 @@ class ThreadIdentityStateTests(unittest.TestCase):
             with self.assertRaisesRegex(ThreadIdentityStateError, "thread_state_schema_mismatch"):
                 load_confirmed_thread_state(path)
 
+
+    def test_rejects_duplicate_json_keys_in_persisted_state(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "thread.json"
+            save_confirmed_thread_state(
+                path,
+                thread_id="0123456789abcdef0123456789abcdef",
+                receipt=self.make_receipt(),
+            )
+            raw = path.read_text(encoding="utf-8")
+            original = '"thread_id": "0123456789abcdef0123456789abcdef"'
+            duplicate = original + ',' + chr(10) + '  "thread_id": "fedcba9876543210fedcba9876543210"'
+            self.assertIn(original, raw)
+            path.write_text(raw.replace(original, duplicate, 1), encoding="utf-8")
+            with self.assertRaisesRegex(
+                ThreadIdentityStateError, "thread_state_duplicate_json_key"
+            ):
+                load_confirmed_thread_state(path)
+
     def test_rejects_missing_state(self):
         with tempfile.TemporaryDirectory() as temp:
             with self.assertRaisesRegex(ThreadIdentityStateError, "thread_state_missing"):
