@@ -986,5 +986,37 @@ class GPTResponseInboxTests(unittest.TestCase):
             self.assertEqual([path.name for path in paths], [f"{valid_id}.json"])
 
 
+    def test_skips_invalid_or_non_utc_timestamps_and_continues_loading(self):
+        invalid_timestamps = (
+            "not-a-timestamp",
+            "2026-12-29T10:00:00",
+            "2026-12-29T10:00:00+01:00",
+        )
+        for version in (1, 2):
+            for timestamp in invalid_timestamps:
+                with self.subTest(schema_version=version, timestamp=timestamp), tempfile.TemporaryDirectory() as temp:
+                    inbox = Path(temp)
+                    invalid_id = "a" * 32
+                    valid_id = "b" * 32
+                    invalid = self.make_receipt(invalid_id)
+                    invalid["response_received_at"] = timestamp
+                    if version == 2:
+                        invalid["schema_version"] = 2
+                        invalid["receipt_sha256"] = gpt_response_receipt_digest(invalid)
+                    (inbox / f"{invalid_id}.json").write_text(
+                        json.dumps(invalid), encoding="utf-8"
+                    )
+
+                    valid = self.make_receipt(valid_id)
+                    valid["response_received_at"] = "2026-12-29T10:01:00Z"
+                    (inbox / f"{valid_id}.json").write_text(
+                        json.dumps(valid), encoding="utf-8"
+                    )
+
+                    responses, paths = load_pending_responses(inbox)
+                    self.assertEqual([item["event_id"] for item in responses], [valid_id])
+                    self.assertEqual([path.name for path in paths], [f"{valid_id}.json"])
+
+
 if __name__ == "__main__":
     unittest.main()
