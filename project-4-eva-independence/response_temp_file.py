@@ -110,7 +110,13 @@ class ResponseTempFile:
                     if isinstance(close_error, (KeyboardInterrupt, SystemExit, GeneratorExit)):
                         raise
             elif handle is not None and handle != invalid_handle:
-                close_handle(handle)
+                try:
+                    close_handle(handle)
+                except BaseException as close_error:
+                    # Preserve the original handle-to-descriptor conversion error.
+                    # Process-control signals must still escape.
+                    if isinstance(close_error, (KeyboardInterrupt, SystemExit, GeneratorExit)):
+                        raise
             # Never unlink the pathname here: if it was replaced, path cleanup
             # would recreate the very race this helper is meant to avoid.
             raise
