@@ -1405,5 +1405,53 @@ class WindowsInitialDescriptorFailureTests(unittest.TestCase):
                             created_path.unlink()
 
 
+class LinuxDirectoryClosePrimaryErrorTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "linux", "Linux O_TMPFILE publication")
+    def test_directory_close_failure_does_not_mask_publication_error(self):
+        from unittest.mock import patch
+
+        close_error_types = (
+            RuntimeError,
+            BaseException,
+            KeyboardInterrupt,
+            SystemExit,
+            GeneratorExit,
+        )
+        for close_error_type in close_error_types:
+            with self.subTest(close_error=close_error_type.__name__):
+                with tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    target = root / "response.json"
+                    existing_payload = b'{"writer":"pre-existing"}'
+                    target.write_bytes(existing_payload)
+                    temporary = ResponseTempFile.create(root)
+                    real_close = os.close
+                    closed_fds = []
+
+                    def close_then_raise(fd):
+                        closed_fds.append(fd)
+                        real_close(fd)
+                        raise close_error_type("secondary Linux directory-fd close failure")
+
+                    try:
+                        temporary.write_bytes(PAYLOAD)
+                        with patch("response_temp_file.os.close", side_effect=close_then_raise):
+                            if close_error_type in (
+                                KeyboardInterrupt, SystemExit, GeneratorExit
+                            ):
+                                with self.assertRaises(close_error_type):
+                                    temporary.publish(target)
+                            else:
+                                with self.assertRaises(FileExistsError):
+                                    temporary.publish(target)
+
+                        self.assertEqual(len(closed_fds), 1)
+                        self.assertFalse(temporary.published)
+                        self.assertEqual(target.read_bytes(), existing_payload)
+                    finally:
+                        if not temporary.closed:
+                            self.assertTrue(temporary.cleanup())
+
+
 if __name__ == "__main__":
     unittest.main()
