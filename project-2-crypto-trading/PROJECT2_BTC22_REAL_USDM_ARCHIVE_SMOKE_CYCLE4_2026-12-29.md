@@ -24,9 +24,11 @@ The synthetic identity regressions are green, but they do not prove that the par
 
 ## Verification
 
-- Initial BTCUSDT code/workflow head `5a7fc51005f5adfb8aa42f7d71e759d7200caae1`: GitHub Actions run [52419713829](https://github.com/limovmarijo-hash/eva-bridge/actions/runs/52419713829) **SUCCESS, 7/7 jobs**. Both BTCUSDT public ZIP archives downloaded and their SHA-256 sidecars verified **OK**.
-- BTCUSDT USD-M Futures reconciliation for 2026-12-22: **`VOLUME_RECONCILED`**. Raw and Kline counts both `7,618,201`; base volume `334560.986`; quote volume `15478758137.03020`; taker-buy base `170590.578`; taker-buy quote `7894786481.46610`; all volume differences and trade-count difference are zero.
-- A follow-up update adds the same download, SHA-256 and read-only reconciliation for SOLUSDT. Its exact-head CI result is pending; no SOLUSDT outcome is claimed yet.
-- This confirms one historical day of BTCUSDT raw/Kline agreement, not strategy profitability, trading readiness or live execution. Synthetic Python 3.10–3.14 and Windows tests remain separately verified.
+- Final dual-symbol code/workflow head `299977422ebbfdcc22e4d7d308f93019e997a44c`: GitHub Actions run [52420058953](https://github.com/limovmarijo-hash/eva-bridge/actions/runs/52420058953) **SUCCESS, 7/7 jobs** — five Python versions, Windows path guard and both real-data reconciliations.
+- Both BTCUSDT and SOLUSDT raw-trades/Kline ZIP pairs downloaded successfully; all four Binance SHA-256 sidecars verified **OK**.
+- BTCUSDT USD-M Futures, 2026-12-22: **`VOLUME_RECONCILED`**. Raw/Kline counts both `7,618,201`; base volume `334560.986`; quote volume `15478758137.03020`; taker-buy base `170590.578`; taker-buy quote `7894786481.46610`; all volume and trade-count differences are zero.
+- SOLUSDT USD-M Futures, 2026-12-22: **`VOLUME_RECONCILED`**. Raw/Kline counts both `1,960,073`; base volume `23934094.21`; quote volume `1405826957.240200`; taker-buy base `11978843.99`; taker-buy quote `703376516.690900`; all volume and trade-count differences are zero.
+- The final PR head adds only this evidence document after the successful code/workflow head; no parser or workflow logic changed afterward.
+- This confirms one historical day for each of two instruments, not strategy profitability, trading readiness or live execution. Synthetic Python 3.10–3.14 and Windows tests remain separately verified.
 
 **Status:** Draft development branch; no merge to main.
