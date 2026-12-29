@@ -361,6 +361,25 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertFalse(report["trade_checks_passed"])
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
+    def test_malformed_quoted_trade_csv_header_fails_closed(self):
+        # DictReader parses fieldnames lazily; strict header errors must be
+        # reported as schema failures rather than escaping the audit.
+        trades = io.StringIO(
+            '"timestamp,symbol,side,size,price,trdMatchID\n'
+        )
+        report = match_trade_book_streams(trades, self._book_lines(), depth=1)
+        self.assertEqual(report["trade"]["header"], [])
+        self.assertEqual(
+            report["trade"]["missing_columns"],
+            ["price", "side", "size", "symbol", "timestamp", "trdMatchID"],
+        )
+        self.assertFalse(report["trade"]["schema_ok"])
+        self.assertEqual(report["trade"]["row_count"], 0)
+        self.assertEqual(report["trade"]["invalid_rows"], 0)
+        self.assertEqual(report["trade"]["csv_parse_errors"], 1)
+        self.assertEqual(report["trade"]["header_parse_errors"], 1)
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
 
 if __name__ == "__main__":
     unittest.main()
