@@ -96,6 +96,7 @@ def load_pending_responses(
                 "thread_id": thread_id,
                 "correlation_id": value["correlation_id"],
                 "status": value["status"],
+                "recorded_at": value["recorded_at"],
                 "response_received_at": value["response_received_at"],
                 "response_sha256": digest,
                 "response_text": response_text,
