@@ -47,7 +47,7 @@ jobs:
         run: python -m unittest -v test_bybit_btc_daily_archive_audit
 
   archive-audit:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/project2-bybit-btc-archive-audit-cycle39-2026-12-29'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
