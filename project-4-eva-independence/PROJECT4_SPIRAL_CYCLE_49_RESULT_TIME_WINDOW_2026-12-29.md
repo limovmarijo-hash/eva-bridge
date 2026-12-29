@@ -8,8 +8,8 @@ Cycle 48 completed the real temporary Git CLI relay boundary checks for pre-dead
 
 - Pass the immutable task creation timestamp from the coordinator into the result reader.
 - Reject any result timestamp earlier than task creation.
-- Reject any result timestamp later than the current UTC observation time.
-- Preserve the existing exclusive expiry rule: a success at or after expiry remains terminal `task_expired`.
+- Reject any otherwise-valid result timestamp later than the current UTC observation time.
+- Preserve the exclusive expiry rule first: a success at or after expiry remains terminal `task_expired`, even when the poll observes it before its claimed completion timestamp.
 - Keep terminal Bridge error results distinct from successful desktop-action results.
 
 ## Regression coverage
