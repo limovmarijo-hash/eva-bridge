@@ -1868,7 +1868,7 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
 
             self.assertEqual(publish_link.call_count, 1)
             self.assertTrue(target.is_symlink())
-            self.assertEqual(target.resolve(), outside)
+            self.assertTrue(os.path.samefile(target, outside))
             self.assertEqual(outside.read_text(encoding="utf-8"), original_content)
             self.assertEqual(len(temporary_paths), 1)
             self.assertFalse(temporary_paths[0].exists())
