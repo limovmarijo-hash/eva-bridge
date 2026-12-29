@@ -99,6 +99,20 @@ def load_pending_responses(
                 or len(response_text) > 30_000
             ):
                 continue
+            # Validate chronology metadata per receipt so one malformed timestamp
+            # cannot abort sorting and hide otherwise valid neighboring responses.
+            raw_received_at = value["response_received_at"]
+            try:
+                parsed_received_at = dt.datetime.fromisoformat(
+                    raw_received_at.replace("Z", "+00:00")
+                )
+            except ValueError:
+                continue
+            if (
+                parsed_received_at.tzinfo is None
+                or parsed_received_at.utcoffset() != dt.timedelta(0)
+            ):
+                continue
             digest = hashlib.sha256(response_text.encode("utf-8")).hexdigest()
             if value.get("response_sha256") != digest:
                 continue
