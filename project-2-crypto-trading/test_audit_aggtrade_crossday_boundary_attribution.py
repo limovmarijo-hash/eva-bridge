@@ -18,7 +18,7 @@ class CrossdayBoundaryAttributionTests(unittest.TestCase):
             market_type="um", agg_id=3641938655,
             price=Decimal("10"), quantity=Decimal("0.216"),
             first_trade_id=100, last_trade_id=106,
-            timestamp_us=self.boundary - 24 * 1000, buyer_maker=True, best_match=None,
+            timestamp_us=(self.boundary - 24) * 1000, buyer_maker=True, best_match=None,
         )
         self.raw_before = [
             {"trade_id": 100, "price": Decimal("10"), "quantity": Decimal("0.001"),
@@ -41,12 +41,12 @@ class CrossdayBoundaryAttributionTests(unittest.TestCase):
         self.agg_before = [
             BinanceAggTradeV6(
                 market_type="um", agg_id=1, price=Decimal("10"), quantity=Decimal("8"),
-                first_trade_id=1, last_trade_id=10, timestamp_us=self.boundary - 1000 * 1000,
+                first_trade_id=1, last_trade_id=10, timestamp_us=(self.boundary - 1000) * 1000,
                 buyer_maker=True, best_match=None,
             ),
             BinanceAggTradeV6(
                 market_type="um", agg_id=2, price=Decimal("10"), quantity=Decimal("2"),
-                first_trade_id=11, last_trade_id=20, timestamp_us=self.boundary - 900 * 1000,
+                first_trade_id=11, last_trade_id=20, timestamp_us=(self.boundary - 900) * 1000,
                 buyer_maker=False, best_match=None,
             ),
             self.aggregate,
@@ -54,12 +54,12 @@ class CrossdayBoundaryAttributionTests(unittest.TestCase):
         self.agg_after = [
             BinanceAggTradeV6(
                 market_type="um", agg_id=3, price=Decimal("10"), quantity=Decimal("17"),
-                first_trade_id=200, last_trade_id=210, timestamp_us=self.boundary + 100 * 1000,
+                first_trade_id=200, last_trade_id=210, timestamp_us=(self.boundary + 100) * 1000,
                 buyer_maker=True, best_match=None,
             ),
             BinanceAggTradeV6(
                 market_type="um", agg_id=4, price=Decimal("10"), quantity=Decimal("3"),
-                first_trade_id=211, last_trade_id=220, timestamp_us=self.boundary + 200 * 1000,
+                first_trade_id=211, last_trade_id=220, timestamp_us=(self.boundary + 200) * 1000,
                 buyer_maker=False, best_match=None,
             ),
         ]
