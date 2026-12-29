@@ -235,8 +235,33 @@ class AggTradeRawTradeCrosswalkTests(unittest.TestCase):
         self.assertEqual(result["raw_uncovered_sample_limit"], 100)
         self.assertEqual(len(result["raw_uncovered_sample"]), 100)
         self.assertTrue(result["raw_uncovered_sample_truncated"])
+        self.assertFalse(result["raw_trade_id_range_coverage_complete"])
         self.assertEqual(result["raw_uncovered_sample"][0]["trade_id"], 1)
         self.assertEqual(result["raw_uncovered_sample"][-1]["trade_id"], 100)
+
+    def test_uncovered_rows_before_between_and_after_ranges_keep_coverage_incomplete(self):
+        raw_rows = [
+            ["8", "100", "1", "100", str(START_MS + 800), "false"],
+            ["10", "100", "1", "100", str(START_MS + 1000), "false"],
+            ["11", "100", "1", "100", str(START_MS + 1100), "false"],
+            ["12", "100", "1", "100", str(START_MS + 1200), "false"],
+            ["14", "100", "1", "100", str(START_MS + 1400), "false"],
+        ]
+        agg_rows = [
+            ["5", "100", "1", "10", "10", str(START_MS + 1000), "false"],
+            ["6", "100", "1", "12", "12", str(START_MS + 1200), "false"],
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            result = self.diagnose(directory, raw_rows=raw_rows, agg_rows=agg_rows)
+        self.assertEqual(result["raw_uncovered_count"], 3)
+        self.assertEqual(result["raw_uncovered_before_count"], 1)
+        self.assertEqual(result["raw_uncovered_between_count"], 1)
+        self.assertEqual(result["raw_uncovered_after_count"], 1)
+        self.assertEqual(
+            [row["bucket"] for row in result["raw_uncovered_sample"]],
+            ["before", "between", "after"],
+        )
+        self.assertFalse(result["raw_trade_id_range_coverage_complete"])
 
 
 if __name__ == "__main__":
