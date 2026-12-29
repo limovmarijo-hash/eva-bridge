@@ -247,5 +247,28 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
 
+    def test_escaped_equivalent_nested_json_key_is_rejected_as_duplicate(self):
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.050,BTCUSDT,Buy,0.1,101,id-1\n"
+        )
+        escaped_duplicate = json.dumps(
+            book_message("snapshot", 1300, 1300, 4, 13, [], [])
+        ).replace(
+            '"s": "BTCUSDT"',
+            r'"s": "BTCUSDT", "\u0073": "ETHUSDT"',
+            1,
+        )
+        self.assertIn(r'"\u0073": "ETHUSDT"', escaped_duplicate)
+        report = match_trade_book_streams(
+            trades, [*self._book_lines(), escaped_duplicate], depth=1
+        )
+        self.assertEqual(report["book"]["snapshot_count"], 2)
+        self.assertTrue(report["book"]["final_snapshot_matches"])
+        self.assertEqual(report["book"]["parse_errors"], 1)
+        self.assertFalse(report["book_checks_passed"])
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
+
 if __name__ == "__main__":
     unittest.main()
