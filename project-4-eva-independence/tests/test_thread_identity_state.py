@@ -275,6 +275,26 @@ class ThreadIdentityStateTests(unittest.TestCase):
                     receipt=self.make_receipt(),
                 )
 
+    def test_rejects_unknown_offset_receipt_on_save(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "thread.json"
+            now = dt.datetime(2026, 12, 29, 10, 0, tzinfo=dt.timezone.utc)
+            receipt = self.make_receipt(at=now)
+            # RFC 3339 -00:00 is an unknown offset, not confirmed UTC.
+            receipt["response_received_at"] = "2026-12-28T10:00:00-00:00"
+
+            with self.assertRaisesRegex(
+                ThreadIdentityStateError, "timestamp_must_be_utc"
+            ):
+                save_confirmed_thread_state(
+                    path,
+                    thread_id="0123456789abcdef0123456789abcdef",
+                    receipt=receipt,
+                    now=now,
+                )
+
+            self.assertFalse(path.exists())
+
     def test_rejects_stale_receipt_on_save(self):
         with tempfile.TemporaryDirectory() as temp:
             old = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=8)
