@@ -194,7 +194,17 @@ class ResponseTempFile:
             # linkat has published the target even if closing directory_fd fails.
             self.published = True
         finally:
-            os.close(directory_fd)
+            # Match the Windows publication contract: a secondary directory-fd
+            # close failure must not mask the primary link/publication failure.
+            # Process-control signals raised during close still propagate.
+            publication_error_active = sys.exc_info()[0] is not None
+            try:
+                os.close(directory_fd)
+            except BaseException as close_error:
+                if not publication_error_active or isinstance(
+                    close_error, (KeyboardInterrupt, SystemExit, GeneratorExit)
+                ):
+                    raise
 
     @staticmethod
     def _windows_handle_identity(handle):
