@@ -41,7 +41,10 @@ on:
       - project-2-crypto-trading/test_validate_binance_aggtrade_window.py
       - project-2-crypto-trading/diagnose_aggtrade_rawtrade_crosswalk.py
       - project-2-crypto-trading/audit_aggtrade_crossday_coverage.py
-      - project-2-crypto-trading/test_audit_aggtrade_crossday_coverage.py project-2-crypto-trading/verify_crossday_aggregate_constituents.py project-2-crypto-trading/test_verify_crossday_aggregate_constituents.py
+      - project-2-crypto-trading/test_audit_aggtrade_crossday_coverage.py
+      - project-2-crypto-trading/verify_crossday_aggregate_constituents.py
+      - project-2-crypto-trading/test_verify_crossday_aggregate_constituents.py
+      - project-2-crypto-trading/PROJECT2_CROSSDAY_AGGREGATE_CONSTITUENTS_CYCLE26_2026-12-29.md
       - project-2-crypto-trading/verify_crossday_aggregate_constituents.py
       - project-2-crypto-trading/test_verify_crossday_aggregate_constituents.py
       - project-2-crypto-trading/PROJECT2_CROSSDAY_AGGREGATE_CONSTITUENTS_CYCLE26_2026-12-29.md
@@ -72,6 +75,9 @@ on:
       - project-2-crypto-trading/diagnose_aggtrade_rawtrade_crosswalk.py
       - project-2-crypto-trading/audit_aggtrade_crossday_coverage.py
       - project-2-crypto-trading/test_audit_aggtrade_crossday_coverage.py
+      - project-2-crypto-trading/verify_crossday_aggregate_constituents.py
+      - project-2-crypto-trading/test_verify_crossday_aggregate_constituents.py
+      - project-2-crypto-trading/PROJECT2_CROSSDAY_AGGREGATE_CONSTITUENTS_CYCLE26_2026-12-29.md
       - project-2-crypto-trading/test_diagnose_aggtrade_rawtrade_crosswalk.py
       - project-2-crypto-trading/PROJECT2_AGGTRADE_RAWTRADE_CROSSWALK_CYCLE_15_2026-12-29.md
       - project-2-crypto-trading/PROJECT2_AGGTRADE_RAWTRADE_CROSSWALK_7DAY_CYCLE_16_2026-12-29.md
@@ -99,7 +105,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Compile reconciler and tests
-        run: python -m py_compile project-2-crypto-trading/reconcile_raw_trades_daily_kline.py project-2-crypto-trading/test_reconcile_raw_trades_daily_kline.py project-2-crypto-trading/eva_tick_causal_flow_v4.py project-2-crypto-trading/test_eva_tick_causal_flow_v4.py project-2-crypto-trading/eva_tick_causal_flow_v5.py project-2-crypto-trading/test_eva_tick_causal_flow_v5.py project-2-crypto-trading/eva_tick_causal_flow_v6.py project-2-crypto-trading/test_eva_tick_causal_flow_v6.py project-2-crypto-trading/validate_binance_aggtrade_archive.py project-2-crypto-trading/test_validate_binance_aggtrade_archive.py project-2-crypto-trading/validate_binance_aggtrade_window.py project-2-crypto-trading/test_validate_binance_aggtrade_window.py project-2-crypto-trading/diagnose_aggtrade_rawtrade_crosswalk.py project-2-crypto-trading/test_diagnose_aggtrade_rawtrade_crosswalk.py project-2-crypto-trading/audit_aggtrade_crossday_coverage.py project-2-crypto-trading/test_audit_aggtrade_crossday_coverage.py
+        run: python -m py_compile project-2-crypto-trading/reconcile_raw_trades_daily_kline.py project-2-crypto-trading/test_reconcile_raw_trades_daily_kline.py project-2-crypto-trading/eva_tick_causal_flow_v4.py project-2-crypto-trading/test_eva_tick_causal_flow_v4.py project-2-crypto-trading/eva_tick_causal_flow_v5.py project-2-crypto-trading/test_eva_tick_causal_flow_v5.py project-2-crypto-trading/eva_tick_causal_flow_v6.py project-2-crypto-trading/test_eva_tick_causal_flow_v6.py project-2-crypto-trading/validate_binance_aggtrade_archive.py project-2-crypto-trading/test_validate_binance_aggtrade_archive.py project-2-crypto-trading/validate_binance_aggtrade_window.py project-2-crypto-trading/test_validate_binance_aggtrade_window.py project-2-crypto-trading/diagnose_aggtrade_rawtrade_crosswalk.py project-2-crypto-trading/test_diagnose_aggtrade_rawtrade_crosswalk.py project-2-crypto-trading/audit_aggtrade_crossday_coverage.py project-2-crypto-trading/test_audit_aggtrade_crossday_coverage.py project-2-crypto-trading/verify_crossday_aggregate_constituents.py project-2-crypto-trading/test_verify_crossday_aggregate_constituents.py
       - name: Run synthetic regression tests
         run: |
           python -m unittest discover -v -s project-2-crypto-trading -p "test_reconcile_raw_trades_daily_kline.py"
@@ -133,6 +139,7 @@ jobs:
           python -m unittest discover -v -s project-2-crypto-trading -p "test_validate_binance_aggtrade_window.py"
           python -m unittest discover -v -s project-2-crypto-trading -p "test_diagnose_aggtrade_rawtrade_crosswalk.py"
           python -m unittest discover -v -s project-2-crypto-trading -p "test_audit_aggtrade_crossday_coverage.py"
+          python -m unittest discover -v -s project-2-crypto-trading -p "test_verify_crossday_aggregate_constituents.py"
 
   real-archive-reconciliation:
     if: (github.event_name == 'push' && (github.ref_name == 'research/project2-real-btc22-archive-smoke-cycle4-2026-12-29' || github.ref_name == 'research/project2-real-archive-two-day-cycle5-2026-12-29' || github.ref_name == 'research/project2-real-archive-three-day-cycle6-2026-12-29' || github.ref_name == 'research/project2-real-archive-four-day-cycle7-2026-12-29' || github.ref_name == 'research/project2-real-archive-seven-day-cycle8-2026-12-29' || github.ref_name == 'research/project2-real-archive-fourteen-day-cycle9-2026-12-29' || github.ref_name == 'research/project2-real-archive-thirty-day-available-cycle11-2026-12-29')) || (github.event_name == 'pull_request' && startsWith(github.event.pull_request.head.ref, 'research/project2-') && github.event.pull_request.head.ref != 'research/project2-market-specific-aggtrade-schema-cycle13-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-spot-aggtrade-real-archive-cycle14-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-um-aggtrade-30day-cycle14-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-aggtrade-rawtrade-crosswalk-cycle15-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-aggtrade-rawtrade-crosswalk-7day-cycle16-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-aggtrade-rawtrade-crosswalk-14day-cycle17-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-uncovered-rawtrade-samples-cycle18-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-explicit-raw-coverage-gate-cycle21-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-coverage-boundary-regressions-cycle22-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-crossday-coverage-audit-cycle25-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-boundary-aggregate-constituents-cycle26-2026-12-29')
