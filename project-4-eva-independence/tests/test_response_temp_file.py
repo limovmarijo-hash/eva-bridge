@@ -796,7 +796,8 @@ class WindowsResponseTempFileTests(unittest.TestCase):
             closed_fds = []
 
             def counted_close(fd):
-                closed_fds.append(fd)                return real_close(fd)
+                closed_fds.append(fd)
+                return real_close(fd)
 
             with patch("response_temp_file.ctypes.WinDLL", side_effect=OSError("simulated native API load failure")):
                 with patch("response_temp_file.os.close", side_effect=counted_close):
