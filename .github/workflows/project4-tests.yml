@@ -1,0 +1,124 @@
+name: Project 4 portable core tests
+
+on:
+  push:
+    branches:
+      - "eva/project-4-independent-core-2026-12-23"
+      - "eva/local-bridge-2026-12-24"
+      - "eva/local-bridge-capabilities-2026-12-25"
+      - "eva/fix-desktop-text-input-2026-12-26"
+      - "research/project4-processed-target-exists-probe-cycle68-2026-12-29"
+      - "research/project4-inbox-target-exists-probe-cycle69-2026-12-29"
+      - "research/project4-inbox-fixture-integrity-cycle70-2026-12-29"
+      - "research/project4-inbox-temp-cleanup-cycle71-2026-12-29"
+      - "research/project4-inbox-temp-fsync-cleanup-cycle72-2026-12-29"
+      - "research/project4-inbox-fdopen-failure-cycle73-2026-12-29"
+      - "research/project4-inbox-atomic-publish-failure-cycle74-2026-12-29"
+      - "research/project4-inbox-atomic-no-overwrite-cycle78-2026-12-29"
+      - "research/project4-inbox-published-leaf-swap-cycle84-2026-12-29"
+      - "research/project4-inbox-leaf-final-identity-cycle85-2026-12-29"
+      - "research/project4-utf16-surrogate-paths-cycle100-2026-12-29"
+    paths:
+      - "project-4-eva-independence/**"
+      - "Start-Eva-HandoffActivation.ps1"
+      - "Install-EVA-GPT-Activation-Consumer.ps1"
+      - "Install-EVA-GPT-Handoff-Hotfix.ps1"
+      - "project-4-eva-independence/Install-EVA-Local-Bridge-Staging.ps1"
+      - ".github/workflows/project4-tests.yml"
+  pull_request:
+    paths:
+      - "project-4-eva-independence/**"
+      - "Start-Eva-HandoffActivation.ps1"
+      - "Install-EVA-GPT-Activation-Consumer.ps1"
+      - "Install-EVA-GPT-Handoff-Hotfix.ps1"
+      - "project-4-eva-independence/Install-EVA-Local-Bridge-Staging.ps1"
+      - ".github/workflows/project4-tests.yml"
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Run unit tests
+        working-directory: project-4-eva-independence
+        run: python -m unittest discover -s tests -v
+      - name: Check CLI syntax
+        working-directory: project-4-eva-independence
+        run: python -m py_compile *.py
+
+  powershell-syntax:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run Project 4 unit tests on Windows (junction coverage)
+        shell: pwsh
+        working-directory: project-4-eva-independence
+        run: |
+          python -m unittest discover -s tests -p "test_response_temp_file.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p "test_handle_bound_temp_cleanup_prototype.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p "test_thread_identity_state.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p "test_gpt_response_inbox.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p "test_strict_json_contract_parity.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p "test_staging_bridge_task_relay.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p "test_local_bridge.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Parse handoff PowerShell scripts
+        shell: pwsh
+        run: |
+          $scripts = @(
+            "Start-Eva-HandoffActivation.ps1",
+            "Install-EVA-GPT-Activation-Consumer.ps1",
+            "Install-EVA-GPT-Handoff-Hotfix.ps1",
+            "project-4-eva-independence/Install-EVA-Local-Bridge-Staging.ps1"
+          )
+          foreach ($script in $scripts) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              $script,
+              [ref]$tokens,
+              [ref]$errors
+            ) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error ("Line {0}, column {1}: {2}" -f $_.Extent.StartLineNumber, $_.Extent.StartColumnNumber, $_.Message) }
+              exit 1
+            }
+          }
+          Write-Host "PowerShell syntax passed"
+      - name: Parse handoff scripts with Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $scripts = @(
+            "Start-Eva-HandoffActivation.ps1",
+            "Install-EVA-GPT-Activation-Consumer.ps1",
+            "Install-EVA-GPT-Handoff-Hotfix.ps1"
+          )
+          foreach ($script in $scripts) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              $script,
+              [ref]$tokens,
+              [ref]$errors
+            ) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error $_.Message }
+              exit 1
+            }
+          }
+          Write-Host "Windows PowerShell 5.1 syntax passed"

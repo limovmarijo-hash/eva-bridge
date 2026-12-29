@@ -1,0 +1,43 @@
+name: Project 4 native handle process-control propagation
+on:
+  push:
+    branches:
+      - research/project4-native-handle-process-control-cycle122-2026-12-29
+    paths:
+      - project-4-eva-independence/response_temp_file.py
+      - project-4-eva-independence/tests/test_response_temp_file.py
+      - .github/workflows/project4-native-handle-process-control-cycle122.yml
+  pull_request:
+    paths:
+      - project-4-eva-independence/response_temp_file.py
+      - project-4-eva-independence/tests/test_response_temp_file.py
+      - .github/workflows/project4-native-handle-process-control-cycle122.yml
+permissions:
+  contents: read
+jobs:
+  python-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile response-temp source and tests
+        run: python -m py_compile project-4-eva-independence/response_temp_file.py project-4-eva-independence/tests/test_response_temp_file.py
+      - name: Run full response-temp test suite
+        working-directory: project-4-eva-independence
+        run: python -m unittest discover -s tests -p test_response_temp_file.py -v
+  windows-tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run full response-temp suite and native handle regressions
+        working-directory: project-4-eva-independence
+        run: python -m unittest discover -s tests -p test_response_temp_file.py -v
