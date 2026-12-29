@@ -14,7 +14,7 @@ import json
 import os
 import re
 import zipfile
-from decimal import Decimal, InvalidOperation, localcontext
+from decimal import Context, Decimal, InvalidOperation, MAX_EMAX, MIN_EMIN, localcontext
 from pathlib import Path
 from typing import Any
 
@@ -94,15 +94,23 @@ def _exact_precision(left: Decimal, right: Decimal) -> int:
 
 def _add_exact(left: Decimal, right: Decimal) -> Decimal:
     """Add finite Decimals exactly without changing the process-wide context."""
-    with localcontext() as context:
-        context.prec = _exact_precision(left, right)
+    context = Context(
+        prec=_exact_precision(left, right),
+        Emin=MIN_EMIN,
+        Emax=MAX_EMAX,
+    )
+    with localcontext(context):
         return left + right
 
 
 def _subtract_exact(left: Decimal, right: Decimal) -> Decimal:
     """Subtract finite Decimals exactly without changing the process-wide context."""
-    with localcontext() as context:
-        context.prec = _exact_precision(left, right)
+    context = Context(
+        prec=_exact_precision(left, right),
+        Emin=MIN_EMIN,
+        Emax=MAX_EMAX,
+    )
+    with localcontext(context):
         return left - right
 
 def summarize_raw_trades(
