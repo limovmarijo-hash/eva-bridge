@@ -47,6 +47,24 @@ class TradeIdBoundaryTests(unittest.TestCase):
                 reports()[:-1], ("BTCUSDT",), DAYS
             )
 
+    def test_rejects_duplicate_day_replacing_missing_day(self):
+        rows = reports()
+        rows[1]["date_utc"] = DAYS[0]
+        with self.assertRaisesRegex(ValueError, "one report for each UTC day"):
+            validate_raw_trade_id_boundaries(rows, ("BTCUSDT",), DAYS)
+
+    def test_rejects_unexpected_day(self):
+        rows = reports()
+        rows[2]["date_utc"] = "2026-12-04"
+        with self.assertRaisesRegex(ValueError, "one report for each UTC day"):
+            validate_raw_trade_id_boundaries(rows, ("BTCUSDT",), DAYS)
+
+    def test_rejects_duplicate_expected_days(self):
+        with self.assertRaisesRegex(ValueError, "Expected UTC days must be unique"):
+            validate_raw_trade_id_boundaries(
+                reports(), ("BTCUSDT",), (DAYS[0], DAYS[0], DAYS[2])
+            )
+
     def test_rejects_missing_boundary_id(self):
         rows = reports()
         rows[1]["first_trade_id"] = None
