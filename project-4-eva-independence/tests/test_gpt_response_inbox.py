@@ -108,6 +108,31 @@ class GPTResponseInboxTests(unittest.TestCase):
             (inbox / f"{event_id}.json").write_text(json.dumps(receipt), encoding="utf-8")
             self.assertEqual(load_pending_responses(inbox), ([], []))
 
+    def test_rejects_duplicate_json_keys_in_legacy_and_v2_receipts(self):
+        for version in (1, 2):
+            with self.subTest(schema_version=version), tempfile.TemporaryDirectory() as temp:
+                inbox = Path(temp)
+                event_id = "7" * 32
+                receipt = self.make_receipt(event_id)
+                receipt["schema_version"] = version
+                if version == 2:
+                    receipt["receipt_sha256"] = gpt_response_receipt_digest(receipt)
+
+                raw = json.dumps(receipt)
+                thread_field = f'"thread_id": "{receipt["thread_id"]}"'
+                self.assertIn(thread_field, raw)
+                # The last duplicate would win under the default json.loads
+                # behavior. Strict parsing must reject the entire receipt.
+                raw = raw.replace(
+                    thread_field,
+                    f'"thread_id": "attacker-controlled", {thread_field}',
+                    1,
+                )
+                (inbox / f"{event_id}.json").write_text(raw, encoding="utf-8")
+
+                self.assertEqual(load_pending_responses(inbox), ([], []))
+
+
     def test_persists_confirmed_thread_state_before_acknowledging(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

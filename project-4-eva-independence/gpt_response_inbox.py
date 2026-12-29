@@ -13,6 +13,18 @@ from eva_local_bridge import gpt_response_receipt_digest
 from thread_identity_state import ThreadIdentityStateError, save_confirmed_thread_state
 
 
+def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Reject ambiguous JSON objects instead of silently keeping the last key."""
+    value: dict[str, Any] = {}
+    for key, item in pairs:
+        if key in value:
+            # Use JSONDecodeError so the existing malformed-receipt path
+            # rejects the file without interrupting processing of other receipts.
+            raise json.JSONDecodeError("duplicate object key", "", 0)
+        value[key] = item
+    return value
+
+
 def _is_symlink_or_junction(path: Path) -> bool:
     """Return whether an existing path redirects through a link or junction."""
     if path.is_symlink():
@@ -56,7 +68,10 @@ def load_pending_responses(
     for path in candidate_paths:
         _reject_linked_path_components(path)
         try:
-            value: Any = json.loads(path.read_text(encoding="utf-8"))
+            value: Any = json.loads(
+                path.read_text(encoding="utf-8"),
+                object_pairs_hook=_reject_duplicate_json_keys,
+            )
             if not isinstance(value, dict):
                 continue
             event_id = value.get("event_id")
