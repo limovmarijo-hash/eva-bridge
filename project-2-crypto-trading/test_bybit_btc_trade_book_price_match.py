@@ -179,5 +179,32 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
 
+    def test_book_clock_and_sequence_fields_must_be_json_integers(self):
+        trades_text = (
+            "timestamp,symbol,side,size,price,trdMatchID\\n"
+            "1.050,BTCUSDT,Buy,0.1,101,id-1\\n"
+        )
+        invalid_fields = (
+            ("ts", True, "message"),
+            ("cts", 1200.75, "message"),
+            ("u", "4", "data"),
+            ("seq", False, "data"),
+        )
+        for field, invalid_value, section in invalid_fields:
+            with self.subTest(field=field, value=invalid_value):
+                event = book_message("delta", 1300, 1300, 4, 13, [], [])
+                target = event if section == "message" else event["data"]
+                target[field] = invalid_value
+                report = match_trade_book_streams(
+                    io.StringIO(trades_text),
+                    [*self._book_lines(), json.dumps(event)],
+                    depth=1,
+                )
+                self.assertEqual(report["book"]["missing_fields"], 1)
+                self.assertTrue(report["book"]["final_snapshot_matches"])
+                self.assertFalse(report["book_checks_passed"])
+                self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
+
 if __name__ == "__main__":
     unittest.main()
