@@ -47,7 +47,17 @@ class ResponseTempFile:
             prefix=".gpt-response-", suffix=".tmp", dir=parent
         )
         path = Path(raw_path)
-        original_stat = os.fstat(fd)
+        try:
+            original_stat = os.fstat(fd)
+        except BaseException:
+            try:
+                os.close(fd)
+            except BaseException as close_error:
+                # Preserve the original descriptor-inspection failure, but never
+                # suppress a process-control signal raised during descriptor close.
+                if isinstance(close_error, (KeyboardInterrupt, SystemExit, GeneratorExit)):
+                    raise
+            raise
         os.close(fd)
         fd = -1
 
