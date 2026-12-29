@@ -236,7 +236,22 @@ def diagnose_crosswalk(
             internal_endpoint_mismatch_count += 1
 
         if not range_rows:
-            boundary_range_count += 1
+            # An empty range is a boundary observation only when it lies
+            # wholly before the raw archive starts or after the raw archive
+            # has ended. If later raw rows exist, the missing interval is
+            # internal and must be surfaced for review.
+            empty_range_at_boundary = (
+                current_raw is None
+                or (
+                    raw_min_id is not None
+                    and aggregate.last_trade_id < raw_min_id
+                )
+            )
+            endpoint_mismatch_count += 1
+            if empty_range_at_boundary:
+                boundary_range_count += 1
+            else:
+                internal_endpoint_mismatch_count += 1
             previous_agg_last_id = aggregate.last_trade_id
             continue
 
