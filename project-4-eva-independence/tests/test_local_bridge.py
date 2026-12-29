@@ -687,6 +687,8 @@ class LocalBridgeOperationTests(unittest.TestCase):
             self.assertEqual(list(inbox.iterdir()), [])
 
     def test_import_gpt_responses_closes_temp_descriptor_when_fdopen_fails(self):
+        import os
+
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / ".git").mkdir()
