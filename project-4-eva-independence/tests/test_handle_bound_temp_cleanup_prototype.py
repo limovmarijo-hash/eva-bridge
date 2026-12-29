@@ -409,12 +409,24 @@ class WindowsHandleDispositionProbeTests(unittest.TestCase):
                             collision_result,
                             "direct rename unexpectedly replaced existing receipt",
                         )
+                        # Close before opening the source by pathname again:
+                        # the probe handle intentionally requests DELETE access only.
+                        close_handle(handle)
+                        handle = invalid_handle
                         with open(published_path, "rb") as stream:
                             self.assertEqual(stream.read(), collision_bytes)
                         with open(temporary_path, "rb") as stream:
                             self.assertEqual(stream.read(), payload)
 
                         os.unlink(published_path)
+                        handle = create_file(
+                            temporary_path, delete_access, share_all, None,
+                            open_existing, file_attribute_normal, None,
+                        )
+                        self.assertNotEqual(
+                            handle, invalid_handle,
+                            f"reopen for publication failed: {ctypes.get_last_error()}",
+                        )
                         publish_info = build_rename_info()
                         succeeded = set_file_information(
                             handle, info_class, ctypes.byref(publish_info),
@@ -426,7 +438,8 @@ class WindowsHandleDispositionProbeTests(unittest.TestCase):
                             f"class={info_class}, error={ctypes.get_last_error()}",
                         )
                     finally:
-                        close_handle(handle)
+                        if handle != invalid_handle:
+                            close_handle(handle)
 
                     self.assertFalse(os.path.exists(temporary_path))
                     self.assertTrue(os.path.isfile(published_path))
