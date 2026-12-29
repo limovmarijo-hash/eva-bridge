@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import unittest
 import zipfile
+from decimal import getcontext, localcontext
 from pathlib import Path
 
 from reconcile_raw_trades_daily_kline import (
@@ -425,5 +426,31 @@ class RawTradesDailyKlineTests(unittest.TestCase):
                 ArchiveValidationError, "KLINE_ARCHIVE_IDENTITY_MISMATCH"
             ):
                 read_daily_kline(renamed, renamed_sidecar, DAY, expected_symbol="BTCUSDT")
+
+    def test_decimal_helpers_preserve_caller_context_precision(self):
+        amount = "123456789012345678901234567890.123456789"
+        expected = "246913578024691357802469135780.246913578"
+        trades = [
+            (1, 1000, amount, amount, "false"),
+            (2, 2000, amount, amount, "false"),
+        ]
+        kline = kline_rows(
+            base=expected, quote=expected, count="2",
+            taker_base=expected, taker_quote=expected,
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            with localcontext() as context:
+                context.prec = 9
+                report = reconcile(
+                    *self.make_inputs(Path(temp), trades=trades, kline=kline),
+                    DAY,
+                )
+                self.assertEqual(getcontext().prec, 9)
+                self.assertEqual(report["status"], "VOLUME_RECONCILED")
+                self.assertEqual(str(report["total_base_qty"]), expected)
+                self.assertEqual(str(report["total_quote_qty"]), expected)
+                self.assertEqual(report["base_volume_difference"], "0E-9")
+                self.assertEqual(report["quote_volume_difference"], "0E-9")
+
 if __name__ == "__main__":
     unittest.main()
