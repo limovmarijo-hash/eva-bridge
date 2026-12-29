@@ -70,12 +70,20 @@ jobs:
           mkdir -p "$RUNNER_TEMP/btc22"
           cd "$RUNNER_TEMP/btc22"
           base="https://data.binance.vision/data/futures/um/daily"
+          download_archive() {
+            local url="$1"
+            local output="$2"
+            if ! curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$url" -o "$output"; then
+              echo "::error::Archive download failed: $url"
+              return 1
+            fi
+          }
           for day in 2026-11-29 2026-11-30 2026-12-01 2026-12-02 2026-12-03 2026-12-04 2026-12-05 2026-12-06 2026-12-07 2026-12-08 2026-12-09 2026-12-10 2026-12-11 2026-12-12 2026-12-13 2026-12-14 2026-12-15 2026-12-16 2026-12-17 2026-12-18 2026-12-19 2026-12-20 2026-12-21 2026-12-22 2026-12-23 2026-12-24 2026-12-25 2026-12-26 2026-12-27 2026-12-28; do
             for symbol in BTCUSDT SOLUSDT; do
-              curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/trades/$symbol/$symbol-trades-$day.zip" -o "$symbol-trades-$day.zip"
-              curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/trades/$symbol/$symbol-trades-$day.zip.CHECKSUM" -o "$symbol-trades-$day.zip.CHECKSUM"
-              curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/klines/$symbol/1d/$symbol-1d-$day.zip" -o "$symbol-1d-$day.zip"
-              curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/klines/$symbol/1d/$symbol-1d-$day.zip.CHECKSUM" -o "$symbol-1d-$day.zip.CHECKSUM"
+              download_archive "$base/trades/$symbol/$symbol-trades-$day.zip" "$symbol-trades-$day.zip"
+              download_archive "$base/trades/$symbol/$symbol-trades-$day.zip.CHECKSUM" "$symbol-trades-$day.zip.CHECKSUM"
+              download_archive "$base/klines/$symbol/1d/$symbol-1d-$day.zip" "$symbol-1d-$day.zip"
+              download_archive "$base/klines/$symbol/1d/$symbol-1d-$day.zip.CHECKSUM" "$symbol-1d-$day.zip.CHECKSUM"
             done
           done
       - name: Verify all Binance SHA-256 sidecars before parsing
