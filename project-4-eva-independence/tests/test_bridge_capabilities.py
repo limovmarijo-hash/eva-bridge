@@ -751,7 +751,7 @@ class ExistingThreadUIAFocusTests(unittest.TestCase):
         completed = SimpleNamespace(
             returncode=returncode, stdout=json.dumps(payload), stderr=stderr
         )
-        with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"), \\
+        with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"), \
              patch("bridge_capabilities.subprocess.run", return_value=completed) as run:
             result = _focus_active_chatgpt_composer(
                 1444488, require_existing_thread=True,
@@ -805,7 +805,7 @@ class ExistingThreadUIAFocusTests(unittest.TestCase):
         completed = SimpleNamespace(
             returncode=1, stdout="", stderr="ACTIVE_CHATGPT_THREAD_ROUTE_NOT_VERIFIED"
         )
-        with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"), \\
+        with patch("bridge_capabilities.shutil.which", return_value="powershell.exe"), \
              patch("bridge_capabilities.subprocess.run", return_value=completed):
             with self.assertRaisesRegex(CapabilityError, "ACTIVE_CHATGPT_THREAD_ROUTE_NOT_VERIFIED"):
                 _focus_active_chatgpt_composer(
