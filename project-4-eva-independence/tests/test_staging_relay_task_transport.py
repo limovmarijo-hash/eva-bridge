@@ -105,9 +105,37 @@ class StagingRelayTaskTransportTests(unittest.TestCase):
             "result": {"completed": True, "thread_id": self.thread_id},
         }
         self.backend.files[(RESULT_BRANCH, f"results/{self.task_id}.json")] = json.dumps(payload).encode()
-        result = self.transport.read_task_result(self.task_id, now=self.now)
+        result = self.transport.read_task_result(
+            self.task_id, now=self.now, created_at=self.task["created_at"],
+        )
         self.assertEqual(result["status"], "completed")
         self.assertEqual(result["result"]["thread_id"], self.thread_id)
+
+    def test_success_result_before_task_creation_is_rejected(self):
+        payload = {
+            "schema_version": 1, "task_id": self.task_id,
+            "operation": "desktop_action", "status": "success",
+            "completed_at": (self.now - dt.timedelta(seconds=1)).isoformat(),
+            "result": {"completed": True, "thread_id": self.thread_id},
+        }
+        self.backend.files[(RESULT_BRANCH, f"results/{self.task_id}.json")] = json.dumps(payload).encode()
+        with self.assertRaisesRegex(RelayTransportError, "transport_result_before_task_creation"):
+            self.transport.read_task_result(
+                self.task_id, now=self.now, created_at=self.task["created_at"],
+            )
+
+    def test_success_result_from_future_is_rejected(self):
+        payload = {
+            "schema_version": 1, "task_id": self.task_id,
+            "operation": "desktop_action", "status": "success",
+            "completed_at": (self.now + dt.timedelta(seconds=1)).isoformat(),
+            "result": {"completed": True, "thread_id": self.thread_id},
+        }
+        self.backend.files[(RESULT_BRANCH, f"results/{self.task_id}.json")] = json.dumps(payload).encode()
+        with self.assertRaisesRegex(RelayTransportError, "transport_result_from_future"):
+            self.transport.read_task_result(
+                self.task_id, now=self.now, created_at=self.task["created_at"],
+            )
 
     def test_error_result_is_terminal_failure_not_success(self):
         payload = {
@@ -117,7 +145,9 @@ class StagingRelayTaskTransportTests(unittest.TestCase):
         }
         self.backend.files[(RESULT_BRANCH, f"results/{self.task_id}.json")] = json.dumps(payload).encode()
         self.assertEqual(
-            self.transport.read_task_result(self.task_id, now=self.now),
+            self.transport.read_task_result(
+                self.task_id, now=self.now, created_at=self.task["created_at"],
+            ),
             {"status": "failed", "task_id": self.task_id, "error_code": "task_expired"},
         )
 
@@ -179,7 +209,9 @@ class StagingRelayTaskTransportTests(unittest.TestCase):
             backend.create_immutable_file(RESULT_BRANCH, f"results/{self.task_id}.json", result_bytes)
             transport = StagingRelayTaskTransport(backend)
             self.assertEqual(
-                transport.read_task_result(self.task_id, now=self.now)["status"],
+                transport.read_task_result(
+                    self.task_id, now=self.now, created_at=self.task["created_at"],
+                )["status"],
                 "completed",
             )
             head_after = subprocess.run(
