@@ -19,6 +19,7 @@ permissions:
 
 jobs:
   tests:
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -36,6 +37,7 @@ jobs:
         run: python -m unittest -v test_bybit_btc_trade_book_price_match
 
   windows-tests:
+    timeout-minutes: 10
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
