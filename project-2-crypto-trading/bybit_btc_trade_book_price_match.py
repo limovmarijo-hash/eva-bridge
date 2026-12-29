@@ -22,6 +22,15 @@ from bybit_btc_daily_archive_audit import BOOK_URL, DATE, SYMBOL, TRADE_URL, dow
 from bybit_btc_orderbook_snapshot_delta_replay import _parse_side, compare_snapshot
 
 
+
+def _required_json_integer(value: Any) -> int:
+    # JSON booleans are Python ints, and int() silently truncates floats or
+    # accepts numeric strings. Bybit's ts/cts/u/seq fields are JSON integers.
+    if type(value) is not int:
+        raise ValueError("book_event_integer_field_required")
+    return value
+
+
 def _next_book_event(lines, metrics: dict[str, Any]):
     for raw_line in lines:
         if not raw_line.strip():
@@ -48,10 +57,10 @@ def _next_book_event(lines, metrics: dict[str, Any]):
             else:
                 metrics["symbol_mismatches"] += 1
         try:
-            ts = int(message["ts"])
-            cts = int(message["cts"])
-            update_id = int(data["u"])
-            sequence = int(data["seq"])
+            ts = _required_json_integer(message["ts"])
+            cts = _required_json_integer(message["cts"])
+            update_id = _required_json_integer(data["u"])
+            sequence = _required_json_integer(data["seq"])
             bids = data["b"]
             asks = data["a"]
             _parse_side(bids)
