@@ -301,14 +301,22 @@ class ResponseTempFile:
             # Publication is complete before directory-handle cleanup begins.
             self.published = True
         finally:
-            close_succeeded = close_handle(directory_handle)
-            if not close_succeeded and sys.exc_info()[0] is None:
-                error = ctypes.get_last_error() or errno.EIO
-                raise OSError(
-                    error,
-                    "response directory handle close failed after publication",
-                    str(target.parent),
-                )
+            # Preserve a publication exception if directory-handle cleanup itself
+            # raises; a secondary close failure must not mask the primary cause.
+            publication_error_active = sys.exc_info()[0] is not None
+            try:
+                close_succeeded = close_handle(directory_handle)
+            except BaseException:
+                if not publication_error_active:
+                    raise
+            else:
+                if not close_succeeded and not publication_error_active:
+                    error = ctypes.get_last_error() or errno.EIO
+                    raise OSError(
+                        error,
+                        "response directory handle close failed after publication",
+                        str(target.parent),
+                    )
 
     def cleanup(self) -> bool:
         """Close safely; on Windows remove only the private link by handle.
