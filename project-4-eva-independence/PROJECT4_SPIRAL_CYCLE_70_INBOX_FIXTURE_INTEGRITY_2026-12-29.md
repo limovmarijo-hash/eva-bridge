@@ -25,8 +25,8 @@ Neovisni pregled cijelog `test_local_bridge.py` pronašao je još tri lažno poz
 
 ## 4. Verifikacija
 
-- Hosted CI mora potvrditi točan završni head kroz Python 3.10–3.14 i Windows PowerShell job.
-- Do završetka exact-head CI-ja ciklus ostaje kandidat, ne verificiran.
+- Code/test head `8b7d519c573d5ae27f2b2805ba2f18e01a4dee74`: GitHub Actions run [52419356958](https://github.com/limovmarijo-hash/eva-bridge/actions/runs/52419356958) i PR run [52419375227](https://github.com/limovmarijo-hash/eva-bridge/actions/runs/52419375227) završili su **SUCCESS, 6/6 jobs** — Python 3.10–3.14 i Windows PowerShell.
+- Ovaj završni dokumentacijski commit ne mijenja izvršni kod ni testove; njegov exact-head CI treba potvrditi prije konačne evidencije.
 - Lokalni Lenovo runtime nije testiran.
 
 **Status:** Draft razvojna grana; no merge to main.
