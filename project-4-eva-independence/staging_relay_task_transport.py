@@ -239,7 +239,7 @@ class StagingRelayTaskTransport:
 
     def read_task_result(
         self, task_id: str, *, now: dt.datetime | None = None,
-        expires_at: str | None = None,
+        created_at: str | None = None, expires_at: str | None = None,
     ) -> dict[str, Any]:
         if not isinstance(task_id, str) or not _TASK_ID_RE.fullmatch(task_id):
             raise RelayTransportError("transport_task_id_invalid")
@@ -267,6 +267,14 @@ class StagingRelayTaskTransport:
         completed_at = _utc(
             result.get("completed_at"), "transport_result_timestamp_invalid",
         )
+        task_created_at = (
+            _utc(created_at, "transport_task_creation_invalid")
+            if created_at is not None else None
+        )
+        if task_created_at is not None and completed_at < task_created_at:
+            raise RelayTransportError("transport_result_before_task_creation")
+        if completed_at > current.astimezone(dt.timezone.utc):
+            raise RelayTransportError("transport_result_from_future")
         task_expires_at = (
             _utc(expires_at, "transport_task_expiry_invalid")
             if expires_at is not None else None
