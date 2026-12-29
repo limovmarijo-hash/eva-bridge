@@ -728,6 +728,16 @@ class Relay:
                                 # Leave the untrusted-path artifact untouched and
                                 # remove only our private temporary name below.
                                 raise BridgeError("unsafe_response_inbox")
+                            # Re-check the leaf after the parent identity check.
+                            # A concurrent writer may replace the just-published
+                            # name immediately after the first stat above. Count
+                            # the import only if the target still names our inode
+                            # at this final observation point.
+                            final_target_stat = os.stat(target, follow_symlinks=False)
+                            if (
+                                final_target_stat.st_dev, final_target_stat.st_ino
+                            ) != temporary_identity:
+                                raise BridgeError("unsafe_response_target")
                             imported += 1
                 finally:
                     try:
