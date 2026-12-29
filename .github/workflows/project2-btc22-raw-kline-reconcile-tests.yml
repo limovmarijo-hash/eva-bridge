@@ -9,6 +9,7 @@ on:
       - research/project2-expected-symbol-archive-identity-cycle2-2026-12-29
       - research/project2-standalone-archive-day-identity-cycle3-2026-12-29
       - research/project2-real-btc22-archive-smoke-cycle4-2026-12-29
+      - research/project2-real-archive-two-day-cycle5-2026-12-29
     paths:
       - project-2-crypto-trading/reconcile_raw_trades_daily_kline.py
       - project-2-crypto-trading/test_reconcile_raw_trades_daily_kline.py
@@ -50,47 +51,51 @@ jobs:
         run: python -m unittest discover -v -s project-2-crypto-trading -p "test_reconcile_raw_trades_daily_kline.py"
 
   real-archive-reconciliation:
-    if: (github.event_name == 'push' && github.ref_name == 'research/project2-real-btc22-archive-smoke-cycle4-2026-12-29') || (github.event_name == 'pull_request' && startsWith(github.event.pull_request.head.ref, 'research/project2-'))
+    if: (github.event_name == 'push' && (github.ref_name == 'research/project2-real-btc22-archive-smoke-cycle4-2026-12-29' || github.ref_name == 'research/project2-real-archive-two-day-cycle5-2026-12-29')) || (github.event_name == 'pull_request' && startsWith(github.event.pull_request.head.ref, 'research/project2-'))
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Download public Binance USD-M Futures BTCUSDT archives
+      - name: Download public Binance USD-M Futures archives for two consecutive UTC days
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/btc22"
           cd "$RUNNER_TEMP/btc22"
           base="https://data.binance.vision/data/futures/um/daily"
-          curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/trades/BTCUSDT/BTCUSDT-trades-2026-12-22.zip" -o BTCUSDT-trades-2026-12-22.zip
-          curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/trades/BTCUSDT/BTCUSDT-trades-2026-12-22.zip.CHECKSUM" -o BTCUSDT-trades-2026-12-22.zip.CHECKSUM
-          curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/klines/BTCUSDT/1d/BTCUSDT-1d-2026-12-22.zip" -o BTCUSDT-1d-2026-12-22.zip
-          curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/klines/BTCUSDT/1d/BTCUSDT-1d-2026-12-22.zip.CHECKSUM" -o BTCUSDT-1d-2026-12-22.zip.CHECKSUM
-          curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/trades/SOLUSDT/SOLUSDT-trades-2026-12-22.zip" -o SOLUSDT-trades-2026-12-22.zip
-          curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/trades/SOLUSDT/SOLUSDT-trades-2026-12-22.zip.CHECKSUM" -o SOLUSDT-trades-2026-12-22.zip.CHECKSUM
-          curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/klines/SOLUSDT/1d/SOLUSDT-1d-2026-12-22.zip" -o SOLUSDT-1d-2026-12-22.zip
-          curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/klines/SOLUSDT/1d/SOLUSDT-1d-2026-12-22.zip.CHECKSUM" -o SOLUSDT-1d-2026-12-22.zip.CHECKSUM
-      - name: Verify Binance SHA-256 sidecars
+          for day in 2026-12-21 2026-12-22; do
+            for symbol in BTCUSDT SOLUSDT; do
+              curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/trades/$symbol/$symbol-trades-$day.zip" -o "$symbol-trades-$day.zip"
+              curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/trades/$symbol/$symbol-trades-$day.zip.CHECKSUM" -o "$symbol-trades-$day.zip.CHECKSUM"
+              curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/klines/$symbol/1d/$symbol-1d-$day.zip" -o "$symbol-1d-$day.zip"
+              curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/klines/$symbol/1d/$symbol-1d-$day.zip.CHECKSUM" -o "$symbol-1d-$day.zip.CHECKSUM"
+            done
+          done
+      - name: Verify all Binance SHA-256 sidecars before parsing
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/btc22"
-          sha256sum -c BTCUSDT-trades-2026-12-22.zip.CHECKSUM
-          sha256sum -c BTCUSDT-1d-2026-12-22.zip.CHECKSUM
-          sha256sum -c SOLUSDT-trades-2026-12-22.zip.CHECKSUM
-          sha256sum -c SOLUSDT-1d-2026-12-22.zip.CHECKSUM
-      - name: Reconcile real archives without trading
+          for day in 2026-12-21 2026-12-22; do
+            for symbol in BTCUSDT SOLUSDT; do
+              sha256sum -c "$symbol-trades-$day.zip.CHECKSUM"
+              sha256sum -c "$symbol-1d-$day.zip.CHECKSUM"
+            done
+          done
+      - name: Reconcile every symbol and UTC day without trading
         run: |
           set -euo pipefail
-          python project-2-crypto-trading/reconcile_raw_trades_daily_kline.py \
-            --date 2026-12-22 \
-            --raw-zip "$RUNNER_TEMP/btc22/BTCUSDT-trades-2026-12-22.zip" \
-            --raw-checksum "$RUNNER_TEMP/btc22/BTCUSDT-trades-2026-12-22.zip.CHECKSUM" \
-            --kline-zip "$RUNNER_TEMP/btc22/BTCUSDT-1d-2026-12-22.zip" \
-            --kline-checksum "$RUNNER_TEMP/btc22/BTCUSDT-1d-2026-12-22.zip.CHECKSUM" \
-            --output "$RUNNER_TEMP/btc22/report.json"
-          python - "$RUNNER_TEMP/btc22/report.json" <<'PY'
+          for day in 2026-12-21 2026-12-22; do
+            for symbol in BTCUSDT SOLUSDT; do
+              python project-2-crypto-trading/reconcile_raw_trades_daily_kline.py \
+                --date "$day" \
+                --raw-zip "$RUNNER_TEMP/btc22/$symbol-trades-$day.zip" \
+                --raw-checksum "$RUNNER_TEMP/btc22/$symbol-trades-$day.zip.CHECKSUM" \
+                --kline-zip "$RUNNER_TEMP/btc22/$symbol-1d-$day.zip" \
+                --kline-checksum "$RUNNER_TEMP/btc22/$symbol-1d-$day.zip.CHECKSUM" \
+                --output "$RUNNER_TEMP/btc22/$symbol-$day-report.json"
+              python - "$RUNNER_TEMP/btc22/$symbol-$day-report.json" <<'PY'
           import json
           import sys
           with open(sys.argv[1], encoding="utf-8") as stream:
@@ -106,29 +111,5 @@ jobs:
           if report["status"] not in {"VOLUME_RECONCILED", "REVIEW_REQUIRED"}:
               raise SystemExit("Unexpected reconciliation status")
           PY
-      - name: Reconcile real SOLUSDT archives without trading
-        run: |
-          set -euo pipefail
-          python project-2-crypto-trading/reconcile_raw_trades_daily_kline.py \
-            --date 2026-12-22 \
-            --raw-zip "$RUNNER_TEMP/btc22/SOLUSDT-trades-2026-12-22.zip" \
-            --raw-checksum "$RUNNER_TEMP/btc22/SOLUSDT-trades-2026-12-22.zip.CHECKSUM" \
-            --kline-zip "$RUNNER_TEMP/btc22/SOLUSDT-1d-2026-12-22.zip" \
-            --kline-checksum "$RUNNER_TEMP/btc22/SOLUSDT-1d-2026-12-22.zip.CHECKSUM" \
-            --output "$RUNNER_TEMP/btc22/sol-report.json"
-          python - "$RUNNER_TEMP/btc22/sol-report.json" <<'PY'
-          import json
-          import sys
-          with open(sys.argv[1], encoding="utf-8") as stream:
-              report = json.load(stream)
-          keys = (
-              "date_utc", "market", "status", "raw_trade_count",
-              "kline_trade_count", "total_base_qty", "total_quote_qty",
-              "taker_buy_base_qty", "taker_buy_quote_qty",
-              "base_volume_difference", "quote_volume_difference",
-              "trade_count_difference",
-          )
-          print(json.dumps({key: report[key] for key in keys}, indent=2))
-          if report["status"] not in {"VOLUME_RECONCILED", "REVIEW_REQUIRED"}:
-              raise SystemExit("Unexpected reconciliation status")
-          PY
+            done
+          done
