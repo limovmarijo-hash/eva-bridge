@@ -273,19 +273,26 @@ class StagingRelayTaskTransport:
         )
         if task_created_at is not None and completed_at < task_created_at:
             raise RelayTransportError("transport_result_before_task_creation")
-        if completed_at > current.astimezone(dt.timezone.utc):
-            raise RelayTransportError("transport_result_from_future")
         task_expires_at = (
             _utc(expires_at, "transport_task_expiry_invalid")
             if expires_at is not None else None
         )
+        # An after-expiry success is terminally expired even if a poll observes
+        # it before its claimed completion timestamp. Do not misclassify it as
+        # an ordinary future-dated result.
+        if (
+            result.get("status") == "success"
+            and task_expires_at is not None
+            and completed_at >= task_expires_at
+        ):
+            return {
+                "status": "failed",
+                "task_id": task_id,
+                "error_code": "task_expired",
+            }
+        if completed_at > current.astimezone(dt.timezone.utc):
+            raise RelayTransportError("transport_result_from_future")
         if result.get("status") == "success":
-            if task_expires_at is not None and completed_at >= task_expires_at:
-                return {
-                    "status": "failed",
-                    "task_id": task_id,
-                    "error_code": "task_expired",
-                }
             if set(result) != common | {"result"} or result.get("operation") != "desktop_action":
                 raise RelayTransportError("transport_success_result_schema_invalid")
             if not isinstance(result.get("result"), dict):
