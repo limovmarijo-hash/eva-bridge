@@ -166,13 +166,14 @@ jobs:
     needs: real-archive-reconciliation
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - name: Download all daily reconciliation reports
         uses: actions/download-artifact@v4
         with:
           pattern: project2-30d-*
           path: ${{ runner.temp }}/project2-30d-reports
           merge-multiple: true
-      - name: Validate and summarize all sixty reports
+      - name: Validate and summarize all ninety reports
         run: |
           python - "${{ runner.temp }}/project2-30d-reports" <<'PY'
           import collections
