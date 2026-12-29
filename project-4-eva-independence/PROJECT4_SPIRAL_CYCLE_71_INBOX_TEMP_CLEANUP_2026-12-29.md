@@ -22,8 +22,8 @@ Polazna točka: PR #140 / ciklus 70, potvrđeni inbox fixturei i fail-closed pre
 
 ## 4. Verifikacija
 
-- Exact-head hosted CI treba potvrditi Python 3.10–3.14 i Windows PowerShell provjere.
-- Do završetka exact-head CI-ja ciklus ostaje kandidat, ne verificiran.
+- Exact PR head `6f84a582f175148c0addc795641b01b25c9c0200`: GitHub Actions run [52419930772](https://github.com/limovmarijo-hash/eva-bridge/actions/runs/52419930772) **SUCCESS, 6/6 jobs** — Python 3.10–3.14 i Windows PowerShell.
+- Test potvrđuje da je receipt pročitan, temp datoteka stvorena, završna target probe odbila import i `finally` uklonio temp datoteku.
 - Lokalni Lenovo runtime nije testiran.
 
 **Status:** Draft razvojna grana; no merge to main.
