@@ -41,3 +41,17 @@ Cycle 94 PR #174 and run [52448621383](https://github.com/limovmarijo-hash/eva-b
 NtSetInformationFile is a native NT API, not the public SetFileInformationByHandle interface. Microsoft documentation for these structures/classes is primarily driver/DDI documentation; GitHub Windows runner behavior is verified, but the user's Windows 10 Home build 19045 and local NTFS behavior have not been tested. The staging installer pin must be kept synchronized with the exact helper/importer source commit. No local install or stable runtime update is authorized or performed.
 
 This branch remains Draft pending exact-head CI and review. No merge to main, no local Lenovo changes, no stable activation changes, no secrets, paid services, financial activity, or new external dependencies.
+
+## Exact-head verification — 2026-12-29
+
+Code/test head: d6ac7f63fbcb9a6cb5852b97d9de187af41159f9. GitHub Actions run [52449559947](https://github.com/limovmarijo-hash/eva-bridge/actions/runs/52449559947).
+
+- All six required CI jobs passed: Python 3.10, 3.11, 3.12, 3.13, 3.14, and Windows.
+- Each Linux Python version passed all 381 tests.
+- Windows job passed every group, including 90 local-bridge tests and the response-temp helper regressions.
+- The staging-installer integrity test passed with the helper and importer pinned to immutable source commit 8223158b58ed181493ebd11c3552a9b259f99206.
+- The cycle-87 temporary-path replacement regressions were restored and passed; the published-leaf replacement regression also remains present.
+- The Windows source-path replacement-before-publication test confirms the helper fails closed and leaves the replacement untouched.
+- The inbox-directory replacement test passes on Linux and Windows.
+
+The code remains Draft. No local Windows 10 machine test has been performed; GitHub's Windows runner is the only Windows environment verified.
