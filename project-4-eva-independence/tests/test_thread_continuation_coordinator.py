@@ -1,0 +1,144 @@
+import datetime as dt
+import hashlib
+import json
+import tempfile
+import unittest
+import uuid
+from pathlib import Path
+
+from staging_relay_task_transport import RelayConflict, StagingRelayTaskTransport
+from thread_continuation_adapter import ThreadContinuationError
+from thread_continuation_coordinator import ThreadContinuationCoordinator
+from thread_identity_state import save_confirmed_thread_state
+
+
+class FakeBackend:
+    def __init__(self):
+        self.files = {}
+
+    def create_immutable_file(self, branch, path, content):
+        key = (branch, path)
+        if key in self.files:
+            if self.files[key] != content:
+                raise RelayConflict("relay_immutable_task_conflict")
+            return "identical"
+        self.files[key] = content
+        return "created"
+
+    def read_file(self, branch, path):
+        return self.files.get((branch, path))
+
+
+class ThreadContinuationCoordinatorTests(unittest.TestCase):
+    def setUp(self):
+        self.now = dt.datetime(2026, 12, 29, 7, 0, tzinfo=dt.timezone.utc)
+        self.task_id = "a" * 32
+        self.thread_id = "0123456789abcdef0123456789abcdef"
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.state_path = Path(self.temp.name) / "thread-state.json"
+        response = "Verified response from the existing conversation."
+        receipt = {
+            "schema_version": 1,
+            "status": "response_received",
+            "thread_id": self.thread_id,
+            "event_id": "b" * 32,
+            "correlation_id": str(uuid.uuid4()),
+            "response_text": response,
+            "response_sha256": hashlib.sha256(response.encode("utf-8")).hexdigest(),
+            "response_received_at": self.now.isoformat().replace("+00:00", "Z"),
+        }
+        save_confirmed_thread_state(
+            self.state_path, thread_id=self.thread_id, receipt=receipt, now=self.now,
+        )
+        self.backend = FakeBackend()
+        self.transport = StagingRelayTaskTransport(self.backend)
+        self.coordinator = ThreadContinuationCoordinator(
+            state_path=self.state_path, transport=self.transport,
+        )
+
+    def valid_bridge_result(self, *, thread_id=None):
+        observed = self.thread_id if thread_id is None else thread_id
+        return {
+            "action": "continue_existing_chatgpt_thread_and_send",
+            "expected_thread_id": self.thread_id,
+            "thread_id": observed,
+            "same_thread": observed == self.thread_id,
+            "completed": True,
+            "enter_sent_after_text": True,
+            "input_events_sent": 2,
+            "target_hwnd": 1444488,
+            "foreground_before_action": 1444488,
+            "foreground_after_action": 1444488,
+        }
+
+    def store_result(self, payload):
+        self.backend.files[(
+            "results-v2", f"results/{self.task_id}.json",
+        )] = json.dumps(payload).encode("utf-8")
+
+    def test_submit_returns_queued_and_never_claims_sent(self):
+        result = self.coordinator.submit(
+            "Nastavi postojeći razgovor.", now=self.now, task_id=self.task_id,
+        )
+        self.assertEqual(result["status"], "queued")
+        self.assertEqual(result["task_id"], self.task_id)
+        self.assertNotIn("sent", result["status"])
+        task = self.transport.read_published_task(self.task_id)
+        self.assertEqual(task["parameters"]["expected_thread_id"], self.thread_id)
+
+    def test_poll_reports_pending_when_bridge_result_is_absent(self):
+        self.coordinator.submit("Nastavi.", now=self.now, task_id=self.task_id)
+        result = self.coordinator.poll(self.task_id, now=self.now)
+        self.assertEqual(result, {"status": "pending", "task_id": self.task_id})
+
+    def test_poll_confirms_only_matching_thread_and_foreground_window(self):
+        self.coordinator.submit("Nastavi.", now=self.now, task_id=self.task_id)
+        self.store_result({
+            "schema_version": 1,
+            "task_id": self.task_id,
+            "operation": "desktop_action",
+            "status": "success",
+            "completed_at": self.now.isoformat(),
+            "result": self.valid_bridge_result(),
+        })
+        result = self.coordinator.poll(self.task_id, now=self.now)
+        self.assertEqual(result["status"], "same_thread_send_confirmed")
+        self.assertEqual(result["confirmation"]["thread_id"], self.thread_id)
+        self.assertEqual(result["confirmation"]["target_hwnd"], 1444488)
+
+    def test_poll_rejects_bridge_success_with_wrong_thread(self):
+        self.coordinator.submit("Nastavi.", now=self.now, task_id=self.task_id)
+        self.store_result({
+            "schema_version": 1,
+            "task_id": self.task_id,
+            "operation": "desktop_action",
+            "status": "success",
+            "completed_at": self.now.isoformat(),
+            "result": self.valid_bridge_result(thread_id="f" * 32),
+        })
+        with self.assertRaisesRegex(ThreadContinuationError, "continuation_thread_identity_mismatch"):
+            self.coordinator.poll(self.task_id, now=self.now)
+
+    def test_poll_preserves_terminal_bridge_error(self):
+        self.coordinator.submit("Nastavi.", now=self.now, task_id=self.task_id)
+        self.store_result({
+            "schema_version": 1,
+            "task_id": self.task_id,
+            "operation": "rejected_or_failed",
+            "status": "error",
+            "completed_at": self.now.isoformat(),
+            "error_code": "task_expired",
+        })
+        result = self.coordinator.poll(self.task_id, now=self.now)
+        self.assertEqual(result["status"], "failed")
+        self.assertEqual(result["error_code"], "task_expired")
+
+    def test_poll_does_not_trust_a_caller_supplied_thread_id(self):
+        result = self.coordinator.poll(self.task_id, now=self.now)
+        self.assertEqual(result["status"], "task_not_found")
+        self.assertNotIn("thread_id", result)
+
+
+if __name__ == "__main__":
+    unittest.main()
