@@ -452,5 +452,34 @@ class RawTradesDailyKlineTests(unittest.TestCase):
                 self.assertEqual(report["base_volume_difference"], "0E-9")
                 self.assertEqual(report["quote_volume_difference"], "0E-9")
 
+
+    def test_decimal_helpers_ignore_caller_exponent_bounds(self):
+        amount = "1E+20"
+        expected = "2E+20"
+        trades = [
+            (1, 1000, amount, amount, "false"),
+            (2, 2000, amount, amount, "false"),
+        ]
+        kline = kline_rows(
+            base=expected, quote=expected, count="2",
+            taker_base=expected, taker_quote=expected,
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            with localcontext() as context:
+                context.prec = 9
+                context.Emax = 9
+                context.Emin = -9
+                report = reconcile(
+                    *self.make_inputs(Path(temp), trades=trades, kline=kline),
+                    DAY,
+                )
+                caller_context = getcontext()
+                self.assertEqual(caller_context.prec, 9)
+                self.assertEqual(caller_context.Emax, 9)
+                self.assertEqual(caller_context.Emin, -9)
+                self.assertEqual(report["status"], "VOLUME_RECONCILED")
+                self.assertEqual(str(report["total_base_qty"]), expected)
+                self.assertEqual(str(report["total_quote_qty"]), expected)
+
 if __name__ == "__main__":
     unittest.main()
