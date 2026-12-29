@@ -298,8 +298,17 @@ class ResponseTempFile:
                     f"NtSetInformationFile(FileLinkInformationEx) failed: NTSTATUS=0x{status:08X}",
                     str(target),
                 )
+            # Publication is complete before directory-handle cleanup begins.
+            self.published = True
         finally:
-            close_handle(directory_handle)
+            close_succeeded = close_handle(directory_handle)
+            if not close_succeeded and sys.exc_info()[0] is None:
+                error = ctypes.get_last_error() or errno.EIO
+                raise OSError(
+                    error,
+                    "response directory handle close failed after publication",
+                    str(target.parent),
+                )
 
     def cleanup(self) -> bool:
         """Close safely; on Windows remove only the private link by handle.
