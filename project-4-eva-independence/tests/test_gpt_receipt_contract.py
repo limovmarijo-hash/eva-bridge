@@ -54,7 +54,7 @@ class GPTReceiptContractTests(unittest.TestCase):
                     "captured_at": captured_at,
                     "response_text": "Cross-component receipt contract passed",
                 }), encoding="utf-8")
-                return "EVA_GPT_HANDOFF_SUBMITTED\\nEVA_GPT_HANDOFF_RESPONSE_RECEIVED"
+                return "EVA_GPT_HANDOFF_SUBMITTED\nEVA_GPT_HANDOFF_RESPONSE_RECEIVED"
 
             with patch("gpt_activation_consumer._run", side_effect=fake_activation):
                 self.assertEqual(consumer.process_one(), "response_received")
@@ -72,7 +72,7 @@ class GPTReceiptContractTests(unittest.TestCase):
             )
 
             importer = Relay(relay_path, "origin")
-            listing = f"events/{event['event_id']}.json\\nactivations/{event['event_id']}.json"
+            listing = f"events/{event['event_id']}.json\nactivations/{event['event_id']}.json"
 
             def fake_git(repo_path, *args, timeout=90):
                 if args[:3] == ("ls-tree", "-r", "--name-only"):
