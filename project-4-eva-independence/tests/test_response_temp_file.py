@@ -197,7 +197,8 @@ class LinuxResponseTempFileTests(unittest.TestCase):
                 real_close(fd)
                 raise OSError("simulated close failure after descriptor close")
 
-            with patch("response_temp_file.os.close", side_effect=close_then_raise):                with self.assertRaisesRegex(OSError, "simulated close failure"):
+            with patch("response_temp_file.os.close", side_effect=close_then_raise):
+                with self.assertRaisesRegex(OSError, "simulated close failure"):
                     temporary.cleanup()
                 self.assertTrue(temporary.closed)
                 self.assertFalse(temporary.cleanup())
