@@ -21,6 +21,7 @@ on:
       - "research/project4-git-relay-result-window-integration-cycle50-2026-12-29"
       - "research/project4-git-relay-result-envelope-cycle51-2026-12-29"
       - "research/project4-git-relay-immutable-task-replay-cycle52-2026-12-29"
+      - "research/project4-git-relay-immutable-bytes-cycle53-2026-12-29"
     paths:
       - "project-4-eva-independence/**"
       - "Start-Eva-HandoffActivation.ps1"
