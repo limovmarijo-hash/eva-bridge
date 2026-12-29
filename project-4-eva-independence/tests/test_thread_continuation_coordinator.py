@@ -12,7 +12,9 @@ from staging_relay_task_transport import (
     RESULT_BRANCH, REQUEST_BRANCH, GitCliBackend, RelayConflict,
     StagingRelayTaskTransport,
 )
+from eva_local_bridge import validate_task
 from thread_continuation_adapter import ThreadContinuationError
+from unittest.mock import patch
 from thread_continuation_coordinator import ThreadContinuationCoordinator
 from thread_identity_state import save_confirmed_thread_state
 
@@ -227,6 +229,17 @@ class ThreadContinuationCoordinatorTests(unittest.TestCase):
         self.assertEqual(
             published["parameters"]["expected_thread_id"], self.thread_id,
         )
+
+        # Validate the exact bytes read back from the real Git relay using the
+        # production Bridge schema validator. Freeze only its clock so this
+        # assertion tests the wire contract rather than wall-clock expiry.
+        raw_published = self.backend.read_file(
+            REQUEST_BRANCH, f"tasks/{self.task_id}.json",
+        )
+        self.assertIsNotNone(raw_published)
+        with patch("eva_local_bridge.utc_now", return_value=self.now):
+            bridge_accepted = validate_task(raw_published.decode("utf-8"))
+        self.assertEqual(bridge_accepted, published)
 
         # Simulate only the Bridge result publisher; no desktop action is executed.
         result_payload = {
