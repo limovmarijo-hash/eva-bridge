@@ -17,8 +17,8 @@ Pregled `Relay.import_gpt_responses` otkrio je rubni resursni slučaj: `tempfile
 
 ## 3. Granice
 
-- Test-only u ovoj prvoj fazi; produkcijski kod nije mijenjan.
-- Očekuje se da test otkrije eventualni descriptor leak prije korekcije.
+- Produkcijska korekcija je ograničena na zatvaranje descriptor-a kada `os.fdopen` ne uspije; normalni uspješni tok nije promijenjen.
+- Regresijski test potvrđuje da descriptor i temp datoteka ne ostaju otvoreni/zaostali.
 - Bez promjena na `main`, bez mergea, stabilnog runtimea, instalera ili aktivacije.
 - Sintetički filesystem i mock Git; ne dokazuje Lenovo runtime.
 
