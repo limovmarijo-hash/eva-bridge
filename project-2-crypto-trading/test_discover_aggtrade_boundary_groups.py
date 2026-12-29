@@ -10,18 +10,24 @@ from discover_aggtrade_boundary_groups import (
 
 class BoundaryCandidateDiscoveryTests(unittest.TestCase):
     def setUp(self):
-        self.boundary = 24_000_000
         self.aggregate = BinanceAggTradeV6(
-            market_type="um",
-            agg_id=7,
-            price=Decimal("10"),
-            quantity=Decimal("6.056"),
-            first_trade_id=100,
-            last_trade_id=102,
-            timestamp_us=23_999_964 * 1000,
-            buyer_maker=True,
-            best_match=None,
+            market_type="um", agg_id=7, price=Decimal("10"), quantity=Decimal("6.056"),
+            first_trade_id=100, last_trade_id=102, timestamp_us=23_999_964 * 1000,
+            buyer_maker=True, best_match=None,
         )
+        self.aggregate_rows = [
+            BinanceAggTradeV6(
+                market_type="um", agg_id=6, price=Decimal("10"), quantity=Decimal("10"),
+                first_trade_id=1, last_trade_id=1, timestamp_us=23_950_000 * 1000,
+                buyer_maker=True, best_match=None,
+            ),
+            self.aggregate,
+            BinanceAggTradeV6(
+                market_type="um", agg_id=8, price=Decimal("10"), quantity=Decimal("20"),
+                first_trade_id=200, last_trade_id=200, timestamp_us=24_010_000 * 1000,
+                buyer_maker=True, best_match=None,
+            ),
+        ]
         self.raw_rows = [
             {"trade_id": 100, "price": Decimal("10"), "quantity": Decimal("0.100"),
              "quote_quantity": Decimal("1.000"), "timestamp_ms": 23_999_964, "buyer_maker": True},
@@ -30,16 +36,6 @@ class BoundaryCandidateDiscoveryTests(unittest.TestCase):
             {"trade_id": 102, "price": Decimal("10"), "quantity": Decimal("5.917"),
              "quote_quantity": Decimal("59.170"), "timestamp_ms": 24_000_001, "buyer_maker": True},
         ]
-        self.aggregate_totals = {
-            23_940_000: {
-                "base_volume": Decimal("16.056"), "quote_volume": Decimal("160.560"),
-                "taker_buy_base": Decimal("0"), "taker_buy_quote": Decimal("0"),
-            },
-            24_000_000: {
-                "base_volume": Decimal("20"), "quote_volume": Decimal("200"),
-                "taker_buy_base": Decimal("0"), "taker_buy_quote": Decimal("0"),
-            },
-        }
         self.kline_totals = {
             23_940_000: {
                 "base_volume": Decimal("10.139"), "quote_volume": Decimal("101.390"),
@@ -54,7 +50,7 @@ class BoundaryCandidateDiscoveryTests(unittest.TestCase):
     def discover(self, rows=None, aggregates=None):
         return discover_boundary_attributions(
             self.raw_rows if rows is None else rows,
-            [self.aggregate] if aggregates is None else aggregates,
+            self.aggregate_rows if aggregates is None else aggregates,
             self.kline_totals,
             day_start_ms=0,
             day_end_ms=86_400_000,
@@ -67,7 +63,7 @@ class BoundaryCandidateDiscoveryTests(unittest.TestCase):
 
     def test_discovers_and_matches_one_crossing_group(self):
         report = self.discover()
-        self.assertEqual(report["status"], "BOUNDARY_CANDIDATES_MATCHED")
+        self.assertEqual(report["status"], "BOUNDARY_CANDIDATES_MATCHED", report["groups"])
         self.assertEqual(report["candidate_aggtrade_count"], 1)
         self.assertEqual(report["crossing_group_count"], 1)
         self.assertEqual(report["matched_group_count"], 1)
