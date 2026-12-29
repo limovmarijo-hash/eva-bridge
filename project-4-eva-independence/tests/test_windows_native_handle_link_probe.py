@@ -87,7 +87,7 @@ def _open_directory_for_links(path: Path):
     _, create_file, _ = _windows_api()
     handle = create_file(
         str(path),
-        0x00000002 | 0x00000080,  # FILE_ADD_FILE | FILE_READ_ATTRIBUTES
+        0x00000002 | 0x00000080 | 0x00010000,  # FILE_ADD_FILE | FILE_READ_ATTRIBUTES | DELETE
         0x00000001 | 0x00000002 | 0x00000004,
         None, 3, 0x02000000, None,  # OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS
     )
@@ -207,6 +207,48 @@ class WindowsNativeHandleLinkProbeTests(unittest.TestCase):
             finally:
                 _windows_api()[2](directory_handle)
                 os.close(fd)
+
+
+    def _link_after_directory_path_replacement(self, info_class):
+        import msvcrt
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            inbox = root / "inbox"
+            inbox.mkdir()
+            displaced = root / "displaced-inbox"
+            source = root / "private.tmp"
+            original = b'{"writer":"original"}'
+            fd = _create_open_file(source, original)
+            directory_handle = _open_directory_for_links(inbox)
+            try:
+                # The open directory handle must keep identifying the original
+                # directory even after its pathname is moved and reused.
+                os.replace(inbox, displaced)
+                inbox.mkdir()
+                status, iosb_status = _nt_link_by_handle(
+                    msvcrt.get_osfhandle(fd),
+                    directory_handle,
+                    "response.json",
+                    info_class,
+                )
+                self.assertEqual(status, STATUS_SUCCESS)
+                self.assertEqual(iosb_status, STATUS_SUCCESS)
+                self.assertEqual(
+                    _read_path_with_share_delete(displaced / "response.json"),
+                    original,
+                )
+                self.assertFalse((inbox / "response.json").exists())
+                self.assertEqual(_read_path_with_share_delete(source), original)
+            finally:
+                _windows_api()[2](directory_handle)
+                os.close(fd)
+
+    def test_file_link_information_ex_binds_original_directory_handle(self):
+        self._link_after_directory_path_replacement(72)
+
+    def test_file_link_information_legacy_binds_original_directory_handle(self):
+        self._link_after_directory_path_replacement(11)
 
     def test_file_link_information_ex_publishes_by_handle(self):
         self._link(72)

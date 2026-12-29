@@ -18,6 +18,7 @@ on:
       - "research/project4-inbox-published-leaf-swap-cycle84-2026-12-29"
       - "research/project4-inbox-leaf-final-identity-cycle85-2026-12-29"
       - "research/project4-windows-handle-link-probe-hardening-cycle95b-2026-12-29"
+      - "research/project4-handle-bound-target-directory-cycle96-2026-12-29"
     paths:
       - "project-4-eva-independence/**"
       - "Start-Eva-HandoffActivation.ps1"
