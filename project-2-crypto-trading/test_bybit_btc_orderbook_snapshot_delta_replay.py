@@ -65,6 +65,7 @@ class BybitBtcSnapshotDeltaReplayTests(unittest.TestCase):
     def test_records_update_id_gaps_without_silently_repairing(self):
         messages = self._valid_messages()
         messages[1]["data"]["u"] = 4
+        messages[-1]["data"]["u"] = 5
         report = replay_orderbook_lines([json.dumps(item) for item in messages], depth=2)
         self.assertEqual(report["update_id_gap_events"], 1)
         self.assertEqual(report["update_ids_skipped"], 2)
