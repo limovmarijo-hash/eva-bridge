@@ -289,6 +289,22 @@ class ThreadContinuationCoordinatorTests(unittest.TestCase):
             "error_code": "task_expired",
         })
 
+        # The exact exclusive deadline must also fail closed over the real
+        # Git CLI transport, even when no Bridge result has been published.
+        deadline_task_id = "e" * 32
+        deadline_queued = coordinator.submit(
+            "Nastavi postojeći razgovor.", now=self.now,
+            task_id=deadline_task_id,
+        )
+        self.assertEqual(deadline_queued["status"], "queued")
+        deadline = coordinator.poll(
+            deadline_task_id, now=self.now + dt.timedelta(minutes=5),
+        )
+        self.assertEqual(deadline, {
+            "status": "failed", "task_id": deadline_task_id,
+            "error_code": "task_expired",
+        })
+
         self.assertEqual(git_output("rev-parse", "HEAD"), head_before)
         self.assertEqual(git_output("branch", "--show-current"), branch_before)
         self.assertEqual(git_output("status", "--porcelain"), "")
