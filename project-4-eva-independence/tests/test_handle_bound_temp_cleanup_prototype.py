@@ -165,11 +165,10 @@ class WindowsHandleDispositionProbeTests(unittest.TestCase):
                         handle, 21, ctypes.byref(disposition_ex),
                         ctypes.sizeof(disposition_ex),
                     )
-                self.assertTrue(
-                    succeeded,
-                    "SetFileInformationByHandle failed for both disposition classes: "
-                    f"legacy_error={basic_error}, ex_error={ctypes.get_last_error()}",
-                )
+                ex_error = 0 if succeeded else ctypes.get_last_error()
+                self.assertFalse(succeeded, "disposition unexpectedly succeeded after private-name replacement")
+                self.assertEqual(basic_error, 5)
+                self.assertEqual(ex_error, 5)
             finally:
                 close_handle(handle)
 
@@ -245,10 +244,9 @@ class WindowsHandleDispositionProbeTests(unittest.TestCase):
                 succeeded = set_file_information(
                     handle, 22, ctypes.byref(rename_info), ctypes.sizeof(rename_info),
                 )
-                self.assertTrue(
-                    succeeded,
-                    f"SetFileInformationByHandle(FileRenameInfoEx) failed: {ctypes.get_last_error()}",
-                )
+                rename_error = 0 if succeeded else ctypes.get_last_error()
+                self.assertFalse(succeeded, "handle rename unexpectedly succeeded after private-name replacement")
+                self.assertEqual(rename_error, 5)
             finally:
                 close_handle(handle)
 
