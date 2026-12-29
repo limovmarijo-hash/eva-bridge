@@ -596,7 +596,8 @@ class WindowsResponseTempFileTests(unittest.TestCase):
             self.assertIsNotNone(temp_path)
             temporary.write_bytes(PAYLOAD)
 
-            class SetInformationProxy:                def __init__(self):
+            class SetInformationProxy:
+                def __init__(self):
                     self.argtypes = None
                     self.restype = None
                     self.calls = []
