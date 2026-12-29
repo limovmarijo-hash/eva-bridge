@@ -221,7 +221,11 @@ class ThreadContinuationCoordinatorTests(unittest.TestCase):
         self.assertEqual(git_output("rev-parse", "HEAD"), head_before)
         self.assertEqual(git_output("branch", "--show-current"), branch_before)
         self.assertEqual(git_output("status", "--porcelain"), "")
-        self.assertIn(REQUEST_BRANCH, (REQUEST_BRANCH, RESULT_BRANCH))
+        remote_heads = git_output("ls-remote", "--heads", "origin")
+        self.assertEqual(
+            {line.split()[-1] for line in remote_heads.splitlines()},
+            {f"refs/heads/{REQUEST_BRANCH}", f"refs/heads/{RESULT_BRANCH}"},
+        )
 
 
 if __name__ == "__main__":
