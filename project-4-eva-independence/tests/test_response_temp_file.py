@@ -207,6 +207,42 @@ class LinuxResponseTempFileTests(unittest.TestCase):
             self.assertTrue(temporary.closed)
 
 
+    @unittest.skipUnless(sys.platform == "linux", "Linux O_TMPFILE tests")
+    def test_close_failure_before_descriptor_close_is_not_retried(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            inbox = root / "inbox"
+            inbox.mkdir()
+            target = inbox / "response.json"
+            temporary = ResponseTempFile.create(root)
+            temporary.write_bytes(PAYLOAD)
+            temporary.publish(target)
+
+            real_close = os.close
+            attempted_fds = []
+
+            def fail_before_close(fd):
+                attempted_fds.append(fd)
+                raise OSError("simulated close failure before descriptor close")
+
+            try:
+                with patch("response_temp_file.os.close", side_effect=fail_before_close):
+                    with self.assertRaisesRegex(OSError, "before descriptor close"):
+                        temporary.cleanup()
+                    self.assertFalse(temporary.cleanup())
+
+                self.assertEqual(attempted_fds, [temporary.fd])
+                self.assertTrue(temporary.closed)
+                self.assertTrue(target.is_file())
+                self.assertEqual(target.read_bytes(), PAYLOAD)
+            finally:
+                # The injected failure leaves the real descriptor open. Close
+                # it directly after restoring the real function to avoid a leak.
+                real_close(temporary.fd)
+
+
 class WindowsResponseTempFileTests(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt", "Windows handle-bound cleanup tests")
     def test_normal_publish_renames_and_disposes_only_private_link(self):
