@@ -342,8 +342,8 @@ class ThreadIdentityStateTests(unittest.TestCase):
                 receipt=self.make_receipt(),
             )
             raw = path.read_text(encoding="utf-8")
-            original = '"thread_id": "0123456789abcdef0123456789abcdef",'
-            duplicate = original + chr(10) + '  "thread_id": "fedcba9876543210fedcba9876543210",'
+            original = '"thread_id": "0123456789abcdef0123456789abcdef"'
+            duplicate = original + ',' + chr(10) + '  "thread_id": "fedcba9876543210fedcba9876543210"'
             self.assertIn(original, raw)
             path.write_text(raw.replace(original, duplicate, 1), encoding="utf-8")
             with self.assertRaisesRegex(
