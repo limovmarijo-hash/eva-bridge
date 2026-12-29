@@ -1649,3 +1649,39 @@ class LinuxTemporaryDescriptorPostCloseProcessControlTests(unittest.TestCase):
                         if not temporary.closed:
                             temporary.cleanup()
 
+class LinuxDirectoryDescriptorInvalidityBeforeReuseTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "linux", "Linux O_TMPFILE publication")
+    def test_directory_descriptor_is_invalid_before_published_target_is_opened(self):
+        from unittest.mock import patch
+
+        for exception_type in (RuntimeError, KeyboardInterrupt, SystemExit, GeneratorExit):
+            with self.subTest(exception_type=exception_type.__name__):
+                with tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    target = root / "response.json"
+                    temporary = ResponseTempFile.create(root)
+                    real_close = os.close
+                    close_attempts = []
+
+                    def close_then_raise(fd):
+                        close_attempts.append(fd)
+                        real_close(fd)
+                        raise exception_type("directory descriptor close completed before exception")
+
+                    try:
+                        temporary.write_bytes(PAYLOAD)
+                        with patch("response_temp_file.os.close", side_effect=close_then_raise):
+                            with self.assertRaises(exception_type):
+                                temporary.publish(target)
+
+                        self.assertEqual(len(close_attempts), 1)
+                        self.assertTrue(temporary.published)
+                        # Verify invalidity before target.read_bytes() can open a file
+                        # and reuse the just-closed directory descriptor number.
+                        with self.assertRaises(OSError):
+                            os.fstat(close_attempts[0])
+                        self.assertEqual(target.read_bytes(), PAYLOAD)
+                    finally:
+                        if not temporary.closed:
+                            self.assertTrue(temporary.cleanup())
+
