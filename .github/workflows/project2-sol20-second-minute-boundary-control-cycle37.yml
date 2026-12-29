@@ -7,14 +7,14 @@ on:
     paths:
       - project-2-crypto-trading/audit_multiple_aggregate_boundary_attribution.py
       - project-2-crypto-trading/test_audit_multiple_aggregate_boundary_attribution.py
-      - project-2-crypto-trading/PROJECT2_SOL20_MULTI_AGGREGATE_BOUNDARY_ATTRIBUTION_CYCLE36_2026-12-29.md
-      - .github/workflows/project2-sol20-second-minute-boundary-attribution-cycle37.yml
+      - project-2-crypto-trading/PROJECT2_SOL20_SECOND_MINUTE_BOUNDARY_CONTROL_CYCLE37_2026-12-29.md
+      - .github/workflows/project2-sol20-second-minute-boundary-control-cycle37.yml
   pull_request:
     paths:
       - project-2-crypto-trading/audit_multiple_aggregate_boundary_attribution.py
       - project-2-crypto-trading/test_audit_multiple_aggregate_boundary_attribution.py
-      - project-2-crypto-trading/PROJECT2_SOL20_MULTI_AGGREGATE_BOUNDARY_ATTRIBUTION_CYCLE36_2026-12-29.md
-      - .github/workflows/project2-sol20-second-minute-boundary-attribution-cycle37.yml
+      - project-2-crypto-trading/PROJECT2_SOL20_SECOND_MINUTE_BOUNDARY_CONTROL_CYCLE37_2026-12-29.md
+      - .github/workflows/project2-sol20-second-minute-boundary-control-cycle37.yml
 
 permissions:
   contents: read
