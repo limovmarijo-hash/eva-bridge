@@ -13,6 +13,7 @@ Pregled `Relay.import_gpt_responses` otkrio je rubni resursni slučaj: `tempfile
 - Produkcijski kod sada eksplicitno zatvara sirovi descriptor ako `os.fdopen` ne uspije vratiti file object; pogreška se zatim ponovno podiže, a postojeći `finally` uklanja temp datoteku.
 - Test bilježi descriptor i putanju stvarne privremene datoteke te provjerava zatvaranje, uklanjanje i izostanak finalnog inbox targeta.
 - Korekcija je ograničena na ovaj resource-cleanup rubni slučaj.
+- Ažuriran je i SHA-1 Git blob pin za `eva_local_bridge.py` u staging installeru; CI je otkrio da postojeći integritetni test namjerno odbija nepodudarni pin.
 
 ## 3. Granice
 
@@ -23,4 +24,4 @@ Pregled `Relay.import_gpt_responses` otkrio je rubni resursni slučaj: `tempfile
 
 ## 4. Verifikacija
 
-Hosted CI na novom exact PR headu nakon korekcije je u tijeku. Lokalni Lenovo runtime nije testiran.
+Hosted CI na novom exact PR headu nakon korekcije i osvježavanja staging pina je u tijeku. Lokalni Lenovo runtime nije testiran.
