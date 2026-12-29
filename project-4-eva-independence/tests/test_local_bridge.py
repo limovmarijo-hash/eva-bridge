@@ -1875,5 +1875,57 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
             self.assertEqual(list(inbox.iterdir()), [target])
 
 
+
+    def test_import_gpt_responses_rejects_replaced_inbox_parent_at_publish(self):
+        import os
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            inbox = root / "inbox"
+            displaced = root / "displaced-inbox"
+            event_id = "4" * 32
+            target = inbox / f"{event_id}.json"
+            receipt = LocalBridgeOperationTests.make_response_receipt(self, event_id)
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            original_link = os.link
+            temporary_paths = []
+
+            def replace_parent_before_publish(source, destination, *args, **kwargs):
+                inbox.rename(displaced)
+                inbox.mkdir()
+                # Model an attacker winning the pathname race and planting a
+                # replacement source at the now-reused temporary pathname.
+                Path(source).write_text('{"attacker":"replacement"}', encoding="utf-8")
+                return original_link(source, destination, *args, **kwargs)
+
+            original_mkstemp = tempfile.mkstemp
+
+            def tracked_mkstemp(*args, **kwargs):
+                descriptor, name = original_mkstemp(*args, **kwargs)
+                temporary_paths.append(Path(name))
+                return descriptor, name
+
+            with patch(
+                "eva_local_bridge.git",
+                side_effect=LocalBridgeOperationTests.fake_response_git(self, event_id, receipt),
+            ):
+                with patch(
+                    "eva_local_bridge.tempfile.mkstemp",
+                    side_effect=tracked_mkstemp,
+                ):
+                    with patch(
+                        "eva_local_bridge.os.link",
+                        side_effect=replace_parent_before_publish,
+                    ) as publish_link:
+                        self.assertEqual(relay.import_gpt_responses(inbox), 0)
+
+            self.assertEqual(publish_link.call_count, 1)
+            self.assertFalse(target.exists())
+            self.assertEqual(len(temporary_paths), 1)
+            self.assertFalse(temporary_paths[0].exists())
+            self.assertFalse((displaced / temporary_paths[0].name).exists())
+            self.assertEqual(list(inbox.iterdir()), [])
+
 if __name__ == "__main__":
     unittest.main()
