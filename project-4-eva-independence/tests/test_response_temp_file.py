@@ -1453,6 +1453,38 @@ class LinuxDirectoryClosePrimaryErrorTests(unittest.TestCase):
                             self.assertTrue(temporary.cleanup())
 
 
+class LinuxDirectoryCloseAfterSuccessfulPublishTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "linux", "Linux O_TMPFILE publication")
+    def test_directory_close_failure_reports_error_after_target_is_published(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "response.json"
+            temporary = ResponseTempFile.create(root)
+            real_close = os.close
+            closed_fds = []
+
+            def close_then_raise(fd):
+                closed_fds.append(fd)
+                real_close(fd)
+                raise RuntimeError("secondary directory-fd close failure after publication")
+
+            try:
+                temporary.write_bytes(PAYLOAD)
+                with patch("response_temp_file.os.close", side_effect=close_then_raise):
+                    with self.assertRaisesRegex(
+                        RuntimeError, "secondary directory-fd close failure after publication"
+                    ):
+                        temporary.publish(target)
+
+                self.assertEqual(len(closed_fds), 1)
+                self.assertTrue(temporary.published)
+                self.assertEqual(target.read_bytes(), PAYLOAD)
+            finally:
+                if not temporary.closed:
+                    self.assertTrue(temporary.cleanup())
+
 if __name__ == "__main__":
     unittest.main()
 
