@@ -152,9 +152,23 @@ class WindowsHandleDispositionProbeTests(unittest.TestCase):
                 succeeded = set_file_information(
                     handle, 4, ctypes.byref(disposition), ctypes.sizeof(disposition),
                 )
+                basic_error = 0 if succeeded else ctypes.get_last_error()
+                if not succeeded:
+                    # Windows 10+ exposes POSIX-style unlink semantics through
+                    # FileDispositionInfoEx. Probe it separately; do not infer
+                    # safety from the legacy disposition class.
+                    class FileDispositionInfoEx(ctypes.Structure):
+                        _fields_ = [("Flags", wintypes.DWORD)]
+
+                    disposition_ex = FileDispositionInfoEx(0x00000001 | 0x00000002)
+                    succeeded = set_file_information(
+                        handle, 21, ctypes.byref(disposition_ex),
+                        ctypes.sizeof(disposition_ex),
+                    )
                 self.assertTrue(
                     succeeded,
-                    f"SetFileInformationByHandle(FileDispositionInfo) failed: {ctypes.get_last_error()}",
+                    "SetFileInformationByHandle failed for both disposition classes: "
+                    f"legacy_error={basic_error}, ex_error={ctypes.get_last_error()}",
                 )
             finally:
                 close_handle(handle)
