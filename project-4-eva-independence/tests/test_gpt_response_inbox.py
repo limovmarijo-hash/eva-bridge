@@ -68,6 +68,16 @@ class GPTResponseInboxTests(unittest.TestCase):
             self.assertEqual(responses[0]["receipt_sha256"], receipt["receipt_sha256"])
             self.assertEqual(gpt_response_receipt_digest(responses[0]), receipt["receipt_sha256"])
 
+            # The downstream thread-state provenance gate must also accept the
+            # complete v2 receipt and reject a receipt whose digest was stripped.
+            state_inbox = inbox / "state-inbox"
+            state_inbox.mkdir()
+            (state_inbox / f"{event_id}.json").write_text(json.dumps(receipt), encoding="utf-8")
+            self.assertEqual(
+                persist_confirmed_thread_identity(state_inbox, inbox / "thread-state.json"),
+                1,
+            )
+
             receipt["thread_id"] = "fedcba9876543210fedcba9876543210"
             source.write_text(json.dumps(receipt), encoding="utf-8")
             self.assertEqual(load_pending_responses(inbox), ([], []))
