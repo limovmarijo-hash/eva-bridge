@@ -318,5 +318,121 @@ class WindowsHandleDispositionProbeTests(unittest.TestCase):
                         self.assertEqual(stream.read(), original)
 
 
+    def test_handle_bound_rename_publishes_completed_temp_without_second_private_link(self):
+        if sys.platform != "win32":
+            self.skipTest("Windows handle-bound publication rename probe")
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        create_file = kernel32.CreateFileW
+        create_file.argtypes = [
+            wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+            wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD,
+            wintypes.HANDLE,
+        ]
+        create_file.restype = wintypes.HANDLE
+        close_handle = kernel32.CloseHandle
+        close_handle.argtypes = [wintypes.HANDLE]
+        close_handle.restype = wintypes.BOOL
+        set_file_information = kernel32.SetFileInformationByHandle
+        set_file_information.argtypes = [
+            wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+        ]
+        set_file_information.restype = wintypes.BOOL
+
+        delete_access = 0x00010000
+        share_all = 0x00000001 | 0x00000002 | 0x00000004
+        open_existing = 3
+        file_attribute_normal = 0x00000080
+        invalid_handle = ctypes.c_void_p(-1).value
+
+        # Unlike the cycle-90 race probe, this design never creates a second
+        # hard-link name. The completed private file itself is renamed into
+        # the final receipt name through its still-open handle.
+        for info_class in (3, 22):
+            with self.subTest(file_information_class=info_class):
+                with tempfile.TemporaryDirectory() as directory:
+                    temporary_path = os.path.join(directory, "private.tmp")
+                    published_path = os.path.join(directory, "response.json")
+                    payload = b'{"probe":"direct handle rename publication"}\n'
+                    collision_bytes = b'{"writer":"pre-existing"}'
+                    with open(temporary_path, "wb") as stream:
+                        stream.write(payload)
+                        stream.flush()
+                        os.fsync(stream.fileno())
+                    with open(published_path, "wb") as stream:
+                        stream.write(collision_bytes)
+
+                    handle = create_file(
+                        temporary_path, delete_access, share_all, None,
+                        open_existing, file_attribute_normal, None,
+                    )
+                    self.assertNotEqual(
+                        handle, invalid_handle,
+                        f"CreateFileW failed: {ctypes.get_last_error()}",
+                    )
+                    try:
+                        def build_rename_info():
+                            encoded_name = published_path.encode("utf-16-le")
+                            if info_class == 3:
+                                class FileRenameInfo(ctypes.Structure):
+                                    _fields_ = [
+                                        ("ReplaceIfExists", wintypes.BOOLEAN),
+                                        ("RootDirectory", wintypes.HANDLE),
+                                        ("FileNameLength", wintypes.DWORD),
+                                        ("FileName", wintypes.WCHAR * (len(published_path) + 1)),
+                                    ]
+
+                                return FileRenameInfo(
+                                    False, None, len(encoded_name), published_path
+                                )
+
+                            class FileRenameInfoEx(ctypes.Structure):
+                                _fields_ = [
+                                    ("Flags", wintypes.DWORD),
+                                    ("RootDirectory", wintypes.HANDLE),
+                                    ("FileNameLength", wintypes.DWORD),
+                                    ("FileName", wintypes.WCHAR * (len(published_path) + 1)),
+                                ]
+
+                            return FileRenameInfoEx(
+                                0, None, len(encoded_name), published_path
+                            )
+
+                        # Create-if-absent behavior must preserve the occupied
+                        # destination and leave the private source intact.
+                        collision_info = build_rename_info()
+                        collision_result = set_file_information(
+                            handle, info_class, ctypes.byref(collision_info),
+                            ctypes.sizeof(collision_info),
+                        )
+                        self.assertFalse(
+                            collision_result,
+                            "direct rename unexpectedly replaced existing receipt",
+                        )
+                        with open(published_path, "rb") as stream:
+                            self.assertEqual(stream.read(), collision_bytes)
+                        with open(temporary_path, "rb") as stream:
+                            self.assertEqual(stream.read(), payload)
+
+                        os.unlink(published_path)
+                        publish_info = build_rename_info()
+                        succeeded = set_file_information(
+                            handle, info_class, ctypes.byref(publish_info),
+                            ctypes.sizeof(publish_info),
+                        )
+                        self.assertTrue(
+                            succeeded,
+                            "direct handle-bound publication rename failed for "
+                            f"class={info_class}, error={ctypes.get_last_error()}",
+                        )
+                    finally:
+                        close_handle(handle)
+
+                    self.assertFalse(os.path.exists(temporary_path))
+                    self.assertTrue(os.path.isfile(published_path))
+                    with open(published_path, "rb") as stream:
+                        self.assertEqual(stream.read(), payload)
+
+
 if __name__ == "__main__":
     unittest.main()
