@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import tempfile
 import uuid
 from pathlib import Path
@@ -234,7 +235,10 @@ def load_confirmed_thread_state(
     if _is_symlink_or_junction(target):
         raise ThreadIdentityStateError("state_path_symlink_rejected")
     try:
-        if target.stat().st_size > MAX_STATE_BYTES:
+        metadata = target.stat()
+        if not stat.S_ISREG(metadata.st_mode):
+            raise ThreadIdentityStateError("thread_state_not_regular_file")
+        if metadata.st_size > MAX_STATE_BYTES:
             raise ThreadIdentityStateError("state_too_large")
         # Recheck ancestors immediately before opening the file.
         _reject_symlinked_parent_components(target)
