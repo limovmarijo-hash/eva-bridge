@@ -97,7 +97,7 @@ class GPTReceiptContractTests(unittest.TestCase):
                 {
                     "schema_version", "event_id", "correlation_id", "status",
                     "recorded_at", "response_received_at", "response_sha256",
-                    "response_text", "thread_id",
+                    "response_text", "thread_id", "receipt_sha256",
                 },
             )
             self.assertEqual(
@@ -118,9 +118,14 @@ class GPTReceiptContractTests(unittest.TestCase):
             self.assertEqual(imported, remote_receipt)
             self.assertEqual(imported["thread_id"], remote_receipt["thread_id"])
 
-            # Adversarial follow-up: a relay-side mutation must never enter a fresh inbox.
+            # Adversarial follow-up: metadata-only mutation must also be rejected.
+            # The response body hash remains valid; the full-receipt digest must fail.
             tampered = dict(remote_receipt)
-            tampered["response_text"] += " (tampered after publication)"
+            tampered["thread_id"] = "fedcba9876543210fedcba9876543210"
+            self.assertEqual(
+                tampered["response_sha256"],
+                hashlib.sha256(tampered["response_text"].encode("utf-8")).hexdigest(),
+            )
             receipt_path = relay_path / "activations" / f"{event['event_id']}.json"
             receipt_path.write_text(
                 json.dumps(tampered, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
