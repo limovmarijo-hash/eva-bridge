@@ -14,7 +14,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-_SYMBOL_RE = re.compile(r"[A-Z0-9]{3,20}\\Z")
+_SYMBOL_RE = re.compile(r"[A-Z0-9]{3,20}\Z")
 
 
 def validate_date(value: str) -> str:
@@ -182,9 +182,9 @@ def main() -> int:
     args = parser.parse_args()
     report = run_probe(args.date, args.symbols, args.timeout)
     report["checked_at_utc"] = dt.datetime.now(dt.timezone.utc).isoformat()
-    rendered = json.dumps(report, indent=2, sort_keys=True) + "\\n"
+    rendered = json.dumps(report, indent=2, sort_keys=True) + "\n"
     if args.output:
-        with args.output.open("x", encoding="utf-8", newline="\\n") as stream:
+        with args.output.open("x", encoding="utf-8", newline="\n") as stream:
             stream.write(rendered)
     print(rendered, end="")
     return 0
