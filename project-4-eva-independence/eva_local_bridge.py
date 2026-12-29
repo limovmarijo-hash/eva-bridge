@@ -637,7 +637,17 @@ class Relay:
                 reject_linked_path_components(target, "unsafe_response_target")
                 fd, temporary_name = tempfile.mkstemp(prefix=".gpt-response-", suffix=".tmp", dir=inbox)
                 try:
-                    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+                    try:
+                        handle = os.fdopen(fd, "w", encoding="utf-8", newline="\n")
+                    except BaseException:
+                        # fdopen transfers ownership only when it returns a file object.
+                        # If construction fails, close the raw mkstemp descriptor here.
+                        try:
+                            os.close(fd)
+                        except OSError:
+                            pass
+                        raise
+                    with handle:
                         json.dump(receipt, handle, ensure_ascii=False, sort_keys=True, indent=2)
                         handle.write("\n")
                         handle.flush()
