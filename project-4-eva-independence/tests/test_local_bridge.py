@@ -776,6 +776,68 @@ class LocalBridgeOperationTests(unittest.TestCase):
             self.assertFalse(target.exists())
             self.assertEqual(list(inbox.iterdir()), [])
 
+    def test_import_gpt_responses_cleans_temp_when_temp_close_fails(self):
+        class CloseFailingHandle:
+            def __init__(self, wrapped):
+                self.wrapped = wrapped
+
+            def __enter__(self):
+                self.wrapped.__enter__()
+                return self
+
+            def write(self, value):
+                return self.wrapped.write(value)
+
+            def flush(self):
+                return self.wrapped.flush()
+
+            def fileno(self):
+                return self.wrapped.fileno()
+
+            def __exit__(self, exc_type, exc_value, traceback):
+                self.wrapped.__exit__(exc_type, exc_value, traceback)
+                raise OSError("simulated response temp close failure")
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            inbox = root / "inbox"
+            event_id = "e" * 32
+            target = inbox / f"{event_id}.json"
+            receipt = self.make_response_receipt(event_id)
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            original_mkstemp = tempfile.mkstemp
+            original_fdopen = open
+            temporary_paths = []
+
+            def tracked_mkstemp(*args, **kwargs):
+                descriptor, name = original_mkstemp(*args, **kwargs)
+                temporary_paths.append(Path(name))
+                return descriptor, name
+
+            def close_failing_fdopen(descriptor, *args, **kwargs):
+                return CloseFailingHandle(__import__("os").fdopen(descriptor, *args, **kwargs))
+
+            with patch(
+                "eva_local_bridge.git",
+                side_effect=self.fake_response_git(event_id, receipt),
+            ) as fake_git:
+                with patch(
+                    "eva_local_bridge.tempfile.mkstemp",
+                    side_effect=tracked_mkstemp,
+                ):
+                    with patch(
+                        "eva_local_bridge.os.fdopen",
+                        side_effect=close_failing_fdopen,
+                    ):
+                        self.assertEqual(relay.import_gpt_responses(inbox), 0)
+
+            self.assertEqual(fake_git.call_count, 2)
+            self.assertEqual(len(temporary_paths), 1)
+            self.assertFalse(temporary_paths[0].exists())
+            self.assertFalse(target.exists())
+            self.assertEqual(list(inbox.iterdir()), [])
+
     def make_handoff_event(self):
         now = dt.datetime.now(dt.timezone.utc)
         task_id = "cycle57-task"
