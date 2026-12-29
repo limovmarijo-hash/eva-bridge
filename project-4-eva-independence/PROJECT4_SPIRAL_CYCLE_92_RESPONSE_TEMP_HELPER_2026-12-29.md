@@ -39,3 +39,12 @@ This helper is experimental. It does not modify import_gpt_responses, the stagin
 - The full importer round trip, inbox directory replacement, existing-target conflicts, crash recovery, and Lenovo/Windows 10 local behavior remain to be tested before integration.
 
 Cycle 92 is helper-level test-first work only. Keep cycle-87 regression unchanged. No merge, no new dependencies, no local runtime or stable activation changes, no secrets, paid services or financial activity.
+
+## Exact-head helper results — 2026-12-29
+
+Tested code head: 20eb082dc7ef040a9ec0fd8bbbaa430155f47217. GitHub Actions run [52447122632](https://github.com/limovmarijo-hash/eva-bridge/actions/runs/52447122632).
+
+- Linux O_TMPFILE helper tests: 2/2 passed (unnamed publication and no-replace conflict).
+- Windows helper tests: 2/2 passed (normal publish/rename/disposition and replaced-name fail-closed preservation).
+- Windows native controls: 4/4 passed. Single-link rename works; normal multi-link rename+disposition removes only the private link; replaced-name operations fail closed and preserve the replacement and published link.
+- The full Project 4 workflow remains red because the existing production importer regression still fails in test_local_bridge.py. This helper is not yet integrated, so that failure is expected and has not been hidden.
