@@ -34,6 +34,8 @@ class ValidateBinanceAggTradeArchiveTests(unittest.TestCase):
             self.assertEqual(result["header_rows"], 1)
             self.assertEqual(result["first_aggregate_id"], 10)
             self.assertEqual(result["last_aggregate_id"], 11)
+            self.assertEqual(result["first_timestamp_us"], 1_760_000_000_000_000)
+            self.assertEqual(result["last_timestamp_us"], 1_760_000_000_001_000)
 
     def test_rejects_um_rest_eight_field_row(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -53,6 +53,7 @@ def validate_archive(zip_path, checksum_path, *, market_type, timestamp_unit):
                 count = 0
                 first_agg_id = None
                 last_agg_id = None
+                first_timestamp_us = None
                 previous_timestamp_us = None
                 for line_number, row in enumerate(rows, start=2 if header_rows else 1):
                     record = parse_aggtrade_row(
@@ -64,6 +65,7 @@ def validate_archive(zip_path, checksum_path, *, market_type, timestamp_unit):
                         raise ValueError(f"timestamps move backwards at CSV line {line_number}")
                     if first_agg_id is None:
                         first_agg_id = record.agg_id
+                        first_timestamp_us = record.timestamp_us
                     last_agg_id = record.agg_id
                     previous_timestamp_us = record.timestamp_us
                     count += 1
@@ -80,6 +82,8 @@ def validate_archive(zip_path, checksum_path, *, market_type, timestamp_unit):
         "record_count": count,
         "first_aggregate_id": first_agg_id,
         "last_aggregate_id": last_agg_id,
+        "first_timestamp_us": first_timestamp_us,
+        "last_timestamp_us": previous_timestamp_us,
     }
 
 
