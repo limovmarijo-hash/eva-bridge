@@ -21,4 +21,4 @@ The full-record digest detects accidental or partial mutation of any receipt fie
 
 ## Scope
 
-Portable core, one focused integration regression, and CI wiring only. No private relay, real Chrome/ChatGPT UI, Lenovo staging Bridge, scheduled activation, local Windows configuration, SQLite/Ollama, or `main) changes. Draft only; no merge, secrets, paid services, new dependencies, or financial activity.
+Portable core, one focused integration regression, and CI wiring only. No private relay, real Chrome/ChatGPT UI, Lenovo staging Bridge, scheduled activation, local Windows configuration, SQLite/Ollama, or `main` changes. Draft only; no merge, secrets, paid services, new dependencies, or financial activity.
