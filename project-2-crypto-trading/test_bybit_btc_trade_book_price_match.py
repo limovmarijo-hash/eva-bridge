@@ -273,17 +273,17 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
 
     def test_escaped_equivalent_top_level_json_key_is_rejected_as_duplicate(self):
         trades = io.StringIO(
-            "timestamp,symbol,side,size,price,trdMatchID\\n"
-            "1.050,BTCUSDT,Buy,0.1,101,id-1\\n"
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.050,BTCUSDT,Buy,0.1,101,id-1\n"
         )
         escaped_duplicate = json.dumps(
             book_message("snapshot", 1300, 1300, 4, 13, [], [])
         ).replace(
             '"type": "snapshot"',
-            r'"type": "snapshot", "\\u0074ype": "delta"',
+            r'"type": "snapshot", "\u0074ype": "delta"',
             1,
         )
-        self.assertIn(r'"\\u0074ype": "delta"', escaped_duplicate)
+        self.assertIn(r'"\u0074ype": "delta"', escaped_duplicate)
         report = match_trade_book_streams(
             trades, [*self._book_lines(), escaped_duplicate], depth=1
         )
