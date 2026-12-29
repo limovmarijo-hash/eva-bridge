@@ -295,6 +295,58 @@ class ThreadIdentityStateTests(unittest.TestCase):
 
             self.assertFalse(path.exists())
 
+    def test_rejects_confirmation_receipt_too_far_in_future_on_save(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "thread.json"
+            now = dt.datetime(2026, 12, 29, 12, 0, tzinfo=dt.timezone.utc)
+            future = now + dt.timedelta(minutes=5, seconds=1)
+
+            with self.assertRaisesRegex(
+                ThreadIdentityStateError, "confirmation_timestamp_in_future"
+            ):
+                save_confirmed_thread_state(
+                    path,
+                    thread_id="0123456789abcdef0123456789abcdef",
+                    receipt=self.make_receipt(at=future),
+                    now=now,
+                )
+
+            self.assertFalse(path.exists())
+
+    def test_rejects_persisted_state_too_far_in_future_on_load(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "thread.json"
+            now = dt.datetime(2026, 12, 29, 12, 0, tzinfo=dt.timezone.utc)
+            save_confirmed_thread_state(
+                path,
+                thread_id="0123456789abcdef0123456789abcdef",
+                receipt=self.make_receipt(at=now),
+                now=now,
+            )
+            state = json.loads(path.read_text(encoding="utf-8"))
+            future = now + dt.timedelta(minutes=5, seconds=1)
+            state["confirmed_at"] = future.isoformat().replace("+00:00", "Z")
+            path.write_text(json.dumps(state), encoding="utf-8")
+
+            with self.assertRaisesRegex(
+                ThreadIdentityStateError, "confirmation_timestamp_in_future"
+            ):
+                load_confirmed_thread_state(path, now=now)
+
+    def test_allows_confirmation_at_exact_future_skew_limit(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "thread.json"
+            now = dt.datetime(2026, 12, 29, 12, 0, tzinfo=dt.timezone.utc)
+            at_limit = now + dt.timedelta(minutes=5)
+            saved = save_confirmed_thread_state(
+                path,
+                thread_id="0123456789abcdef0123456789abcdef",
+                receipt=self.make_receipt(at=at_limit),
+                now=now,
+            )
+
+            self.assertEqual(load_confirmed_thread_state(path, now=now), saved)
+
     def test_rejects_stale_receipt_on_save(self):
         with tempfile.TemporaryDirectory() as temp:
             old = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=8)
