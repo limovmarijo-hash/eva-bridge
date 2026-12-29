@@ -566,14 +566,17 @@ class LocalBridgeOperationTests(unittest.TestCase):
             relay = Relay(root, "origin", "requests-v2", "results-v2")
             target = inbox / f"{event_id}.json"
             original_stat = os.stat
-            target_stat_calls = 0
+            target_identity_checks = 0
             replacement = b'{"writer":"replacement"}\\n'
 
             def replace_target_before_final_identity_check(path, *args, **kwargs):
-                nonlocal target_stat_calls
-                if os.fspath(path) == os.fspath(target):
-                    target_stat_calls += 1
-                    if target_stat_calls == 3:
+                nonlocal target_identity_checks
+                if (
+                    os.fspath(path) == os.fspath(target)
+                    and kwargs.get("follow_symlinks") is False
+                ):
+                    target_identity_checks += 1
+                    if target_identity_checks == 2:
                         target.unlink()
                         target.write_bytes(replacement)
                 return original_stat(path, *args, **kwargs)
@@ -585,7 +588,7 @@ class LocalBridgeOperationTests(unittest.TestCase):
                 ):
                     imported = relay.import_gpt_responses(inbox)
 
-            self.assertEqual(target_stat_calls, 3)
+            self.assertEqual(target_identity_checks, 2)
             self.assertEqual(imported, 0)
             self.assertEqual(target.read_bytes(), replacement)
             self.assertFalse((inbox / "processed").exists())
