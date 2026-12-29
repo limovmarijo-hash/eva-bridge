@@ -721,14 +721,12 @@ class Relay:
                             if (
                                 current_inbox_stat.st_dev, current_inbox_stat.st_ino
                             ) != inbox_identity:
-                                try:
-                                    latest_target_stat = os.stat(target, follow_symlinks=False)
-                                    if (
-                                        latest_target_stat.st_dev, latest_target_stat.st_ino
-                                    ) == temporary_identity:
-                                        target.unlink()
-                                except FileNotFoundError:
-                                    pass
+                                # The inbox path no longer names the directory we
+                                # validated. Do not unlink the published target by
+                                # pathname: another writer can replace that leaf
+                                # after any lstat/stat check and before unlink.
+                                # Leave the untrusted-path artifact untouched and
+                                # remove only our private temporary name below.
                                 raise BridgeError("unsafe_response_inbox")
                             imported += 1
                 finally:
