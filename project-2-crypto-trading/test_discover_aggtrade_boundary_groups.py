@@ -85,9 +85,55 @@ class BoundaryCandidateDiscoveryTests(unittest.TestCase):
         self.assertEqual(report["status"], "BOUNDARY_CANDIDATES_MATCHED")
         self.assertEqual(report["candidate_aggtrade_count"], 1)
         self.assertEqual(report["crossing_group_count"], 1)
-        self.assertEqual(report["matched_group_count"], 1)
+        self.assertEqual(report["verified_group_count"], 1)
+        self.assertEqual(report["matched_boundary_count"], 1)
+        self.assertEqual(report["unexplained_boundary_count"], 0)
+        self.assertEqual(report["boundaries"][0]["group_count"], 1)
         self.assertEqual(report["groups"][0]["aggregate_id"], 7)
         self.assertEqual(report["groups"][0]["raw_at_or_after_boundary"]["base_volume"], "5.917")
+
+    def test_combines_multiple_crossing_groups_at_the_same_boundary(self):
+        second = BinanceAggTradeV6(
+            market_type="um", agg_id=9, price=Decimal("10"), quantity=Decimal("1.000"),
+            first_trade_id=103, last_trade_id=104, timestamp_us=23_999_970 * 1000,
+            buyer_maker=True, best_match=None,
+        )
+        aggregates = [
+            self.aggregate_rows[0],
+            self.aggregate,
+            second,
+            self.aggregate_rows[2],
+        ]
+        rows = self.raw_rows + [
+            {"trade_id": 103, "price": Decimal("10"), "quantity": Decimal("0.200"),
+             "quote_quantity": Decimal("2.000"), "timestamp_ms": 23_999_970, "buyer_maker": True},
+            {"trade_id": 104, "price": Decimal("10"), "quantity": Decimal("0.800"),
+             "quote_quantity": Decimal("8.000"), "timestamp_ms": 24_000_010, "buyer_maker": True},
+        ]
+        klines = {
+            23_940_000: {
+                "base_volume": Decimal("10.339"), "quote_volume": Decimal("103.390"),
+                "taker_buy_base": Decimal("0"), "taker_buy_quote": Decimal("0"),
+            },
+            24_000_000: {
+                "base_volume": Decimal("26.717"), "quote_volume": Decimal("267.170"),
+                "taker_buy_base": Decimal("0"), "taker_buy_quote": Decimal("0"),
+            },
+        }
+        report = discover_boundary_attributions(
+            rows, aggregates, klines, day_start_ms=0, day_end_ms=86_400_000,
+        )
+        self.assertEqual(report["status"], "BOUNDARY_CANDIDATES_MATCHED")
+        self.assertEqual(report["verified_group_count"], 2)
+        self.assertEqual(report["matched_boundary_count"], 1)
+        boundary = report["boundaries"][0]
+        self.assertEqual(boundary["group_count"], 2)
+        self.assertEqual(boundary["raw_at_or_after_boundary"]["base_volume"], "6.717")
+        self.assertTrue(all(
+            value
+            for metrics in boundary["metric_matches"].values()
+            for value in metrics.values()
+        ))
 
     def test_ignores_complete_candidate_that_does_not_cross(self):
         rows = [dict(row, timestamp_ms=23_999_990) for row in self.raw_rows]
