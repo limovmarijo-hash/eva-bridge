@@ -171,6 +171,8 @@ class ResponseTempFile:
                 if error == errno.EEXIST:
                     raise FileExistsError(error, os.strerror(error), str(target))
                 raise OSError(error, os.strerror(error), str(target))
+            # linkat has published the target even if closing directory_fd fails.
+            self.published = True
         finally:
             os.close(directory_fd)
 
