@@ -59,16 +59,54 @@ jobs:
     if: (github.event_name == 'push' && (github.ref_name == 'research/project2-real-btc22-archive-smoke-cycle4-2026-12-29' || github.ref_name == 'research/project2-real-archive-two-day-cycle5-2026-12-29' || github.ref_name == 'research/project2-real-archive-three-day-cycle6-2026-12-29' || github.ref_name == 'research/project2-real-archive-four-day-cycle7-2026-12-29' || github.ref_name == 'research/project2-real-archive-seven-day-cycle8-2026-12-29' || github.ref_name == 'research/project2-real-archive-fourteen-day-cycle9-2026-12-29' || github.ref_name == 'research/project2-real-archive-thirty-day-cycle10-2026-12-29')) || (github.event_name == 'pull_request' && startsWith(github.event.pull_request.head.ref, 'research/project2-'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        day:
+          - "2026-11-27"
+          - "2026-11-28"
+          - "2026-11-29"
+          - "2026-11-30"
+          - "2026-12-01"
+          - "2026-12-02"
+          - "2026-12-03"
+          - "2026-12-04"
+          - "2026-12-05"
+          - "2026-12-06"
+          - "2026-12-07"
+          - "2026-12-08"
+          - "2026-12-09"
+          - "2026-12-10"
+          - "2026-12-11"
+          - "2026-12-12"
+          - "2026-12-13"
+          - "2026-12-14"
+          - "2026-12-15"
+          - "2026-12-16"
+          - "2026-12-17"
+          - "2026-12-18"
+          - "2026-12-19"
+          - "2026-12-20"
+          - "2026-12-21"
+          - "2026-12-22"
+          - "2026-12-23"
+          - "2026-12-24"
+          - "2026-12-25"
+          - "2026-12-26"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Download public Binance USD-M Futures archives for thirty consecutive UTC days
+      - name: Download, verify, and reconcile both symbols for ${{ matrix.day }}
+        env:
+          RECONCILIATION_DAY: ${{ matrix.day }}
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/btc22"
-          cd "$RUNNER_TEMP/btc22"
+          day="$RECONCILIATION_DAY"
+          work="$RUNNER_TEMP/project2-$day"
+          mkdir -p "$work"
           base="https://data.binance.vision/data/futures/um/daily"
           download_archive() {
             local url="$1"
@@ -78,37 +116,24 @@ jobs:
               return 1
             fi
           }
-          for day in 2026-11-27 2026-11-28 2026-11-29 2026-11-30 2026-12-01 2026-12-02 2026-12-03 2026-12-04 2026-12-05 2026-12-06 2026-12-07 2026-12-08 2026-12-09 2026-12-10 2026-12-11 2026-12-12 2026-12-13 2026-12-14 2026-12-15 2026-12-16 2026-12-17 2026-12-18 2026-12-19 2026-12-20 2026-12-21 2026-12-22 2026-12-23 2026-12-24 2026-12-25 2026-12-26; do
-            for symbol in BTCUSDT SOLUSDT; do
-              download_archive "$base/trades/$symbol/$symbol-trades-$day.zip" "$symbol-trades-$day.zip"
-              download_archive "$base/trades/$symbol/$symbol-trades-$day.zip.CHECKSUM" "$symbol-trades-$day.zip.CHECKSUM"
-              download_archive "$base/klines/$symbol/1d/$symbol-1d-$day.zip" "$symbol-1d-$day.zip"
-              download_archive "$base/klines/$symbol/1d/$symbol-1d-$day.zip.CHECKSUM" "$symbol-1d-$day.zip.CHECKSUM"
-            done
-          done
-      - name: Verify all Binance SHA-256 sidecars before parsing
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP/btc22"
-          for day in 2026-11-27 2026-11-28 2026-11-29 2026-11-30 2026-12-01 2026-12-02 2026-12-03 2026-12-04 2026-12-05 2026-12-06 2026-12-07 2026-12-08 2026-12-09 2026-12-10 2026-12-11 2026-12-12 2026-12-13 2026-12-14 2026-12-15 2026-12-16 2026-12-17 2026-12-18 2026-12-19 2026-12-20 2026-12-21 2026-12-22 2026-12-23 2026-12-24 2026-12-25 2026-12-26; do
-            for symbol in BTCUSDT SOLUSDT; do
-              sha256sum -c "$symbol-trades-$day.zip.CHECKSUM"
-              sha256sum -c "$symbol-1d-$day.zip.CHECKSUM"
-            done
-          done
-      - name: Reconcile every symbol and UTC day without trading
-        run: |
-          set -euo pipefail
-          for day in 2026-11-27 2026-11-28 2026-11-29 2026-11-30 2026-12-01 2026-12-02 2026-12-03 2026-12-04 2026-12-05 2026-12-06 2026-12-07 2026-12-08 2026-12-09 2026-12-10 2026-12-11 2026-12-12 2026-12-13 2026-12-14 2026-12-15 2026-12-16 2026-12-17 2026-12-18 2026-12-19 2026-12-20 2026-12-21 2026-12-22 2026-12-23 2026-12-24 2026-12-25 2026-12-26; do
-            for symbol in BTCUSDT SOLUSDT; do
-              python project-2-crypto-trading/reconcile_raw_trades_daily_kline.py \
-                --date "$day" \
-                --raw-zip "$RUNNER_TEMP/btc22/$symbol-trades-$day.zip" \
-                --raw-checksum "$RUNNER_TEMP/btc22/$symbol-trades-$day.zip.CHECKSUM" \
-                --kline-zip "$RUNNER_TEMP/btc22/$symbol-1d-$day.zip" \
-                --kline-checksum "$RUNNER_TEMP/btc22/$symbol-1d-$day.zip.CHECKSUM" \
-                --output "$RUNNER_TEMP/btc22/$symbol-$day-report.json"
-              python - "$RUNNER_TEMP/btc22/$symbol-$day-report.json" <<'PY'
+          for symbol in BTCUSDT SOLUSDT; do
+            raw="$symbol-trades-$day.zip"
+            raw_sum="$raw.CHECKSUM"
+            kline="$symbol-1d-$day.zip"
+            kline_sum="$kline.CHECKSUM"
+            download_archive "$base/trades/$symbol/$raw" "$work/$raw"
+            download_archive "$base/trades/$symbol/$raw.CHECKSUM" "$work/$raw_sum"
+            download_archive "$base/klines/$symbol/1d/$kline" "$work/$kline"
+            download_archive "$base/klines/$symbol/1d/$kline.CHECKSUM" "$work/$kline_sum"
+            (cd "$work" && sha256sum -c "$raw_sum" && sha256sum -c "$kline_sum")
+            python project-2-crypto-trading/reconcile_raw_trades_daily_kline.py \
+              --date "$day" \
+              --raw-zip "$work/$raw" \
+              --raw-checksum "$work/$raw_sum" \
+              --kline-zip "$work/$kline" \
+              --kline-checksum "$work/$kline_sum" \
+              --output "$work/$symbol-$day-report.json"
+            python - "$work/$symbol-$day-report.json" <<'PY'
           import json
           import sys
           with open(sys.argv[1], encoding="utf-8") as stream:
@@ -124,5 +149,161 @@ jobs:
           if report["status"] not in {"VOLUME_RECONCILED", "REVIEW_REQUIRED"}:
               raise SystemExit("Unexpected reconciliation status")
           PY
-            done
           done
+      - name: Preserve both reports for this UTC day
+        uses: actions/upload-artifact@v4
+        with:
+          name: project2-30d-${{ matrix.day }}
+          path: ${{ runner.temp }}/project2-${{ matrix.day }}/*-report.json
+          if-no-files-found: error
+          retention-days: 14
+
+  real-archive-summary:
+    needs: real-archive-reconciliation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all daily reconciliation reports
+        uses: actions/download-artifact@v4
+        with:
+          pattern: project2-30d-*
+          path: ${{ runner.temp }}/project2-30d-reports
+          merge-multiple: true
+      - name: Validate and summarize all sixty reports
+        run: |
+          python - "${{ runner.temp }}/project2-30d-reports" <<'PY'
+          import collections
+          import json
+          import re
+          import sys
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          days = [
+              "2026-11-27",
+    "2026-11-28",
+    "2026-11-29",
+    "2026-11-30",
+    "2026-12-01",
+    "2026-12-02",
+    "2026-12-03",
+    "2026-12-04",
+    "2026-12-05",
+    "2026-12-06",
+    "2026-12-07",
+    "2026-12-08",
+    "2026-12-09",
+    "2026-12-10",
+    "2026-12-11",
+    "2026-12-12",
+    "2026-12-13",
+    "2026-12-14",
+    "2026-12-15",
+    "2026-12-16",
+    "2026-12-17",
+    "2026-12-18",
+    "2026-12-19",
+    "2026-12-20",
+    "2026-12-21",
+    "2026-12-22",
+    "2026-12-23",
+    "2026-12-24",
+    "2026-12-25",
+    "2026-12-26",
+          ]
+          symbols = ("BTCUSDT", "SOLUSDT")
+          expected = {(symbol, day) for symbol in symbols for day in days}
+          files = sorted(root.glob("*-report.json"))
+          if len(files) != 60:
+              raise SystemExit(f"Expected 60 reports, found {len(files)}")
+
+          seen = set()
+          records = []
+          for path in files:
+              match = re.fullmatch(r"(BTCUSDT|SOLUSDT)-(\\d{4}-\\d{2}-\\d{2})-report\\.json", path.name)
+              if match is None:
+                  raise SystemExit(f"Unexpected report filename: {path.name}")
+              symbol, day = match.groups()
+              key = (symbol, day)
+              if key not in expected or key in seen:
+                  raise SystemExit(f"Unexpected or duplicate report: {key}")
+              with path.open(encoding="utf-8") as stream:
+                  report = json.load(stream)
+              if report.get("date_utc") != day:
+                  raise SystemExit(f"Date mismatch in {path.name}")
+              if report.get("status") not in {"VOLUME_RECONCILED", "REVIEW_REQUIRED"}:
+                  raise SystemExit(f"Unexpected status in {path.name}: {report.get('status')}")
+              seen.add(key)
+              records.append({"symbol": symbol, **report})
+
+          missing = sorted(expected - seen)
+          if missing:
+              raise SystemExit(f"Missing reports: {missing}")
+
+          counts = collections.Counter(row["status"] for row in records)
+          per_symbol = {
+              symbol: dict(collections.Counter(
+                  row["status"] for row in records if row["symbol"] == symbol
+              ))
+              for symbol in symbols
+          }
+          review = [
+              {
+                  "symbol": row["symbol"],
+                  "date_utc": row["date_utc"],
+                  "base_volume_difference": row["base_volume_difference"],
+                  "quote_volume_difference": row["quote_volume_difference"],
+                  "taker_buy_base_difference": row["taker_buy_base_difference"],
+                  "taker_buy_quote_difference": row["taker_buy_quote_difference"],
+                  "trade_count_difference": row["trade_count_difference"],
+              }
+              for row in records if row["status"] == "REVIEW_REQUIRED"
+          ]
+          summary = {
+              "window_utc": {"start": days[0], "end": days[-1], "days": len(days)},
+              "symbols": list(symbols),
+              "expected_report_count": 60,
+              "actual_report_count": len(records),
+              "status_counts": dict(counts),
+              "per_symbol_status_counts": per_symbol,
+              "review_required": review,
+          }
+          (root / "30-day-summary.json").write_text(
+              json.dumps(summary, indent=2) + "\\n", encoding="utf-8"
+          )
+          lines = [
+              "# 30-day BTCUSDT/SOLUSDT raw-trades vs daily-Kline reconciliation",
+              "",
+              f"UTC window: {days[0]} through {days[-1]} ({len(days)} days)",
+              f"Reports verified: {len(records)}/60",
+              f"VOLUME_RECONCILED: {counts.get('VOLUME_RECONCILED', 0)}",
+              f"REVIEW_REQUIRED: {counts.get('REVIEW_REQUIRED', 0)}",
+              "",
+              "## Per-symbol status",
+          ]
+          for symbol in symbols:
+              values = per_symbol[symbol]
+              lines.append(
+                  f"- {symbol}: VOLUME_RECONCILED={values.get('VOLUME_RECONCILED', 0)}, "
+                  f"REVIEW_REQUIRED={values.get('REVIEW_REQUIRED', 0)}"
+              )
+          if review:
+              lines.extend(["", "## Rows requiring review"])
+              for row in review:
+                  lines.append(
+                      f"- {row['symbol']} {row['date_utc']}: "
+                      f"base={row['base_volume_difference']}, "
+                      f"quote={row['quote_volume_difference']}, "
+                      f"taker_base={row['taker_buy_base_difference']}, "
+                      f"taker_quote={row['taker_buy_quote_difference']}, "
+                      f"count={row['trade_count_difference']}"
+                  )
+          (root / "30-day-summary.md").write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+          print(json.dumps(summary, indent=2))
+          PY
+      - name: Preserve complete thirty-day evidence bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: project2-30d-reconciliation-complete
+          path: ${{ runner.temp }}/project2-30d-reports/*
+          if-no-files-found: error
+          retention-days: 14
