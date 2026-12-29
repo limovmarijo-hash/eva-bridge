@@ -26,3 +26,8 @@ Price presence is not a fill. It does not account for queue position, displayed 
 Require Python 3.10–3.14, Windows synthetic tests, full GZIP/ZIP stream validation, zero event-order/schema/book-integrity regressions, and exact final-snapshot reconciliation. Preserve descriptive price-match rates regardless of their magnitude.
 
 Historical/PAPER-only. No API credentials, accounts, live orders, paid services, new dependencies, secrets, or local Lenovo changes. Draft only; no merge to `main`.
+
+
+### Denominator and event ordering
+
+Per-side percentages use only trades for which a preceding book state exists; the trades before the first archived snapshot are reported separately and excluded from those percentages. The stream is merged in archive order using `cts <= trade timestamp` before each trade. The final book stream is consumed to EOF so the end-of-day snapshot comparison and ZIP CRC check still execute.
