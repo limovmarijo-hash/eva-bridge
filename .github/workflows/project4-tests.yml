@@ -61,6 +61,7 @@ jobs:
         shell: pwsh
         working-directory: project-4-eva-independence
         run: |
+          python -m unittest discover -s tests -p "test_handle_bound_temp_cleanup_prototype.py" -v
           python -m unittest discover -s tests -p "test_thread_identity_state.py" -v
           python -m unittest discover -s tests -p "test_gpt_response_inbox.py" -v
           python -m unittest discover -s tests -p "test_strict_json_contract_parity.py" -v
