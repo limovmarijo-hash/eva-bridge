@@ -408,6 +408,41 @@ class ThreadIdentityStateTests(unittest.TestCase):
 
             self.assertEqual(path.read_bytes(), tampered)
 
+    def test_save_refuses_to_overwrite_escaped_duplicate_key_state(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "thread.json"
+            now = dt.datetime.now(dt.timezone.utc)
+            thread_id = "0123456789abcdef0123456789abcdef"
+            save_confirmed_thread_state(
+                path,
+                thread_id=thread_id,
+                receipt=self.make_receipt(at=now, event_id="3" * 32),
+                now=now,
+            )
+            raw = path.read_text(encoding="utf-8")
+            original = '  "thread_id": "0123456789abcdef0123456789abcdef"' + chr(10)
+            duplicate = (
+                original.replace(chr(10), "," + chr(10), 1)
+                + '  "\\u0074hread_id": "fedcba9876543210fedcba9876543210"'
+                + chr(10)
+            )
+            self.assertIn(original, raw)
+            path.write_text(raw.replace(original, duplicate, 1), encoding="utf-8")
+            tampered = path.read_bytes()
+
+            newer = now + dt.timedelta(seconds=1)
+            with self.assertRaisesRegex(
+                ThreadIdentityStateError, "thread_state_duplicate_json_key"
+            ):
+                save_confirmed_thread_state(
+                    path,
+                    thread_id=thread_id,
+                    receipt=self.make_receipt(at=newer, event_id="4" * 32),
+                    now=newer,
+                )
+
+            self.assertEqual(path.read_bytes(), tampered)
+
     def test_rejects_missing_state(self):
         with tempfile.TemporaryDirectory() as temp:
             with self.assertRaisesRegex(ThreadIdentityStateError, "thread_state_missing"):
