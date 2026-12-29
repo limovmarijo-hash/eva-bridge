@@ -82,7 +82,7 @@ class BoundaryCandidateDiscoveryTests(unittest.TestCase):
 
     def test_discovers_and_matches_one_crossing_group(self):
         report = self.discover()
-        self.assertEqual(report["status"], "BOUNDARY_CANDIDATES_MATCHED")
+        self.assertEqual(report["status"], "BOUNDARY_MINUTE_ATTRIBUTION_MATCHED")
         self.assertEqual(report["candidate_aggtrade_count"], 1)
         self.assertEqual(report["crossing_group_count"], 1)
         self.assertEqual(report["verified_group_count"], 1)
@@ -123,7 +123,7 @@ class BoundaryCandidateDiscoveryTests(unittest.TestCase):
         report = discover_boundary_attributions(
             rows, aggregates, klines, day_start_ms=0, day_end_ms=86_400_000,
         )
-        self.assertEqual(report["status"], "BOUNDARY_CANDIDATES_MATCHED")
+        self.assertEqual(report["status"], "BOUNDARY_MINUTE_ATTRIBUTION_MATCHED")
         self.assertEqual(report["verified_group_count"], 2)
         self.assertEqual(report["matched_boundary_count"], 1)
         boundary = report["boundaries"][0]
@@ -134,6 +134,122 @@ class BoundaryCandidateDiscoveryTests(unittest.TestCase):
             for metrics in boundary["metric_matches"].values()
             for value in metrics.values()
         ))
+
+    def test_combines_incoming_and_outgoing_transfers_for_shared_minute(self):
+        second = BinanceAggTradeV6(
+            market_type="um", agg_id=9, price=Decimal("10"), quantity=Decimal("1.000"),
+            first_trade_id=200, last_trade_id=201,
+            timestamp_us=(self.boundary + 59_970) * 1000,
+            buyer_maker=True, best_match=None,
+        )
+        aggregates = [
+            self.background_aggregates[0],
+            self.aggregate,
+            BinanceAggTradeV6(
+                market_type="um", agg_id=10, price=Decimal("10"), quantity=Decimal("20"),
+                first_trade_id=150, last_trade_id=160,
+                timestamp_us=(self.boundary + 10_000) * 1000,
+                buyer_maker=True, best_match=None,
+            ),
+            second,
+            BinanceAggTradeV6(
+                market_type="um", agg_id=11, price=Decimal("10"), quantity=Decimal("30"),
+                first_trade_id=300, last_trade_id=310,
+                timestamp_us=(self.boundary + 70_000) * 1000,
+                buyer_maker=True, best_match=None,
+            ),
+        ]
+        rows = self.raw_rows + [
+            {"trade_id": 200, "price": Decimal("10"), "quantity": Decimal("0.200"),
+             "quote_quantity": Decimal("2.000"), "timestamp_ms": self.boundary + 59_970,
+             "buyer_maker": True},
+            {"trade_id": 201, "price": Decimal("10"), "quantity": Decimal("0.800"),
+             "quote_quantity": Decimal("8.000"), "timestamp_ms": self.boundary + 60_010,
+             "buyer_maker": True},
+        ]
+        klines = {
+            self.boundary - 60_000: {
+                "base_volume": Decimal("10.139"), "quote_volume": Decimal("101.390"),
+                "taker_buy_base": Decimal("0"), "taker_buy_quote": Decimal("0"),
+            },
+            self.boundary: {
+                "base_volume": Decimal("26.117"), "quote_volume": Decimal("261.170"),
+                "taker_buy_base": Decimal("0"), "taker_buy_quote": Decimal("0"),
+            },
+            self.boundary + 60_000: {
+                "base_volume": Decimal("30.800"), "quote_volume": Decimal("308.000"),
+                "taker_buy_base": Decimal("0"), "taker_buy_quote": Decimal("0"),
+            },
+        }
+        report = discover_boundary_attributions(
+            rows, aggregates, klines, day_start_ms=0, day_end_ms=86_400_000,
+        )
+        self.assertEqual(report["status"], "BOUNDARY_MINUTE_ATTRIBUTION_MATCHED")
+        self.assertEqual(report["boundary_count"], 2)
+        self.assertEqual(report["matched_boundary_count"], 0)
+        self.assertEqual(report["unexplained_boundary_count"], 2)
+        self.assertEqual(report["affected_minute_count"], 3)
+        self.assertEqual(report["matched_minute_count"], 3)
+        self.assertEqual(report["unexplained_minute_count"], 0)
+        middle = report["minute_attributions"][1]
+        self.assertEqual(
+            middle["predicted_kline_minus_aggtrade_delta"]["base_volume"], "5.117"
+        )
+        self.assertEqual(
+            middle["observed_kline_minus_aggtrade_delta"]["base_volume"], "5.117"
+        )
+
+    def test_combined_minute_model_preserves_unexplained_residual(self):
+        second = BinanceAggTradeV6(
+            market_type="um", agg_id=9, price=Decimal("10"), quantity=Decimal("1.000"),
+            first_trade_id=200, last_trade_id=201,
+            timestamp_us=(self.boundary + 59_970) * 1000,
+            buyer_maker=True, best_match=None,
+        )
+        aggregates = [
+            self.background_aggregates[0], self.aggregate,
+            BinanceAggTradeV6(
+                market_type="um", agg_id=10, price=Decimal("10"), quantity=Decimal("20"),
+                first_trade_id=150, last_trade_id=160,
+                timestamp_us=(self.boundary + 10_000) * 1000,
+                buyer_maker=True, best_match=None,
+            ),
+            second,
+            BinanceAggTradeV6(
+                market_type="um", agg_id=11, price=Decimal("10"), quantity=Decimal("30"),
+                first_trade_id=300, last_trade_id=310,
+                timestamp_us=(self.boundary + 70_000) * 1000,
+                buyer_maker=True, best_match=None,
+            ),
+        ]
+        rows = self.raw_rows + [
+            {"trade_id": 200, "price": Decimal("10"), "quantity": Decimal("0.200"),
+             "quote_quantity": Decimal("2.000"), "timestamp_ms": self.boundary + 59_970,
+             "buyer_maker": True},
+            {"trade_id": 201, "price": Decimal("10"), "quantity": Decimal("0.800"),
+             "quote_quantity": Decimal("8.000"), "timestamp_ms": self.boundary + 60_010,
+             "buyer_maker": True},
+        ]
+        klines = {
+            self.boundary - 60_000: {
+                "base_volume": Decimal("10.139"), "quote_volume": Decimal("101.390"),
+                "taker_buy_base": Decimal("0"), "taker_buy_quote": Decimal("0"),
+            },
+            self.boundary: {
+                "base_volume": Decimal("26.118"), "quote_volume": Decimal("261.170"),
+                "taker_buy_base": Decimal("0"), "taker_buy_quote": Decimal("0"),
+            },
+            self.boundary + 60_000: {
+                "base_volume": Decimal("30.800"), "quote_volume": Decimal("308.000"),
+                "taker_buy_base": Decimal("0"), "taker_buy_quote": Decimal("0"),
+            },
+        }
+        report = discover_boundary_attributions(
+            rows, aggregates, klines, day_start_ms=0, day_end_ms=86_400_000,
+        )
+        self.assertEqual(report["status"], "BOUNDARY_MINUTE_ATTRIBUTION_REVIEW_REQUIRED")
+        self.assertEqual(report["matched_minute_count"], 2)
+        self.assertEqual(report["unexplained_minute_count"], 1)
 
     def test_ignores_complete_candidate_that_does_not_cross(self):
         rows = [dict(row, timestamp_ms=23_999_990) for row in self.raw_rows]
