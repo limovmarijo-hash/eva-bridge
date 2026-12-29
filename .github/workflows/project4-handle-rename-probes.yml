@@ -1,0 +1,38 @@
+name: Project 4 isolated native publication probes
+
+on:
+  push:
+    branches:
+      - "research/project4-isolated-handle-rename-ci-cycle92-2026-12-29"
+    paths:
+      - "project-4-eva-independence/tests/test_handle_bound_temp_cleanup_prototype.py"
+      - ".github/workflows/project4-handle-rename-probes.yml"
+      - "project-4-eva-independence/PROJECT4_SPIRAL_CYCLE_92_ISOLATED_HANDLE_RENAME_CI_2026-12-29.md"
+  pull_request:
+    paths:
+      - "project-4-eva-independence/tests/test_handle_bound_temp_cleanup_prototype.py"
+      - ".github/workflows/project4-handle-rename-probes.yml"
+      - "project-4-eva-independence/PROJECT4_SPIRAL_CYCLE_92_ISOLATED_HANDLE_RENAME_CI_2026-12-29.md"
+
+jobs:
+  linux-unnamed-temp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Verify Linux O_TMPFILE publication and no-replace conflict
+        working-directory: project-4-eva-independence
+        run: python -m unittest discover -s tests -p "test_handle_bound_temp_cleanup_prototype.py" -v
+
+  windows-direct-rename:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify direct handle-rename publication only
+        working-directory: project-4-eva-independence/tests
+        run: python -m unittest test_handle_bound_temp_cleanup_prototype.WindowsHandleDispositionProbeTests.test_handle_bound_rename_publishes_completed_temp_without_second_private_link -v
