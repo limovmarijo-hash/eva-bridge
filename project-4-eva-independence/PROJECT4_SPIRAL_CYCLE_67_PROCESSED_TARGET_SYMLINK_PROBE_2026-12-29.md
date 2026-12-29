@@ -23,7 +23,7 @@ Ciklus 66 izravno je pokrio slučaj u kojem `Path.is_junction()` baca `Permissio
 
 ## 4. Verifikacija
 
-- Test commit: `1436768b4bb8c0b5c4217313b06b2232090efe9b`.
+- Code/test exact head: `1ba1caeaf83940b31f8b119b5654f0589d9b8b28`.
 - Exact-head hosted CI čeka rezultat; ciklus se ne smatra verificiranim dok svi poslovi ne završe uspješno.
 - Lokalni Lenovo runtime nije testiran.
 
