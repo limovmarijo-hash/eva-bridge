@@ -1485,9 +1485,6 @@ class LinuxDirectoryCloseAfterSuccessfulPublishTests(unittest.TestCase):
                 if not temporary.closed:
                     self.assertTrue(temporary.cleanup())
 
-if __name__ == "__main__":
-    unittest.main()
-
 class LinuxDirectoryCloseAfterSuccessfulPublishTests(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "linux", "Linux O_TMPFILE publication")
     def test_directory_close_failure_reports_error_after_target_is_published(self):
@@ -1519,3 +1516,6 @@ class LinuxDirectoryCloseAfterSuccessfulPublishTests(unittest.TestCase):
             finally:
                 if not temporary.closed:
                     self.assertTrue(temporary.cleanup())
+
+if __name__ == "__main__":
+    unittest.main()
