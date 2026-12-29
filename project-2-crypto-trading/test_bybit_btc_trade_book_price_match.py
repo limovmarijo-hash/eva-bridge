@@ -206,5 +206,22 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
                 self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
 
+    def test_duplicate_json_object_key_in_trailing_book_event_forces_review_required(self):
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\\n"
+            "1.050,BTCUSDT,Buy,0.1,101,id-1\\n"
+        )
+        duplicate_event = json.dumps(book_message("delta", 1300, 1300, 4, 13, [], []))
+        duplicate_event = duplicate_event[:-1] + ',"type":"snapshot"}'
+        report = match_trade_book_streams(
+            trades, [*self._book_lines(), duplicate_event], depth=1
+        )
+        self.assertEqual(report["book"]["snapshot_count"], 2)
+        self.assertTrue(report["book"]["final_snapshot_matches"])
+        self.assertEqual(report["book"]["parse_errors"], 1)
+        self.assertFalse(report["book_checks_passed"])
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
+
 if __name__ == "__main__":
     unittest.main()
