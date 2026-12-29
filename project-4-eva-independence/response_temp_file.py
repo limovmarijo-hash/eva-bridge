@@ -128,22 +128,33 @@ class ResponseTempFile:
             offset += written
         os.fsync(self.fd)
 
-    def publish(self, target: Path):
+    def publish(
+        self,
+        target: Path,
+        expected_directory_identity: tuple[int, int] | None = None,
+    ):
         self._ensure_open()
         target = Path(target)
         if self.platform == "linux":
-            self._publish_linux(target)
+            self._publish_linux(target, expected_directory_identity)
         elif self.platform == "windows":
-            self._publish_windows(target)
+            self._publish_windows(target, expected_directory_identity)
         else:
             raise OSError(errno.ENOTSUP, "unsupported response-temp platform")
         self.published = True
 
-    def _publish_linux(self, target: Path):
+    def _publish_linux(
+        self, target: Path, expected_directory_identity: tuple[int, int] | None
+    ):
         directory_fd = os.open(
             target.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
         )
         try:
+            directory_stat = os.fstat(directory_fd)
+            if expected_directory_identity is not None and (
+                directory_stat.st_dev, directory_stat.st_ino
+            ) != expected_directory_identity:
+                raise OSError(errno.ESTALE, "response inbox directory changed", str(target.parent))
             libc = ctypes.CDLL(None, use_errno=True)
             linkat = libc.linkat
             linkat.argtypes = [
