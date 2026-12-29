@@ -8,6 +8,7 @@ import ctypes
 import errno
 import os
 import sys
+import tempfile
 import uuid
 from pathlib import Path
 
@@ -38,6 +39,18 @@ class ResponseTempFile:
         import msvcrt
         from ctypes import wintypes
 
+        # mkstemp creates the unique name exclusively. Close its handle before
+        # opening a DELETE-capable handle because the CRT handle may not share
+        # delete access. Compare file identity across the close/reopen gap; if
+        # another writer replaced the path, fail closed without unlinking it.
+        fd, raw_path = tempfile.mkstemp(
+            prefix=".gpt-response-", suffix=".tmp", dir=parent
+        )
+        path = Path(raw_path)
+        original_stat = os.fstat(fd)
+        os.close(fd)
+        fd = -1
+
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         create_file = kernel32.CreateFileW
         create_file.argtypes = [
@@ -54,29 +67,49 @@ class ResponseTempFile:
         generic_write = 0x40000000
         delete_access = 0x00010000
         share_all = 0x00000001 | 0x00000002 | 0x00000004
-        create_new = 1
+        open_existing = 3
         file_attribute_normal = 0x00000080
         invalid_handle = ctypes.c_void_p(-1).value
-
-        for _ in range(8):
-            path = parent / f".gpt-response-{uuid.uuid4().hex}.tmp"
+        handle = None
+        cleanup_fd = None
+        try:
             handle = create_file(
                 str(path), generic_read | generic_write | delete_access,
-                share_all, None, create_new, file_attribute_normal, None,
+                share_all, None, open_existing, file_attribute_normal, None,
             )
             if handle == invalid_handle:
                 error = ctypes.get_last_error()
-                if error in (80, 183):
-                    continue
                 raise OSError(error, ctypes.FormatError(error), str(path))
             raw_handle = handle if isinstance(handle, int) else handle.value
-            try:
-                fd = msvcrt.open_osfhandle(raw_handle, os.O_RDWR | os.O_BINARY)
-            except BaseException:
+            cleanup_fd = msvcrt.open_osfhandle(raw_handle, os.O_RDWR | os.O_BINARY)
+            handle = None  # ownership transferred to cleanup_fd
+            reopened_stat = os.fstat(cleanup_fd)
+            original_identity = (
+                original_stat.st_dev, original_stat.st_ino,
+                getattr(original_stat, "st_ctime_ns", None), original_stat.st_size,
+            )
+            reopened_identity = (
+                reopened_stat.st_dev, reopened_stat.st_ino,
+                getattr(reopened_stat, "st_ctime_ns", None), reopened_stat.st_size,
+            )
+            if original_identity != reopened_identity:
+                raise OSError(
+                    errno.ESTALE,
+                    "temporary pathname changed before DELETE handle acquisition",
+                    str(path),
+                )
+            return cls(cleanup_fd, path, "windows")
+        except BaseException:
+            if cleanup_fd is not None:
+                try:
+                    os.close(cleanup_fd)
+                except OSError:
+                    pass
+            elif handle is not None and handle != invalid_handle:
                 close_handle(handle)
-                raise
-            return cls(fd, path, "windows")
-        raise FileExistsError("could not allocate a unique response temporary name")
+            # Never unlink the pathname here: if it was replaced, path cleanup
+            # would recreate the very race this helper is meant to avoid.
+            raise
 
     def _ensure_open(self):
         if self.closed:
