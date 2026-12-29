@@ -134,9 +134,9 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
                          [["100", "1"]], [["104", "1"]]),
         ]
         trades = io.StringIO(
-            "timestamp,symbol,side,size,price,trdMatchID\\n"
-            "1.100,BTCUSDT,Buy,0.1,103,id-equal-cts\\n"
-            "1.200,BTCUSDT,Buy,0.1,104,id-next-equal-cts\\n"
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.100,BTCUSDT,Buy,0.1,103,id-equal-cts\n"
+            "1.200,BTCUSDT,Buy,0.1,104,id-next-equal-cts\n"
         )
         report = match_trade_book_streams(
             trades, [json.dumps(item) for item in messages], depth=1
@@ -151,8 +151,8 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
 
     def test_malformed_book_event_forces_review_required(self):
         trades = io.StringIO(
-            "timestamp,symbol,side,size,price,trdMatchID\\n"
-            "1.050,BTCUSDT,Buy,0.1,101,id-1\\n"
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.050,BTCUSDT,Buy,0.1,101,id-1\n"
         )
         report = match_trade_book_streams(
             trades, ["not-json", *self._book_lines()], depth=1
