@@ -160,3 +160,20 @@ The constituent IDs prove the mechanism:
 **Conclusion for these tested intervals:** the minute-level Kline/aggTrades discrepancies are explained by aggTrade grouping and first-trade timestamp assignment across minute boundaries, not missing raw trades. This confirms the 100 ms grouping mechanism for the 0.216 BTC and 16.583 BTC groups. Do not generalise this proof to every date/symbol until the remaining BTC 22/23 and SOL cases are checked. For exact minute-level reconciliation, use Klines or raw trades; aggTrades minute buckets are not boundary-exact.
 
 The raw JSON report data was successfully parsed with Python's `JSONDecoder.raw_decode`; its only formatting defect is a trailing literal `\\n` written by the first wrapper version. The clean-copy task `20261228044001000000000000000000` completed successfully. Clean report: `raw_trades_BTC20_21_boundary_analysis_clean_2026-12-28.json`, 19,576 bytes, SHA-256 `0A8050228C4CFB2587FD85082C47C0D633EF4F10AE36350A3D1CC4445EF59EDF`; Python JSON parse verified 2 archives, 4 minutes and 3 aggregate groups. The original source analysis file (SHA-256 `E2DDA1476A7ED68B0D5429B9B0E44909AA5FB80EF35A818D57BC4FF319E11911`) was preserved unchanged; only the two-character literal suffix was removed in the separate clean copy. No archive or analysis source was overwritten.
+
+
+### Historical RPI identifiability — official schema boundary (2026-12-29)
+
+A separate check of the current official USDⓈ-M Futures schemas narrows the remaining RPI caveat:
+
+- The REST `GET /fapi/v1/aggTrades` response documents `nq` as normal quantity excluding trades involving RPI orders, while its endpoint description says RPI orders are aggregated without a special distinguishing tag. The WebSocket aggregate-trade schema explicitly describes `q` as quantity with all market trades and `nq` as normal quantity without RPI trades.
+- The official Binance public-data README documents the historical USD-M `aggTrades` archive as seven columns: aggregate ID, price, quantity, first/last trade IDs, timestamp and buyer-maker flag. It does not include `nq`.
+- The same archive README documents historical raw `trades` as six columns, without the REST response's `isRPITrade` flag. Therefore the archived files used in this audit cannot be split into RPI and non-RPI volume after the fact.
+- The current REST aggTrades endpoint is documented as queryable only within the latest 48 hours. It cannot provide a historical backfill for the 20–23 Dec 2026 sample once that window has passed.
+
+Official references:
+- https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/market-data
+- https://developers.binance.info/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/ws-streams/market
+- https://github.com/binance/binance-public-data#data-information
+
+**Conclusion:** RPI-inclusive versus RPI-excluded historical volume is not identifiable from the selected public archive schemas. Do not infer an RPI-adjusted historical series from `q`, raw `trades`, or the exact daily raw/Kline reconciliation. This is a data-schema limitation, not evidence that the five daily pairs fail to reconcile. For future live capture, persist both `q` and `nq` when the official stream/API exposes them; keep the two quantities distinct. This remains descriptive research, not a trading signal or PnL result.
