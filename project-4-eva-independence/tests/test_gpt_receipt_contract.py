@@ -118,6 +118,25 @@ class GPTReceiptContractTests(unittest.TestCase):
             self.assertEqual(imported, remote_receipt)
             self.assertEqual(imported["thread_id"], remote_receipt["thread_id"])
 
+            # Adversarial follow-up: a relay-side mutation must never enter a fresh inbox.
+            tampered = dict(remote_receipt)
+            tampered["response_text"] += " (tampered after publication)"
+            receipt_path = relay_path / "activations" / f"{event['event_id']}.json"
+            receipt_path.write_text(
+                json.dumps(tampered, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            git("-C", str(relay_path), "add", "--", f"activations/{event['event_id']}.json")
+            git("-C", str(relay_path), "commit", "-m", "Tamper with synthetic response receipt")
+            git("-C", str(relay_path), "push", "origin", "results")
+            git(
+                "-C", str(relay_path), "fetch", "origin",
+                "+refs/heads/results:refs/remotes/origin/results",
+            )
+            rejected_inbox = root / "tampered-inbox"
+            self.assertEqual(Relay(relay_path, "origin").import_gpt_responses(rejected_inbox), 0)
+            self.assertFalse(rejected_inbox.exists())
+
 
 if __name__ == "__main__":
     unittest.main()
