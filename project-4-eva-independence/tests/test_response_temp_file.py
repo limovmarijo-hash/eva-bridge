@@ -147,40 +147,50 @@ class LinuxResponseTempFileTests(unittest.TestCase):
             self.assertEqual(list(root.iterdir()), [inbox])
 
 
-    def test_base_exception_after_descriptor_close_keeps_cleanup_idempotent(self):
+    @unittest.skipUnless(sys.platform == "linux", "Linux O_TMPFILE tests")
+    def test_process_control_exceptions_after_descriptor_close_keep_cleanup_idempotent(self):
         from unittest.mock import patch
 
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            inbox = root / "inbox"
-            inbox.mkdir()
-            target = inbox / "response.json"
-            temporary = ResponseTempFile.create(root)
-            try:
-                temporary.write_bytes(PAYLOAD)
-                temporary.publish(target)
-                real_close = os.close
-                closed_fds = []
+        for exception_type in (KeyboardInterrupt, SystemExit, GeneratorExit):
+            with self.subTest(exception_type=exception_type.__name__):
+                with tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    inbox = root / "inbox"
+                    inbox.mkdir()
+                    target = inbox / "response.json"
+                    temporary = ResponseTempFile.create(root)
+                    real_close = os.close
+                    closed_fds = []
 
-                def close_then_raise(fd):
-                    closed_fds.append(fd)
-                    real_close(fd)
-                    raise BaseException("simulated BaseException after descriptor close")
+                    try:
+                        temporary.write_bytes(PAYLOAD)
+                        temporary.publish(target)
 
-                with patch("response_temp_file.os.close", side_effect=close_then_raise):
-                    with self.assertRaisesRegex(BaseException, "after descriptor close"):
-                        temporary.cleanup()
-                    self.assertTrue(temporary.closed)
-                    self.assertFalse(temporary.cleanup())
+                        def close_then_raise(fd):
+                            closed_fds.append(fd)
+                            real_close(fd)
+                            raise exception_type(
+                                "simulated process-control exception after descriptor close"
+                            )
 
-                self.assertEqual(closed_fds, [temporary.fd])
-                self.assertTrue(temporary.published)
-                self.assertEqual(target.read_bytes(), PAYLOAD)
-                if temporary.path is not None:
-                    self.assertFalse(temporary.path.exists())
-            finally:
-                if not temporary.closed:
-                    temporary.cleanup()
+                        with patch("response_temp_file.os.close", side_effect=close_then_raise):
+                            with self.assertRaises(exception_type):
+                                temporary.cleanup()
+                            self.assertTrue(temporary.closed)
+                            self.assertFalse(temporary.cleanup())
+
+                        self.assertEqual(closed_fds, [temporary.fd])
+                        self.assertTrue(temporary.published)
+                        self.assertEqual(target.read_bytes(), PAYLOAD)
+                        # The real close succeeded before the process-control signal.
+                        # Confirm the descriptor is invalid and cannot be closed again.
+                        with self.assertRaises(OSError):
+                            os.fstat(closed_fds[0])
+                        if temporary.path is not None:
+                            self.assertFalse(temporary.path.exists())
+                    finally:
+                        if not temporary.closed:
+                            temporary.cleanup()
 
 
     def test_cleanup_close_exception_marks_descriptor_closed_and_is_idempotent(self):
