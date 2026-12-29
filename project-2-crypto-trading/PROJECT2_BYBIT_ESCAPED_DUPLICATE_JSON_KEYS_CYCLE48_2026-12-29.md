@@ -18,4 +18,11 @@ Historical/PAPER data-quality only. No live trading, credentials, paid data, new
 
 ## Verification status
 
-Pending exact-head CI. Do not claim success until the escaped-equivalent test is shown passing in the workflow logs.
+## Exact-head verification — code commit `ec0fb4cb845ee14c97c2e46ba12b8aeaeea0bf7c`
+
+- Escaped-duplicate cycle-48 workflow run `52623857618`: all six jobs passed (Python 3.10–3.14 and Windows).
+- The Windows log explicitly confirms `test_escaped_equivalent_nested_json_key_is_rejected_as_duplicate` passed.
+- The cycle-46 duplicate-key workflow `52623857724` and cycle-43 CTS-boundary workflow `52623857638` also passed all six jobs on this exact head.
+- The separate trade/book price-match workflow `52623857691` is still running its historical price-match audit; no result is claimed for that audit here.
+
+Test-only change; production matcher unchanged. Draft only; no merge to `main`.
