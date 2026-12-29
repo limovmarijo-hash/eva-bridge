@@ -25,4 +25,11 @@ Draft only. Bez mergea u `main`, bez Lenovo deploya ili izmjena stabilnog Bridge
 
 ## Status
 
-Pending exact-head CI. Uspjeh se neće tvrditi dok logovi ne potvrde da je nova Linux regresija stvarno izvršena.
+## Exact-head verification — code commit `3acd81ea289a7dbf0813463b10d7b75eee4e735f`
+
+- Portable-core workflow run `52623785221`: all six jobs passed across Python 3.10–3.14 and PowerShell.
+- The Linux logs explicitly confirm `test_process_control_cleanup_close_failure_before_close_preserves_published_target` passed.
+- Initial-descriptor cleanup workflow run `52623785222`, native-handle cleanup workflow run `52623785193`, and native-handle process-control workflow run `52623785247` also passed all six jobs each, including Windows.
+- The Windows job correctly skips the Linux-only O_TMPFILE regression; the Linux Python matrix executes it.
+
+Test-only change; production code unchanged. Draft only; no merge to `main` or local deployment.
