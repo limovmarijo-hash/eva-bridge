@@ -1,12 +1,17 @@
 import datetime as dt
 import hashlib
 import json
+import shutil
+import subprocess
 import tempfile
 import unittest
 import uuid
 from pathlib import Path
 
-from staging_relay_task_transport import RelayConflict, StagingRelayTaskTransport
+from staging_relay_task_transport import (
+    RESULT_BRANCH, REQUEST_BRANCH, GitCliBackend, RelayConflict,
+    StagingRelayTaskTransport,
+)
 from thread_continuation_adapter import ThreadContinuationError
 from thread_continuation_coordinator import ThreadContinuationCoordinator
 from thread_identity_state import save_confirmed_thread_state
@@ -138,6 +143,89 @@ class ThreadContinuationCoordinatorTests(unittest.TestCase):
         result = self.coordinator.poll(self.task_id, now=self.now)
         self.assertEqual(result["status"], "task_not_found")
         self.assertNotIn("thread_id", result)
+
+
+    def test_coordinator_composes_real_git_transport_without_worktree_mutation(self):
+        if shutil.which("git") is None:
+            self.skipTest("Git CLI is unavailable")
+        root = Path(self.temp.name)
+        remote = root / "relay.git"
+        work = root / "work"
+        subprocess.run(["git", "init", "--bare", str(remote)], check=True, capture_output=True)
+        subprocess.run(["git", "init", str(work)], check=True, capture_output=True)
+        subprocess.run(
+            ["git", "-C", str(work), "config", "user.name", "Relay Test"],
+            check=True, capture_output=True,
+        )
+        subprocess.run(
+            ["git", "-C", str(work), "config", "user.email", "relay-test@localhost"],
+            check=True, capture_output=True,
+        )
+        (work / "README.md").write_text("seed\\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(work), "add", "README.md"], check=True)
+        subprocess.run(
+            ["git", "-C", str(work), "commit", "-m", "seed"],
+            check=True, capture_output=True,
+        )
+        subprocess.run(
+            ["git", "-C", str(work), "remote", "add", "origin", str(remote)],
+            check=True, capture_output=True,
+        )
+        for branch in (REQUEST_BRANCH, RESULT_BRANCH):
+            subprocess.run(
+                ["git", "-C", str(work), "push", "origin", f"HEAD:refs/heads/{branch}"],
+                check=True, capture_output=True,
+            )
+
+        def git_output(*args):
+            return subprocess.run(
+                ["git", "-C", str(work), *args],
+                check=True, capture_output=True, text=True,
+            ).stdout.strip()
+
+        head_before = git_output("rev-parse", "HEAD")
+        branch_before = git_output("branch", "--show-current")
+        backend = GitCliBackend(work)
+        transport = StagingRelayTaskTransport(backend)
+        coordinator = ThreadContinuationCoordinator(
+            state_path=self.state_path, transport=transport,
+        )
+
+        queued = coordinator.submit(
+            "Nastavi postojeći razgovor.", now=self.now, task_id=self.task_id,
+        )
+        self.assertEqual(queued["status"], "queued")
+        published = transport.read_published_task(self.task_id)
+        self.assertEqual(
+            published["parameters"]["expected_thread_id"], self.thread_id,
+        )
+
+        # Simulate only the Bridge result publisher; no desktop action is executed.
+        result_payload = {
+            "schema_version": 1,
+            "task_id": self.task_id,
+            "operation": "desktop_action",
+            "status": "success",
+            "completed_at": self.now.isoformat(),
+            "result": self.valid_bridge_result(),
+        }
+        backend.create_immutable_file(
+            RESULT_BRANCH,
+            f"results/{self.task_id}.json",
+            json.dumps(result_payload, sort_keys=True).encode("utf-8"),
+        )
+        confirmed = coordinator.poll(self.task_id, now=self.now)
+        self.assertEqual(confirmed["status"], "same_thread_send_confirmed")
+        self.assertEqual(confirmed["confirmation"]["thread_id"], self.thread_id)
+
+        self.assertEqual(git_output("rev-parse", "HEAD"), head_before)
+        self.assertEqual(git_output("branch", "--show-current"), branch_before)
+        self.assertEqual(git_output("status", "--porcelain"), "")
+        remote_heads = git_output("ls-remote", "--heads", "origin")
+        self.assertEqual(
+            {line.split()[-1] for line in remote_heads.splitlines()},
+            {f"refs/heads/{REQUEST_BRANCH}", f"refs/heads/{RESULT_BRANCH}"},
+        )
 
 
 if __name__ == "__main__":
