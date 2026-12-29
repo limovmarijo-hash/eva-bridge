@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from eva_local_bridge import gpt_response_receipt_digest
 from thread_identity_state import ThreadIdentityStateError, save_confirmed_thread_state
 
 
@@ -63,7 +64,7 @@ def load_pending_responses(
             response_text = value.get("response_text")
             if (
                 type(value.get("schema_version")) is not int
-                or value.get("schema_version") != 1
+                or value.get("schema_version") not in {1, 2}
                 or value.get("status") != "response_received"
                 or not isinstance(event_id, str)
                 or not re.fullmatch(r"[a-f0-9]{32}", event_id)
@@ -80,6 +81,15 @@ def load_pending_responses(
             digest = hashlib.sha256(response_text.encode("utf-8")).hexdigest()
             if value.get("response_sha256") != digest:
                 continue
+            version = value["schema_version"]
+            if version == 1 and "receipt_sha256" in value:
+                continue
+            receipt_digest = value.get("receipt_sha256")
+            if version == 2 and (
+                not isinstance(receipt_digest, str)
+                or gpt_response_receipt_digest(value) != receipt_digest
+            ):
+                continue
             responses.append({
                 "schema_version": value["schema_version"],
                 "event_id": event_id,
@@ -89,6 +99,7 @@ def load_pending_responses(
                 "response_received_at": value["response_received_at"],
                 "response_sha256": digest,
                 "response_text": response_text,
+                **({"receipt_sha256": receipt_digest} if version == 2 else {}),
             })
             paths.append(path)
         except (OSError, json.JSONDecodeError):
