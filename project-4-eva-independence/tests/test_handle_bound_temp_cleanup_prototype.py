@@ -185,5 +185,118 @@ class WindowsHandleDispositionProbeTests(unittest.TestCase):
                 self.assertEqual(stream.read(), b'{"writer":"replacement"}')
 
 
+    def test_handle_bound_rename_targets_original_private_link_after_path_replacement(self):
+        if sys.platform != "win32":
+            self.skipTest("Windows handle-bound rename probe")
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        create_file = kernel32.CreateFileW
+        create_file.argtypes = [
+            wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+            wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD,
+            wintypes.HANDLE,
+        ]
+        create_file.restype = wintypes.HANDLE
+        close_handle = kernel32.CloseHandle
+        close_handle.argtypes = [wintypes.HANDLE]
+        close_handle.restype = wintypes.BOOL
+        set_file_information = kernel32.SetFileInformationByHandle
+        set_file_information.argtypes = [
+            wintypes.HANDLE, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD,
+        ]
+        set_file_information.restype = wintypes.BOOL
+
+        delete_access = 0x00010000
+        share_all = 0x00000001 | 0x00000002 | 0x00000004
+        open_existing = 3
+        file_attribute_normal = 0x00000080
+        invalid_handle = ctypes.c_void_p(-1).value
+
+        # Probe both documented handle-based rename information classes in
+        # independent directories. Never replace an existing destination.
+        for info_class in (3, 22):
+            with self.subTest(file_information_class=info_class):
+                with tempfile.TemporaryDirectory() as directory:
+                    temporary_path = os.path.join(directory, "private.tmp")
+                    published_path = os.path.join(directory, "response.json")
+                    renamed_path = os.path.join(
+                        directory,
+                        "cleanup-legacy.tmp" if info_class == 3 else "cleanup-ex.tmp",
+                    )
+                    original = b'{"writer":"original"}'
+                    replacement = b'{"writer":"replacement"}'
+                    with open(temporary_path, "wb") as stream:
+                        stream.write(original)
+                    os.link(temporary_path, published_path)
+
+                    handle = create_file(
+                        temporary_path, delete_access, share_all, None,
+                        open_existing, file_attribute_normal, None,
+                    )
+                    self.assertNotEqual(
+                        handle, invalid_handle,
+                        f"CreateFileW failed: {ctypes.get_last_error()}",
+                    )
+                    try:
+                        # Replace the private pathname while the original file
+                        # remains reachable through its handle and published link.
+                        os.unlink(temporary_path)
+                        with open(temporary_path, "wb") as stream:
+                            stream.write(replacement)
+
+                        target_name = renamed_path
+                        encoded_name = target_name.encode("utf-16-le")
+                        if info_class == 3:
+                            class FileRenameInfo(ctypes.Structure):
+                                _fields_ = [
+                                    ("ReplaceIfExists", wintypes.BOOLEAN),
+                                    ("RootDirectory", wintypes.HANDLE),
+                                    ("FileNameLength", wintypes.DWORD),
+                                    ("FileName", wintypes.WCHAR * (len(target_name) + 1)),
+                                ]
+
+                            info = FileRenameInfo(
+                                False, None, len(encoded_name), target_name
+                            )
+                        else:
+                            class FileRenameInfoEx(ctypes.Structure):
+                                _fields_ = [
+                                    ("Flags", wintypes.DWORD),
+                                    ("RootDirectory", wintypes.HANDLE),
+                                    ("FileNameLength", wintypes.DWORD),
+                                    ("FileName", wintypes.WCHAR * (len(target_name) + 1)),
+                                ]
+
+                            # Zero flags means no replacement; the destination
+                            # must not already exist.
+                            info = FileRenameInfoEx(
+                                0, None, len(encoded_name), target_name
+                            )
+
+                        succeeded = set_file_information(
+                            handle, info_class, ctypes.byref(info), ctypes.sizeof(info)
+                        )
+                        self.assertTrue(
+                            succeeded,
+                            "SetFileInformationByHandle rename failed for "
+                            f"class={info_class}, error={ctypes.get_last_error()}",
+                        )
+                    finally:
+                        close_handle(handle)
+
+                    # Accept only the exact behavior needed by the cleanup design:
+                    # rename the original private link, preserve the published link,
+                    # and leave the replacement at the old private pathname.
+                    self.assertTrue(os.path.isfile(published_path))
+                    self.assertTrue(os.path.isfile(temporary_path))
+                    self.assertTrue(os.path.isfile(renamed_path))
+                    with open(published_path, "rb") as stream:
+                        self.assertEqual(stream.read(), original)
+                    with open(temporary_path, "rb") as stream:
+                        self.assertEqual(stream.read(), replacement)
+                    with open(renamed_path, "rb") as stream:
+                        self.assertEqual(stream.read(), original)
+
+
 if __name__ == "__main__":
     unittest.main()
