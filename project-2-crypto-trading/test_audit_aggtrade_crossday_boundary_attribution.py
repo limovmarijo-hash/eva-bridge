@@ -128,6 +128,35 @@ class CrossdayBoundaryAttributionTests(unittest.TestCase):
         self.assertFalse(report["aggregate_timestamp_matches_first_raw"])
         self.assertEqual(report["aggregate_minute_assignment"], "previous_minute")
 
+    def test_group_not_crossing_boundary_is_not_claimed_as_explanation(self):
+        rows = [
+            dict(row, timestamp_ms=row["timestamp_ms"] - 100)
+            for row in self.raw_before + self.raw_after
+        ]
+        with (
+            patch("audit_aggtrade_crossday_boundary_attribution._raw_trade_rows",
+                  side_effect=[(iter(rows), "raw20"), (iter([]), "raw21")]),
+            patch("audit_aggtrade_crossday_boundary_attribution._agg_trade_rows",
+                  side_effect=[(iter(self.agg_before), "agg20"), (iter(self.agg_after), "agg21")]),
+            patch("audit_aggtrade_crossday_boundary_attribution.read_1m_klines",
+                  side_effect=[
+                      (self.kline_before, {"sha256": "kline20", "row_count": 1440}),
+                      (self.kline_after, {"sha256": "kline21", "row_count": 1440}),
+                  ]),
+        ):
+            report = audit_crossday_archives(
+                raw_before_archive=Path("raw20.zip"), raw_before_sidecar=Path("raw20.zip.CHECKSUM"),
+                raw_after_archive=Path("raw21.zip"), raw_after_sidecar=Path("raw21.zip.CHECKSUM"),
+                agg_before_archive=Path("agg20.zip"), agg_before_sidecar=Path("agg20.zip.CHECKSUM"),
+                agg_after_archive=Path("agg21.zip"), agg_after_sidecar=Path("agg21.zip.CHECKSUM"),
+                kline_before_archive=Path("kline20.zip"), kline_after_archive=Path("kline21.zip"),
+                day_before="2026-12-20", day_after="2026-12-21", symbol="BTCUSDT",
+                aggregate_id=3641938655, expected_first_id=100, expected_last_id=106,
+                boundary_utc="2026-12-21T00:00:00Z",
+            )
+        self.assertEqual(report["status"], "BOUNDARY_ATTRIBUTION_NOT_EXPLAINED")
+        self.assertFalse(report["group_crosses_boundary"])
+
     def test_unexplained_residual_is_reported_not_forced_to_match(self):
         changed = dict(self.kline_after)
         changed[self.boundary] = dict(changed[self.boundary])

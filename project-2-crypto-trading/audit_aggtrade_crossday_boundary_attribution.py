@@ -112,8 +112,9 @@ def audit_crossday_group(
 
     crosses_boundary = times[0] < boundary_ms <= times[-1]
     within_100ms = times[-1] - times[0] <= 100
+    timestamp_within_group = times[0] <= aggregate_timestamp_ms <= times[-1]
     all_match = all(value for minute in matches.values() for value in minute.values())
-    matched = crosses_boundary and within_100ms and all_match
+    matched = crosses_boundary and within_100ms and timestamp_within_group and all_match
 
     def serialize(values):
         return {
@@ -140,6 +141,7 @@ def audit_crossday_group(
         "group_span_ms": times[-1] - times[0],
         "group_within_100ms": within_100ms,
         "group_crosses_boundary": crosses_boundary,
+        "aggregate_timestamp_within_raw_group": timestamp_within_group,
         "boundary_timestamp_ms": boundary_ms,
         "raw_constituents_before_boundary": before_count,
         "raw_constituents_at_or_after_boundary": after_count,
