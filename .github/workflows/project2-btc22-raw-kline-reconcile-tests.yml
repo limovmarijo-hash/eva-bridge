@@ -58,6 +58,7 @@ on:
       - project-2-crypto-trading/diagnose_aggtrade_rawtrade_crosswalk.py
       - project-2-crypto-trading/test_diagnose_aggtrade_rawtrade_crosswalk.py
       - project-2-crypto-trading/PROJECT2_AGGTRADE_RAWTRADE_CROSSWALK_CYCLE_15_2026-12-29.md
+      - project-2-crypto-trading/PROJECT2_AGGTRADE_RAWTRADE_CROSSWALK_7DAY_CYCLE_16_2026-12-29.md
       - project-2-crypto-trading/PROJECT2_UM_AGGTRADE_30DAY_VALIDATION_CYCLE_14_2026-12-29.md
       - project-2-crypto-trading/PROJECT2_MARKET_SPECIFIC_AGGTRADE_SCHEMA_CYCLE_13_2026-12-29.md
       - .github/workflows/project2-btc22-raw-kline-reconcile-tests.yml
