@@ -208,8 +208,8 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
 
     def test_duplicate_json_object_key_in_trailing_book_event_forces_review_required(self):
         trades = io.StringIO(
-            "timestamp,symbol,side,size,price,trdMatchID\\n"
-            "1.050,BTCUSDT,Buy,0.1,101,id-1\\n"
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.050,BTCUSDT,Buy,0.1,101,id-1\n"
         )
         duplicate_event = json.dumps(book_message("delta", 1300, 1300, 4, 13, [], []))
         duplicate_event = duplicate_event[:-1] + ',"type":"snapshot"}'
