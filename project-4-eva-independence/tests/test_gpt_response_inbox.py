@@ -66,6 +66,7 @@ class GPTResponseInboxTests(unittest.TestCase):
             self.assertEqual(len(responses), 1)
             self.assertEqual(responses[0]["schema_version"], 2)
             self.assertEqual(responses[0]["receipt_sha256"], receipt["receipt_sha256"])
+            self.assertEqual(gpt_response_receipt_digest(responses[0]), receipt["receipt_sha256"])
 
             receipt["thread_id"] = "fedcba9876543210fedcba9876543210"
             source.write_text(json.dumps(receipt), encoding="utf-8")
