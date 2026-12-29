@@ -78,6 +78,11 @@ def _utc_now(value: dt.datetime | None = None) -> dt.datetime:
 def _parse_utc(value: Any) -> dt.datetime:
     if not isinstance(value, str) or not value:
         raise ThreadIdentityStateError("invalid_confirmation_timestamp")
+    # RFC 3339 -00:00 means the local offset is unknown, not UTC.
+    # datetime.fromisoformat() normalizes it to a zero offset, so reject it
+    # explicitly at this storage boundary as the inbox parser already does.
+    if value.endswith("-00:00"):
+        raise ThreadIdentityStateError("timestamp_must_be_utc")
     try:
         parsed = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError as exc:
