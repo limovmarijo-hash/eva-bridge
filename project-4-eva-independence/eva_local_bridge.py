@@ -634,8 +634,28 @@ class Relay:
                 reject_linked_path_components(inbox, "unsafe_response_inbox")
                 if not inbox.is_dir():
                     raise BridgeError("unsafe_response_inbox")
+                inbox_stat = inbox.stat()
+                inbox_identity = (inbox_stat.st_dev, inbox_stat.st_ino)
                 reject_linked_path_components(target, "unsafe_response_target")
-                fd, temporary_name = tempfile.mkstemp(prefix=".gpt-response-", suffix=".tmp", dir=inbox)
+                # Keep the temporary file in the stable parent directory, not
+                # inside inbox: replacing inbox must not redirect temp cleanup
+                # or cause a different file to be linked at the reused path.
+                fd, temporary_name = tempfile.mkstemp(
+                    prefix=".gpt-response-", suffix=".tmp", dir=inbox.parent
+                )
+                try:
+                    temporary_stat = os.fstat(fd)
+                    temporary_identity = (temporary_stat.st_dev, temporary_stat.st_ino)
+                except OSError:
+                    try:
+                        os.close(fd)
+                    except OSError:
+                        pass
+                    try:
+                        os.unlink(temporary_name)
+                    except FileNotFoundError:
+                        pass
+                    raise
                 try:
                     try:
                         handle = os.fdopen(fd, "w", encoding="utf-8", newline="\n")
@@ -652,6 +672,12 @@ class Relay:
                         handle.write("\n")
                         handle.flush()
                         os.fsync(handle.fileno())
+                    current_inbox_stat = inbox.stat()
+                    if (current_inbox_stat.st_dev, current_inbox_stat.st_ino) != inbox_identity:
+                        raise BridgeError("unsafe_response_inbox")
+                    source_stat = os.stat(temporary_name, follow_symlinks=False)
+                    if (source_stat.st_dev, source_stat.st_ino) != temporary_identity:
+                        raise BridgeError("unsafe_response_temp_file")
                     target_is_junction = getattr(target, "is_junction", None)
                     if target.is_symlink() or (callable(target_is_junction) and target_is_junction()):
                         raise BridgeError("unsafe_response_target")
@@ -682,6 +708,28 @@ class Relay:
                             if existing != receipt:
                                 raise BridgeError("gpt_response_inbox_conflict")
                         else:
+                            # Verify both the published inode and the inbox
+                            # directory identity after the path-based link. If
+                            # the directory was swapped during publication,
+                            # remove only the link we just created.
+                            published_stat = os.stat(target, follow_symlinks=False)
+                            if (
+                                published_stat.st_dev, published_stat.st_ino
+                            ) != temporary_identity:
+                                raise BridgeError("unsafe_response_target")
+                            current_inbox_stat = inbox.stat()
+                            if (
+                                current_inbox_stat.st_dev, current_inbox_stat.st_ino
+                            ) != inbox_identity:
+                                try:
+                                    latest_target_stat = os.stat(target, follow_symlinks=False)
+                                    if (
+                                        latest_target_stat.st_dev, latest_target_stat.st_ino
+                                    ) == temporary_identity:
+                                        target.unlink()
+                                except FileNotFoundError:
+                                    pass
+                                raise BridgeError("unsafe_response_inbox")
                             imported += 1
                 finally:
                     try:
