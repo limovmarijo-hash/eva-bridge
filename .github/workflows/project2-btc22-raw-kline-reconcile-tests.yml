@@ -25,6 +25,7 @@ on:
       - research/project2-crossday-coverage-audit-cycle25-2026-12-29
       - research/project2-boundary-aggregate-constituents-cycle26-2026-12-29
       - research/project2-btc22-raw-kline-audit-cycle28-2026-12-29
+      - research/project2-sol22-raw-kline-audit-cycle29-2026-12-29
       - research/project2-explicit-raw-coverage-gate-cycle21-2026-12-29
       - research/project2-coverage-boundary-regressions-cycle22-2026-12-29
     paths:
@@ -671,5 +672,69 @@ jobs:
         with:
           name: btc22-raw-kline-reconciliation
           path: ${{ runner.temp }}/btc22/reconciliation.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  real-sol22-raw-kline-reconciliation:
+    if: (github.event_name == 'push' && github.ref_name == 'research/project2-sol22-raw-kline-audit-cycle29-2026-12-29') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/project2-sol22-raw-kline-audit-cycle29-2026-12-29')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download official SOLUSDT 2026-12-22 raw-trades and daily-Kline archives
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/sol22"
+          cd "$RUNNER_TEMP/sol22"
+          base="https://data.binance.vision/data/futures/um/daily"
+          for spec in "trades SOLUSDT-trades-2026-12-22.zip" "klines SOLUSDT-1d-2026-12-22.zip"; do
+            read -r kind file <<< "$spec"
+            if [ "$kind" = "trades" ]; then
+              url="$base/trades/SOLUSDT/$file"
+            else
+              url="$base/klines/SOLUSDT/1d/$file"
+            fi
+            curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$url" -o "$file"
+            curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$url.CHECKSUM" -o "$file.CHECKSUM"
+            sha256sum -c "$file.CHECKSUM"
+          done
+      - name: Run exact raw-trade to daily-Kline reconciliation
+        run: |
+          set -euo pipefail
+          data="$RUNNER_TEMP/sol22"
+          report="$RUNNER_TEMP/sol22/reconciliation.json"
+          python project-2-crypto-trading/reconcile_raw_trades_daily_kline.py \
+            --date 2026-12-22 \
+            --raw-zip "$data/SOLUSDT-trades-2026-12-22.zip" \
+            --raw-checksum "$data/SOLUSDT-trades-2026-12-22.zip.CHECKSUM" \
+            --kline-zip "$data/SOLUSDT-1d-2026-12-22.zip" \
+            --kline-checksum "$data/SOLUSDT-1d-2026-12-22.zip.CHECKSUM" \
+            --output "$report"
+          python - "$report" <<'PY'
+          import json, os, sys
+          from pathlib import Path
+          r = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          fields = ("base_volume_difference", "quote_volume_difference", "taker_buy_base_difference", "taker_buy_quote_difference", "trade_count_difference")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+              out.write("## SOLUSDT 2026-12-22 raw-trade / daily-Kline result\\n\\n")
+              out.write(f"**Classification:** `{r['status']}`\\n\\n")
+              out.write(f"- Raw trades: {r['raw_trade_count']:,}\\n")
+              out.write(f"- First / last ID: {r['first_trade_id']} / {r['last_trade_id']}\\n")
+              out.write(f"- Raw SHA-256: `{r['raw_sha256']}`\\n")
+              out.write(f"- Kline SHA-256: `{r['kline_sha256']}`\\n")
+              for field in fields:
+                  out.write(f"- {field}: `{r[field]}`\\n")
+              out.write("\\nA `REVIEW_REQUIRED` result is evidence, not a pass.\\n")
+          print(json.dumps({k: r[k] for k in ("status", "raw_trade_count", "first_trade_id", "last_trade_id", *fields)}, indent=2))
+          PY
+      - name: Preserve the bounded reconciliation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sol22-raw-kline-reconciliation
+          path: ${{ runner.temp }}/sol22/reconciliation.json
           if-no-files-found: ignore
           retention-days: 14
