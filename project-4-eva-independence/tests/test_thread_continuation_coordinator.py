@@ -9,7 +9,7 @@ import uuid
 from pathlib import Path
 
 from staging_relay_task_transport import (
-    RESULT_BRANCH, REQUEST_BRANCH, GitCliBackend, RelayConflict,
+    RESULT_BRANCH, REQUEST_BRANCH, GitCliBackend, RelayConflict, RelayTransportError,
     StagingRelayTaskTransport,
 )
 from eva_local_bridge import validate_task
@@ -321,6 +321,55 @@ class ThreadContinuationCoordinatorTests(unittest.TestCase):
         self.assertEqual(predeadline, {
             "status": "pending", "task_id": predeadline_task_id,
         })
+
+        # Exercise result timestamps outside the immutable task window through
+        # the production coordinator and the real temporary Git CLI transport.
+        before_creation_task_id = "1" * 32
+        coordinator.submit(
+            "Nastavi postojeći razgovor.", now=self.now,
+            task_id=before_creation_task_id,
+        )
+        backend.create_immutable_file(
+            RESULT_BRANCH,
+            f"results/{before_creation_task_id}.json",
+            json.dumps({
+                "schema_version": 1,
+                "task_id": before_creation_task_id,
+                "operation": "desktop_action",
+                "status": "success",
+                "completed_at": (self.now - dt.timedelta(microseconds=1)).isoformat(),
+                "result": self.valid_bridge_result(),
+            }, sort_keys=True).encode("utf-8"),
+        )
+        with self.assertRaisesRegex(
+            RelayTransportError, "transport_result_before_task_creation",
+        ):
+            coordinator.poll(
+                before_creation_task_id,
+                now=self.now + dt.timedelta(seconds=1),
+            )
+
+        future_task_id = "2" * 32
+        coordinator.submit(
+            "Nastavi postojeći razgovor.", now=self.now,
+            task_id=future_task_id,
+        )
+        backend.create_immutable_file(
+            RESULT_BRANCH,
+            f"results/{future_task_id}.json",
+            json.dumps({
+                "schema_version": 1,
+                "task_id": future_task_id,
+                "operation": "desktop_action",
+                "status": "success",
+                "completed_at": (self.now + dt.timedelta(microseconds=1)).isoformat(),
+                "result": self.valid_bridge_result(),
+            }, sort_keys=True).encode("utf-8"),
+        )
+        with self.assertRaisesRegex(
+            RelayTransportError, "transport_result_from_future",
+        ):
+            coordinator.poll(future_task_id, now=self.now)
 
         self.assertEqual(git_output("rev-parse", "HEAD"), head_before)
         self.assertEqual(git_output("branch", "--show-current"), branch_before)
