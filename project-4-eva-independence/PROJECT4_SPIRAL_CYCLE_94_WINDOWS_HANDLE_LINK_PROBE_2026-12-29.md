@@ -49,3 +49,12 @@ All six Windows native-link tests passed. Both FileLinkInformationEx (class 72) 
 - Source pathname replaced before publication: STATUS_ACCESS_DENIED (0xC0000022); no destination is created, the replacement remains untouched, and the original open object has zero links.
 
 This is the desired fail-closed behavior: the handle-based operation never links the replacement pathname. Class 72 is the modern FileLinkInformationEx route and is supported from Windows 10 version 1809; the user's recorded Windows 10 build 19045 is newer, but no test has been run on the Lenovo itself. The GitHub Windows runner is the only verified environment so far.
+
+### Destination-directory identity mapping
+
+The follow-up Windows probe also compared GetFileInformationByHandle on the opened inbox directory with Python os.stat:
+- Native handle identity: (VolumeSerialNumber, FileIndex).
+- Python stat identity: (st_dev, st_ino).
+- The file index matched st_ino exactly on the GitHub Windows runner; st_dev did not equal the volume serial number.
+
+The production candidate therefore compares the directory handle's file index with the captured st_ino, and compares the directory volume serial with the source file handle's volume serial. It does not incorrectly compare Windows st_dev to VolumeSerialNumber.
