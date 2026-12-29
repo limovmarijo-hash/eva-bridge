@@ -76,17 +76,17 @@ class CrossdayBoundaryAttributionTests(unittest.TestCase):
             }
         }
 
-    def run_audit(self, *, raw_after=None, aggregate_after=None, agg_before=None, aggregate=None, kline_after=None,
+    def run_audit(self, *, raw_before=None, raw_after=None, aggregate_after=None, agg_before=None, kline_before=None, kline_after=None,
                   day_before="2026-12-20", day_after="2026-12-21",
                   boundary="2026-12-21T00:00:00Z"):
         with (
             patch("audit_aggtrade_crossday_boundary_attribution._raw_trade_rows",
-                  side_effect=[(iter(self.raw_before), "raw20"), (iter(self.raw_after if raw_after is None else raw_after), "raw21")]),
+                  side_effect=[(iter(self.raw_before if raw_before is None else raw_before), "raw20"), (iter(self.raw_after if raw_after is None else raw_after), "raw21")]),
             patch("audit_aggtrade_crossday_boundary_attribution._agg_trade_rows",
                   side_effect=[(iter(self.agg_before if agg_before is None else agg_before), "agg20"), (iter(self.agg_after if aggregate_after is None else aggregate_after), "agg21")]),
             patch("audit_aggtrade_crossday_boundary_attribution.read_1m_klines",
                   side_effect=[
-                      (self.kline_before, {"sha256": "kline20", "row_count": 1440}),
+                      (self.kline_before if kline_before is None else kline_before, {"sha256": "kline20", "row_count": 1440}),
                       (self.kline_after if kline_after is None else kline_after, {"sha256": "kline21", "row_count": 1440}),
                   ]),
         ):
@@ -127,6 +127,42 @@ class CrossdayBoundaryAttributionTests(unittest.TestCase):
         self.assertEqual(report["status"], "BOUNDARY_ATTRIBUTION_MATCHED")
         self.assertFalse(report["aggregate_timestamp_matches_first_raw"])
         self.assertEqual(report["aggregate_minute_assignment"], "previous_minute")
+
+    def test_buyer_aggressor_crossday_split_updates_taker_buy_metrics(self):
+        from dataclasses import replace
+        raw_before = [dict(row, buyer_maker=False) for row in self.raw_before]
+        raw_after = [dict(row, buyer_maker=False) for row in self.raw_after]
+        aggregate = replace(self.aggregate, buyer_maker=False)
+        agg_before = [self.agg_before[0], self.agg_before[1], aggregate]
+        kline_before = {key: dict(value) for key, value in self.kline_before.items()}
+        kline_after = {key: dict(value) for key, value in self.kline_after.items()}
+        kline_before[self.boundary - 60_000]["taker_buy_base"] = Decimal("2.002")
+        kline_before[self.boundary - 60_000]["taker_buy_quote"] = Decimal("20.020")
+        kline_after[self.boundary]["taker_buy_base"] = Decimal("3.214")
+        kline_after[self.boundary]["taker_buy_quote"] = Decimal("32.140")
+
+        report = self.run_audit(
+            raw_before=raw_before, raw_after=raw_after,
+            agg_before=agg_before, kline_before=kline_before,
+            kline_after=kline_after,
+        )
+        self.assertEqual(report["status"], "BOUNDARY_ATTRIBUTION_MATCHED")
+        self.assertEqual(
+            report["observed_kline_minus_aggtrade_delta"][str(self.boundary - 60_000)]["taker_buy_base"],
+            "-0.214",
+        )
+        self.assertEqual(
+            report["observed_kline_minus_aggtrade_delta"][str(self.boundary)]["taker_buy_base"],
+            "0.214",
+        )
+        self.assertEqual(
+            report["observed_kline_minus_aggtrade_delta"][str(self.boundary - 60_000)]["taker_buy_quote"],
+            "-2.140",
+        )
+        self.assertEqual(
+            report["observed_kline_minus_aggtrade_delta"][str(self.boundary)]["taker_buy_quote"],
+            "2.140",
+        )
 
     def test_group_not_crossing_boundary_is_not_claimed_as_explanation(self):
         rows = [
