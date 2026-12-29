@@ -966,5 +966,25 @@ class GPTResponseInboxTests(unittest.TestCase):
                 self.assertEqual([path.name for path in paths], [f"{valid_id}.json"])
 
 
+    def test_skips_invalid_utf8_receipt_and_continues_loading_other_receipts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            inbox = Path(temp)
+            invalid_id = "e" * 32
+            valid_id = "f" * 32
+            (inbox / f"{invalid_id}.json").write_bytes(
+                b'{"event_id":"' + invalid_id.encode("ascii")
+                + b'","response_text":"' + bytes([0xFF]) + b'"}'
+            )
+
+            valid = self.make_receipt(valid_id)
+            (inbox / f"{valid_id}.json").write_text(
+                json.dumps(valid), encoding="utf-8"
+            )
+
+            responses, paths = load_pending_responses(inbox)
+            self.assertEqual([item["event_id"] for item in responses], [valid_id])
+            self.assertEqual([path.name for path in paths], [f"{valid_id}.json"])
+
+
 if __name__ == "__main__":
     unittest.main()
