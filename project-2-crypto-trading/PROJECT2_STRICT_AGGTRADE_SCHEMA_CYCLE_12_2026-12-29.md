@@ -1,4 +1,4 @@
-# Project 2 — strict Binance aggTrade schema adapter (cycle 12)
+# Project 2 — strict Binance Spot aggTrade archive schema adapter (cycle 12)
 
 ## Starting state and gate
 
@@ -8,25 +8,17 @@ That result proves source archive integrity and raw-trade/Kline volume reconcili
 
 ## Source audit
 
-The existing causal-flow v4 adapter validates price, quantity, buyer-maker, explicit timestamp units, and chronological aggregate IDs, but accepts at least seven fields and ignores the remaining Binance aggTrade columns. The official Binance aggTrades schema has eight columns:
+The Binance Public Data archive contracts are market-specific:
+- **USD-M Futures aggTrades:** seven CSV columns — aggregate ID, price, quantity, first trade ID, last trade ID, timestamp, buyer-is-maker.
+- **Spot aggTrades:** eight CSV columns — the same seven fields plus best-price-match.
 
-1. aggregate trade ID
-2. price
-3. quantity
-4. first underlying trade ID
-5. last underlying trade ID
-6. timestamp
-7. buyer-is-maker flag
-8. best-match flag
-
-A seven-column row or an extra-column row must not be silently accepted as the official schema. First/last underlying trade IDs and the best-match flag must be parsed and validated even if the current signed-flow feature does not use them.
+The current USD-M Futures REST JSON schema is a separate contract and includes an additional `nq` field. It must not be conflated with either archive CSV shape.
 
 Official source: https://github.com/binance/binance-public-data
 
 ## Isolated cycle-12 change
 
-Added a new v5 adapter without modifying v4:
-- requires exactly eight columns;
+Added v5 as a **Spot archive CSV-only** adapter, requiring exactly eight columns:
 - parses all ID fields as nonnegative integer CSV strings;
 - validates first underlying trade ID does not exceed last;
 - requires finite positive Decimal price and quantity;
@@ -35,7 +27,9 @@ Added a new v5 adapter without modifying v4:
 - retains all eight parsed fields in an immutable BinanceAggTrade record;
 - converts validated rows into the existing v4 Trade/CausalTradeTape types, preserving the existing strict pre-cutoff causal window and increasing aggregate-ID checks.
 
-Synthetic tests cover missing/extra columns, malformed IDs and flags, reversed underlying-ID ranges, invalid numeric values, timestamp-unit requirements, signed buyer-maker interpretation, and full-tape identity/order validation. The existing v4 source and its tests remain unchanged.
+Do not use v5 for USD-M Futures archive rows or USD-M REST JSON. The market-specific v6 adapter in PR #175 requires an explicit `market_type` and implements seven-column UM archive CSV and eight-column Spot archive CSV separately.
+
+Synthetic tests cover missing/extra columns, malformed IDs and flags, reversed underlying-ID ranges, invalid numeric values, timestamp-unit requirements, signed buyer-maker interpretation, and full-tape identity/order validation. The existing v4 runtime logic remains unchanged.
 
 ## Boundaries and interpretation
 
