@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from bridge_capabilities import CapabilityError, run_capability
+from response_temp_file import ResponseTempFile
 
 BRIDGE_VERSION = "0.4.0"
 MAX_RESULT_BYTES = 3_000_000
@@ -640,44 +641,34 @@ class Relay:
                 # Keep the temporary file in the stable parent directory, not
                 # inside inbox: replacing inbox must not redirect temp cleanup
                 # or cause a different file to be linked at the reused path.
-                fd, temporary_name = tempfile.mkstemp(
-                    prefix=".gpt-response-", suffix=".tmp", dir=inbox.parent
-                )
+                temporary = ResponseTempFile.create(inbox.parent)
                 try:
-                    temporary_stat = os.fstat(fd)
+                    temporary_stat = os.fstat(temporary.fd)
                     temporary_identity = (temporary_stat.st_dev, temporary_stat.st_ino)
-                except OSError:
+                    write_fd = os.dup(temporary.fd)
                     try:
-                        os.close(fd)
-                    except OSError:
-                        pass
-                    try:
-                        os.unlink(temporary_name)
-                    except FileNotFoundError:
-                        pass
-                    raise
-                try:
-                    try:
-                        handle = os.fdopen(fd, "w", encoding="utf-8", newline="\n")
+                        handle = os.fdopen(
+                            write_fd, "w", encoding="utf-8", newline="\\n"
+                        )
                     except BaseException:
-                        # fdopen transfers ownership only when it returns a file object.
-                        # If construction fails, close the raw mkstemp descriptor here.
                         try:
-                            os.close(fd)
+                            os.close(write_fd)
                         except OSError:
                             pass
                         raise
                     with handle:
                         json.dump(receipt, handle, ensure_ascii=False, sort_keys=True, indent=2)
-                        handle.write("\n")
+                        handle.write("\\n")
                         handle.flush()
                         os.fsync(handle.fileno())
+
                     current_inbox_stat = inbox.stat()
                     if (current_inbox_stat.st_dev, current_inbox_stat.st_ino) != inbox_identity:
                         raise BridgeError("unsafe_response_inbox")
-                    source_stat = os.stat(temporary_name, follow_symlinks=False)
-                    if (source_stat.st_dev, source_stat.st_ino) != temporary_identity:
-                        raise BridgeError("unsafe_response_temp_file")
+                    if temporary.path is not None:
+                        source_stat = os.stat(temporary.path, follow_symlinks=False)
+                        if (source_stat.st_dev, source_stat.st_ino) != temporary_identity:
+                            raise BridgeError("unsafe_response_temp_file")
                     target_is_junction = getattr(target, "is_junction", None)
                     if target.is_symlink() or (callable(target_is_junction) and target_is_junction()):
                         raise BridgeError("unsafe_response_target")
@@ -688,11 +679,12 @@ class Relay:
                         if existing != receipt:
                             raise BridgeError("gpt_response_inbox_conflict")
                     else:
-                        # Publish with an atomic create-if-absent operation.
-                        # os.replace() could overwrite a target created by another
-                        # writer after the earlier existence check.
+                        # Publish with the platform's create-if-absent primitive.
+                        # Linux publishes an unnamed inode; Windows links the
+                        # verified open file and later removes only its private
+                        # link by handle. Neither platform uses path-based cleanup.
                         try:
-                            os.link(temporary_name, target)
+                            temporary.publish(target)
                         except FileExistsError:
                             target_is_junction = getattr(target, "is_junction", None)
                             if target.is_symlink() or (
@@ -708,10 +700,10 @@ class Relay:
                             if existing != receipt:
                                 raise BridgeError("gpt_response_inbox_conflict")
                         else:
-                            # Verify both the published inode and the inbox
-                            # directory identity after the path-based link. If
-                            # the directory was swapped during publication,
-                            # remove only the link we just created.
+                            # Verify the published inode and inbox identity after
+                            # publication. If the directory was swapped, do not
+                            # unlink the target by pathname: a different writer
+                            # may have replaced that leaf after any stat check.
                             published_stat = os.stat(target, follow_symlinks=False)
                             if (
                                 published_stat.st_dev, published_stat.st_ino
@@ -721,18 +713,7 @@ class Relay:
                             if (
                                 current_inbox_stat.st_dev, current_inbox_stat.st_ino
                             ) != inbox_identity:
-                                # The inbox path no longer names the directory we
-                                # validated. Do not unlink the published target by
-                                # pathname: another writer can replace that leaf
-                                # after any lstat/stat check and before unlink.
-                                # Leave the untrusted-path artifact untouched and
-                                # remove only our private temporary name below.
                                 raise BridgeError("unsafe_response_inbox")
-                            # Re-check the leaf after the parent identity check.
-                            # A concurrent writer may replace the just-published
-                            # name immediately after the first stat above. Count
-                            # the import only if the target still names our inode
-                            # at this final observation point.
                             final_target_stat = os.stat(target, follow_symlinks=False)
                             if (
                                 final_target_stat.st_dev, final_target_stat.st_ino
@@ -741,16 +722,17 @@ class Relay:
                             imported += 1
                 finally:
                     try:
-                        # The private temporary pathname may have been replaced
-                        # after publication. Remove it only when it still names
-                        # the inode created by this import operation.
-                        cleanup_stat = os.stat(temporary_name, follow_symlinks=False)
-                        if (
-                            cleanup_stat.st_dev, cleanup_stat.st_ino
-                        ) == temporary_identity:
-                            os.unlink(temporary_name)
-                    except FileNotFoundError:
-                        pass
+                        if not temporary.cleanup():
+                            logging.getLogger("eva_local_bridge").warning(
+                                "gpt_response_temp_cleanup_deferred event=%s",
+                                event_id,
+                            )
+                    except OSError as cleanup_error:
+                        logging.getLogger("eva_local_bridge").warning(
+                            "gpt_response_temp_cleanup_failed event=%s error=%s",
+                            event_id,
+                            str(cleanup_error)[:120],
+                        )
             except (BridgeError, json.JSONDecodeError, OSError, TypeError) as exc:
                 reason = exc.args[0] if isinstance(exc, BridgeError) and exc.args else "invalid_gpt_response"
                 warning_key = (event_id, str(reason)[:80])
