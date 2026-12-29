@@ -1306,6 +1306,7 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
             event_id = "b" * 32
             target = inbox / f"{event_id}.json"
             calls = []
+            exists_probes = []
 
             def fake_git(repo, *args, timeout=90):
                 calls.append(args)
@@ -1318,6 +1319,7 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
 
             def inaccessible(candidate):
                 if candidate == target:
+                    exists_probes.append(candidate)
                     raise PermissionError("inbox target existence metadata unavailable")
                 return original_exists(candidate)
 
@@ -1325,6 +1327,7 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
                 with patch.object(Path, "exists", new=inaccessible):
                     self.assertEqual(relay.import_gpt_responses(inbox), 0)
 
+            self.assertEqual(exists_probes, [target])
             self.assertEqual(len(calls), 1)
             self.assertEqual(calls[0][:3], ("ls-tree", "-r", "--name-only"))
             self.assertFalse(target.exists())
