@@ -8,7 +8,7 @@ The official Binance Public Data README distinguishes the schemas:
 - USD-M Futures aggTrades: **seven columns** — aggregate ID, price, quantity, first trade ID, last trade ID, timestamp, buyer-is-maker.
 - Spot aggTrades: **eight columns** — the same seven fields plus best-price-match.
 
-The official USD-M Futures REST response likewise documents the seven fields and does not include best-match. Sources:
+The current USD-M Futures REST documentation is a separate contract: it includes an additional `nq` (normal quantity excluding RPI) field. Therefore the REST payload must not be conflated with the archive CSV schema. This v6 parser is explicitly for Binance Vision archive CSV rows only; it does not parse REST JSON. Sources:
 - https://github.com/binance/binance-public-data
 - https://developers.binance.me/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/market-data
 
