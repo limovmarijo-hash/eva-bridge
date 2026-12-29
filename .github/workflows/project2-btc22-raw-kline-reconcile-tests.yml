@@ -502,7 +502,7 @@ jobs:
               --raw-checksum "BTCUSDT-trades-$day.zip.CHECKSUM" \
               --agg-zip "BTCUSDT-aggTrades-$day.zip" \
               --agg-checksum "BTCUSDT-aggTrades-$day.zip.CHECKSUM" \
-              --output "BTCUSDT-$day-report.json"
+              | tee "BTCUSDT-$day-report.json"
           done
       - name: Match each uncovered row against the previous UTC day's aggregate ranges
         run: |
