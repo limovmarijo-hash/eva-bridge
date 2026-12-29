@@ -56,7 +56,7 @@ def build_existing_thread_task(
     current = _utc(now)
     if type(ttl_seconds) is not int or not 1 <= ttl_seconds <= 86_400:
         raise ThreadContinuationRelayError("invalid_task_ttl")
-    selected_id = task_id or uuid.uuid4().hex
+    selected_id = uuid.uuid4().hex if task_id is None else task_id
     if not isinstance(selected_id, str) or not _TASK_ID_RE.fullmatch(selected_id):
         raise ThreadContinuationRelayError("invalid_task_id")
 

@@ -179,11 +179,29 @@ class ThreadContinuationRelayTests(unittest.TestCase):
         self.assertEqual(result["error_code"], "desktop_action_failed")
 
     def test_dispatch_returns_only_correlated_bridge_confirmed_success(self):
-        submission = submit_existing_thread_task(self.relay, self.task())
-        self.git.files[("results-v2", f"results/{self.task_id}.json")] = self.result()
-        result = wait_for_existing_thread_result(self.relay, submission, timeout_seconds=0)
-        self.assertEqual(result["status"], "success")
-        self.assertEqual(result["operation"], "desktop_action")
+        real_relay = self.relay
+        test_case = self
+
+        class CompletingRelay:
+            def submit(self, task):
+                receipt = real_relay.submit(task)
+                test_case.git.files[("results-v2", f"results/{task['task_id']}.json")] = (
+                    test_case.result(task_id=task["task_id"])
+                )
+                return receipt
+
+            def wait_for_result(self, task_id, **kwargs):
+                return real_relay.wait_for_result(task_id, **kwargs)
+
+        result = dispatch_existing_thread_task(
+            CompletingRelay(), self.state_path,
+            "Nastavi u potvrđenom razgovoru.",
+            task_id=self.task_id, now=self.now, timeout_seconds=0,
+        )
+        self.assertEqual(result["submission_status"], "queued")
+        self.assertEqual(result["result"]["status"], "success")
+        self.assertEqual(result["result"]["operation"], "desktop_action")
+        self.assertEqual(result["task_id"], self.task_id)
 
     def test_task_id_mismatch_is_rejected(self):
         with self.assertRaisesRegex(ThreadContinuationRelayError, "result_task_id_mismatch"):
