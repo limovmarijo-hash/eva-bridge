@@ -1294,5 +1294,57 @@ class UnicodeResponseTempFileTests(unittest.TestCase):
         created_paths[0].unlink()
 
 
+    @unittest.skipUnless(os.name == "nt", "Windows handle-bound creation")
+    def test_native_handle_close_process_control_exceptions_are_propagated(self):
+        import msvcrt
+        from unittest.mock import patch
+
+        for exception_type in (KeyboardInterrupt, SystemExit, GeneratorExit):
+            with self.subTest(exception_type=exception_type.__name__):
+                created_paths = []
+                close_calls = []
+
+                def capture_mkstemp(*args, **kwargs):
+                    fd, raw_path = tempfile.mkstemp(*args, **kwargs)
+                    created_paths.append(Path(raw_path))
+                    return fd, raw_path
+
+                def fail_close_handle(handle):
+                    close_calls.append(handle)
+                    raise exception_type("simulated process-control exception during native handle close")
+
+                class NativeFunction:
+                    def __init__(self, callback):
+                        self.callback = callback
+                        self.argtypes = None
+                        self.restype = None
+
+                    def __call__(self, *args):
+                        return self.callback(*args)
+
+                class Kernel32Proxy:
+                    CreateFileW = NativeFunction(lambda *args: 123)
+                    CloseHandle = NativeFunction(fail_close_handle)
+
+                try:
+                    with patch("response_temp_file.tempfile.mkstemp", side_effect=capture_mkstemp):
+                        with patch("response_temp_file.ctypes.WinDLL", return_value=Kernel32Proxy()):
+                            with patch(
+                                "msvcrt.open_osfhandle",
+                                side_effect=OSError("primary handle-to-descriptor conversion failure"),
+                            ):
+                                with self.assertRaises(exception_type):
+                                    ResponseTempFile._create_windows(Path(tempfile.gettempdir()))
+
+                    self.assertEqual(close_calls, [123])
+                    self.assertEqual(len(created_paths), 1)
+                    self.assertTrue(created_paths[0].is_file())
+                    self.assertEqual(created_paths[0].read_bytes(), b"")
+                finally:
+                    for created_path in created_paths:
+                        if created_path.exists():
+                            created_path.unlink()
+
+
 if __name__ == "__main__":
     unittest.main()
