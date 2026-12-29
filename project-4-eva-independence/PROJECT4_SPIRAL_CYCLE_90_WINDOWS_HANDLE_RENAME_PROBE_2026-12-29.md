@@ -28,3 +28,14 @@ The test is exploratory. A failure is evidence that this handle-rename candidate
 ## Boundaries
 
 Test and research only. No production importer, installer, configuration, local runtime, stable ten-minute activation, or main-branch change. No merge, new dependencies, secrets, paid services, financial activity, or local Lenovo changes. Hosted CI does not establish local runtime behavior or a race-free filesystem sandbox.
+
+## Exact-head results — 2026-12-29
+
+Code/test head: 23426fcbf69cfaf992a9764b17707ad0638b0898. GitHub Actions run [52446232468](https://github.com/limovmarijo-hash/eva-bridge/actions/runs/52446232468).
+
+- The Windows FileRenameInfoEx probe returned ERROR_ACCESS_DENIED (WinError 5) when asked to rename the original object after the private pathname had been replaced and only the published hard link remained.
+- The same Windows job also reconfirmed that legacy FileDispositionInfo and FileDispositionInfoEx with POSIX semantics return ERROR_ACCESS_DENIED (WinError 5) in this scenario.
+- Linux/Python 3.11: both O_TMPFILE probes passed; Windows-only probes were correctly skipped.
+- The overall Project 4 workflow remains red because the inherited cycle-87 path stat/unlink race regression still fails on Linux and Windows. This branch does not weaken or remove that regression.
+
+Interpretation: the tested handle-disposition and handle-rename operations are not viable cleanup primitives in this exact multi-hard-link/replaced-name state on the GitHub Windows runner. The next step is a control experiment separating ordinary handle rename from the replaced-name/multi-link case, followed by a publication redesign if the native APIs still cannot safely identify one link.
