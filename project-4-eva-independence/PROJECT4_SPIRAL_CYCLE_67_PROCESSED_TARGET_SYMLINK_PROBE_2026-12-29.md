@@ -13,7 +13,7 @@ Ciklus 66 izravno je pokrio slučaj u kojem `Path.is_junction()` baca `Permissio
 - Simulirati `PermissionError` samo za `Path.is_symlink()` na tom cilju, uz delegiranje svih ostalih putanja izvornoj implementaciji.
 - Potvrditi da import staje nakon početnog read-only `git ls-tree`, prije čitanja udaljenog receipt sadržaja.
 - Potvrditi da postojeća processed datoteka ostaje nepromijenjena i da novi inbox receipt nije stvoren.
-- Test i dokumentacija בלבד; bez produkcijskog Bridge koda, instalera, aktivacije ili stabilnog runtimea.
+- Isključivo test i dokumentacija; bez produkcijskog Bridge koda, instalera, aktivacije ili stabilnog runtimea.
 
 ## 3. Granice
 
