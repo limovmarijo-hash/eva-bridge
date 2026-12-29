@@ -24,7 +24,8 @@ Ciklus 66 izravno je pokrio slučaj u kojem `Path.is_junction()` baca `Permissio
 ## 4. Verifikacija
 
 - Code/test exact head: `1ba1caeaf83940b31f8b119b5654f0589d9b8b28`.
-- Exact-head hosted CI čeka rezultat; ciklus se ne smatra verificiranim dok svi poslovi ne završe uspješno.
+- Code/test exact head `1ba1caeaf83940b31f8b119b5654f0589d9b8b28`: GitHub Actions run `52413631280` **SUCCESS, 6/6 jobs** — Python 3.10–3.14 and Windows.
+- Evidence-only documentation head `821e3b1da4d8818f8c77bd7360cf08b5811b1a0d`: run `52413650842` **SUCCESS, 6/6 jobs** — all five Python versions and Windows PowerShell checks.
 - Lokalni Lenovo runtime nije testiran.
 
 **Status:** Draft razvojna grana; no merge to `main`.
