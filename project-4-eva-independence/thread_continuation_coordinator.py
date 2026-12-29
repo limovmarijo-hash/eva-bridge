@@ -45,12 +45,26 @@ class ThreadContinuationCoordinator:
     def poll(
         self, task_id: str, *, now: dt.datetime | None = None,
     ) -> dict[str, Any]:
+        current = now or dt.datetime.now(dt.timezone.utc)
+        if current.tzinfo is None or current.utcoffset() != dt.timedelta(0):
+            raise ThreadContinuationError("continuation_timestamp_must_be_utc")
+
         # Recover expected_thread_id from the immutable task on requests-v2.
         # Never accept it from the caller or infer it from the active browser URL.
         task = self.transport.read_published_task(task_id)
         if task is None:
             return {"status": "task_not_found", "task_id": task_id}
-        outcome = self.transport.read_task_result(task_id, now=now)
+
+        # An immutable result must not turn an expired task into a late success.
+        expires_at = dt.datetime.fromisoformat(
+            task["expires_at"].replace("Z", "+00:00"),
+        )
+        if current.astimezone(dt.timezone.utc) >= expires_at:
+            return {"status": "failed", "task_id": task_id, "error_code": "task_expired"}
+
+        outcome = self.transport.read_task_result(
+            task_id, now=current, expires_at=task["expires_at"],
+        )
         if outcome["status"] != "completed":
             return outcome
 
