@@ -266,5 +266,147 @@ class WindowsHandleDispositionProbeTests(unittest.TestCase):
             )
 
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows handle-rename control")
+    def test_file_rename_ex_control_works_for_single_link(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source_path = os.path.join(directory, "private.tmp")
+            renamed_path = os.path.join(directory, "renamed.tmp")
+            with open(source_path, "wb") as stream:
+                stream.write(b"single-link-control")
+
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            create_file = kernel32.CreateFileW
+            create_file.argtypes = [
+                wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD,
+                wintypes.HANDLE,
+            ]
+            create_file.restype = wintypes.HANDLE
+            close_handle = kernel32.CloseHandle
+            close_handle.argtypes = [wintypes.HANDLE]
+            close_handle.restype = wintypes.BOOL
+            set_file_information = kernel32.SetFileInformationByHandle
+            set_file_information.argtypes = [
+                wintypes.HANDLE, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD,
+            ]
+            set_file_information.restype = wintypes.BOOL
+
+            handle = create_file(
+                source_path, 0x00010000,
+                0x00000001 | 0x00000002 | 0x00000004,
+                None, 3, 0x00000080, None,
+            )
+            self.assertNotEqual(handle, ctypes.c_void_p(-1).value)
+            try:
+                class FileRenameInfoEx(ctypes.Structure):
+                    _fields_ = [
+                        ("Flags", wintypes.DWORD),
+                        ("RootDirectory", wintypes.HANDLE),
+                        ("FileNameLength", wintypes.DWORD),
+                        ("FileName", wintypes.WCHAR * (len(renamed_path) + 1)),
+                    ]
+
+                info = FileRenameInfoEx()
+                info.Flags = 0
+                info.RootDirectory = None
+                info.FileNameLength = len(renamed_path.encode("utf-16-le"))
+                info.FileName = renamed_path
+                succeeded = set_file_information(
+                    handle, 22, ctypes.byref(info), ctypes.sizeof(info),
+                )
+                self.assertTrue(
+                    succeeded,
+                    f"single-link FileRenameInfoEx failed: {ctypes.get_last_error()}",
+                )
+            finally:
+                close_handle(handle)
+
+            self.assertFalse(os.path.exists(source_path))
+            with open(renamed_path, "rb") as stream:
+                self.assertEqual(stream.read(), b"single-link-control")
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows hard-link rename/disposition control")
+    def test_rename_then_disposition_ex_removes_only_private_link(self):
+        with tempfile.TemporaryDirectory() as directory:
+            temporary_path = os.path.join(directory, "private.tmp")
+            published_path = os.path.join(directory, "response.json")
+            tombstone_path = os.path.join(directory, "cleanup-tombstone.tmp")
+            with open(temporary_path, "wb") as stream:
+                stream.write(b'{"writer":"original"}')
+            os.link(temporary_path, published_path)
+
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            create_file = kernel32.CreateFileW
+            create_file.argtypes = [
+                wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD,
+                wintypes.HANDLE,
+            ]
+            create_file.restype = wintypes.HANDLE
+            close_handle = kernel32.CloseHandle
+            close_handle.argtypes = [wintypes.HANDLE]
+            close_handle.restype = wintypes.BOOL
+            set_file_information = kernel32.SetFileInformationByHandle
+            set_file_information.argtypes = [
+                wintypes.HANDLE, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD,
+            ]
+            set_file_information.restype = wintypes.BOOL
+
+            handle = create_file(
+                temporary_path, 0x00010000,
+                0x00000001 | 0x00000002 | 0x00000004,
+                None, 3, 0x00000080, None,
+            )
+            self.assertNotEqual(handle, ctypes.c_void_p(-1).value)
+            try:
+                class FileRenameInfoEx(ctypes.Structure):
+                    _fields_ = [
+                        ("Flags", wintypes.DWORD),
+                        ("RootDirectory", wintypes.HANDLE),
+                        ("FileNameLength", wintypes.DWORD),
+                        ("FileName", wintypes.WCHAR * (len(tombstone_path) + 1)),
+                    ]
+
+                rename_info = FileRenameInfoEx()
+                rename_info.Flags = 0
+                rename_info.RootDirectory = None
+                rename_info.FileNameLength = len(tombstone_path.encode("utf-16-le"))
+                rename_info.FileName = tombstone_path
+                renamed = set_file_information(
+                    handle, 22, ctypes.byref(rename_info), ctypes.sizeof(rename_info),
+                )
+                self.assertTrue(
+                    renamed,
+                    f"hard-link FileRenameInfoEx failed: {ctypes.get_last_error()}",
+                )
+                self.assertTrue(os.path.isfile(published_path))
+                self.assertTrue(os.path.isfile(tombstone_path))
+
+                class FileDispositionInfoEx(ctypes.Structure):
+                    _fields_ = [("Flags", wintypes.DWORD)]
+
+                disposition = FileDispositionInfoEx(0x00000001 | 0x00000002)
+                deleted = set_file_information(
+                    handle, 21, ctypes.byref(disposition), ctypes.sizeof(disposition),
+                )
+                self.assertTrue(
+                    deleted,
+                    f"post-rename FileDispositionInfoEx failed: {ctypes.get_last_error()}",
+                )
+            finally:
+                close_handle(handle)
+
+            self.assertTrue(
+                os.path.isfile(published_path),
+                "handle disposition removed the published hard link",
+            )
+            with open(published_path, "rb") as stream:
+                self.assertEqual(stream.read(), b'{"writer":"original"}')
+            self.assertFalse(
+                os.path.exists(tombstone_path),
+                "private tombstone was not removed",
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
