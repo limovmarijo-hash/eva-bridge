@@ -90,6 +90,12 @@ class ThreadContinuationAdapterTests(unittest.TestCase):
                 self.state_path, "Nastavi.", now=self.now, task_id="../unsafe"
             )
 
+    def test_explicitly_empty_task_id_is_rejected(self):
+        with self.assertRaisesRegex(ThreadContinuationError, "continuation_task_id_invalid"):
+            build_existing_thread_task(
+                self.state_path, "Nastavi.", now=self.now, task_id=""
+            )
+
     def test_result_requires_same_thread_and_same_foreground_window(self):
         accepted = validate_existing_thread_result(
             self.valid_result(), expected_thread_id=self.thread_id
