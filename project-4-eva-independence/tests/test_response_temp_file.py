@@ -1485,5 +1485,38 @@ class LinuxDirectoryCloseAfterSuccessfulPublishTests(unittest.TestCase):
                 if not temporary.closed:
                     self.assertTrue(temporary.cleanup())
 
+
+class LinuxDirectoryCloseAfterSuccessfulPublishProcessControlTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "linux", "Linux O_TMPFILE publication")
+    def test_process_control_close_failure_preserves_published_target(self):
+        from unittest.mock import patch
+
+        for exception_type in (KeyboardInterrupt, SystemExit, GeneratorExit):
+            with self.subTest(exception_type=exception_type.__name__):
+                with tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    target = root / "response.json"
+                    temporary = ResponseTempFile.create(root)
+                    real_close = os.close
+                    closed_fds = []
+
+                    def close_then_raise(fd):
+                        closed_fds.append(fd)
+                        real_close(fd)
+                        raise exception_type("process-control close failure after publication")
+
+                    try:
+                        temporary.write_bytes(PAYLOAD)
+                        with patch("response_temp_file.os.close", side_effect=close_then_raise):
+                            with self.assertRaises(exception_type):
+                                temporary.publish(target)
+
+                        self.assertEqual(len(closed_fds), 1)
+                        self.assertTrue(temporary.published)
+                        self.assertEqual(target.read_bytes(), PAYLOAD)
+                    finally:
+                        if not temporary.closed:
+                            self.assertTrue(temporary.cleanup())
+
 if __name__ == "__main__":
     unittest.main()
