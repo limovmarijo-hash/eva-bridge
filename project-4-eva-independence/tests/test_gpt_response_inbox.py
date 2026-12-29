@@ -9,6 +9,7 @@ import uuid
 from pathlib import Path
 from unittest import mock
 
+from eva_local_bridge import gpt_response_receipt_digest
 from gpt_response_inbox import (
     acknowledge_responses,
     load_pending_responses,
@@ -50,6 +51,39 @@ class GPTResponseInboxTests(unittest.TestCase):
             self.assertEqual(acknowledge_responses(inbox, paths), 1)
             self.assertFalse((inbox / f"{event_id}.json").exists())
             self.assertTrue((inbox / "processed" / f"{event_id}.json").exists())
+            self.assertEqual(load_pending_responses(inbox), ([], []))
+
+    def test_accepts_v2_receipt_only_with_valid_full_record_digest(self):
+        with tempfile.TemporaryDirectory() as temp:
+            inbox = Path(temp)
+            event_id = "9" * 32
+            receipt = self.make_receipt(event_id)
+            receipt["schema_version"] = 2
+            receipt["receipt_sha256"] = gpt_response_receipt_digest(receipt)
+            source = inbox / f"{event_id}.json"
+            source.write_text(json.dumps(receipt), encoding="utf-8")
+            responses, paths = load_pending_responses(inbox)
+            self.assertEqual(len(responses), 1)
+            self.assertEqual(responses[0]["schema_version"], 2)
+            self.assertEqual(responses[0]["receipt_sha256"], receipt["receipt_sha256"])
+            self.assertEqual(gpt_response_receipt_digest(responses[0]), receipt["receipt_sha256"])
+
+            # The downstream thread-state provenance gate must also accept the
+            # complete v2 receipt and reject a receipt whose digest was stripped.
+            state_inbox = inbox / "state-inbox"
+            state_inbox.mkdir()
+            (state_inbox / f"{event_id}.json").write_text(json.dumps(receipt), encoding="utf-8")
+            self.assertEqual(
+                persist_confirmed_thread_identity(state_inbox, inbox / "thread-state.json"),
+                1,
+            )
+
+            receipt["thread_id"] = "fedcba9876543210fedcba9876543210"
+            source.write_text(json.dumps(receipt), encoding="utf-8")
+            self.assertEqual(load_pending_responses(inbox), ([], []))
+
+            receipt.pop("receipt_sha256")
+            source.write_text(json.dumps(receipt), encoding="utf-8")
             self.assertEqual(load_pending_responses(inbox), ([], []))
 
     def test_rejects_missing_or_malformed_thread_id(self):

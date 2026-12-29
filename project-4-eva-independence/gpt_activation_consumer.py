@@ -358,7 +358,7 @@ class ActivationConsumer:
             state["events"][event_id] = claim
             _atomic_json(self.state_file, state)
             receipt = {
-                "schema_version": 1,
+                "schema_version": 2,
                 "event_id": event_id,
                 "correlation_id": correlation_id,
                 "status": "response_received",

@@ -91,6 +91,7 @@ class GPTReceiptContractTests(unittest.TestCase):
                 f"results:activations/{event['event_id']}.json",
             ))
             self.assertEqual(remote_receipt["status"], "response_received")
+            self.assertEqual(remote_receipt["schema_version"], 2)
             self.assertEqual(remote_receipt["event_id"], event["event_id"])
             self.assertEqual(
                 set(remote_receipt),
@@ -141,6 +142,44 @@ class GPTReceiptContractTests(unittest.TestCase):
             rejected_inbox = root / "tampered-inbox"
             self.assertEqual(Relay(relay_path, "origin").import_gpt_responses(rejected_inbox), 0)
             self.assertFalse(rejected_inbox.exists())
+
+            # Downgrade attempt: remove the full-record digest but leave schema v2.
+            # The importer must not reinterpret a new receipt as a legacy v1 receipt.
+            downgraded = dict(remote_receipt)
+            downgraded["thread_id"] = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            downgraded.pop("receipt_sha256")
+            receipt_path.write_text(
+                json.dumps(downgraded, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            git("-C", str(relay_path), "add", "--", f"activations/{event['event_id']}.json")
+            git("-C", str(relay_path), "commit", "-m", "Strip digest from synthetic v2 receipt")
+            git("-C", str(relay_path), "push", "origin", "results")
+            git("-C", str(relay_path), "fetch", "origin",
+                "+refs/heads/results:refs/remotes/origin/results")
+            downgrade_inbox = root / "downgraded-inbox"
+            self.assertEqual(Relay(relay_path, "origin").import_gpt_responses(downgrade_inbox), 0)
+            self.assertFalse(downgrade_inbox.exists())
+
+            # Exact v1 receipts from already-installed consumers remain importable.
+            legacy = dict(remote_receipt)
+            legacy["schema_version"] = 1
+            legacy.pop("receipt_sha256")
+            receipt_path.write_text(
+                json.dumps(legacy, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            git("-C", str(relay_path), "add", "--", f"activations/{event['event_id']}.json")
+            git("-C", str(relay_path), "commit", "-m", "Restore exact legacy v1 receipt")
+            git("-C", str(relay_path), "push", "origin", "results")
+            git("-C", str(relay_path), "fetch", "origin",
+                "+refs/heads/results:refs/remotes/origin/results")
+            legacy_inbox = root / "legacy-inbox"
+            self.assertEqual(Relay(relay_path, "origin").import_gpt_responses(legacy_inbox), 1)
+            self.assertEqual(
+                json.loads((legacy_inbox / f"{event['event_id']}.json").read_text(encoding="utf-8")),
+                legacy,
+            )
 
 
 if __name__ == "__main__":

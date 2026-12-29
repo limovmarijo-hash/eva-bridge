@@ -466,14 +466,16 @@ class Relay:
                 required = common | {
                     "response_received_at", "response_sha256", "response_text", "thread_id",
                 }
-                # Legacy consumers publish the original body-hash-only receipt.
-                # Accept that exact legacy schema for staging compatibility, while
-                # validating the full-record digest whenever the new field exists.
                 required_with_digest = required | {"receipt_sha256"}
-                if set(receipt) not in (required, required_with_digest):
-                    raise BridgeError("invalid_gpt_response_receipt")
-                if type(receipt["schema_version"]) is not int or receipt["schema_version"] != 1:
+                schema_version = receipt.get("schema_version")
+                # Version 1 is the exact legacy body-hash-only contract. Version 2
+                # requires the full-record digest, so deleting that field cannot
+                # silently downgrade a new receipt into the legacy contract.
+                if type(schema_version) is not int or schema_version not in {1, 2}:
                     raise BridgeError("invalid_gpt_response_schema")
+                expected = required if schema_version == 1 else required_with_digest
+                if set(receipt) != expected:
+                    raise BridgeError("invalid_gpt_response_receipt")
                 thread_id = receipt["thread_id"]
                 if not isinstance(thread_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{16,80}", thread_id):
                     raise BridgeError("invalid_gpt_response_thread_id")
@@ -493,9 +495,9 @@ class Relay:
                 digest = hashlib.sha256(response_text.encode("utf-8")).hexdigest()
                 if not isinstance(receipt["response_sha256"], str) or digest != receipt["response_sha256"]:
                     raise BridgeError("gpt_response_hash_mismatch")
-                if "receipt_sha256" in receipt:
+                if schema_version == 2:
                     receipt_digest = gpt_response_receipt_digest(receipt)
-                    if not isinstance(receipt["receipt_sha256"], str) or receipt_digest != receipt["receipt_sha256"]:
+                    if not isinstance(receipt["receipt_sha256"], str) or digest != receipt["response_sha256"] or receipt_digest != receipt["receipt_sha256"]:
                         raise BridgeError("gpt_receipt_hash_mismatch")
                 inbox.mkdir(parents=True, exist_ok=True)
                 fd, temporary_name = tempfile.mkstemp(prefix=".gpt-response-", suffix=".tmp", dir=inbox)

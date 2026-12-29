@@ -16,6 +16,8 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from eva_local_bridge import gpt_response_receipt_digest
+
 SCHEMA_VERSION = 1
 MAX_STATE_BYTES = 4096
 MAX_STATE_AGE = dt.timedelta(days=7)
@@ -94,8 +96,15 @@ def _validate_thread_id(value: Any) -> str:
 def _validate_receipt(receipt: Any, now: dt.datetime, expected_thread_id: str) -> tuple[str, str, str, dt.datetime]:
     if not isinstance(receipt, dict):
         raise ThreadIdentityStateError("confirmed_response_receipt_required")
-    if type(receipt.get("schema_version")) is not int or receipt.get("schema_version") != 1 or receipt.get("status") != "response_received":
+    version = receipt.get("schema_version")
+    if type(version) is not int or version not in {1, 2} or receipt.get("status") != "response_received":
         raise ThreadIdentityStateError("response_not_confirmed")
+    if version == 1 and "receipt_sha256" in receipt:
+        raise ThreadIdentityStateError("legacy_receipt_schema_mismatch")
+    if version == 2:
+        receipt_digest = receipt.get("receipt_sha256")
+        if not isinstance(receipt_digest, str) or gpt_response_receipt_digest(receipt) != receipt_digest:
+            raise ThreadIdentityStateError("receipt_hash_mismatch")
     if _validate_thread_id(receipt.get("thread_id")) != expected_thread_id:
         raise ThreadIdentityStateError("receipt_thread_id_mismatch")
     event_id = receipt.get("event_id")
