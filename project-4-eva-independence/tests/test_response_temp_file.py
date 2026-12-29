@@ -1175,5 +1175,75 @@ class UnicodeResponseTempFileTests(unittest.TestCase):
 
 
 
+    @unittest.skipUnless(os.name == "nt", "Windows handle-bound creation")
+    def test_descriptor_close_base_exception_does_not_mask_creation_error(self):
+        import msvcrt
+        from unittest.mock import patch
+
+        real_mkstemp = tempfile.mkstemp
+        real_open = os.open
+        real_fstat = os.fstat
+        real_close = os.close
+        created_paths = []
+        initial_fds = []
+        cleanup_fds = []
+        fstat_calls = []
+        close_calls = []
+
+        def capture_mkstemp(*args, **kwargs):
+            fd, raw_path = real_mkstemp(*args, **kwargs)
+            initial_fds.append(fd)
+            created_paths.append(Path(raw_path))
+            return fd, raw_path
+
+        def open_reopened_handle(_handle, flags):
+            fd = real_open(created_paths[0], flags)
+            cleanup_fds.append(fd)
+            return fd
+
+        def fail_reopened_identity(fd):
+            fstat_calls.append(fd)
+            if len(fstat_calls) == 1:
+                return real_fstat(fd)
+            raise OSError("primary reopened identity inspection failure")
+
+        def close_then_raise(fd):
+            close_calls.append(fd)
+            result = real_close(fd)
+            if fd in cleanup_fds:
+                raise BaseException("secondary descriptor close BaseException")
+            return result
+
+        class NativeFunction:
+            def __init__(self, callback):
+                self.callback = callback
+                self.argtypes = None
+                self.restype = None
+
+            def __call__(self, *args):
+                return self.callback(*args)
+
+        class Kernel32Proxy:
+            CreateFileW = NativeFunction(lambda *args: 123)
+            CloseHandle = NativeFunction(lambda handle: 1)
+
+        with patch("response_temp_file.tempfile.mkstemp", side_effect=capture_mkstemp):
+            with patch("response_temp_file.ctypes.WinDLL", return_value=Kernel32Proxy()):
+                with patch("msvcrt.open_osfhandle", side_effect=open_reopened_handle):
+                    with patch("response_temp_file.os.fstat", side_effect=fail_reopened_identity):
+                        with patch("response_temp_file.os.close", side_effect=close_then_raise):
+                            with self.assertRaisesRegex(
+                                OSError, "primary reopened identity inspection failure"
+                            ):
+                                ResponseTempFile._create_windows(Path(tempfile.gettempdir()))
+
+        self.assertEqual(len(created_paths), 1)
+        self.assertEqual(close_calls, [initial_fds[0], cleanup_fds[0]])
+        self.assertEqual(len(close_calls), 2)
+        self.assertTrue(created_paths[0].is_file())
+        self.assertEqual(created_paths[0].read_bytes(), b"")
+        created_paths[0].unlink()
+
+
 if __name__ == "__main__":
     unittest.main()
