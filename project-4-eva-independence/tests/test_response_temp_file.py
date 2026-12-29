@@ -207,6 +207,46 @@ class LinuxResponseTempFileTests(unittest.TestCase):
             self.assertTrue(temporary.closed)
 
 
+    @unittest.skipUnless(sys.platform == "linux", "Linux O_TMPFILE tests")
+    def test_process_control_cleanup_close_failure_before_close_preserves_published_target(self):
+        from unittest.mock import patch
+
+        for exception_type in (KeyboardInterrupt, SystemExit, GeneratorExit):
+            with self.subTest(exception_type=exception_type.__name__):
+                with tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    target = root / "response.json"
+                    temporary = ResponseTempFile.create(root)
+                    real_close = os.close
+                    close_attempts = []
+
+                    try:
+                        temporary.write_bytes(PAYLOAD)
+                        temporary.publish(target)
+
+                        def raise_before_close(fd):
+                            close_attempts.append(fd)
+                            raise exception_type("temporary descriptor close failed before close")
+
+                        with patch("response_temp_file.os.close", side_effect=raise_before_close):
+                            with self.assertRaises(exception_type):
+                                temporary.cleanup()
+
+                        self.assertEqual(close_attempts, [temporary.fd])
+                        self.assertTrue(temporary.closed)
+                        self.assertTrue(temporary.published)
+                        self.assertEqual(target.read_bytes(), PAYLOAD)
+                        # The injected close failed before closing the descriptor.
+                        # Confirm validity, then release it explicitly: production
+                        # cleanup must not retry an ambiguous close operation.
+                        os.fstat(close_attempts[0])
+                    finally:
+                        if close_attempts:
+                            real_close(close_attempts[0])
+                        elif not temporary.closed:
+                            temporary.cleanup()
+
+
 class WindowsResponseTempFileTests(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt", "Windows handle-bound cleanup tests")
     def test_normal_publish_renames_and_disposes_only_private_link(self):
