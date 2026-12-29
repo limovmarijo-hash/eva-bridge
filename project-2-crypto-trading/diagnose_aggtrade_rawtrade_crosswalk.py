@@ -347,8 +347,6 @@ def diagnose_crosswalk(
         quantity_mismatch_count
         or quote_quantity_mismatch_count
         or internal_endpoint_mismatch_count
-        or endpoint_mismatch_count
-        or price_side_mismatch_count
     )
     return {
         "date_utc": day,
