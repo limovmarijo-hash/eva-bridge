@@ -21,4 +21,4 @@ Nakon uspješnog stvaranja, serijalizacije, flush-a i fsync-a privremene GPT res
 
 ## 4. Verifikacija
 
-GitHub Actions provjera za točan završni head je u tijeku. Ciklus se neće označiti potvrđenim dok Python 3.10–3.14 i Windows PowerShell poslovi ne završe uspješno.
+GitHub Actions run [52423344848](https://github.com/limovmarijo-hash/eva-bridge/actions/runs/52423344848) za točan završni PR head `2bbe82322eecb253ce4fde9feb6849c67b2c0e3a` završio je **SUCCESS, 6/6 jobs**: Python 3.10–3.14 i Windows PowerShell. Regresijski test za neuspjeh `os.replace` prošao je u Python matrici. Lokalni Lenovo runtime nije testiran.
