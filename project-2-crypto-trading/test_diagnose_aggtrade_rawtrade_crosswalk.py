@@ -87,7 +87,7 @@ class AggTradeRawTradeCrosswalkTests(unittest.TestCase):
         ]
         with tempfile.TemporaryDirectory() as directory:
             result = self.diagnose(directory, agg_rows=agg_rows)
-            self.assertTrue(result["review_required"])
+            self.assertFalse(result["review_required"])
             self.assertEqual(result["price_side_mismatch_raw_count"], 1)
             self.assertEqual(result["filtered_quantity_match_count"], 1)
             self.assertEqual(result["exact_range_match_count"], 0)
@@ -99,9 +99,26 @@ class AggTradeRawTradeCrosswalkTests(unittest.TestCase):
         ]
         with tempfile.TemporaryDirectory() as directory:
             result = self.diagnose(directory, raw_rows=raw_rows, agg_rows=agg_rows)
-            self.assertTrue(result["review_required"])
+            self.assertFalse(result["review_required"])
             self.assertEqual(result["boundary_range_count"], 1)
+            self.assertEqual(result["boundary_partial_range_count"], 1)
             self.assertEqual(result["endpoint_mismatch_count"], 1)
+            self.assertEqual(result["internal_endpoint_mismatch_count"], 0)
+
+
+    def test_internal_missing_endpoint_is_flagged_for_review(self):
+        raw_rows = [
+            ["10", "100", "1", "100", str(START_MS + 1000), "false"],
+            ["12", "100", "2", "200", str(START_MS + 1200), "false"],
+        ]
+        agg_rows = [
+            ["5", "100", "3", "10", "11", str(START_MS + 1200), "false"],
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            result = self.diagnose(directory, raw_rows=raw_rows, agg_rows=agg_rows)
+            self.assertTrue(result["review_required"])
+            self.assertEqual(result["internal_endpoint_mismatch_count"], 1)
+            self.assertEqual(result["boundary_range_count"], 0)
 
     def test_quantity_and_quote_quantity_mismatches_are_reported(self):
         agg_rows = [
