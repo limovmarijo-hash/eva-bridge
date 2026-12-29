@@ -908,9 +908,6 @@ class GPTResponseInboxTests(unittest.TestCase):
             self.assertFalse((inbox / "processed").exists())
 
 
-if __name__ == "__main__":
-    unittest.main()
-
     def test_rejects_nonstandard_json_constants_and_continues_loading_other_receipts(self):
         for version in (1, 2):
             for token in ("NaN", "Infinity", "-Infinity"):
@@ -939,3 +936,7 @@ if __name__ == "__main__":
                     responses, paths = load_pending_responses(inbox)
                     self.assertEqual([item["event_id"] for item in responses], [valid_id])
                     self.assertEqual([path.name for path in paths], [f"{valid_id}.json"])
+
+
+if __name__ == "__main__":
+    unittest.main()
