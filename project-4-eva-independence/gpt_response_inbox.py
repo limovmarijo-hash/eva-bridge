@@ -132,18 +132,26 @@ def load_pending_responses(
     # by filename can persist a newer thread-state receipt while leaving an
     # older pending receipt behind; the monotonic state store would then reject
     # that older receipt forever on the next poll.
-    def receipt_time(item: tuple[dict[str, str], Path]) -> dt.datetime:
+    def receipt_time(item: tuple[dict[str, str], Path]) -> dt.datetime | None:
         raw = item[0]["response_received_at"]
         try:
             parsed = dt.datetime.fromisoformat(raw.replace("Z", "+00:00"))
-        except ValueError as exc:
-            raise ThreadIdentityStateError("invalid_confirmation_timestamp") from exc
+        except ValueError:
+            return None
         if parsed.tzinfo is None or parsed.utcoffset() != dt.timedelta(0):
-            raise ThreadIdentityStateError("timestamp_must_be_utc")
+            return None
         return parsed.astimezone(dt.timezone.utc)
 
-    ordered = sorted(zip(responses, paths), key=receipt_time)[:5]
-    return [item[0] for item in ordered], [item[1] for item in ordered]
+    # A malformed timestamp makes only that receipt unusable for chronological
+    # ordering. Do not let one bad file prevent valid neighboring receipts from
+    # being delivered; the state writer still enforces UTC on persisted data.
+    timed: list[tuple[dt.datetime, tuple[dict[str, str], Path]]] = []
+    for item in zip(responses, paths):
+        timestamp = receipt_time(item)
+        if timestamp is not None:
+            timed.append((timestamp, item))
+    ordered = sorted(timed, key=lambda item: item[0])[:5]
+    return [item[1][0] for item in ordered], [item[1][1] for item in ordered]
 
 
 def acknowledge_responses(inbox: Path, paths: list[Path]) -> int:
