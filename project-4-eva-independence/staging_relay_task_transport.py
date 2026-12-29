@@ -15,8 +15,6 @@ import tempfile
 from pathlib import Path
 from typing import Protocol, Any
 
-from thread_continuation_adapter import ThreadContinuationError
-
 REQUEST_BRANCH = "requests-v2"
 RESULT_BRANCH = "results-v2"
 _TASK_ID_RE = re.compile(r"[a-f0-9]{32}\\Z")
