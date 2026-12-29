@@ -1,7 +1,6 @@
 """Download and stream-audit one day of public Bybit BTCUSDT archives.
 
-This is a historical data-quality gate only. It never authenticates, trades,
-writes to an exchange, or retains the downloaded archives after the run.
+Historical data-quality only. No authentication, trading, or retained raw data.
 """
 from __future__ import annotations
 
@@ -15,6 +14,7 @@ import math
 import tempfile
 import urllib.request
 import zipfile
+from array import array
 from collections import Counter
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -69,7 +69,24 @@ def download_archive(url: str, destination: Path, timeout: float = 60.0) -> dict
         }
 
 
-def audit_trade_stream(stream: TextIO, symbol: str = SYMBOL) -> dict[str, Any]:
+def _hist_percentile(histogram: Counter[int], count: int, quantile: float) -> int | None:
+    if count <= 0:
+        return None
+    target = max(1, math.ceil(count * quantile))
+    cumulative = 0
+    for value, frequency in sorted(histogram.items()):
+        cumulative += frequency
+        if cumulative >= target:
+            return value
+    return None
+
+
+def audit_trade_stream(
+    stream: TextIO,
+    symbol: str = SYMBOL,
+    book_ts_values: array | None = None,
+    book_cts_values: array | None = None,
+) -> dict[str, Any]:
     reader = csv.DictReader(stream)
     header = reader.fieldnames or []
     required = {"timestamp", "symbol", "side", "size", "price", "trdMatchID"}
@@ -89,6 +106,16 @@ def audit_trade_stream(stream: TextIO, symbol: str = SYMBOL) -> dict[str, Any]:
     first_timestamp = None
     last_timestamp = None
     previous_timestamp = None
+    clock_states: dict[str, dict[str, Any]] = {}
+    if book_ts_values is not None and book_cts_values is not None:
+        clock_states = {
+            "ts": {"values": book_ts_values, "index": 0, "last": None,
+                   "before_first": 0, "count": 0, "sum_age": 0, "max_age": 0,
+                   "histogram": Counter()},
+            "cts": {"values": book_cts_values, "index": 0, "last": None,
+                    "before_first": 0, "count": 0, "sum_age": 0, "max_age": 0,
+                    "histogram": Counter()},
+        }
 
     for row in reader:
         row_count += 1
@@ -112,10 +139,26 @@ def audit_trade_stream(stream: TextIO, symbol: str = SYMBOL) -> dict[str, Any]:
             side_counts[side] += 1
             if "RPI" in row and row["RPI"] is not None:
                 rpi_counts[row["RPI"].strip().lower()] += 1
+
+            if clock_states:
+                trade_ms = int(timestamp * Decimal(1000))
+                for state in clock_states.values():
+                    values = state["values"]
+                    while state["index"] < len(values) and values[state["index"]] <= trade_ms:
+                        state["last"] = values[state["index"]]
+                        state["index"] += 1
+                    if state["last"] is None:
+                        state["before_first"] += 1
+                    else:
+                        age = trade_ms - state["last"]
+                        state["count"] += 1
+                        state["sum_age"] += age
+                        state["max_age"] = max(state["max_age"], age)
+                        state["histogram"][age] += 1
         except (KeyError, ValueError, InvalidOperation):
             invalid_rows += 1
 
-    return {
+    report = {
         "schema_ok": True,
         "header": header,
         "row_count": row_count,
@@ -129,14 +172,35 @@ def audit_trade_stream(stream: TextIO, symbol: str = SYMBOL) -> dict[str, Any]:
         "rpi_value_counts": dict(rpi_counts),
         "gzip_crc_checked": True,
     }
+    if clock_states:
+        alignment = {}
+        for name, state in clock_states.items():
+            count = state["count"]
+            alignment[name] = {
+                "matched_trades": count,
+                "trades_before_first_book_message": state["before_first"],
+                "p50_preceding_message_age_ms": _hist_percentile(state["histogram"], count, 0.50),
+                "p95_preceding_message_age_ms": _hist_percentile(state["histogram"], count, 0.95),
+                "p99_preceding_message_age_ms": _hist_percentile(state["histogram"], count, 0.99),
+                "mean_preceding_message_age_ms": (
+                    round(state["sum_age"] / count, 3) if count else None
+                ),
+                "max_preceding_message_age_ms": state["max_age"] if count else None,
+            }
+        report["clock_alignment"] = alignment
+        report["clock_alignment_valid"] = timestamp_regressions == 0
+    return report
 
 
-def audit_orderbook_lines(lines, symbol: str = SYMBOL) -> dict[str, Any]:
+def audit_orderbook_lines(
+    lines, symbol: str = SYMBOL, collect_clocks: bool = False
+) -> dict[str, Any]:
     message_count = 0
     parse_errors = 0
     symbol_mismatches = 0
     missing_fields = 0
     timestamp_regressions = 0
+    cts_regressions = 0
     update_id_regressions = 0
     sequence_regressions = 0
     reset_snapshots = 0
@@ -144,12 +208,22 @@ def audit_orderbook_lines(lines, symbol: str = SYMBOL) -> dict[str, Any]:
     first_timestamp = None
     last_timestamp = None
     previous_timestamp = None
+    first_cts = None
+    last_cts = None
+    previous_cts = None
     previous_update_id = None
     previous_sequence = None
     first_top_keys = None
     first_data_keys = None
-    max_bid_levels = 0
-    max_ask_levels = 0
+    max_bid_entries = 0
+    max_ask_entries = 0
+    max_snapshot_bid_entries = 0
+    max_snapshot_ask_entries = 0
+    max_delta_bid_entries = 0
+    max_delta_ask_entries = 0
+    snapshot_depths = []
+    ts_values = array("Q")
+    cts_values = array("Q")
 
     for raw_line in lines:
         if not raw_line.strip():
@@ -167,6 +241,8 @@ def audit_orderbook_lines(lines, symbol: str = SYMBOL) -> dict[str, Any]:
             first_top_keys = sorted(message.keys())
         message_type = message.get("type")
         message_types[str(message_type)] += 1
+        if message_type not in ("snapshot", "delta"):
+            missing_fields += 1
         data = message.get("data")
         if not isinstance(data, dict):
             missing_fields += 1
@@ -174,7 +250,9 @@ def audit_orderbook_lines(lines, symbol: str = SYMBOL) -> dict[str, Any]:
         if first_data_keys is None:
             first_data_keys = sorted(data.keys())
         message_symbol = data.get("s")
-        if message_symbol is not None and message_symbol != symbol:
+        if message_symbol is None:
+            missing_fields += 1
+        elif message_symbol != symbol:
             symbol_mismatches += 1
 
         timestamp = message.get("ts", data.get("ts"))
@@ -190,6 +268,24 @@ def audit_orderbook_lines(lines, symbol: str = SYMBOL) -> dict[str, Any]:
                 first_timestamp = timestamp
             last_timestamp = timestamp
             previous_timestamp = timestamp
+            if collect_clocks:
+                ts_values.append(timestamp)
+
+        cts = message.get("cts")
+        try:
+            cts = int(cts)
+        except (TypeError, ValueError):
+            cts = None
+            missing_fields += 1
+        if cts is not None:
+            if previous_cts is not None and cts < previous_cts:
+                cts_regressions += 1
+            if first_cts is None:
+                first_cts = cts
+            last_cts = cts
+            previous_cts = cts
+            if collect_clocks:
+                cts_values.append(cts)
 
         update_id = data.get("u")
         try:
@@ -210,6 +306,7 @@ def audit_orderbook_lines(lines, symbol: str = SYMBOL) -> dict[str, Any]:
             sequence = int(sequence)
         except (TypeError, ValueError):
             sequence = None
+            missing_fields += 1
         if sequence is not None:
             if previous_sequence is not None and sequence < previous_sequence:
                 sequence_regressions += 1
@@ -220,31 +317,55 @@ def audit_orderbook_lines(lines, symbol: str = SYMBOL) -> dict[str, Any]:
         if not isinstance(bids, list) or not isinstance(asks, list):
             missing_fields += 1
         else:
-            max_bid_levels = max(max_bid_levels, len(bids))
-            max_ask_levels = max(max_ask_levels, len(asks))
+            max_bid_entries = max(max_bid_entries, len(bids))
+            max_ask_entries = max(max_ask_entries, len(asks))
+            if message_type == "snapshot":
+                max_snapshot_bid_entries = max(max_snapshot_bid_entries, len(bids))
+                max_snapshot_ask_entries = max(max_snapshot_ask_entries, len(asks))
+                snapshot_depths.append({"bid_entries": len(bids), "ask_entries": len(asks)})
+            elif message_type == "delta":
+                max_delta_bid_entries = max(max_delta_bid_entries, len(bids))
+                max_delta_ask_entries = max(max_delta_ask_entries, len(asks))
 
-    return {
+    report = {
         "message_count": message_count,
         "parse_errors": parse_errors,
         "symbol_mismatches": symbol_mismatches,
         "missing_fields": missing_fields,
         "timestamp_regressions": timestamp_regressions,
+        "cts_regressions": cts_regressions,
         "update_id_regressions": update_id_regressions,
         "sequence_regressions": sequence_regressions,
         "reset_snapshots": reset_snapshots,
         "message_types": dict(message_types),
         "first_timestamp": first_timestamp,
         "last_timestamp": last_timestamp,
+        "first_cts": first_cts,
+        "last_cts": last_cts,
         "first_top_level_keys": first_top_keys,
         "first_data_keys": first_data_keys,
-        "max_bid_levels": max_bid_levels,
-        "max_ask_levels": max_ask_levels,
+        "max_bid_entries_per_message": max_bid_entries,
+        "max_ask_entries_per_message": max_ask_entries,
+        "max_snapshot_bid_entries": max_snapshot_bid_entries,
+        "max_snapshot_ask_entries": max_snapshot_ask_entries,
+        "max_delta_bid_entries": max_delta_bid_entries,
+        "max_delta_ask_entries": max_delta_ask_entries,
+        "snapshot_depths": snapshot_depths,
     }
+    if collect_clocks:
+        report["_clock_ts_values"] = ts_values
+        report["_clock_cts_values"] = cts_values
+    return report
 
 
-def audit_trade_archive(path: Path, symbol: str = SYMBOL) -> dict[str, Any]:
+def audit_trade_archive(
+    path: Path,
+    symbol: str = SYMBOL,
+    book_ts_values: array | None = None,
+    book_cts_values: array | None = None,
+) -> dict[str, Any]:
     with gzip.open(path, "rt", encoding="utf-8", newline="") as stream:
-        return audit_trade_stream(stream, symbol)
+        return audit_trade_stream(stream, symbol, book_ts_values, book_cts_values)
 
 
 def audit_orderbook_archive(path: Path, symbol: str = SYMBOL) -> dict[str, Any]:
@@ -257,7 +378,7 @@ def audit_orderbook_archive(path: Path, symbol: str = SYMBOL) -> dict[str, Any]:
             with archive.open(member, "r") as raw:
                 import io
                 with io.TextIOWrapper(raw, encoding="utf-8") as stream:
-                    reports.append(audit_orderbook_lines(stream, symbol))
+                    reports.append(audit_orderbook_lines(stream, symbol, collect_clocks=True))
         aggregate = {
             "member_names": [item.filename for item in members],
             "member_count": len(members),
@@ -266,17 +387,30 @@ def audit_orderbook_archive(path: Path, symbol: str = SYMBOL) -> dict[str, Any]:
             "symbol_mismatches": sum(item["symbol_mismatches"] for item in reports),
             "missing_fields": sum(item["missing_fields"] for item in reports),
             "timestamp_regressions": sum(item["timestamp_regressions"] for item in reports),
+            "cts_regressions": sum(item["cts_regressions"] for item in reports),
             "update_id_regressions": sum(item["update_id_regressions"] for item in reports),
             "sequence_regressions": sum(item["sequence_regressions"] for item in reports),
             "reset_snapshots": sum(item["reset_snapshots"] for item in reports),
             "message_types": dict(sum((Counter(item["message_types"]) for item in reports), Counter())),
             "first_timestamp": next((item["first_timestamp"] for item in reports if item["first_timestamp"] is not None), None),
             "last_timestamp": next((item["last_timestamp"] for item in reversed(reports) if item["last_timestamp"] is not None), None),
+            "first_cts": next((item["first_cts"] for item in reports if item["first_cts"] is not None), None),
+            "last_cts": next((item["last_cts"] for item in reversed(reports) if item["last_cts"] is not None), None),
             "first_top_level_keys": next((item["first_top_level_keys"] for item in reports if item["first_top_level_keys"]), None),
             "first_data_keys": next((item["first_data_keys"] for item in reports if item["first_data_keys"]), None),
-            "max_bid_levels": max((item["max_bid_levels"] for item in reports), default=0),
-            "max_ask_levels": max((item["max_ask_levels"] for item in reports), default=0),
+            "max_bid_entries_per_message": max((item["max_bid_entries_per_message"] for item in reports), default=0),
+            "max_ask_entries_per_message": max((item["max_ask_entries_per_message"] for item in reports), default=0),
+            "max_snapshot_bid_entries": max((item["max_snapshot_bid_entries"] for item in reports), default=0),
+            "max_snapshot_ask_entries": max((item["max_snapshot_ask_entries"] for item in reports), default=0),
+            "max_delta_bid_entries": max((item["max_delta_bid_entries"] for item in reports), default=0),
+            "max_delta_ask_entries": max((item["max_delta_ask_entries"] for item in reports), default=0),
+            "snapshot_depths": [depth for item in reports for depth in item["snapshot_depths"]],
+            "_clock_ts_values": array("Q"),
+            "_clock_cts_values": array("Q"),
         }
+        for item in reports:
+            aggregate["_clock_ts_values"].extend(item["_clock_ts_values"])
+            aggregate["_clock_cts_values"].extend(item["_clock_cts_values"])
         aggregate["zip_crc_checked"] = True
         aggregate["schema_observed"] = aggregate["message_count"] > 0 and aggregate["parse_errors"] == 0
         return aggregate
@@ -284,10 +418,10 @@ def audit_orderbook_archive(path: Path, symbol: str = SYMBOL) -> dict[str, Any]:
 
 def run_audit(timeout: float = 60.0) -> dict[str, Any]:
     report: dict[str, Any] = {
-        "schema_version": 1,
+        "schema_version": 2,
         "date_utc": DATE,
         "symbol": SYMBOL,
-        "scope": "one-day public trade + linear orderbook archive; stream validation only",
+        "scope": "one-day public trade + linear orderbook archive; integrity, schema and clock alignment",
         "archives": {},
         "overall_status": "REVIEW_REQUIRED",
     }
@@ -295,25 +429,39 @@ def run_audit(timeout: float = 60.0) -> dict[str, Any]:
         root = Path(directory)
         trade_path = root / "trades.csv.gz"
         book_path = root / "orderbook.data.zip"
-        try:
-            report["archives"]["trades_download"] = download_archive(TRADE_URL, trade_path, timeout)
-            report["archives"]["trades_audit"] = audit_trade_archive(trade_path)
-        except Exception as exc:
-            report["archives"]["trades_error"] = f"{type(exc).__name__}:{exc}"
+        book_ts_values = None
+        book_cts_values = None
         try:
             report["archives"]["orderbook_download"] = download_archive(BOOK_URL, book_path, timeout)
-            report["archives"]["orderbook_audit"] = audit_orderbook_archive(book_path)
+            book_report = audit_orderbook_archive(book_path)
+            book_ts_values = book_report.pop("_clock_ts_values")
+            book_cts_values = book_report.pop("_clock_cts_values")
+            report["archives"]["orderbook_audit"] = book_report
         except Exception as exc:
             report["archives"]["orderbook_error"] = f"{type(exc).__name__}:{exc}"
+        try:
+            report["archives"]["trades_download"] = download_archive(TRADE_URL, trade_path, timeout)
+            report["archives"]["trades_audit"] = audit_trade_archive(
+                trade_path, SYMBOL, book_ts_values, book_cts_values
+            )
+        except Exception as exc:
+            report["archives"]["trades_error"] = f"{type(exc).__name__}:{exc}"
 
     trades = report["archives"].get("trades_audit", {})
     book = report["archives"].get("orderbook_audit", {})
+    alignment = trades.get("clock_alignment", {})
+    alignment_ok = (
+        trades.get("clock_alignment_valid") is True
+        and alignment.get("ts", {}).get("matched_trades", 0) > 0
+        and alignment.get("cts", {}).get("matched_trades", 0) > 0
+    )
     trade_ok = (
         trades.get("schema_ok") is True
         and trades.get("row_count", 0) > 0
         and trades.get("invalid_rows", 0) == 0
         and trades.get("symbol_mismatches", 0) == 0
         and trades.get("timestamp_regressions", 0) == 0
+        and alignment_ok
     )
     book_ok = (
         book.get("schema_observed") is True
@@ -321,8 +469,14 @@ def run_audit(timeout: float = 60.0) -> dict[str, Any]:
         and book.get("parse_errors", 0) == 0
         and book.get("symbol_mismatches", 0) == 0
         and book.get("missing_fields", 0) == 0
+        and book.get("timestamp_regressions", 0) == 0
+        and book.get("cts_regressions", 0) == 0
+        and book.get("update_id_regressions", 0) == 0
+        and book.get("sequence_regressions", 0) == 0
+        and book.get("message_types", {}).get("snapshot", 0) > 0
+        and book.get("message_types", {}).get("delta", 0) > 0
     )
-    report["overall_status"] = "ARCHIVE_STREAM_AUDIT_OK" if trade_ok and book_ok else "REVIEW_REQUIRED"
+    report["overall_status"] = "ARCHIVE_CLOCK_AUDIT_OK" if trade_ok and book_ok else "REVIEW_REQUIRED"
     report["trade_stream_basic_checks_passed"] = trade_ok
     report["orderbook_stream_basic_checks_passed"] = book_ok
     report["retained_archive_bytes"] = 0
@@ -342,7 +496,7 @@ def main() -> int:
     with args.output.open("x", encoding="utf-8", newline="\n") as stream:
         stream.write(rendered)
     print(rendered, end="")
-    return 0 if report["overall_status"] == "ARCHIVE_STREAM_AUDIT_OK" else 2
+    return 0 if report["overall_status"] == "ARCHIVE_CLOCK_AUDIT_OK" else 2
 
 
 if __name__ == "__main__":
