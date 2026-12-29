@@ -33,6 +33,16 @@ Točan HEAD mora proći postojeći Project 4 CI na Pythonu 3.10–3.14 i Windows
 
 Draft only. Bez mergea u main, lokalne Lenovo instalacije ili promjena stabilnog Bridgea, aktivacije, Task Schedulera, baza ili modela. Bez novih ovisnosti, plaćenih servisa, tajni ili financijskih aktivnosti.
 
+## Exact-head verification — 2026-12-29
+
+- Final PR HEAD: `bab1a93e1c765deb7ba90995de1c0ee479b9c4b7`.
+- Project 4 portable-core workflow run `52604697073`: all six jobs passed — Python 3.10, 3.11, 3.12, 3.13, 3.14 and Windows/PowerShell.
+- Windows log explicitly confirms `test_descriptor_close_base_exception_does_not_mask_creation_error` passed; 30 response-temp tests ran on Windows.
+- Python unit-test job also passed the staging installer blob-pin integrity test; 405 tests ran in that job.
+- The previous exact-head attempt `52604559375` failed because the regression test incorrectly expected distinct descriptor numbers after the OS reused the closed descriptor number, and because the staging installer retained the previous response-temp blob pin. Both causes were corrected and the new exact-head run passed.
+- The installer source commit and response-temp blob pin were updated to the exact reviewed code; the other two pinned source blob hashes were independently confirmed unchanged.
+- No local Lenovo deployment or stable runtime change.
+
 ## Status
 
-Implementacija i regresijski test dodani su na izoliranu granu. CI i stvarno izvršavanje Windows testa još nisu potvrđeni; nema tvrdnje o uspjehu dok se ne pregledaju točni workflow rezultati.
+The cycle-120 code, Windows regression and staging-source pins are verified on the exact PR head. Draft only; no merge to `main`, no local deployment, no stable activation or Bridge changes.
