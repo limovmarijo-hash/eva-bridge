@@ -1107,5 +1107,68 @@ class UnicodeResponseTempFileTests(unittest.TestCase):
                 self.assertFalse(temporary.path.exists())
 
 
+
+    @unittest.skipUnless(os.name == "nt", "Windows handle-bound publication")
+    def test_base_exception_from_directory_close_does_not_mask_publication_error(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "response.json"
+            temporary = ResponseTempFile.create(root)
+            temp_path = temporary.path
+            self.assertIsNotNone(temp_path)
+            temporary.write_bytes(PAYLOAD)
+
+            real_windll = ctypes.WinDLL
+            kernel32 = real_windll("kernel32", use_last_error=True)
+            real_close_handle = kernel32.CloseHandle
+            real_close_handle.argtypes = [ctypes.c_void_p]
+            real_close_handle.restype = ctypes.c_int
+            close_calls = []
+
+            class Kernel32Proxy:
+                def __init__(self, library):
+                    self.library = library
+
+                def __getattr__(self, name):
+                    if name == "CloseHandle":
+                        def close_then_raise(handle):
+                            close_calls.append(handle)
+                            self_test.assertTrue(real_close_handle(handle))
+                            raise BaseException("secondary directory close BaseException")
+                        return close_then_raise
+                    return getattr(self.library, name)
+
+            class NtdllProxy:
+                def __getattr__(self, name):
+                    if name == "NtSetInformationFile":
+                        return lambda *args: 0xC000000D  # STATUS_INVALID_PARAMETER
+                    raise AttributeError(name)
+
+            proxy = Kernel32Proxy(kernel32)
+
+            def load_library(name, *args, **kwargs):
+                if name.lower() == "kernel32":
+                    return proxy
+                if name.lower() == "ntdll":
+                    return NtdllProxy()
+                return real_windll(name, *args, **kwargs)
+
+            self_test = self
+            with patch("response_temp_file.ctypes.WinDLL", side_effect=load_library):
+                with self.assertRaisesRegex(OSError, "NtSetInformationFile.*NTSTATUS=0xC000000D"):
+                    temporary.publish(target)
+
+            self.assertEqual(len(close_calls), 1)
+            self.assertFalse(temporary.published)
+            self.assertTrue(temp_path.is_file())
+            self.assertEqual(temp_path.read_bytes(), PAYLOAD)
+            self.assertFalse(target.exists())
+            self.assertTrue(temporary.cleanup())
+            self.assertTrue(temporary.closed)
+            self.assertFalse(temp_path.exists())
+
+
 if __name__ == "__main__":
     unittest.main()
