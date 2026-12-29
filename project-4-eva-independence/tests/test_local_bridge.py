@@ -360,11 +360,13 @@ class LocalBridgeResponseImportTests(unittest.TestCase):
                 root = Path(temp)
                 (root / ".git").mkdir()
                 relay = Relay(root, "origin")
-                listing = f"events/{event_id}.json\\nactivations/{event_id}.json"
+                listing = f"events/{event_id}.json\nactivations/{event_id}.json"
+                show_calls = []
                 def fake_git(repo, *args, timeout=90):
                     if args[:3] == ("ls-tree", "-r", "--name-only"):
                         return listing
                     if args[:1] == ("show",):
+                        show_calls.append(args[1])
                         if args[1] == f"origin/results:activations/{event_id}.json":
                             return json.dumps(receipt)
                         if args[1] == f"origin/results:events/{event_id}.json":
@@ -372,6 +374,7 @@ class LocalBridgeResponseImportTests(unittest.TestCase):
                     raise AssertionError(args)
                 with patch("eva_local_bridge.git", side_effect=fake_git):
                     self.assertEqual(relay.import_gpt_responses(root / "inbox"), 0)
+                self.assertEqual(show_calls, [f"origin/results:activations/{event_id}.json"])
                 self.assertFalse((root / "inbox" / f"{event_id}.json").exists())
 
     def test_valid_failed_and_submitted_attempt_receipts_are_not_imported(self):
