@@ -19,7 +19,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from eva_local_bridge import BridgeError, validate_handoff_event
+from eva_local_bridge import BridgeError, gpt_response_receipt_digest, validate_handoff_event
 
 EVENT_RE = re.compile(r"^events/([a-f0-9]{32})\.json$")
 THREAD_ID_RE = re.compile(r"^[A-Za-z0-9_-]{16,80}$")
@@ -357,7 +357,7 @@ class ActivationConsumer:
             })
             state["events"][event_id] = claim
             _atomic_json(self.state_file, state)
-            self._publish_receipt({
+            receipt = {
                 "schema_version": 1,
                 "event_id": event_id,
                 "correlation_id": correlation_id,
@@ -367,7 +367,9 @@ class ActivationConsumer:
                 "thread_id": payload["thread_id"],
                 "response_sha256": response_hash,
                 "response_text": response_text,
-            })
+            }
+            receipt["receipt_sha256"] = gpt_response_receipt_digest(receipt)
+            self._publish_receipt(receipt)
             return "response_received"
         return "idle"
 
