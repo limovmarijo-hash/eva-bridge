@@ -15,6 +15,7 @@ on:
       - "research/project4-inbox-fdopen-failure-cycle73-2026-12-29"
       - "research/project4-inbox-atomic-publish-failure-cycle74-2026-12-29"
       - "research/project4-inbox-atomic-no-overwrite-cycle78-2026-12-29"
+      - "research/project4-inbox-published-leaf-swap-cycle84-2026-12-29"
     paths:
       - "project-4-eva-independence/**"
       - "Start-Eva-HandoffActivation.ps1"
