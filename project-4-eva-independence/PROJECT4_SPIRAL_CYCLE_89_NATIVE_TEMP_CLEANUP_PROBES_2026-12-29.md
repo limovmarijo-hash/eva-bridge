@@ -47,3 +47,15 @@ No production importer, installer, configuration, local runtime, stable activati
 - Hosted CI does not establish Lenovo runtime behavior or a race-free filesystem sandbox.
 
 Cycle 89 is exploratory and remains Draft. No merge, no local install, no secrets, paid services, new dependencies, or financial activity.
+
+## Exact-head probe results — 2026-12-29
+
+Code/test head: 5e566ba25fd72f7ca6d904b00da1050b456e2731. GitHub Actions run [52446042062](https://github.com/limovmarijo-hash/eva-bridge/actions/runs/52446042062).
+
+- Linux/Python 3.13: both O_TMPFILE probes passed. The unnamed inode was published through /proc/self/fd, survived closing its original descriptor, and a pre-existing destination was preserved with EEXIST. The same two probes also passed in an independent Linux sandbox run.
+- Windows: both legacy FileDispositionInfo and FileDispositionInfoEx with POSIX semantics returned ERROR_ACCESS_DENIED (WinError 5) in the hard-link/replaced-private-name scenario. The API did not reach the post-disposition preservation assertions. Reject this direct handle-disposition candidate for the current hard-link publication flow; do not broaden access rights or weaken the test merely to force a pass.
+- The full Project 4 workflow remains red because the inherited cycle-87 stat/unlink race regression still fails on Linux and Windows. This is the known test-first finding, not a failure of the Linux unnamed-file probes. Other matrix jobs were cancelled after the first failure.
+
+## Next research direction
+
+Investigate a Windows handle-bound rename/unlink design that identifies the specific directory entry to remove without deleting the published hard-link name, or redesign publication so no second private pathname remains to clean up. Test the exact native operation under replacement before considering production integration. Keep the cycle-87 regression unchanged.
