@@ -19,11 +19,13 @@ on:
       - project-2-crypto-trading/reconcile_raw_trades_daily_kline.py
       - project-2-crypto-trading/test_reconcile_raw_trades_daily_kline.py
       - .github/workflows/project2-btc22-raw-kline-reconcile-tests.yml
+      - project-2-crypto-trading/REAL_UM_ARCHIVE_RECONCILIATION_CYCLE_11_2026-12-29.md
   pull_request:
     paths:
       - project-2-crypto-trading/reconcile_raw_trades_daily_kline.py
       - project-2-crypto-trading/test_reconcile_raw_trades_daily_kline.py
       - .github/workflows/project2-btc22-raw-kline-reconcile-tests.yml
+      - project-2-crypto-trading/REAL_UM_ARCHIVE_RECONCILIATION_CYCLE_11_2026-12-29.md
 
 permissions:
   contents: read
