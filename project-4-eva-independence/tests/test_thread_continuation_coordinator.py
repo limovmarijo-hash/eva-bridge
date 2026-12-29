@@ -286,6 +286,60 @@ print(json.dumps(result, sort_keys=True))
         )
         self.assertEqual(process_replay_bytes, original_task_bytes)
 
+        # Two independent Git clones and OS processes race to publish the same
+        # immutable task. Both must converge on one identical queued receipt;
+        # the remote must contain exactly one canonical task payload.
+        concurrent_task_id = "c" * 32
+        concurrent_clones = [root / "concurrent-a", root / "concurrent-b"]
+        for clone in concurrent_clones:
+            subprocess.run(
+                ["git", "clone", str(remote), str(clone)],
+                check=True, capture_output=True,
+            )
+            subprocess.run(
+                ["git", "-C", str(clone), "config", "user.name", "Relay Test"],
+                check=True, capture_output=True,
+            )
+            subprocess.run(
+                ["git", "-C", str(clone), "config", "user.email", "relay-test@localhost"],
+                check=True, capture_output=True,
+            )
+        concurrent_processes = [
+            subprocess.Popen(
+                [
+                    sys.executable, "-c", child_script, str(clone),
+                    str(self.state_path), concurrent_task_id, self.now.isoformat(),
+                ],
+                cwd=Path(__file__).resolve().parents[1],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            )
+            for clone in concurrent_clones
+        ]
+        concurrent_outputs = [
+            process.communicate(timeout=90)
+            for process in concurrent_processes
+        ]
+        for process, (stdout, stderr) in zip(concurrent_processes, concurrent_outputs):
+            self.assertEqual(
+                process.returncode, 0,
+                f"concurrent relay publisher failed: {stderr}",
+            )
+        concurrent_receipts = [
+            json.loads(stdout) for stdout, _stderr in concurrent_outputs
+        ]
+        self.assertEqual(concurrent_receipts[0], concurrent_receipts[1])
+        self.assertEqual(concurrent_receipts[0]["status"], "queued")
+        self.assertEqual(concurrent_receipts[0]["task_id"], concurrent_task_id)
+        concurrent_bytes = backend.read_file(
+            REQUEST_BRANCH, f"tasks/{concurrent_task_id}.json",
+        )
+        self.assertIsNotNone(concurrent_bytes)
+        concurrent_payload = json.loads(concurrent_bytes.decode("utf-8"))
+        self.assertEqual(concurrent_payload["task_id"], concurrent_task_id)
+        self.assertEqual(
+            concurrent_payload["parameters"]["expected_thread_id"], self.thread_id,
+        )
+
         with self.assertRaises(RelayConflict):
             coordinator.submit(
                 "Drugačiji sadržaj za isti identifikator.",
