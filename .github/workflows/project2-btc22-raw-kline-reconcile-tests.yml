@@ -23,6 +23,7 @@ on:
       - research/project2-aggtrade-rawtrade-crosswalk-14day-cycle17-2026-12-29
       - research/project2-uncovered-rawtrade-samples-cycle18-2026-12-29
       - research/project2-crossday-coverage-audit-cycle25-2026-12-29
+      - research/project2-boundary-aggregate-constituents-cycle26-2026-12-29
       - research/project2-explicit-raw-coverage-gate-cycle21-2026-12-29
       - research/project2-coverage-boundary-regressions-cycle22-2026-12-29
     paths:
@@ -41,6 +42,9 @@ on:
       - project-2-crypto-trading/diagnose_aggtrade_rawtrade_crosswalk.py
       - project-2-crypto-trading/audit_aggtrade_crossday_coverage.py
       - project-2-crypto-trading/test_audit_aggtrade_crossday_coverage.py
+      - project-2-crypto-trading/verify_crossday_aggregate_constituents.py
+      - project-2-crypto-trading/test_verify_crossday_aggregate_constituents.py
+      - project-2-crypto-trading/PROJECT2_CROSSDAY_AGGREGATE_CONSTITUENTS_CYCLE26_2026-12-29.md
       - project-2-crypto-trading/test_diagnose_aggtrade_rawtrade_crosswalk.py
       - project-2-crypto-trading/PROJECT2_UM_AGGTRADE_30DAY_VALIDATION_CYCLE_14_2026-12-29.md
       - project-2-crypto-trading/PROJECT2_AGGTRADE_RAWTRADE_CROSSWALK_CYCLE_15_2026-12-29.md
@@ -68,6 +72,9 @@ on:
       - project-2-crypto-trading/diagnose_aggtrade_rawtrade_crosswalk.py
       - project-2-crypto-trading/audit_aggtrade_crossday_coverage.py
       - project-2-crypto-trading/test_audit_aggtrade_crossday_coverage.py
+      - project-2-crypto-trading/verify_crossday_aggregate_constituents.py
+      - project-2-crypto-trading/test_verify_crossday_aggregate_constituents.py
+      - project-2-crypto-trading/PROJECT2_CROSSDAY_AGGREGATE_CONSTITUENTS_CYCLE26_2026-12-29.md
       - project-2-crypto-trading/test_diagnose_aggtrade_rawtrade_crosswalk.py
       - project-2-crypto-trading/PROJECT2_AGGTRADE_RAWTRADE_CROSSWALK_CYCLE_15_2026-12-29.md
       - project-2-crypto-trading/PROJECT2_AGGTRADE_RAWTRADE_CROSSWALK_7DAY_CYCLE_16_2026-12-29.md
@@ -95,7 +102,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Compile reconciler and tests
-        run: python -m py_compile project-2-crypto-trading/reconcile_raw_trades_daily_kline.py project-2-crypto-trading/test_reconcile_raw_trades_daily_kline.py project-2-crypto-trading/eva_tick_causal_flow_v4.py project-2-crypto-trading/test_eva_tick_causal_flow_v4.py project-2-crypto-trading/eva_tick_causal_flow_v5.py project-2-crypto-trading/test_eva_tick_causal_flow_v5.py project-2-crypto-trading/eva_tick_causal_flow_v6.py project-2-crypto-trading/test_eva_tick_causal_flow_v6.py project-2-crypto-trading/validate_binance_aggtrade_archive.py project-2-crypto-trading/test_validate_binance_aggtrade_archive.py project-2-crypto-trading/validate_binance_aggtrade_window.py project-2-crypto-trading/test_validate_binance_aggtrade_window.py project-2-crypto-trading/diagnose_aggtrade_rawtrade_crosswalk.py project-2-crypto-trading/test_diagnose_aggtrade_rawtrade_crosswalk.py project-2-crypto-trading/audit_aggtrade_crossday_coverage.py project-2-crypto-trading/test_audit_aggtrade_crossday_coverage.py
+        run: python -m py_compile project-2-crypto-trading/reconcile_raw_trades_daily_kline.py project-2-crypto-trading/test_reconcile_raw_trades_daily_kline.py project-2-crypto-trading/eva_tick_causal_flow_v4.py project-2-crypto-trading/test_eva_tick_causal_flow_v4.py project-2-crypto-trading/eva_tick_causal_flow_v5.py project-2-crypto-trading/test_eva_tick_causal_flow_v5.py project-2-crypto-trading/eva_tick_causal_flow_v6.py project-2-crypto-trading/test_eva_tick_causal_flow_v6.py project-2-crypto-trading/validate_binance_aggtrade_archive.py project-2-crypto-trading/test_validate_binance_aggtrade_archive.py project-2-crypto-trading/validate_binance_aggtrade_window.py project-2-crypto-trading/test_validate_binance_aggtrade_window.py project-2-crypto-trading/diagnose_aggtrade_rawtrade_crosswalk.py project-2-crypto-trading/test_diagnose_aggtrade_rawtrade_crosswalk.py project-2-crypto-trading/audit_aggtrade_crossday_coverage.py project-2-crypto-trading/test_audit_aggtrade_crossday_coverage.py project-2-crypto-trading/verify_crossday_aggregate_constituents.py project-2-crypto-trading/test_verify_crossday_aggregate_constituents.py
       - name: Run synthetic regression tests
         run: |
           python -m unittest discover -v -s project-2-crypto-trading -p "test_reconcile_raw_trades_daily_kline.py"
@@ -106,6 +113,7 @@ jobs:
           python -m unittest discover -v -s project-2-crypto-trading -p "test_validate_binance_aggtrade_window.py"
           python -m unittest discover -v -s project-2-crypto-trading -p "test_diagnose_aggtrade_rawtrade_crosswalk.py"
           python -m unittest discover -v -s project-2-crypto-trading -p "test_audit_aggtrade_crossday_coverage.py"
+          python -m unittest discover -v -s project-2-crypto-trading -p "test_verify_crossday_aggregate_constituents.py"
 
   windows-path-guard:
     runs-on: windows-latest
@@ -128,9 +136,10 @@ jobs:
           python -m unittest discover -v -s project-2-crypto-trading -p "test_validate_binance_aggtrade_window.py"
           python -m unittest discover -v -s project-2-crypto-trading -p "test_diagnose_aggtrade_rawtrade_crosswalk.py"
           python -m unittest discover -v -s project-2-crypto-trading -p "test_audit_aggtrade_crossday_coverage.py"
+          python -m unittest discover -v -s project-2-crypto-trading -p "test_verify_crossday_aggregate_constituents.py"
 
   real-archive-reconciliation:
-    if: (github.event_name == 'push' && (github.ref_name == 'research/project2-real-btc22-archive-smoke-cycle4-2026-12-29' || github.ref_name == 'research/project2-real-archive-two-day-cycle5-2026-12-29' || github.ref_name == 'research/project2-real-archive-three-day-cycle6-2026-12-29' || github.ref_name == 'research/project2-real-archive-four-day-cycle7-2026-12-29' || github.ref_name == 'research/project2-real-archive-seven-day-cycle8-2026-12-29' || github.ref_name == 'research/project2-real-archive-fourteen-day-cycle9-2026-12-29' || github.ref_name == 'research/project2-real-archive-thirty-day-available-cycle11-2026-12-29')) || (github.event_name == 'pull_request' && startsWith(github.event.pull_request.head.ref, 'research/project2-') && github.event.pull_request.head.ref != 'research/project2-market-specific-aggtrade-schema-cycle13-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-spot-aggtrade-real-archive-cycle14-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-um-aggtrade-30day-cycle14-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-aggtrade-rawtrade-crosswalk-cycle15-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-aggtrade-rawtrade-crosswalk-7day-cycle16-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-aggtrade-rawtrade-crosswalk-14day-cycle17-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-uncovered-rawtrade-samples-cycle18-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-explicit-raw-coverage-gate-cycle21-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-coverage-boundary-regressions-cycle22-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-crossday-coverage-audit-cycle25-2026-12-29')
+    if: (github.event_name == 'push' && (github.ref_name == 'research/project2-real-btc22-archive-smoke-cycle4-2026-12-29' || github.ref_name == 'research/project2-real-archive-two-day-cycle5-2026-12-29' || github.ref_name == 'research/project2-real-archive-three-day-cycle6-2026-12-29' || github.ref_name == 'research/project2-real-archive-four-day-cycle7-2026-12-29' || github.ref_name == 'research/project2-real-archive-seven-day-cycle8-2026-12-29' || github.ref_name == 'research/project2-real-archive-fourteen-day-cycle9-2026-12-29' || github.ref_name == 'research/project2-real-archive-thirty-day-available-cycle11-2026-12-29')) || (github.event_name == 'pull_request' && startsWith(github.event.pull_request.head.ref, 'research/project2-') && github.event.pull_request.head.ref != 'research/project2-market-specific-aggtrade-schema-cycle13-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-spot-aggtrade-real-archive-cycle14-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-um-aggtrade-30day-cycle14-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-aggtrade-rawtrade-crosswalk-cycle15-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-aggtrade-rawtrade-crosswalk-7day-cycle16-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-aggtrade-rawtrade-crosswalk-14day-cycle17-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-uncovered-rawtrade-samples-cycle18-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-explicit-raw-coverage-gate-cycle21-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-coverage-boundary-regressions-cycle22-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-crossday-coverage-audit-cycle25-2026-12-29' && github.event.pull_request.head.ref != 'research/project2-boundary-aggregate-constituents-cycle26-2026-12-29')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -457,7 +466,7 @@ jobs:
           PY
 
   real-aggtrade-rawtrade-crossday-coverage:
-    if: (github.event_name == 'push' && github.ref_name == 'research/project2-crossday-coverage-audit-cycle25-2026-12-29') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/project2-crossday-coverage-audit-cycle25-2026-12-29')
+    if: (github.event_name == 'push' && (github.ref_name == 'research/project2-crossday-coverage-audit-cycle25-2026-12-29' || github.ref_name == 'research/project2-boundary-aggregate-constituents-cycle26-2026-12-29')) || (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'research/project2-crossday-coverage-audit-cycle25-2026-12-29' || github.event.pull_request.head.ref == 'research/project2-boundary-aggregate-constituents-cycle26-2026-12-29'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -485,6 +494,17 @@ jobs:
               curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/aggTrades/BTCUSDT/$agg" -o "$agg"
               curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/aggTrades/BTCUSDT/$agg.CHECKSUM" -o "$agg.CHECKSUM"
             fi
+          done
+      - name: Download the two additional preceding-day raw archives for constituent reconstruction
+        if: (github.event_name == 'push' && github.ref_name == 'research/project2-boundary-aggregate-constituents-cycle26-2026-12-29') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/project2-boundary-aggregate-constituents-cycle26-2026-12-29')
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/btc-crossday"
+          base="https://data.binance.vision/data/futures/um/daily"
+          for day in 2026-12-14 2026-12-20; do
+            raw="BTCUSDT-trades-$day.zip"
+            curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/trades/BTCUSDT/$raw" -o "$raw"
+            curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/trades/BTCUSDT/$raw.CHECKSUM" -o "$raw.CHECKSUM"
           done
       - name: Verify every downloaded archive against its official SHA-256 sidecar
         run: |
@@ -541,5 +561,50 @@ jobs:
                   "covered": item["covered_by_previous_day_aggtrade_range_count"],
                   "still_uncovered": item["still_uncovered_trade_ids"],
               } for item in reports],
+          }, indent=2))
+          PY
+
+      - name: Reconstruct all aggregate constituents across both UTC-day raw archives
+        if: (github.event_name == 'push' && github.ref_name == 'research/project2-boundary-aggregate-constituents-cycle26-2026-12-29') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/project2-boundary-aggregate-constituents-cycle26-2026-12-29')
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/btc-crossday"
+          while read -r day previous; do
+            python "$GITHUB_WORKSPACE/project-2-crypto-trading/verify_crossday_aggregate_constituents.py" \
+              --crossday-report "BTCUSDT-$day-crossday.json" \
+              --previous-raw-zip "BTCUSDT-trades-$previous.zip" \
+              --previous-raw-checksum "BTCUSDT-trades-$previous.zip.CHECKSUM" \
+              --previous-raw-date "$previous" \
+              --current-raw-zip "BTCUSDT-trades-$day.zip" \
+              --current-raw-checksum "BTCUSDT-trades-$day.zip.CHECKSUM" \
+              --current-raw-date "$day" \
+              --previous-agg-zip "BTCUSDT-aggTrades-$previous.zip" \
+              --previous-agg-checksum "BTCUSDT-aggTrades-$previous.zip.CHECKSUM" \
+              --previous-agg-date "$previous" \
+              --output "BTCUSDT-$day-constituents.json"
+          done <<'DATES'
+          2026-12-15 2026-12-14
+          2026-12-21 2026-12-20
+          2026-12-22 2026-12-21
+          2026-12-23 2026-12-22
+          DATES
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          days = ("2026-12-15", "2026-12-21", "2026-12-22", "2026-12-23")
+          reports = [json.loads(Path(f"BTCUSDT-{day}-constituents.json").read_text(encoding="utf-8")) for day in days]
+          assert sum(item["sampled_current_day_raw_trade_count"] for item in reports) == 29
+          assert sum(item["cross_boundary_aggregate_count"] for item in reports) == 4
+          assert sum(item["constituent_count"] for item in reports) == 33
+          assert sum(item["previous_day_constituent_count"] for item in reports) == 4
+          assert sum(item["current_day_constituent_count"] for item in reports) == 29
+          print(json.dumps({
+              "sampled_current_day_raw_trade_count": sum(item["sampled_current_day_raw_trade_count"] for item in reports),
+              "cross_boundary_aggregate_count": sum(item["cross_boundary_aggregate_count"] for item in reports),
+              "full_constituent_count": sum(item["constituent_count"] for item in reports),
+              "previous_day_constituents": sum(item["previous_day_constituent_count"] for item in reports),
+              "current_day_constituents": sum(item["current_day_constituent_count"] for item in reports),
+              "all_aggregates_reconstructed": True,
+              "per_day": [{"day": item["current_raw_day_utc"], "aggregates": item["aggregates"]} for item in reports],
           }, indent=2))
           PY
