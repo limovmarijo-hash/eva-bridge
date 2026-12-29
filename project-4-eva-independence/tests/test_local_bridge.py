@@ -1618,6 +1618,80 @@ class LocalBridgeOperationTests(unittest.TestCase):
 
 
 
+    def test_import_gpt_responses_cleans_temp_when_temp_flush_fails(self):
+        import os
+
+        class FlushFailingHandle:
+            def __init__(self, wrapped):
+                self.wrapped = wrapped
+                self.write_calls = 0
+                self.flush_calls = 0
+
+            def __enter__(self):
+                self.wrapped.__enter__()
+                return self
+
+            def write(self, value):
+                self.write_calls += 1
+                return self.wrapped.write(value)
+
+            def flush(self):
+                self.flush_calls += 1
+                raise OSError("simulated response temp flush failure")
+
+            def fileno(self):
+                return self.wrapped.fileno()
+
+            def __exit__(self, exc_type, exc_value, traceback):
+                return self.wrapped.__exit__(exc_type, exc_value, traceback)
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            inbox = root / "inbox"
+            event_id = "1" * 32
+            target = inbox / f"{event_id}.json"
+            receipt = self.make_response_receipt(event_id)
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            original_mkstemp = tempfile.mkstemp
+            original_fdopen = os.fdopen
+            temporary_paths = []
+            handles = []
+
+            def tracked_mkstemp(*args, **kwargs):
+                descriptor, name = original_mkstemp(*args, **kwargs)
+                temporary_paths.append(Path(name))
+                return descriptor, name
+
+            def flush_failing_fdopen(descriptor, *args, **kwargs):
+                handle = FlushFailingHandle(original_fdopen(descriptor, *args, **kwargs))
+                handles.append(handle)
+                return handle
+
+            with patch(
+                "eva_local_bridge.git",
+                side_effect=self.fake_response_git(event_id, receipt),
+            ) as fake_git:
+                with patch(
+                    "eva_local_bridge.tempfile.mkstemp",
+                    side_effect=tracked_mkstemp,
+                ):
+                    with patch(
+                        "eva_local_bridge.os.fdopen",
+                        side_effect=flush_failing_fdopen,
+                    ):
+                        self.assertEqual(relay.import_gpt_responses(inbox), 0)
+
+            self.assertEqual(fake_git.call_count, 2)
+            self.assertEqual(len(handles), 1)
+            self.assertGreater(handles[0].write_calls, 0)
+            self.assertEqual(handles[0].flush_calls, 1)
+            self.assertEqual(len(temporary_paths), 1)
+            self.assertFalse(temporary_paths[0].exists())
+            self.assertFalse(target.exists())
+            self.assertEqual(list(inbox.iterdir()), [])
+
+
 class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
     def test_import_gpt_responses_fails_closed_when_inbox_target_exists_probe_errors(self):
         with tempfile.TemporaryDirectory() as temp:
