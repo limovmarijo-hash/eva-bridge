@@ -233,7 +233,7 @@ class ThreadContinuationCoordinatorTests(unittest.TestCase):
         # Validate the exact bytes read back from the real Git relay using the
         # production Bridge schema validator. Freeze only its clock so this
         # assertion tests the wire contract rather than wall-clock expiry.
-        raw_published = self.backend.read_file(
+        raw_published = backend.read_file(
             REQUEST_BRANCH, f"tasks/{self.task_id}.json",
         )
         self.assertIsNotNone(raw_published)
