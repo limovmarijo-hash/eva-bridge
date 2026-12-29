@@ -25,6 +25,11 @@ def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return value
 
 
+def _reject_nonstandard_json_constant(value: str) -> None:
+    """Reject NaN and Infinity tokens, which are not valid JSON numbers."""
+    raise json.JSONDecodeError("non-standard JSON constant", "", 0)
+
+
 def _is_symlink_or_junction(path: Path) -> bool:
     """Return whether an existing path redirects through a link or junction."""
     if path.is_symlink():
@@ -71,6 +76,7 @@ def load_pending_responses(
             value: Any = json.loads(
                 path.read_text(encoding="utf-8"),
                 object_pairs_hook=_reject_duplicate_json_keys,
+                parse_constant=_reject_nonstandard_json_constant,
             )
             if not isinstance(value, dict):
                 continue
