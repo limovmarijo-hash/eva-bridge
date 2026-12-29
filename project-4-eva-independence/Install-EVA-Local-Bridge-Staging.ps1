@@ -61,11 +61,12 @@ $RelayPath = Join-Path $Base "relay"
 $Logs = Join-Path $Base "logs"
 New-Item -ItemType Directory -Force -Path $Base,$Logs | Out-Null
 
-# Download the two reviewed source files from an immutable development commit.
-$SourceCommit = "942b7ae3d4bb6a64fc37f0a2175e332a27cce535"
+# Download the three reviewed source files from an immutable development commit.
+$SourceCommit = "e5384363f9093fb672927272c789453df302172b"
 $SourceFiles = @(
-    @{ Name = "eva_local_bridge.py"; BlobSha = "7232f72aeb6e3d03806e9ebb3fda952e82c9b305" },
-    @{ Name = "bridge_capabilities.py"; BlobSha = "7f974700f6bbaff7e7c1c3289af40ed6bc9638da" }
+    @{ Name = "eva_local_bridge.py"; BlobSha = "aba2a6f9b34df1d28b1e25755e7ebf5229f93698" },
+    @{ Name = "bridge_capabilities.py"; BlobSha = "7f974700f6bbaff7e7c1c3289af40ed6bc9638da" },
+    @{ Name = "response_temp_file.py"; BlobSha = "1fa9d41b7dba1deb0c4f4904ce86d184dabbd2ea" }
 )
 foreach ($item in $SourceFiles) {
     $target = Join-Path $Base $item.Name

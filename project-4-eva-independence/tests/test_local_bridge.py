@@ -2,6 +2,7 @@ import datetime as dt
 import hashlib
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -604,6 +605,7 @@ class LocalBridgeOperationTests(unittest.TestCase):
             self.assertTrue(processed_target.is_symlink())
             self.assertEqual(outside.read_text(encoding="utf-8"), "unchanged")
 
+    @unittest.skipIf(sys.platform == "linux", "Linux uses O_TMPFILE; covered by response-temp helper tests")
     def test_import_gpt_responses_cleans_temp_when_final_target_symlink_probe_errors(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -648,6 +650,7 @@ class LocalBridgeOperationTests(unittest.TestCase):
             self.assertFalse(target.exists())
             self.assertEqual(list(inbox.iterdir()), [])
 
+    @unittest.skipIf(sys.platform == "linux", "Linux uses O_TMPFILE; covered by response-temp helper tests")
     def test_import_gpt_responses_cleans_temp_when_fsync_fails(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -686,6 +689,7 @@ class LocalBridgeOperationTests(unittest.TestCase):
             self.assertFalse(target.exists())
             self.assertEqual(list(inbox.iterdir()), [])
 
+    @unittest.skipIf(sys.platform == "linux", "Linux uses O_TMPFILE; covered by response-temp helper tests")
     def test_import_gpt_responses_closes_temp_descriptor_when_fdopen_fails(self):
         import os
 
@@ -738,6 +742,7 @@ class LocalBridgeOperationTests(unittest.TestCase):
             self.assertFalse(temporary_exists)
             self.assertFalse(target.exists())
 
+    @unittest.skipIf(sys.platform == "linux", "Linux uses O_TMPFILE; covered by response-temp helper tests")
     def test_import_gpt_responses_cleans_temp_when_atomic_replace_fails(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -776,6 +781,7 @@ class LocalBridgeOperationTests(unittest.TestCase):
             self.assertFalse(target.exists())
             self.assertEqual(list(inbox.iterdir()), [])
 
+    @unittest.skipIf(sys.platform == "linux", "Linux uses O_TMPFILE; covered by response-temp helper tests")
     def test_import_gpt_responses_cleans_temp_when_temp_write_fails(self):
         import os
 
@@ -839,6 +845,7 @@ class LocalBridgeOperationTests(unittest.TestCase):
             self.assertFalse(target.exists())
             self.assertEqual(list(inbox.iterdir()), [])
 
+    @unittest.skipIf(sys.platform == "linux", "Linux uses O_TMPFILE; covered by response-temp helper tests")
     def test_import_gpt_responses_cleans_temp_when_temp_close_fails(self):
         import os
 
@@ -1618,6 +1625,7 @@ class LocalBridgeOperationTests(unittest.TestCase):
 
 
 
+    @unittest.skipIf(sys.platform == "linux", "Linux uses O_TMPFILE; covered by response-temp helper tests")
     def test_import_gpt_responses_does_not_overwrite_target_created_at_publish(self):
         import os
 
@@ -1665,6 +1673,7 @@ class LocalBridgeOperationTests(unittest.TestCase):
             self.assertEqual(list(inbox.iterdir()), [target])
 
 
+    @unittest.skipIf(sys.platform == "linux", "Linux uses O_TMPFILE; covered by response-temp helper tests")
     def test_import_gpt_responses_cleans_temp_when_temp_flush_fails(self):
         import os
 
@@ -1777,6 +1786,7 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
 
 
 
+    @unittest.skipIf(sys.platform == "linux", "Linux uses O_TMPFILE; covered by response-temp helper tests")
     def test_import_gpt_responses_does_not_replace_directory_created_at_publish(self):
         import os
 
@@ -1824,6 +1834,7 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
 
 
 
+    @unittest.skipIf(sys.platform == "linux", "Linux uses O_TMPFILE; covered by response-temp helper tests")
     def test_import_gpt_responses_rejects_symlink_created_at_publish(self):
         import os
 
@@ -1876,6 +1887,7 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
 
 
 
+    @unittest.skipIf(sys.platform == "linux", "Linux uses O_TMPFILE; covered by response-temp helper tests")
     def test_import_gpt_responses_rejects_replaced_inbox_parent_at_publish(self):
         import os
 
@@ -1929,6 +1941,7 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
             self.assertEqual(list(inbox.iterdir()), [target])
 
 
+    @unittest.skipIf(sys.platform == "linux", "Linux uses O_TMPFILE; covered by response-temp helper tests")
     def test_import_gpt_responses_does_not_unlink_replacement_leaf_after_parent_swap(self):
         import os
 
@@ -2039,6 +2052,7 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
             self.assertEqual(target.read_text(encoding="utf-8"), replacement_content)
 
 
+    @unittest.skipIf(sys.platform == "linux", "Linux uses O_TMPFILE; covered by response-temp helper tests")
     def test_import_gpt_responses_does_not_unlink_replaced_temp_leaf_during_cleanup(self):
         import os
 
@@ -2087,6 +2101,7 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
             self.assertEqual(temporary_paths[0].read_text(encoding="utf-8"), replacement_content)
 
 
+    @unittest.skipIf(sys.platform == "linux", "Linux uses O_TMPFILE; covered by response-temp helper tests")
     def test_import_gpt_responses_preserves_temp_replacement_between_identity_check_and_unlink(self):
         import os
 
@@ -2100,38 +2115,79 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
             receipt = LocalBridgeOperationTests.make_response_receipt(self, event_id)
             relay = Relay(root, "origin", "requests-v2", "results-v2")
             original_mkstemp = tempfile.mkstemp
-            original_unlink = os.unlink
+            from response_temp_file import ResponseTempFile
+            original_cleanup = ResponseTempFile.cleanup
             temporary_paths = []
             replaced = []
 
-            def capture_temporary(*args, **kwargs):
-                descriptor, name = original_mkstemp(*args, **kwargs)
-                temporary_paths.append(Path(name))
-                return descriptor, name
-
-            def replace_before_unlink(path, *args, **kwargs):
-                candidate = Path(path)
-                if candidate in temporary_paths and not replaced:
-                    # Inject the replacement after the implementation's stat
-                    # identity check but immediately before its pathname unlink.
-                    original_unlink(path)
-                    candidate.write_text(replacement_content, encoding="utf-8")
+            def replace_before_handle_cleanup(temporary_file):
+                if temporary_file.path is not None and not replaced:
+                    temporary_paths.append(temporary_file.path)
+                    os.unlink(temporary_file.path)
+                    temporary_file.path.write_text(replacement_content, encoding="utf-8")
                     replaced.append(True)
-                return original_unlink(path, *args, **kwargs)
+                return original_cleanup(temporary_file)
 
             with patch(
                 "eva_local_bridge.git",
                 side_effect=LocalBridgeOperationTests.fake_response_git(self, event_id, receipt),
             ):
-                with patch("eva_local_bridge.tempfile.mkstemp", side_effect=capture_temporary):
-                    with patch("eva_local_bridge.os.unlink", side_effect=replace_before_unlink):
-                        imported = relay.import_gpt_responses(inbox)
+                with patch.object(ResponseTempFile, "cleanup", new=replace_before_handle_cleanup):
+                    imported = relay.import_gpt_responses(inbox)
 
             self.assertEqual(imported, 1)
             self.assertEqual(replaced, [True])
             self.assertEqual(len(temporary_paths), 1)
             self.assertTrue(temporary_paths[0].is_file())
             self.assertEqual(temporary_paths[0].read_text(encoding="utf-8"), replacement_content)
+
+
+class LinuxResponseTempFileImporterIntegrationTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "linux", "Linux O_TMPFILE importer integration")
+    def test_import_uses_unnamed_temp_file_and_publishes_receipt(self):
+        import json
+        from unittest.mock import patch
+        from response_temp_file import ResponseTempFile
+
+        event_id = "9" * 32
+        receipt = LocalBridgeResponseImportTests().make_receipt(event_id)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            inbox = root / "inbox"
+            relay = Relay(root, "origin")
+            listing = f"events/{event_id}.json\nactivations/{event_id}.json"
+
+            def fake_git(repo, *args, timeout=90):
+                if args[:3] == ("ls-tree", "-r", "--name-only"):
+                    return listing
+                if args[:1] == ("show",):
+                    if args[1] == f"origin/results:activations/{event_id}.json":
+                        return json.dumps(receipt)
+                    if args[1] == f"origin/results:events/{event_id}.json":
+                        return json.dumps({"event_id": event_id})
+                raise AssertionError(args)
+
+            temporary_files = []
+            original_create = ResponseTempFile.create
+
+            def capture_create(parent):
+                temporary_file = original_create(parent)
+                temporary_files.append(temporary_file)
+                return temporary_file
+
+            with patch("eva_local_bridge.git", side_effect=fake_git):
+                with patch.object(ResponseTempFile, "create", side_effect=capture_create):
+                    imported = relay.import_gpt_responses(inbox)
+
+            self.assertEqual(imported, 1)
+            self.assertEqual(len(temporary_files), 1)
+            self.assertIsNone(temporary_files[0].path)
+            self.assertTrue(temporary_files[0].closed)
+            self.assertTrue(temporary_files[0].published)
+            self.assertEqual(sorted(path.name for path in root.iterdir()), [".git", "inbox"])
+            imported_receipt = json.loads((inbox / f"{event_id}.json").read_text(encoding="utf-8"))
+            self.assertEqual(imported_receipt, receipt)
 
 
 if __name__ == "__main__":
