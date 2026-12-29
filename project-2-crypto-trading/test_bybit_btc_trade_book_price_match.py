@@ -163,10 +163,6 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_malformed_trailing_book_event_forces_review_required(self):
         trades = io.StringIO(
             "timestamp,symbol,side,size,price,trdMatchID\\n"
@@ -181,3 +177,7 @@ if __name__ == "__main__":
         self.assertEqual(report["book"]["parse_errors"], 1)
         self.assertFalse(report["book_checks_passed"])
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
+
+if __name__ == "__main__":
+    unittest.main()
