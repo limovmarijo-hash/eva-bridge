@@ -1,8 +1,8 @@
-"""Fail-closed adapter from confirmed thread state to the Bridge continuation action.
+"""Fail-closed staging adapter for periodic existing-thread reactivation.
 
-This is an isolated staging seam. It does not enqueue tasks itself and is not
-wired into ActivationConsumer or the stable ten-minute activation. The caller
-must provide a dispatcher for the version-2 Bridge desktop_action operation.
+It can build and submit deterministic ten-minute Bridge v2 tasks, but it is
+not wired into ActivationConsumer or the stable activation schedule. It never
+opens a new window, polls for a GPT response, or publishes response receipts.
 """
 from __future__ import annotations
 
