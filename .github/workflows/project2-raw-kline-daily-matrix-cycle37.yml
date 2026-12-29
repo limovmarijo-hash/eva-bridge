@@ -35,7 +35,7 @@ jobs:
         run: python -m py_compile project-2-crypto-trading/reconcile_raw_kline_daily_matrix.py project-2-crypto-trading/test_reconcile_raw_kline_daily_matrix.py
       - name: Run focused matrix tests
         working-directory: project-2-crypto-trading
-        run: python -m unittest -v test_reconcile_raw_kline_daily_matrix
+        run: python -m unittest -v test_reconcile_raw_trades_daily_kline test_reconcile_raw_kline_daily_matrix
 
   windows-path-guard:
     runs-on: windows-latest
