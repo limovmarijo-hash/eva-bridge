@@ -17,8 +17,8 @@ from typing import Protocol, Any
 
 REQUEST_BRANCH = "requests-v2"
 RESULT_BRANCH = "results-v2"
-_TASK_ID_RE = re.compile(r"[a-f0-9]{32}\\Z")
-_THREAD_ID_RE = re.compile(r"[A-Za-z0-9_-]{16,80}\\Z")
+_TASK_ID_RE = re.compile(r"[a-f0-9]{32}\Z")
+_THREAD_ID_RE = re.compile(r"[A-Za-z0-9_-]{16,80}\Z")
 
 
 class RelayTransportError(ValueError):
