@@ -17,6 +17,7 @@ on:
       - "research/project4-inbox-atomic-no-overwrite-cycle78-2026-12-29"
       - "research/project4-inbox-published-leaf-swap-cycle84-2026-12-29"
       - "research/project4-inbox-leaf-final-identity-cycle85-2026-12-29"
+      - "research/project4-windows-handle-link-probe-hardening-cycle95b-2026-12-29"
     paths:
       - "project-4-eva-independence/**"
       - "Start-Eva-HandoffActivation.ps1"
@@ -62,13 +63,21 @@ jobs:
         working-directory: project-4-eva-independence
         run: |
           python -m unittest discover -s tests -p "test_response_temp_file.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p "test_windows_native_handle_link_probe.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p "test_handle_bound_temp_cleanup_prototype.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p "test_thread_identity_state.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p "test_gpt_response_inbox.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p "test_strict_json_contract_parity.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p "test_staging_bridge_task_relay.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p "test_local_bridge.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Parse handoff PowerShell scripts
         shell: pwsh
         run: |
