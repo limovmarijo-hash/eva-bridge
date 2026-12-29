@@ -1919,11 +1919,14 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
                         self.assertEqual(relay.import_gpt_responses(inbox), 0)
 
             self.assertEqual(publish_link.call_count, 1)
-            self.assertFalse(target.exists())
+            # Publication raced with replacement of the inbox directory.
+            # The relay fails closed but never deletes a file through the
+            # now-untrusted inbox path.
+            self.assertTrue(target.is_file())
             self.assertEqual(len(temporary_paths), 1)
             self.assertFalse(temporary_paths[0].exists())
             self.assertFalse((displaced / temporary_paths[0].name).exists())
-            self.assertEqual(list(inbox.iterdir()), [])
+            self.assertEqual(list(inbox.iterdir()), [target])
 
 
     def test_import_gpt_responses_does_not_unlink_replacement_leaf_after_parent_swap(self):
@@ -1940,6 +1943,7 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
             receipt = LocalBridgeOperationTests.make_response_receipt(self, event_id)
             relay = Relay(root, "origin", "requests-v2", "results-v2")
             original_link = os.link
+            original_stat = os.stat
             original_unlink = Path.unlink
             temporary_paths = []
             replaced = []
@@ -1956,14 +1960,16 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
                 temporary_paths.append(Path(name))
                 return descriptor, name
 
-            def replace_leaf_before_cleanup(path, *args, **kwargs):
-                if path == target and not replaced:
-                    # Model a competing writer replacing the checked inode
-                    # after the implementation's lstat but before unlink.
-                    original_unlink(path)
-                    path.write_text(replacement_content, encoding="utf-8")
+            def replace_leaf_after_identity_check(path, *args, **kwargs):
+                result = original_stat(path, *args, **kwargs)
+                if Path(path) == target and not replaced:
+                    # Replace the just-published inode immediately after the
+                    # implementation has observed its identity. The subsequent
+                    # inbox-parent check must fail without unlinking this leaf.
+                    original_unlink(target)
+                    target.write_text(replacement_content, encoding="utf-8")
                     replaced.append(True)
-                return original_unlink(path, *args, **kwargs)
+                return result
 
             with patch(
                 "eva_local_bridge.git",
@@ -1978,8 +1984,8 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
                         side_effect=replace_parent_before_publish,
                     ):
                         with patch(
-                            "pathlib.Path.unlink",
-                            new=replace_leaf_before_cleanup,
+                            "eva_local_bridge.os.stat",
+                            side_effect=replace_leaf_after_identity_check,
                         ):
                             self.assertEqual(relay.import_gpt_responses(inbox), 0)
 
