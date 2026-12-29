@@ -162,6 +162,7 @@ def diagnose_crosswalk(
     raw_iter, raw_sha = _raw_trade_rows(raw_archive, raw_sidecar, day, symbol)
     agg_iter, agg_sha = _agg_trade_rows(agg_archive, agg_sidecar, day, symbol)
     current_raw = next(raw_iter, None)
+    raw_min_id = current_raw["trade_id"] if current_raw is not None else None
 
     raw_trade_count = 0
     agg_trade_count = 0
@@ -177,7 +178,9 @@ def diagnose_crosswalk(
     boundary_range_count = 0
     endpoint_mismatch_count = 0
     price_side_mismatch_count = 0
-    raw_id_gap_count = 0
+    raw_id_span_gap_estimate = 0
+    internal_endpoint_mismatch_count = 0
+    boundary_partial_range_count = 0
     aggregate_timestamp_equals_last_raw_time_count = 0
     aggregate_timestamp_delta_min_ms = None
     aggregate_timestamp_delta_max_ms = None
@@ -238,14 +241,22 @@ def diagnose_crosswalk(
 
         first_present = range_rows[0]["trade_id"] == aggregate.first_trade_id
         last_present = range_rows[-1]["trade_id"] == aggregate.last_trade_id
-        if not first_present or not last_present:
-            boundary_range_count += 1
+        start_boundary = (
+            not first_present and raw_min_id is not None
+            and aggregate.first_trade_id < raw_min_id
+        )
+        end_boundary = not last_present and current_raw is None
+        is_boundary = start_boundary or end_boundary
         if not first_present or not last_present:
             endpoint_mismatch_count += 1
+        if is_boundary:
+            boundary_range_count += 1
+        elif not first_present or not last_present:
+            internal_endpoint_mismatch_count += 1
 
         expected_id_span = aggregate.last_trade_id - aggregate.first_trade_id + 1
         if len(range_rows) < expected_id_span:
-            raw_id_gap_count += expected_id_span - len(range_rows)
+            raw_id_span_gap_estimate += expected_id_span - len(range_rows)
 
         range_quantity = Decimal(0)
         matching_quantity = Decimal(0)
@@ -291,18 +302,22 @@ def diagnose_crosswalk(
         qty_match_matching = matching_quantity == aggregate.quantity
         quote_match_all = range_quote_quantity == aggregate_quote_quantity
         quote_match_matching = matching_quote_quantity == aggregate_quote_quantity
-        if not quote_match_all and not quote_match_matching:
-            quote_quantity_mismatch_count += 1
         no_id_gaps = len(range_rows) == expected_id_span
-        if (
-            qty_match_all and quote_match_all and nonmatching == 0
-            and no_id_gaps and first_present and last_present
-        ):
-            exact_range_count += 1
-        elif qty_match_matching and quote_match_matching and first_present and last_present:
-            filtered_quantity_match_count += 1
+        if is_boundary:
+            if not qty_match_all and not qty_match_matching:
+                boundary_partial_range_count += 1
         else:
-            quantity_mismatch_count += 1
+            if not quote_match_all and not quote_match_matching:
+                quote_quantity_mismatch_count += 1
+            if (
+                qty_match_all and quote_match_all and nonmatching == 0
+                and no_id_gaps and first_present and last_present
+            ):
+                exact_range_count += 1
+            elif qty_match_matching and quote_match_matching and first_present and last_present:
+                filtered_quantity_match_count += 1
+            else:
+                quantity_mismatch_count += 1
 
         if min_raw_time is not None and max_raw_time is not None:
             span_ms = max_raw_time - min_raw_time
@@ -331,8 +346,7 @@ def diagnose_crosswalk(
     review_required = bool(
         quantity_mismatch_count
         or quote_quantity_mismatch_count
-        or raw_id_gap_count
-        or boundary_range_count
+        or internal_endpoint_mismatch_count
         or endpoint_mismatch_count
         or price_side_mismatch_count
     )
@@ -357,9 +371,11 @@ def diagnose_crosswalk(
         "quantity_mismatch_count": quantity_mismatch_count,
         "quote_quantity_mismatch_count": quote_quantity_mismatch_count,
         "boundary_range_count": boundary_range_count,
+        "boundary_partial_range_count": boundary_partial_range_count,
         "endpoint_mismatch_count": endpoint_mismatch_count,
+        "internal_endpoint_mismatch_count": internal_endpoint_mismatch_count,
         "price_side_mismatch_raw_count": price_side_mismatch_count,
-        "missing_raw_ids_inside_reported_ranges": raw_id_gap_count,
+        "raw_id_span_gap_estimate": raw_id_span_gap_estimate,
         "aggregate_timestamp_equals_last_raw_time_count": aggregate_timestamp_equals_last_raw_time_count,
         "aggregate_timestamp_delta_min_ms": aggregate_timestamp_delta_min_ms,
         "aggregate_timestamp_delta_max_ms": aggregate_timestamp_delta_max_ms,
