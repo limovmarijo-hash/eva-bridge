@@ -24,8 +24,10 @@ The synthetic identity regressions are green, but they do not prove that the par
 
 ## Verification
 
-- Exact-head hosted workflow result is pending.
-- Until the run completes and the report contents are inspected, no real-data reconciliation result is claimed.
-- Synthetic Python 3.10–3.14 and Windows tests remain separate from this real-data smoke check.
+- Code/workflow head `5a7fc51005f5adfb8aa42f7d71e759d7200caae1`: GitHub Actions run [52419713829](https://github.com/limovmarijo-hash/eva-bridge/actions/runs/52419713829) **SUCCESS, 7/7 jobs** — five Python versions, Windows path guard and real archive reconciliation.
+- Both public ZIP archives downloaded successfully; both published SHA-256 sidecars verified **OK**.
+- Real BTCUSDT USD-M Futures reconciliation for 2026-12-22: **`VOLUME_RECONCILED`**. Raw and Kline counts both `7,618,201`; base volume `334560.986`; quote volume `15478758137.03020`; taker-buy base `170590.578`; taker-buy quote `7894786481.46610`; all four volume differences and trade-count difference are zero.
+- The final PR head adds only this evidence document after the verified code/workflow head; no parser or workflow logic changed after the successful run.
+- This confirms one historical day of raw/Kline volume agreement, not strategy profitability, trading readiness or live execution. Synthetic Python 3.10–3.14 and Windows tests remain separately verified.
 
 **Status:** Draft development branch; no merge to main.
