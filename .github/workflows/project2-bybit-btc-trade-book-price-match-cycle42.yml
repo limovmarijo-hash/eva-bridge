@@ -1,0 +1,74 @@
+name: Project 2 Bybit BTC trade-book price match
+
+on:
+  push:
+    branches:
+      - research/project2-bybit-btc-trade-book-price-match-cycle42-2026-12-29
+    paths:
+      - project-2-crypto-trading/bybit_btc_trade_book_price_match.py
+      - project-2-crypto-trading/test_bybit_btc_trade_book_price_match.py
+      - .github/workflows/project2-bybit-btc-trade-book-price-match-cycle42.yml
+  pull_request:
+    paths:
+      - project-2-crypto-trading/bybit_btc_trade_book_price_match.py
+      - project-2-crypto-trading/test_bybit_btc_trade_book_price_match.py
+      - .github/workflows/project2-bybit-btc-trade-book-price-match-cycle42.yml
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile trade/book matching and tests
+        run: python -m py_compile project-2-crypto-trading/bybit_btc_trade_book_price_match.py project-2-crypto-trading/test_bybit_btc_trade_book_price_match.py
+      - name: Run trade/book matching tests
+        working-directory: project-2-crypto-trading
+        run: python -m unittest -v test_bybit_btc_trade_book_price_match
+
+  windows-tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run matching tests on Windows
+        working-directory: project-2-crypto-trading
+        run: python -m unittest -v test_bybit_btc_trade_book_price_match
+
+  price-match-audit:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Match each trade against preceding reconstructed cts book
+        id: audit
+        continue-on-error: true
+        run: |
+          python project-2-crypto-trading/bybit_btc_trade_book_price_match.py \
+            --timeout 180 --output bybit-btc-trade-book-price-match.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bybit-btc-trade-book-price-match-cycle42
+          path: bybit-btc-trade-book-price-match.json
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Require complete event-time and book integrity audit
+        if: always()
+        run: |
+          python -c "import json,sys; p='bybit-btc-trade-book-price-match.json'; d=json.load(open(p,encoding='utf-8')); print(d.get('overall_status')); sys.exit(0 if d.get('overall_status') == 'TRADE_BOOK_MATCH_AUDIT_OK' else 1)"
