@@ -20,7 +20,7 @@ def reconcile_manifest(manifest: Any) -> dict:
     if not isinstance(manifest, list) or not manifest:
         raise ValueError("manifest_must_be_nonempty_list")
     seen = set()
-    results = []
+    validated = []
     for index, item in enumerate(manifest):
         if not isinstance(item, dict) or set(item) != _REQUIRED:
             raise ValueError(f"manifest_entry_{index}_schema_invalid")
@@ -46,6 +46,11 @@ def reconcile_manifest(manifest: Any) -> dict:
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"manifest_entry_{index}_{field}_invalid")
             paths[field] = Path(value)
+        validated.append((day, symbol, paths))
+
+    # Validate the complete manifest before any archive I/O.
+    results = []
+    for day, symbol, paths in validated:
         result = reconcile(
             paths["raw_zip"], paths["raw_checksum"],
             paths["kline_zip"], paths["kline_checksum"],
@@ -71,7 +76,6 @@ def reconcile_manifest(manifest: Any) -> dict:
             "and investigate the reported fields; do not infer an aggTrades-only explanation."
         ),
     }
-
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
