@@ -340,6 +340,88 @@ print(json.dumps(result, sort_keys=True))
             concurrent_payload["parameters"]["expected_thread_id"], self.thread_id,
         )
 
+        # Race two independent processes that reuse one immutable task ID
+        # with different payloads. Exactly one may publish; the loser must
+        # report RelayConflict and must never replace the winner's bytes.
+        conflict_task_id = "9" * 32
+        conflict_clones = [root / "conflict-a", root / "conflict-b"]
+        conflict_texts = [
+            "Konkurentni sadržaj A za isti ID.",
+            "Konkurentni sadržaj B za isti ID.",
+        ]
+        for clone in conflict_clones:
+            subprocess.run(
+                ["git", "clone", str(remote), str(clone)],
+                check=True, capture_output=True,
+            )
+            subprocess.run(
+                ["git", "-C", str(clone), "config", "user.name", "Relay Test"],
+                check=True, capture_output=True,
+            )
+            subprocess.run(
+                ["git", "-C", str(clone), "config", "user.email", "relay-test@localhost"],
+                check=True, capture_output=True,
+            )
+        conflict_child_script = """
+import datetime as dt
+import json
+import sys
+from staging_relay_task_transport import GitCliBackend, RelayConflict, StagingRelayTaskTransport
+from thread_continuation_coordinator import ThreadContinuationCoordinator
+
+work, state_path, task_id, now_text, task_text = sys.argv[1:]
+now = dt.datetime.fromisoformat(now_text)
+coordinator = ThreadContinuationCoordinator(
+    state_path=state_path,
+    transport=StagingRelayTaskTransport(GitCliBackend(work)),
+)
+try:
+    receipt = coordinator.submit(task_text, now=now, task_id=task_id)
+except RelayConflict:
+    print(json.dumps({"status": "conflict", "error_code": "relay_immutable_task_conflict"}))
+else:
+    print(json.dumps({"status": "queued", "task_id": receipt["task_id"]}, sort_keys=True))
+"""
+        conflict_processes = [
+            subprocess.Popen(
+                [
+                    sys.executable, "-c", conflict_child_script, str(clone),
+                    str(self.state_path), conflict_task_id, self.now.isoformat(),
+                    task_text,
+                ],
+                cwd=Path(__file__).resolve().parents[1],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            )
+            for clone, task_text in zip(conflict_clones, conflict_texts)
+        ]
+        conflict_outputs = [
+            process.communicate(timeout=90) for process in conflict_processes
+        ]
+        for process, (_stdout, stderr) in zip(conflict_processes, conflict_outputs):
+            self.assertEqual(process.returncode, 0, f"conflict publisher failed: {stderr}")
+        conflict_receipts = [
+            json.loads(stdout) for stdout, _stderr in conflict_outputs
+        ]
+        self.assertEqual(
+            sorted(receipt["status"] for receipt in conflict_receipts),
+            ["conflict", "queued"],
+        )
+        winning_index = next(
+            index for index, receipt in enumerate(conflict_receipts)
+            if receipt["status"] == "queued"
+        )
+        losing_receipt = conflict_receipts[1 - winning_index]
+        self.assertEqual(
+            losing_receipt["error_code"], "relay_immutable_task_conflict",
+        )
+        conflict_bytes = backend.read_file(
+            REQUEST_BRANCH, f"tasks/{conflict_task_id}.json",
+        )
+        self.assertIsNotNone(conflict_bytes)
+        conflict_payload = json.loads(conflict_bytes.decode("utf-8"))
+        self.assertEqual(conflict_payload["task_id"], conflict_task_id)
+        self.assertEqual(conflict_payload["parameters"]["text"], conflict_texts[winning_index])
+
         with self.assertRaises(RelayConflict):
             coordinator.submit(
                 "Drugačiji sadržaj za isti identifikator.",
