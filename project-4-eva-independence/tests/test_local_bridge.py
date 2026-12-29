@@ -323,7 +323,7 @@ class LocalBridgeResponseImportTests(unittest.TestCase):
                 root = Path(temp)
                 (root / ".git").mkdir()
                 relay = Relay(root, "origin")
-                listing = f"events/{event_id}.json\\nactivations/{event_id}.json"
+                listing = f"events/{event_id}.json\nactivations/{event_id}.json"
                 def fake_git(repo, *args, timeout=90):
                     if args[:3] == ("ls-tree", "-r", "--name-only"):
                         return listing
@@ -371,6 +371,44 @@ class LocalBridgeResponseImportTests(unittest.TestCase):
                 imported = relay.import_gpt_responses(root / "inbox")
             self.assertEqual(imported, 0)
             self.assertFalse((root / "inbox").exists())
+
+    def test_response_schema_rejection_logs_only_missing_and_unexpected_field_names(self):
+        import json
+        from unittest.mock import patch
+        cases = (
+            ("a" * 32, "unexpected", "legacy_extra_field", "private-value-must-not-be-logged"),
+            ("b" * 32, "missing", "thread_id", None),
+        )
+        for event_id, kind, field, value in cases:
+            receipt = self.make_receipt(event_id)
+            if kind == "unexpected":
+                receipt[field] = value
+            else:
+                receipt.pop(field)
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                (root / ".git").mkdir()
+                relay = Relay(root, "origin", result_branch="results-v2")
+                listing = f"events/{event_id}.json\nactivations/{event_id}.json"
+                def fake_git(repo, *args, timeout=90):
+                    if args[:3] == ("ls-tree", "-r", "--name-only"):
+                        return listing
+                    if args[:1] == ("show",):
+                        return json.dumps(receipt)
+                    raise AssertionError(args)
+                with patch("eva_local_bridge.git", side_effect=fake_git):
+                    with self.assertLogs("eva_local_bridge", level="WARNING") as captured:
+                        self.assertEqual(relay.import_gpt_responses(root / "inbox"), 0)
+                message = captured.output[0]
+                self.assertIn("reason=invalid_gpt_response_receipt", message)
+                if kind == "unexpected":
+                    self.assertIn("unexpected_fields=legacy_extra_field", message)
+                    self.assertIn("missing_fields=-", message)
+                    self.assertNotIn(value, message)
+                else:
+                    self.assertIn("missing_fields=thread_id", message)
+                    self.assertIn("unexpected_fields=-", message)
+                self.assertFalse((root / "inbox").exists())
 
     def test_unknown_receipt_status_is_rejected_once_per_bridge_run(self):
         import uuid

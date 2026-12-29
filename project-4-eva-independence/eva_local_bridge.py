@@ -503,9 +503,25 @@ class Relay:
                 warning_key = (event_id, str(reason)[:80])
                 if warning_key not in self._rejected_response_receipts:
                     self._rejected_response_receipts.add(warning_key)
-                    logging.getLogger("eva_local_bridge").warning(
-                        "gpt_response_rejected event=%s reason=%s", event_id, str(reason)[:80]
-                    )
+                    if reason == "invalid_gpt_response_receipt" and isinstance(receipt, dict):
+                        def safe_field_list(fields: set[str]) -> str:
+                            safe = [
+                                key if re.fullmatch(r"[A-Za-z0-9_]{1,40}", key) else "<nonstandard>"
+                                for key in fields
+                            ]
+                            return ",".join(sorted(safe)) or "-"
+                        missing_fields = required - set(receipt)
+                        unexpected_fields = set(receipt) - required
+                        logging.getLogger("eva_local_bridge").warning(
+                            "gpt_response_rejected event=%s reason=%s missing_fields=%s unexpected_fields=%s",
+                            event_id, str(reason)[:80],
+                            safe_field_list(missing_fields),
+                            safe_field_list(unexpected_fields),
+                        )
+                    else:
+                        logging.getLogger("eva_local_bridge").warning(
+                            "gpt_response_rejected event=%s reason=%s", event_id, str(reason)[:80]
+                        )
         return imported
 
     def publish_result(self, task_id: str, value: dict[str, Any]) -> None:
