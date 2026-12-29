@@ -662,8 +662,27 @@ class Relay:
                         if existing != receipt:
                             raise BridgeError("gpt_response_inbox_conflict")
                     else:
-                        os.replace(temporary_name, target)
-                        imported += 1
+                        # Publish with an atomic create-if-absent operation.
+                        # os.replace() could overwrite a target created by another
+                        # writer after the earlier existence check.
+                        try:
+                            os.link(temporary_name, target)
+                        except FileExistsError:
+                            target_is_junction = getattr(target, "is_junction", None)
+                            if target.is_symlink() or (
+                                callable(target_is_junction) and target_is_junction()
+                            ):
+                                raise BridgeError("unsafe_response_target")
+                            if not target.is_file():
+                                raise BridgeError("unsafe_response_target")
+                            existing = _strict_json_object(
+                                target.read_text(encoding="utf-8"),
+                                "gpt_response_inbox_conflict",
+                            )
+                            if existing != receipt:
+                                raise BridgeError("gpt_response_inbox_conflict")
+                        else:
+                            imported += 1
                 finally:
                     try:
                         os.unlink(temporary_name)
