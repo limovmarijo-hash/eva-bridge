@@ -448,6 +448,63 @@ class ThreadIdentityStateTests(unittest.TestCase):
             with self.assertRaisesRegex(ThreadIdentityStateError, "thread_state_missing"):
                 load_confirmed_thread_state(Path(temp) / "missing.json")
 
+    def test_rejects_symlinked_state_leaf_on_save_and_load(self):
+        if os.name == "nt":
+            self.skipTest("POSIX symbolic-link leaf behavior is tested on POSIX")
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            target = root / "confirmed.json"
+            saved = save_confirmed_thread_state(
+                target,
+                thread_id="0123456789abcdef0123456789abcdef",
+                receipt=self.make_receipt(event_id="a" * 32),
+            )
+            target_bytes = target.read_bytes()
+            linked_leaf = root / "linked-state.json"
+            dangling_leaf = root / "dangling-state.json"
+            missing_target = root / "not-created.json"
+
+            try:
+                linked_leaf.symlink_to(target)
+                dangling_leaf.symlink_to(missing_target)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"file symlinks are unavailable on this host: {exc}")
+
+            with self.assertRaisesRegex(
+                ThreadIdentityStateError, "state_path_symlink_rejected"
+            ):
+                load_confirmed_thread_state(linked_leaf)
+            with self.assertRaisesRegex(
+                ThreadIdentityStateError, "state_path_symlink_rejected"
+            ):
+                save_confirmed_thread_state(
+                    linked_leaf,
+                    thread_id="0123456789abcdef0123456789abcdef",
+                    receipt=self.make_receipt(event_id="b" * 32),
+                )
+
+            # A dangling symlink must be rejected as a link, not mistaken for
+            # an absent state file and then followed/created during save.
+            with self.assertRaisesRegex(
+                ThreadIdentityStateError, "state_path_symlink_rejected"
+            ):
+                load_confirmed_thread_state(dangling_leaf)
+            with self.assertRaisesRegex(
+                ThreadIdentityStateError, "state_path_symlink_rejected"
+            ):
+                save_confirmed_thread_state(
+                    dangling_leaf,
+                    thread_id="0123456789abcdef0123456789abcdef",
+                    receipt=self.make_receipt(event_id="c" * 32),
+                )
+
+            self.assertTrue(linked_leaf.is_symlink())
+            self.assertTrue(dangling_leaf.is_symlink())
+            self.assertFalse(missing_target.exists())
+            self.assertEqual(target.read_bytes(), target_bytes)
+            self.assertEqual(load_confirmed_thread_state(target), saved)
+
     def test_rejects_windows_junctioned_parent_on_save_and_load(self):
         if os.name != "nt":
             self.skipTest("Windows junction behavior is tested on Windows only")
