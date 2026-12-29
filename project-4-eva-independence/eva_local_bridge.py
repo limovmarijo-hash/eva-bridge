@@ -665,10 +665,6 @@ class Relay:
                     current_inbox_stat = inbox.stat()
                     if (current_inbox_stat.st_dev, current_inbox_stat.st_ino) != inbox_identity:
                         raise BridgeError("unsafe_response_inbox")
-                    if temporary.path is not None:
-                        source_stat = os.stat(temporary.path, follow_symlinks=False)
-                        if (source_stat.st_dev, source_stat.st_ino) != temporary_identity:
-                            raise BridgeError("unsafe_response_temp_file")
                     target_is_junction = getattr(target, "is_junction", None)
                     if target.is_symlink() or (callable(target_is_junction) and target_is_junction()):
                         raise BridgeError("unsafe_response_target")
@@ -684,7 +680,7 @@ class Relay:
                         # verified open file and later removes only its private
                         # link by handle. Neither platform uses path-based cleanup.
                         try:
-                            temporary.publish(target)
+                            temporary.publish(target, expected_directory_identity=inbox_identity)
                         except FileExistsError:
                             target_is_junction = getattr(target, "is_junction", None)
                             if target.is_symlink() or (
