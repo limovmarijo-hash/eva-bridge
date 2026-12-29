@@ -398,7 +398,6 @@ class WindowsResponseTempFileTests(unittest.TestCase):
             target = inbox / "response.json"
             existing_payload = b'{"writer":"pre-existing target"}'
             target.write_bytes(existing_payload)
-
             temporary = ResponseTempFile.create(root)
             temp_path = temporary.path
             self.assertIsNotNone(temp_path)
@@ -461,6 +460,60 @@ class WindowsResponseTempFileTests(unittest.TestCase):
             self.assertTrue(temp_path.is_file())
             self.assertEqual(temp_path.read_bytes(), PAYLOAD)
             self.assertEqual(list(root.iterdir()), [temp_path])
+
+
+    @unittest.skipUnless(os.name == "nt", "Windows handle-bound cleanup tests")
+    def test_base_exception_during_disposition_preserves_tombstone_and_closes_handle(self):
+        from ctypes import wintypes
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            temporary = ResponseTempFile.create(root)
+            temp_path = temporary.path
+            self.assertIsNotNone(temp_path)
+            temporary.write_bytes(PAYLOAD)
+
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            real_set_information = kernel32.SetFileInformationByHandle
+            real_set_information.argtypes = [
+                wintypes.HANDLE, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD,
+            ]
+            real_set_information.restype = wintypes.BOOL
+
+            class SetInformationProxy:
+                def __init__(self):
+                    self.argtypes = None
+                    self.restype = None
+
+                def __call__(self, handle, information_class, information, size):
+                    if information_class == 21:  # FileDispositionInfoEx
+                        raise BaseException("simulated BaseException during disposition")
+                    return real_set_information(handle, information_class, information, size)
+
+            class Kernel32Proxy:
+                def __init__(self):
+                    self.SetFileInformationByHandle = SetInformationProxy()
+
+            real_close = os.close
+            closed_fds = []
+
+            def counted_close(fd):
+                closed_fds.append(fd)
+                return real_close(fd)
+
+            with patch("response_temp_file.ctypes.WinDLL", return_value=Kernel32Proxy()):
+                with patch("response_temp_file.os.close", side_effect=counted_close):
+                    with self.assertRaisesRegex(BaseException, "during disposition"):
+                        temporary.cleanup()
+                    self.assertFalse(temporary.cleanup())
+
+            self.assertEqual(closed_fds, [temporary.fd])
+            self.assertTrue(temporary.closed)
+            self.assertFalse(temp_path.exists())
+            tombstones = list(root.glob(f"{temp_path.name}.cleanup-*"))
+            self.assertEqual(len(tombstones), 1)
+            self.assertEqual(tombstones[0].read_bytes(), PAYLOAD)
 
 
     @unittest.skipUnless(os.name == "nt", "Windows handle-bound cleanup tests")
@@ -943,8 +996,7 @@ class ResponseTempDirectoryIdentityTests(unittest.TestCase):
                 inbox.mkdir()
                 with self.assertRaises(OSError):
                     temporary.publish(
-                        inbox / "response.json",
-                        expected_directory_identity=expected_identity,
+                        inbox / "response.json",                        expected_directory_identity=expected_identity,
                     )
             finally:
                 temporary.cleanup()
