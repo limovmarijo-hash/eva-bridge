@@ -97,6 +97,35 @@ def _open_directory_for_links(path: Path):
     return handle
 
 
+def _get_link_count(file_handle) -> int:
+    class FileTime(ctypes.Structure):
+        _fields_ = [("LowDateTime", wintypes.DWORD), ("HighDateTime", wintypes.DWORD)]
+
+    class ByHandleFileInformation(ctypes.Structure):
+        _fields_ = [
+            ("FileAttributes", wintypes.DWORD),
+            ("CreationTime", FileTime),
+            ("LastAccessTime", FileTime),
+            ("LastWriteTime", FileTime),
+            ("VolumeSerialNumber", wintypes.DWORD),
+            ("FileSizeHigh", wintypes.DWORD),
+            ("FileSizeLow", wintypes.DWORD),
+            ("NumberOfLinks", wintypes.DWORD),
+            ("FileIndexHigh", wintypes.DWORD),
+            ("FileIndexLow", wintypes.DWORD),
+        ]
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    get_info = kernel32.GetFileInformationByHandle
+    get_info.argtypes = [wintypes.HANDLE, ctypes.POINTER(ByHandleFileInformation)]
+    get_info.restype = wintypes.BOOL
+    info = ByHandleFileInformation()
+    if not get_info(file_handle, ctypes.byref(info)):
+        error = ctypes.get_last_error()
+        raise OSError(error, ctypes.FormatError(error))
+    return int(info.NumberOfLinks)
+
+
 def _nt_link_by_handle(file_handle, directory_handle, name: str, info_class: int):
     ntdll = ctypes.WinDLL("ntdll")
 
@@ -171,6 +200,12 @@ class WindowsNativeHandleLinkProbeTests(unittest.TestCase):
                 file_handle = msvcrt.get_osfhandle(fd)
                 status, iosb_status = _nt_link_by_handle(
                     file_handle, directory_handle, target.name, info_class
+                )
+                link_count = _get_link_count(file_handle)
+                print(
+                    f"NT_LINK_PROBE class={info_class} replaced={replace_source} "
+                    f"target_exists={target_exists} status=0x{status:08X} "
+                    f"iosb=0x{iosb_status:08X} links={link_count}"
                 )
 
                 if target_exists:
