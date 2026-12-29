@@ -94,6 +94,7 @@ def replay_orderbook_lines(lines, symbol: str = SYMBOL, depth: int = 200) -> dic
     timestamp_regressions = 0
     cts_regressions = 0
     update_id_regressions = 0
+    reset_snapshots = 0
     update_id_gap_events = 0
     update_ids_skipped = 0
     sequence_regressions = 0
@@ -157,7 +158,7 @@ def replay_orderbook_lines(lines, symbol: str = SYMBOL, depth: int = 200) -> dic
             cts_regressions += 1
         if previous_u is not None and update_id < previous_u:
             if message_type == "snapshot" and update_id == 1:
-                pass
+                reset_snapshots += 1
             else:
                 update_id_regressions += 1
         elif previous_u is not None and message_type == "delta" and update_id > previous_u + 1:
@@ -220,6 +221,10 @@ def replay_orderbook_lines(lines, symbol: str = SYMBOL, depth: int = 200) -> dic
         bool(snapshot_comparisons)
         and snapshot_comparisons[-1]["matches"]
     )
+    all_snapshot_comparisons_match = (
+        bool(snapshot_comparisons)
+        and all(item["matches"] for item in snapshot_comparisons)
+    )
     return {
         "message_count": message_count,
         "message_types": dict(message_types),
@@ -229,6 +234,7 @@ def replay_orderbook_lines(lines, symbol: str = SYMBOL, depth: int = 200) -> dic
         "timestamp_regressions": timestamp_regressions,
         "cts_regressions": cts_regressions,
         "update_id_regressions": update_id_regressions,
+        "reset_snapshots": reset_snapshots,
         "update_id_gap_events": update_id_gap_events,
         "update_ids_skipped": update_ids_skipped,
         "sequence_regressions": sequence_regressions,
@@ -237,6 +243,7 @@ def replay_orderbook_lines(lines, symbol: str = SYMBOL, depth: int = 200) -> dic
         "snapshot_depths": snapshot_depths,
         "snapshot_comparisons": snapshot_comparisons,
         "final_snapshot_matches": final_snapshot_matches,
+        "all_snapshot_comparisons_match": all_snapshot_comparisons_match,
         "delta_price_updates": delta_price_updates,
         "zero_size_deletions": zero_size_deletions,
         "deletion_misses": deletion_misses,
@@ -294,6 +301,7 @@ def run_replay(timeout: float = 180.0) -> dict[str, Any]:
         and replay.get("snapshot_count", 0) >= 2
         and replay.get("snapshot_comparisons", [])
         and replay.get("final_snapshot_matches") is True
+        and replay.get("all_snapshot_comparisons_match") is True
         and all(item["bid_levels"] == 200 and item["ask_levels"] == 200
                 for item in replay.get("snapshot_depths", []))
     )
