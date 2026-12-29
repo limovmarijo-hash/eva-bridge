@@ -1024,6 +1024,10 @@ class WindowsResponseTempFileTests(unittest.TestCase):
                 self.assertFalse(
                     get_file_information(close_calls[0], ctypes.byref(information))
                 )
+                self.assertEqual(
+                    ctypes.get_last_error(), 6,
+                    "closed HANDLE must report ERROR_INVALID_HANDLE",
+                )
                 self.assertTrue(temporary.published)
                 self.assertTrue(target.is_file())
                 self.assertEqual(target.read_bytes(), PAYLOAD)
