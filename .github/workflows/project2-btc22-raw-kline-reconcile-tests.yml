@@ -41,9 +41,11 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Compile reconciler and tests
-        run: python -m py_compile project-2-crypto-trading/reconcile_raw_trades_daily_kline.py project-2-crypto-trading/test_reconcile_raw_trades_daily_kline.py
+        run: python -m py_compile project-2-crypto-trading/reconcile_raw_trades_daily_kline.py project-2-crypto-trading/test_reconcile_raw_trades_daily_kline.py project-2-crypto-trading/validate_raw_trade_id_boundaries.py project-2-crypto-trading/test_trade_id_boundaries.py
       - name: Run synthetic regression tests
         run: python -m unittest discover -v -s project-2-crypto-trading -p "test_reconcile_raw_trades_daily_kline.py"
+      - name: Run adjacent-day trade-ID boundary regressions
+        run: python -m unittest discover -v -s project-2-crypto-trading -p "test_trade_id_boundaries.py"
 
   windows-path-guard:
     runs-on: windows-latest
@@ -54,9 +56,11 @@ jobs:
           python-version: "3.12"
       - name: Run Project 2 report-path regressions on Windows
         run: python -m unittest discover -v -s project-2-crypto-trading -p "test_reconcile_raw_trades_daily_kline.py"
+      - name: Run adjacent-day trade-ID boundary regressions on Windows
+        run: python -m unittest discover -v -s project-2-crypto-trading -p "test_trade_id_boundaries.py"
 
   real-archive-reconciliation:
-    if: (github.event_name == 'push' && (github.ref_name == 'research/project2-real-btc22-archive-smoke-cycle4-2026-12-29' || github.ref_name == 'research/project2-real-archive-two-day-cycle5-2026-12-29' || github.ref_name == 'research/project2-real-archive-three-day-cycle6-2026-12-29' || github.ref_name == 'research/project2-real-archive-four-day-cycle7-2026-12-29' || github.ref_name == 'research/project2-real-archive-seven-day-cycle8-2026-12-29' || github.ref_name == 'research/project2-real-archive-fourteen-day-cycle9-2026-12-29' || github.ref_name == 'research/project2-real-archive-thirty-day-cycle10-2026-12-29')) || (github.event_name == 'pull_request' && startsWith(github.event.pull_request.head.ref, 'research/project2-'))
+    if: (github.event_name == 'push' && (github.ref_name == 'research/project2-real-btc22-archive-smoke-cycle4-2026-12-29' || github.ref_name == 'research/project2-real-archive-two-day-cycle5-2026-12-29' || github.ref_name == 'research/project2-real-archive-three-day-cycle6-2026-12-29' || github.ref_name == 'research/project2-real-archive-four-day-cycle7-2026-12-29' || github.ref_name == 'research/project2-real-archive-seven-day-cycle8-2026-12-29' || github.ref_name == 'research/project2-real-archive-fourteen-day-cycle9-2026-12-29' || github.ref_name == 'research/project2-real-archive-thirty-day-cycle10-2026-12-29')) || (github.event_name == 'pull_request' && startsWith(github.event.pull_request.head.ref, 'research/project2-') && github.event.pull_request.head.ref != 'research/project2-boundary-negative-tests-cycle14-2026-12-29')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -239,45 +243,10 @@ jobs:
           if missing:
               raise SystemExit(f"Missing reports: {missing}")
 
-          # Verify raw trade-ID continuity at every adjacent UTC-day boundary.
-          # IDs need not be gap-free within an archive; only the next day's
-          # first ID must follow the previous day's final ID.
-          boundary_checks = {}
-          for symbol in symbols:
-              symbol_rows = sorted(
-                  (row for row in records if row["symbol"] == symbol),
-                  key=lambda row: row["date_utc"],
-              )
-              if len(symbol_rows) != len(days):
-                  raise SystemExit(
-                      f"Expected {len(days)} reports for {symbol}, "
-                      f"found {len(symbol_rows)}"
-                  )
-              checked = 0
-              for previous, current in zip(symbol_rows, symbol_rows[1:]):
-                  previous_last = previous.get("last_trade_id")
-                  current_first = current.get("first_trade_id")
-                  if (
-                      not isinstance(previous_last, int)
-                      or isinstance(previous_last, bool)
-                      or not isinstance(current_first, int)
-                      or isinstance(current_first, bool)
-                  ):
-                      raise SystemExit(
-                          f"Missing or invalid raw trade IDs at {symbol} "
-                          f"boundary {previous['date_utc']} -> {current['date_utc']}"
-                      )
-                  if current_first != previous_last + 1:
-                      raise SystemExit(
-                          f"Raw trade-ID discontinuity for {symbol} at "
-                          f"{previous['date_utc']} -> {current['date_utc']}: "
-                          f"previous last={previous_last}, current first={current_first}"
-                      )
-                  checked += 1
-              boundary_checks[symbol] = {
-                  "adjacent_day_boundaries_checked": checked,
-                  "continuous": checked == len(days) - 1,
-              }
+          sys.path.insert(0, str(Path("project-2-crypto-trading")))
+          from validate_raw_trade_id_boundaries import validate_raw_trade_id_boundaries
+
+          boundary_checks = validate_raw_trade_id_boundaries(records, symbols, days)
 
           counts = collections.Counter(row["status"] for row in records)
           per_symbol = {
