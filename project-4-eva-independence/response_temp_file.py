@@ -103,8 +103,12 @@ class ResponseTempFile:
             if cleanup_fd is not None:
                 try:
                     os.close(cleanup_fd)
-                except OSError:
-                    pass
+                except BaseException as close_error:
+                    # Preserve the original creation/identity failure if closing
+                    # the acquired descriptor also fails. Process-control signals
+                    # must still escape rather than being suppressed.
+                    if isinstance(close_error, (KeyboardInterrupt, SystemExit, GeneratorExit)):
+                        raise
             elif handle is not None and handle != invalid_handle:
                 close_handle(handle)
             # Never unlink the pathname here: if it was replaced, path cleanup
