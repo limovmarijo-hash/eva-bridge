@@ -8,6 +8,7 @@ on:
       - "eva/local-bridge-capabilities-2026-12-25"
       - "eva/fix-desktop-text-input-2026-12-26"
       - "research/project4-processed-target-exists-probe-cycle68-2026-12-29"
+      - "research/project4-inbox-target-exists-probe-cycle69-2026-12-29"
     paths:
       - "project-4-eva-independence/**"
       - "Start-Eva-HandoffActivation.ps1"

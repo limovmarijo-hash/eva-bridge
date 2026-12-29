@@ -1295,5 +1295,44 @@ class LocalBridgeOperationTests(unittest.TestCase):
         self.assertIn("nested", _strict_json_object(raw, "invalid_json"))
 
 
+
+
+class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
+    def test_import_gpt_responses_fails_closed_when_inbox_target_exists_probe_errors(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            inbox = root / "inbox"
+            event_id = "b" * 32
+            target = inbox / f"{event_id}.json"
+            calls = []
+            exists_probes = []
+
+            def fake_git(repo, *args, timeout=90):
+                calls.append(args)
+                if args[:3] == ("ls-tree", "-r", "--name-only"):
+                    return f"events/{event_id}.json\nactivations/{event_id}.json"
+                raise AssertionError(args)
+
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            original_exists = Path.exists
+
+            def inaccessible(candidate):
+                if candidate == target:
+                    exists_probes.append(candidate)
+                    raise PermissionError("inbox target existence metadata unavailable")
+                return original_exists(candidate)
+
+            with patch("eva_local_bridge.git", side_effect=fake_git):
+                with patch.object(Path, "exists", new=inaccessible):
+                    self.assertEqual(relay.import_gpt_responses(inbox), 0)
+
+            self.assertEqual(exists_probes, [target])
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(calls[0][:3], ("ls-tree", "-r", "--name-only"))
+            self.assertFalse(target.exists())
+            self.assertFalse(inbox.exists())
+
+
 if __name__ == "__main__":
     unittest.main()
