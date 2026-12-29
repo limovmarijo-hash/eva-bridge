@@ -834,6 +834,61 @@ class WindowsResponseTempFileTests(unittest.TestCase):
             self.assertEqual(target.read_bytes(), existing_payload)
 
 
+    @unittest.skipUnless(os.name == "nt", "Windows handle-bound publication")
+    def test_base_exception_from_close_propagates_after_successful_publication(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "response.json"
+            temporary = ResponseTempFile.create(root)
+            temp_path = temporary.path
+            self.assertIsNotNone(temp_path)
+            real_windll = ctypes.WinDLL
+            kernel32 = real_windll("kernel32", use_last_error=True)
+            real_close_handle = kernel32.CloseHandle
+            real_close_handle.argtypes = [ctypes.c_void_p]
+            real_close_handle.restype = ctypes.c_int
+            close_calls = []
+
+            class Kernel32Proxy:
+                def __init__(self, library):
+                    self.library = library
+
+                def __getattr__(self, name):
+                    if name == "CloseHandle":
+                        def close_then_raise(handle):
+                            close_calls.append(handle)
+                            self_test.assertTrue(real_close_handle(handle))
+                            raise BaseException("simulated BaseException from CloseHandle")
+                        return close_then_raise
+                    return getattr(self.library, name)
+
+            def load_library(name, *args, **kwargs):
+                library = real_windll(name, *args, **kwargs)
+                if name.lower() == "kernel32":
+                    return Kernel32Proxy(library)
+                return library
+
+            self_test = self
+            try:
+                temporary.write_bytes(PAYLOAD)
+                with patch("response_temp_file.ctypes.WinDLL", side_effect=load_library):
+                    with self.assertRaisesRegex(BaseException, "simulated BaseException"):
+                        temporary.publish(target)
+                self.assertTrue(temporary.published)
+                self.assertTrue(target.is_file())
+                self.assertEqual(target.read_bytes(), PAYLOAD)
+                self.assertEqual(len(close_calls), 1)
+            finally:
+                if not temporary.closed:
+                    self.assertTrue(temporary.cleanup())
+
+            self.assertTrue(temporary.closed)
+            self.assertFalse(temp_path.exists())
+            self.assertEqual(target.read_bytes(), PAYLOAD)
+
+
 class ResponseTempDirectoryIdentityTests(unittest.TestCase):
     def test_replaced_inbox_directory_fails_before_publication(self):
         with tempfile.TemporaryDirectory() as directory:
