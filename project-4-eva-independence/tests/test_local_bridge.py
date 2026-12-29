@@ -2039,5 +2039,50 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
             self.assertEqual(target.read_text(encoding="utf-8"), replacement_content)
 
 
+    def test_import_gpt_responses_does_not_unlink_replaced_temp_leaf_during_cleanup(self):
+        import os
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            inbox = root / "inbox"
+            event_id = "7" * 32
+            target = inbox / f"{event_id}.json"
+            replacement_content = '{"writer":"concurrent temp replacement"}'
+            receipt = LocalBridgeOperationTests.make_response_receipt(self, event_id)
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            original_mkstemp = tempfile.mkstemp
+            original_stat = os.stat
+            original_unlink = Path.unlink
+            temporary_paths = []
+            replaced = []
+
+            def capture_temporary(*args, **kwargs):
+                descriptor, name = original_mkstemp(*args, **kwargs)
+                temporary_paths.append(Path(name))
+                return descriptor, name
+
+            def replace_temp_after_final_target_check(path, *args, **kwargs):
+                result = original_stat(path, *args, **kwargs)
+                if Path(path) == target and len(temporary_paths) == 1 and not replaced:
+                    original_unlink(temporary_paths[0])
+                    temporary_paths[0].write_text(replacement_content, encoding="utf-8")
+                    replaced.append(True)
+                return result
+
+            with patch(
+                "eva_local_bridge.git",
+                side_effect=LocalBridgeOperationTests.fake_response_git(self, event_id, receipt),
+            ):
+                with patch("eva_local_bridge.tempfile.mkstemp", side_effect=capture_temporary):
+                    with patch("eva_local_bridge.os.stat", side_effect=replace_temp_after_final_target_check):
+                        imported = relay.import_gpt_responses(inbox)
+
+            self.assertEqual(imported, 1)
+            self.assertEqual(replaced, [True])
+            self.assertEqual(len(temporary_paths), 1)
+            self.assertEqual(temporary_paths[0].read_text(encoding="utf-8"), replacement_content)
+
+
 if __name__ == "__main__":
     unittest.main()
