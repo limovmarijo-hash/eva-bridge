@@ -33,10 +33,298 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         ]
         return [json.dumps(item) for item in messages]
 
-    def test_missing_trailing_trade_csv_fields_are_rejected(self):
+    def test_matches_buy_and_sell_prices_to_preceding_opposite_book(self):
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID,RPI\n"
+            "1.050,BTCUSDT,Buy,0.1,101,id-1,0\n"
+            "1.150,BTCUSDT,Buy,0.2,102,id-2,0\n"
+            "1.160,BTCUSDT,Sell,0.3,100,id-3,0\n"
+        )
+        report = match_trade_book_streams(trades, self._book_lines(), depth=1)
+        self.assertEqual(report["overall_status"], "TRADE_BOOK_MATCH_AUDIT_OK")
+        self.assertEqual(report["trade"]["row_count"], 3)
+        self.assertEqual(report["trade"]["trades_before_first_book"], 0)
+        self.assertEqual(report["trade"]["trades_with_preceding_book"], 3)
+        self.assertEqual(report["trade"]["by_side"]["Buy"]["price_in_opposite_book"], 2)
+        self.assertEqual(report["trade"]["by_side"]["Sell"]["price_in_opposite_book"], 1)
+        self.assertEqual(report["trade"]["by_side"]["Buy"]["price_at_best_opposite"], 2)
+        self.assertEqual(report["trade"]["by_side"]["Sell"]["price_at_best_opposite"], 1)
+        self.assertTrue(report["book"]["final_snapshot_matches"])
+        self.assertEqual(report["book"]["zero_size_deletions"], 1)
+        self.assertEqual(report["book"]["deletion_misses"], 0)
+
+    def test_counts_trades_before_first_snapshot_without_fabricating_book_state(self):
         trades = io.StringIO(
             "timestamp,symbol,side,size,price,trdMatchID\n"
-            "1.050,BTCUSDT,Buy,0.1\n"
+            "0.500,BTCUSDT,Buy,0.1,101,id-0\n"
+            "1.050,BTCUSDT,Buy,0.1,101,id-1\n"
+        )
+        messages = [
+            book_message("snapshot", 1000, 1000, 1, 10,
+                         [["100", "1"]], [["101", "1"]]),
+            book_message("delta", 1100, 1100, 2, 11,
+                         [["100", "1.5"]], [["101", "1"]]),
+            book_message("snapshot", 1200, 1200, 3, 12,
+                         [["100", "1.5"]], [["101", "1"]]),
+        ]
+        report = match_trade_book_streams(
+            trades, [json.dumps(item) for item in messages], depth=1
+        )
+        self.assertEqual(report["trade"]["trades_before_first_book"], 1)
+        self.assertEqual(report["trade"]["trades_with_preceding_book"], 1)
+
+    def test_final_snapshot_mismatch_is_review_required(self):
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.050,BTCUSDT,Buy,0.1,101,id-1\n"
+        )
+        report = match_trade_book_streams(
+            trades, self._book_lines(final_ask_size="2.6"), depth=1
+        )
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+        self.assertFalse(report["book"]["final_snapshot_matches"])
+        self.assertEqual(
+            report["book"]["snapshot_comparisons"][-1]["ask"]["size_mismatch_count"], 1
+        )
+
+    def test_price_absence_is_reported_but_not_called_a_fill_failure(self):
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.050,BTCUSDT,Buy,0.1,99,id-1\n"
+        )
+        report = match_trade_book_streams(
+            trades, self._book_lines(), depth=1
+        )
+        buy = report["trade"]["by_side"]["Buy"]
+        self.assertEqual(buy["price_in_opposite_book"], 0)
+        self.assertEqual(buy["price_at_best_opposite"], 0)
+        self.assertEqual(report["overall_status"], "TRADE_BOOK_MATCH_AUDIT_OK")
+
+    def test_preserves_raw_rpi_values_without_interpreting_them(self):
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID,RPI\n"
+            "1.050,BTCUSDT,Buy,0.1,101,id-1,0\n"
+            "1.060,BTCUSDT,Sell,0.1,100,id-2,1\n"
+        )
+        report = match_trade_book_streams(trades, self._book_lines(), depth=1)
+        self.assertEqual(report["trade"]["rpi_value_counts"], {"0": 1, "1": 1})
+
+    def test_invalid_trade_row_is_counted(self):
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.050,BTCUSDT,Buy,0.1,101,id-1\n"
+            "1.060,BTCUSDT,Hold,0.1,101,id-2\n"
+        )
+        report = match_trade_book_streams(trades, self._book_lines(), depth=1)
+        self.assertEqual(report["trade"]["invalid_rows"], 1)
+        self.assertEqual(report["trade_checks_passed"], False)
+
+
+    def test_all_book_events_at_trade_cts_are_applied_before_trade(self):
+        messages = [
+            book_message("snapshot", 1000, 1000, 1, 10,
+                         [["100", "1"]], [["101", "1"]]),
+            book_message("delta", 1100, 1100, 2, 11,
+                         [], [["101", "0"], ["102", "1"]]),
+            book_message("delta", 1100, 1100, 3, 12,
+                         [], [["102", "0"], ["103", "1"]]),
+            book_message("delta", 1200, 1200, 4, 13,
+                         [], [["103", "0"], ["104", "1"]]),
+            book_message("snapshot", 1300, 1300, 5, 14,
+                         [["100", "1"]], [["104", "1"]]),
+        ]
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.100,BTCUSDT,Buy,0.1,103,id-equal-cts\n"
+            "1.200,BTCUSDT,Buy,0.1,104,id-next-equal-cts\n"
+        )
+        report = match_trade_book_streams(
+            trades, [json.dumps(item) for item in messages], depth=1
+        )
+        self.assertEqual(report["overall_status"], "TRADE_BOOK_MATCH_AUDIT_OK")
+        buy = report["trade"]["by_side"]["Buy"]
+        self.assertEqual(buy["trades"], 2)
+        self.assertEqual(buy["price_in_opposite_book"], 2)
+        self.assertEqual(buy["price_at_best_opposite"], 2)
+        self.assertEqual(report["book"]["cts_regressions"], 0)
+        self.assertTrue(report["book"]["final_snapshot_matches"])
+
+    def test_malformed_book_event_forces_review_required(self):
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.050,BTCUSDT,Buy,0.1,101,id-1\n"
+        )
+        report = match_trade_book_streams(
+            trades, ["not-json", *self._book_lines()], depth=1
+        )
+        self.assertEqual(report["book"]["parse_errors"], 1)
+        self.assertTrue(report["trade_checks_passed"])
+        self.assertFalse(report["book_checks_passed"])
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
+
+    def test_malformed_trailing_book_event_forces_review_required(self):
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.050,BTCUSDT,Buy,0.1,101,id-1\n"
+        )
+        # The malformed event occurs after the final trade and after the
+        # end-of-day snapshot. The EOF drain must still record it.
+        book_lines = [*self._book_lines(), "not-json"]
+        report = match_trade_book_streams(trades, book_lines, depth=1)
+        self.assertEqual(report["book"]["snapshot_count"], 2)
+        self.assertTrue(report["book"]["final_snapshot_matches"])
+        self.assertEqual(report["book"]["parse_errors"], 1)
+        self.assertFalse(report["book_checks_passed"])
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
+
+    def test_book_clock_and_sequence_fields_must_be_json_integers(self):
+        trades_text = (
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.050,BTCUSDT,Buy,0.1,101,id-1\n"
+        )
+        invalid_fields = (
+            ("ts", True, "message"),
+            ("cts", 1200.75, "message"),
+            ("u", "4", "data"),
+            ("seq", False, "data"),
+        )
+        for field, invalid_value, section in invalid_fields:
+            with self.subTest(field=field, value=invalid_value):
+                event = book_message("delta", 1300, 1300, 4, 13, [], [])
+                target = event if section == "message" else event["data"]
+                target[field] = invalid_value
+                report = match_trade_book_streams(
+                    io.StringIO(trades_text),
+                    [*self._book_lines(), json.dumps(event)],
+                    depth=1,
+                )
+                self.assertEqual(report["book"]["missing_fields"], 1)
+                self.assertTrue(report["book"]["final_snapshot_matches"])
+                self.assertFalse(report["book_checks_passed"])
+                self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
+
+    def test_duplicate_json_object_key_in_trailing_book_event_forces_review_required(self):
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.050,BTCUSDT,Buy,0.1,101,id-1\n"
+        )
+        duplicate_event = json.dumps(book_message("delta", 1300, 1300, 4, 13, [], []))
+        duplicate_event = duplicate_event[:-1] + ',"type":"snapshot"}'
+        report = match_trade_book_streams(
+            trades, [*self._book_lines(), duplicate_event], depth=1
+        )
+        self.assertEqual(report["book"]["snapshot_count"], 2)
+        self.assertTrue(report["book"]["final_snapshot_matches"])
+        self.assertEqual(report["book"]["parse_errors"], 1)
+        self.assertFalse(report["book_checks_passed"])
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
+
+
+    def test_duplicate_json_object_key_inside_nested_book_data_forces_review_required(self):
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.050,BTCUSDT,Buy,0.1,101,id-1\n"
+        )
+        nested_duplicate = json.dumps(
+            book_message("snapshot", 1300, 1300, 4, 13, [], [])
+        ).replace(
+            '"s": "BTCUSDT"',
+            '"s": "BTCUSDT", "s": "ETHUSDT"',
+            1,
+        )
+        self.assertIn('"s": "BTCUSDT", "s": "ETHUSDT"', nested_duplicate)
+        report = match_trade_book_streams(
+            trades, [*self._book_lines(), nested_duplicate], depth=1
+        )
+        self.assertEqual(report["book"]["snapshot_count"], 2)
+        self.assertTrue(report["book"]["final_snapshot_matches"])
+        self.assertEqual(report["book"]["parse_errors"], 1)
+        self.assertFalse(report["book_checks_passed"])
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
+
+    def test_escaped_equivalent_nested_json_key_is_rejected_as_duplicate(self):
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.050,BTCUSDT,Buy,0.1,101,id-1\n"
+        )
+        escaped_duplicate = json.dumps(
+            book_message("snapshot", 1300, 1300, 4, 13, [], [])
+        ).replace(
+            '"s": "BTCUSDT"',
+            r'"s": "BTCUSDT", "\u0073": "ETHUSDT"',
+            1,
+        )
+        self.assertIn(r'"\u0073": "ETHUSDT"', escaped_duplicate)
+        report = match_trade_book_streams(
+            trades, [*self._book_lines(), escaped_duplicate], depth=1
+        )
+        self.assertEqual(report["book"]["snapshot_count"], 2)
+        self.assertTrue(report["book"]["final_snapshot_matches"])
+        self.assertEqual(report["book"]["parse_errors"], 1)
+        self.assertFalse(report["book_checks_passed"])
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
+
+
+    def test_escaped_equivalent_top_level_json_key_is_rejected_as_duplicate(self):
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.050,BTCUSDT,Buy,0.1,101,id-1\n"
+        )
+        escaped_duplicate = json.dumps(
+            book_message("snapshot", 1300, 1300, 4, 13, [], [])
+        ).replace(
+            '"type": "snapshot"',
+            r'"type": "snapshot", "\u0074ype": "delta"',
+            1,
+        )
+        self.assertIn(r'"\u0074ype": "delta"', escaped_duplicate)
+        report = match_trade_book_streams(
+            trades, [*self._book_lines(), escaped_duplicate], depth=1
+        )
+        self.assertEqual(report["book"]["snapshot_count"], 2)
+        self.assertTrue(report["book"]["final_snapshot_matches"])
+        self.assertEqual(report["book"]["parse_errors"], 1)
+        self.assertFalse(report["book_checks_passed"])
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
+
+
+    def test_duplicate_required_trade_csv_header_forces_review_required(self):
+        # DictReader otherwise silently keeps the last value for a duplicate name.
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,price,trdMatchID\n"
+            "1.050,BTCUSDT,Buy,0.1,101,999,id-1\n"
+        )
+        report = match_trade_book_streams(trades, self._book_lines(), depth=1)
+        self.assertEqual(report["trade"]["duplicate_columns"], ["price"])
+        self.assertEqual(report["trade"]["missing_columns"], [])
+        self.assertFalse(report["trade"]["schema_ok"])
+        self.assertEqual(report["trade"]["row_count"], 0)
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
+    def test_surplus_trade_csv_field_is_rejected(self):
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.050,BTCUSDT,Buy,0.1,101,id-1,unexpected\n"
+        )
+        report = match_trade_book_streams(trades, self._book_lines(), depth=1)
+        self.assertTrue(report["trade"]["schema_ok"])
+        self.assertEqual(report["trade"]["row_count"], 1)
+        self.assertEqual(report["trade"]["invalid_rows"], 1)
+        self.assertEqual(report["trade"]["trades_with_preceding_book"], 0)
+        self.assertFalse(report["trade_checks_passed"])
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
+    def test_missing_trailing_trade_csv_fields_are_rejected(self):
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\\n"
+            "1.050,BTCUSDT,Buy,0.1\\n"
         )
         report = match_trade_book_streams(trades, self._book_lines(), depth=1)
         self.assertTrue(report["trade"]["schema_ok"])
