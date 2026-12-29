@@ -409,6 +409,60 @@ class WindowsResponseTempFileTests(unittest.TestCase):
             self.assertEqual(list(root.iterdir()), tombstones)
 
 
+    @unittest.skipUnless(os.name == "nt", "Windows handle-bound cleanup tests")
+    def test_cleanup_after_publication_collision_is_idempotent(self):
+        from ctypes import wintypes
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            inbox = root / "inbox"
+            inbox.mkdir()
+            target = inbox / "response.json"
+            existing_payload = b'{"writer":"pre-existing"}'
+            target.write_bytes(existing_payload)
+            temporary = ResponseTempFile.create(root)
+            temp_path = temporary.path
+            self.assertIsNotNone(temp_path)
+            temporary.write_bytes(PAYLOAD)
+
+            with self.assertRaises(FileExistsError):
+                temporary.publish(target)
+            self.assertTrue(temp_path.exists())
+
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            real_set_information = kernel32.SetFileInformationByHandle
+            real_set_information.argtypes = [
+                wintypes.HANDLE, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD,
+            ]
+            real_set_information.restype = wintypes.BOOL
+
+            class SetInformationProxy:
+                def __init__(self):
+                    self.argtypes = None
+                    self.restype = None
+                    self.calls = []
+
+                def __call__(self, handle, information_class, information, size):
+                    self.calls.append(information_class)
+                    return real_set_information(handle, information_class, information, size)
+
+            class Kernel32Proxy:
+                def __init__(self):
+                    self.SetFileInformationByHandle = SetInformationProxy()
+
+            proxy = Kernel32Proxy()
+            with patch("response_temp_file.ctypes.WinDLL", return_value=proxy):
+                self.assertTrue(temporary.cleanup())
+                self.assertFalse(temporary.cleanup())
+
+            self.assertEqual(proxy.SetFileInformationByHandle.calls, [22, 21])
+            self.assertTrue(temporary.closed)
+            self.assertFalse(temp_path.exists())
+            self.assertEqual(target.read_bytes(), existing_payload)
+            self.assertEqual(list(inbox.iterdir()), [target])
+
+
 class ResponseTempDirectoryIdentityTests(unittest.TestCase):
     def test_replaced_inbox_directory_fails_before_publication(self):
         with tempfile.TemporaryDirectory() as directory:
