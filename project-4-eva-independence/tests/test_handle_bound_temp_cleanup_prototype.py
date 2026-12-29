@@ -52,10 +52,8 @@ class LinuxUnnamedTemporaryFileProbeTests(unittest.TestCase):
                     )
 
                 self.assertEqual(os.listdir(directory), ["response.json"])
-                self.assertEqual(
-                    open(target_path, "rb").read(),
-                    payload,
-                )
+                with open(target_path, "rb") as published:
+                    self.assertEqual(published.read(), payload)
             finally:
                 if file_fd >= 0:
                     os.close(file_fd)
@@ -63,7 +61,8 @@ class LinuxUnnamedTemporaryFileProbeTests(unittest.TestCase):
 
             # The published name survives closing the original anonymous handle.
             self.assertTrue(os.path.isfile(target_path))
-            self.assertEqual(open(target_path, "rb").read(), b'{"probe":"unnamed inode"}\n')
+            with open(target_path, "rb") as published:
+                self.assertEqual(published.read(), b'{"probe":"unnamed inode"}\n')
 
     @unittest.skipUnless(sys.platform == "linux", "Linux O_TMPFILE probe")
     def test_unnamed_temp_publication_conflict_is_no_replace(self):
