@@ -15,13 +15,17 @@ on:
       - research/project2-real-archive-seven-day-cycle8-2026-12-29
       - research/project2-real-archive-fourteen-day-cycle9-2026-12-29
       - research/project2-real-archive-thirty-day-available-cycle11-2026-12-29
+      - research/project2-market-specific-aggtrade-schema-cycle13-2026-12-29
     paths:
       - project-2-crypto-trading/reconcile_raw_trades_daily_kline.py
       - project-2-crypto-trading/test_reconcile_raw_trades_daily_kline.py
       - project-2-crypto-trading/eva_tick_causal_flow_v4.py
       - project-2-crypto-trading/test_eva_tick_causal_flow_v4.py
       - project-2-crypto-trading/eva_tick_causal_flow_v5.py
-      - project-2-crypto-trading/test_eva_tick_causal_flow_v5.py
+      - project-2-crypto-trading/test_eva_tick_causal_flow_v5.py project-2-crypto-trading/eva_tick_causal_flow_v6.py project-2-crypto-trading/test_eva_tick_causal_flow_v6.py
+      - project-2-crypto-trading/eva_tick_causal_flow_v6.py
+      - project-2-crypto-trading/test_eva_tick_causal_flow_v6.py
+      - project-2-crypto-trading/PROJECT2_MARKET_SPECIFIC_AGGTRADE_SCHEMA_CYCLE_13_2026-12-29.md
       - .github/workflows/project2-btc22-raw-kline-reconcile-tests.yml
       - project-2-crypto-trading/REAL_UM_ARCHIVE_RECONCILIATION_CYCLE_11_2026-12-29.md
   pull_request:
@@ -31,7 +35,10 @@ on:
       - project-2-crypto-trading/eva_tick_causal_flow_v4.py
       - project-2-crypto-trading/test_eva_tick_causal_flow_v4.py
       - project-2-crypto-trading/eva_tick_causal_flow_v5.py
-      - project-2-crypto-trading/test_eva_tick_causal_flow_v5.py
+      - project-2-crypto-trading/test_eva_tick_causal_flow_v5.py project-2-crypto-trading/eva_tick_causal_flow_v6.py project-2-crypto-trading/test_eva_tick_causal_flow_v6.py
+      - project-2-crypto-trading/eva_tick_causal_flow_v6.py
+      - project-2-crypto-trading/test_eva_tick_causal_flow_v6.py
+      - project-2-crypto-trading/PROJECT2_MARKET_SPECIFIC_AGGTRADE_SCHEMA_CYCLE_13_2026-12-29.md
       - .github/workflows/project2-btc22-raw-kline-reconcile-tests.yml
       - project-2-crypto-trading/REAL_UM_ARCHIVE_RECONCILIATION_CYCLE_11_2026-12-29.md
 
@@ -51,12 +58,13 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Compile reconciler and tests
-        run: python -m py_compile project-2-crypto-trading/reconcile_raw_trades_daily_kline.py project-2-crypto-trading/test_reconcile_raw_trades_daily_kline.py project-2-crypto-trading/eva_tick_causal_flow_v4.py project-2-crypto-trading/test_eva_tick_causal_flow_v4.py project-2-crypto-trading/eva_tick_causal_flow_v5.py project-2-crypto-trading/test_eva_tick_causal_flow_v5.py
+        run: python -m py_compile project-2-crypto-trading/reconcile_raw_trades_daily_kline.py project-2-crypto-trading/test_reconcile_raw_trades_daily_kline.py project-2-crypto-trading/eva_tick_causal_flow_v4.py project-2-crypto-trading/test_eva_tick_causal_flow_v4.py project-2-crypto-trading/eva_tick_causal_flow_v5.py project-2-crypto-trading/test_eva_tick_causal_flow_v5.py project-2-crypto-trading/eva_tick_causal_flow_v6.py project-2-crypto-trading/test_eva_tick_causal_flow_v6.py
       - name: Run synthetic regression tests
         run: |
           python -m unittest discover -v -s project-2-crypto-trading -p "test_reconcile_raw_trades_daily_kline.py"
           python -m unittest discover -v -s project-2-crypto-trading -p "test_eva_tick_causal_flow_v4.py"
           python -m unittest discover -v -s project-2-crypto-trading -p "test_eva_tick_causal_flow_v5.py"
+          python -m unittest discover -v -s project-2-crypto-trading -p "test_eva_tick_causal_flow_v6.py"
 
   windows-path-guard:
     runs-on: windows-latest
@@ -71,6 +79,8 @@ jobs:
         run: python -m unittest discover -v -s project-2-crypto-trading -p "test_eva_tick_causal_flow_v4.py"
       - name: Run strict aggTrade schema regressions on Windows
         run: python -m unittest discover -v -s project-2-crypto-trading -p "test_eva_tick_causal_flow_v5.py"
+      - name: Run market-specific aggTrade schema regressions on Windows
+        run: python -m unittest discover -v -s project-2-crypto-trading -p "test_eva_tick_causal_flow_v6.py"
 
   real-archive-reconciliation:
     if: (github.event_name == 'push' && (github.ref_name == 'research/project2-real-btc22-archive-smoke-cycle4-2026-12-29' || github.ref_name == 'research/project2-real-archive-two-day-cycle5-2026-12-29' || github.ref_name == 'research/project2-real-archive-three-day-cycle6-2026-12-29' || github.ref_name == 'research/project2-real-archive-four-day-cycle7-2026-12-29' || github.ref_name == 'research/project2-real-archive-seven-day-cycle8-2026-12-29' || github.ref_name == 'research/project2-real-archive-fourteen-day-cycle9-2026-12-29' || github.ref_name == 'research/project2-real-archive-thirty-day-available-cycle11-2026-12-29')) || (github.event_name == 'pull_request' && startsWith(github.event.pull_request.head.ref, 'research/project2-'))
