@@ -306,7 +306,7 @@ class ResponseTempFile:
             publication_error_active = sys.exc_info()[0] is not None
             try:
                 close_succeeded = close_handle(directory_handle)
-            except Exception:
+            except BaseException:
                 if not publication_error_active:
                     raise
             else:
