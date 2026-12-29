@@ -1225,6 +1225,7 @@ class UnicodeResponseTempFileTests(unittest.TestCase):
 
         class Kernel32Proxy:
             CreateFileW = NativeFunction(lambda *args: 123)
+            CloseHandle = NativeFunction(lambda handle: 1)
 
         with patch("response_temp_file.tempfile.mkstemp", side_effect=capture_mkstemp):
             with patch("response_temp_file.ctypes.WinDLL", return_value=Kernel32Proxy()):
