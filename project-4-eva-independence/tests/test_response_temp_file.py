@@ -69,6 +69,40 @@ class WindowsResponseTempFileTests(unittest.TestCase):
             self.assertFalse(temp_path.exists())
             self.assertEqual([p.name for p in root.iterdir()], ["inbox"])
 
+    @unittest.skipUnless(os.name == "nt", "Windows handle-bound publication")
+    def test_existing_target_is_not_replaced_and_source_remains_cleanable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            inbox = root / "inbox"
+            inbox.mkdir()
+            target = inbox / "response.json"
+            existing_payload = b'{"writer":"pre-existing target"}'
+            target.write_bytes(existing_payload)
+
+            temporary = ResponseTempFile.create(root)
+            temp_path = temporary.path
+            self.assertIsNotNone(temp_path)
+            try:
+                temporary.write_bytes(PAYLOAD)
+                with self.assertRaises(FileExistsError):
+                    temporary.publish(target)
+
+                # A rejected no-replace publication must preserve both files.
+                self.assertEqual(target.read_bytes(), existing_payload)
+                self.assertTrue(temp_path.is_file())
+                self.assertEqual(temp_path.read_bytes(), PAYLOAD)
+                self.assertFalse(temporary.published)
+
+                # The still-open source remains safely cleanable after collision.
+                self.assertTrue(temporary.cleanup())
+            finally:
+                if not temporary.closed:
+                    temporary.cleanup()
+
+            self.assertTrue(temporary.closed)
+            self.assertFalse(temp_path.exists())
+            self.assertEqual(target.read_bytes(), existing_payload)
+
     @unittest.skipUnless(os.name == "nt", "Windows handle-bound cleanup tests")
     def test_replaced_private_name_fails_closed_without_deleting_replacement(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -117,6 +151,7 @@ class ResponseTempDirectoryIdentityTests(unittest.TestCase):
             self.assertFalse((inbox / "response.json").exists())
             self.assertEqual(list(inbox.iterdir()), [])
             self.assertEqual(list(displaced.iterdir()), [])
+
 
     @unittest.skipUnless(os.name == "nt", "Windows handle-bound publication")
     def test_replaced_source_path_fails_closed_before_publication(self):
