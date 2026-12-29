@@ -40,3 +40,20 @@ A simpler policy of leaving an uncertain temporary file behind would avoid delet
 ## Decision
 
 No production correction is selected in cycle 88. The correct next step is a small platform-specific prototype with adversarial tests, not another path-based identity check. Cycle 88 records the design gate only; exact-head CI and runtime behavior are not claimed.
+
+## Follow-up native API review
+
+The native API review makes the candidate paths more concrete, but still does not establish a safe implementation:
+
+- **Linux:** the Linux `open(2)` manual documents `O_TMPFILE` as an unnamed inode that is discarded on last close unless linked, and documents publication with `linkat(fd, "", ..., AT_EMPTY_PATH)`. It also warns that filesystem support is limited and capability requirements apply. This is a plausible way to eliminate the private temporary pathname entirely on supported filesystems. It still needs an exact runner test, no unsafe fallback, and a check that target creation remains no-replace/atomic.
+- **Windows:** Microsoft documents `SetFileInformationByHandle` with `FileDispositionInfo` as marking the file referenced by an open handle for deletion; the handle must have the appropriate DELETE access. This is a candidate for cleanup bound to the original file object. Because this importer publishes a hard link before cleanup, the prototype must explicitly test what happens to both hard-link names when disposition is set and the handle closes. Do not assume it removes only the private temporary name or preserves the published receipt.
+- **Python portability:** Python documents `dir_fd` support as Unix-only; it is not a Windows solution and does not by itself bind unlink to a previously checked leaf identity.
+
+References:
+- Linux `open(2)`: https://man7.org/linux/man-pages/man2/open.2.html
+- Linux `link(2)`: https://man7.org/linux/man-pages/man2/link.2.html
+- Microsoft `SetFileInformationByHandle`: https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setfileinformationbyhandle
+- Microsoft `FILE_DISPOSITION_INFO`: https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_disposition_info
+- Python `os` API: https://docs.python.org/3/library/os.html
+
+The design gate remains open. No prototype, API call, or runtime behavior is claimed as tested in this cycle.
