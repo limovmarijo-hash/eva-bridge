@@ -120,6 +120,17 @@ class AggTradeRawTradeCrosswalkTests(unittest.TestCase):
             self.assertEqual(result["internal_endpoint_mismatch_count"], 1)
             self.assertEqual(result["boundary_range_count"], 0)
 
+
+    def test_overlapping_aggregate_trade_id_ranges_are_flagged(self):
+        agg_rows = [
+            ["5", "100", "3", "10", "11", str(START_MS + 1100), "false"],
+            ["6", "100", "2", "11", "12", str(START_MS + 2000), "false"],
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            result = self.diagnose(directory, agg_rows=agg_rows)
+            self.assertTrue(result["review_required"])
+            self.assertGreaterEqual(result["internal_endpoint_mismatch_count"], 1)
+
     def test_quantity_and_quote_quantity_mismatches_are_reported(self):
         agg_rows = [
             ["5", "100", "4", "10", "11", str(START_MS + 1100), "false"],
