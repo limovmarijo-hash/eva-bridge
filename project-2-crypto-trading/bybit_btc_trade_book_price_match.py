@@ -241,6 +241,10 @@ def match_trade_book_streams(
 
     for row in reader:
         trade_metrics["row_count"] += 1
+        # DictReader stores surplus CSV cells under the None key; reject them.
+        if None in row:
+            trade_metrics["invalid_rows"] += 1
+            continue
         try:
             timestamp = Decimal(row["timestamp"])
             price = Decimal(row["price"])
