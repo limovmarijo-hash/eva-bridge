@@ -1,0 +1,303 @@
+import datetime as dt
+import hashlib
+import json
+import shutil
+import subprocess
+import tempfile
+import unittest
+import uuid
+from pathlib import Path
+
+from staging_relay_task_transport import (
+    RESULT_BRANCH, REQUEST_BRANCH, GitCliBackend, RelayConflict,
+    StagingRelayTaskTransport,
+)
+from eva_local_bridge import validate_task
+from thread_continuation_adapter import ThreadContinuationError
+from unittest.mock import patch
+from thread_continuation_coordinator import ThreadContinuationCoordinator
+from thread_identity_state import save_confirmed_thread_state
+
+
+class FakeBackend:
+    def __init__(self):
+        self.files = {}
+
+    def create_immutable_file(self, branch, path, content):
+        key = (branch, path)
+        if key in self.files:
+            if self.files[key] != content:
+                raise RelayConflict("relay_immutable_task_conflict")
+            return "identical"
+        self.files[key] = content
+        return "created"
+
+    def read_file(self, branch, path):
+        return self.files.get((branch, path))
+
+
+class ThreadContinuationCoordinatorTests(unittest.TestCase):
+    def setUp(self):
+        self.now = dt.datetime(2026, 12, 29, 7, 0, tzinfo=dt.timezone.utc)
+        self.task_id = "a" * 32
+        self.thread_id = "0123456789abcdef0123456789abcdef"
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.state_path = Path(self.temp.name) / "thread-state.json"
+        response = "Verified response from the existing conversation."
+        receipt = {
+            "schema_version": 1,
+            "status": "response_received",
+            "thread_id": self.thread_id,
+            "event_id": "b" * 32,
+            "correlation_id": str(uuid.uuid4()),
+            "response_text": response,
+            "response_sha256": hashlib.sha256(response.encode("utf-8")).hexdigest(),
+            "response_received_at": self.now.isoformat().replace("+00:00", "Z"),
+        }
+        save_confirmed_thread_state(
+            self.state_path, thread_id=self.thread_id, receipt=receipt, now=self.now,
+        )
+        self.backend = FakeBackend()
+        self.transport = StagingRelayTaskTransport(self.backend)
+        self.coordinator = ThreadContinuationCoordinator(
+            state_path=self.state_path, transport=self.transport,
+        )
+
+    def valid_bridge_result(self, *, thread_id=None):
+        observed = self.thread_id if thread_id is None else thread_id
+        return {
+            "action": "continue_existing_chatgpt_thread_and_send",
+            "expected_thread_id": self.thread_id,
+            "thread_id": observed,
+            "same_thread": observed == self.thread_id,
+            "completed": True,
+            "enter_sent_after_text": True,
+            "input_events_sent": 2,
+            "target_hwnd": 1444488,
+            "foreground_before_action": 1444488,
+            "foreground_after_action": 1444488,
+        }
+
+    def store_result(self, payload):
+        self.backend.files[(
+            "results-v2", f"results/{self.task_id}.json",
+        )] = json.dumps(payload).encode("utf-8")
+
+    def test_submit_returns_queued_and_never_claims_sent(self):
+        result = self.coordinator.submit(
+            "Nastavi postojeći razgovor.", now=self.now, task_id=self.task_id,
+        )
+        self.assertEqual(result["status"], "queued")
+        self.assertEqual(result["task_id"], self.task_id)
+        self.assertNotIn("sent", result["status"])
+        task = self.transport.read_published_task(self.task_id)
+        self.assertEqual(task["parameters"]["expected_thread_id"], self.thread_id)
+
+    def test_poll_reports_pending_when_bridge_result_is_absent(self):
+        self.coordinator.submit("Nastavi.", now=self.now, task_id=self.task_id)
+        result = self.coordinator.poll(self.task_id, now=self.now)
+        self.assertEqual(result, {"status": "pending", "task_id": self.task_id})
+
+    def test_poll_expires_pending_task_at_its_deadline(self):
+        self.coordinator.submit("Nastavi.", now=self.now, task_id=self.task_id)
+        result = self.coordinator.poll(
+            self.task_id, now=self.now + dt.timedelta(minutes=5),
+        )
+        self.assertEqual(result, {
+            "status": "failed", "task_id": self.task_id,
+            "error_code": "task_expired",
+        })
+
+    def test_poll_rejects_success_completed_after_task_expiry(self):
+        self.coordinator.submit("Nastavi.", now=self.now, task_id=self.task_id)
+        self.store_result({
+            "schema_version": 1,
+            "task_id": self.task_id,
+            "operation": "desktop_action",
+            "status": "success",
+            "completed_at": (self.now + dt.timedelta(minutes=6)).isoformat(),
+            "result": self.valid_bridge_result(),
+        })
+        result = self.coordinator.poll(
+            self.task_id, now=self.now + dt.timedelta(minutes=4),
+        )
+        self.assertEqual(result, {
+            "status": "failed", "task_id": self.task_id,
+            "error_code": "task_expired",
+        })
+
+    def test_poll_confirms_only_matching_thread_and_foreground_window(self):
+        self.coordinator.submit("Nastavi.", now=self.now, task_id=self.task_id)
+        self.store_result({
+            "schema_version": 1,
+            "task_id": self.task_id,
+            "operation": "desktop_action",
+            "status": "success",
+            "completed_at": self.now.isoformat(),
+            "result": self.valid_bridge_result(),
+        })
+        result = self.coordinator.poll(self.task_id, now=self.now)
+        self.assertEqual(result["status"], "same_thread_send_confirmed")
+        self.assertEqual(result["confirmation"]["thread_id"], self.thread_id)
+        self.assertEqual(result["confirmation"]["target_hwnd"], 1444488)
+
+    def test_poll_rejects_bridge_success_with_wrong_thread(self):
+        self.coordinator.submit("Nastavi.", now=self.now, task_id=self.task_id)
+        self.store_result({
+            "schema_version": 1,
+            "task_id": self.task_id,
+            "operation": "desktop_action",
+            "status": "success",
+            "completed_at": self.now.isoformat(),
+            "result": self.valid_bridge_result(thread_id="f" * 32),
+        })
+        with self.assertRaisesRegex(ThreadContinuationError, "continuation_thread_identity_mismatch"):
+            self.coordinator.poll(self.task_id, now=self.now)
+
+    def test_poll_preserves_terminal_bridge_error(self):
+        self.coordinator.submit("Nastavi.", now=self.now, task_id=self.task_id)
+        self.store_result({
+            "schema_version": 1,
+            "task_id": self.task_id,
+            "operation": "rejected_or_failed",
+            "status": "error",
+            "completed_at": self.now.isoformat(),
+            "error_code": "task_expired",
+        })
+        result = self.coordinator.poll(self.task_id, now=self.now)
+        self.assertEqual(result["status"], "failed")
+        self.assertEqual(result["error_code"], "task_expired")
+
+    def test_poll_does_not_trust_a_caller_supplied_thread_id(self):
+        result = self.coordinator.poll(self.task_id, now=self.now)
+        self.assertEqual(result["status"], "task_not_found")
+        self.assertNotIn("thread_id", result)
+
+
+    def test_coordinator_composes_real_git_transport_without_worktree_mutation(self):
+        if shutil.which("git") is None:
+            self.skipTest("Git CLI is unavailable")
+        root = Path(self.temp.name)
+        remote = root / "relay.git"
+        work = root / "work"
+        subprocess.run(["git", "init", "--bare", str(remote)], check=True, capture_output=True)
+        subprocess.run(["git", "init", str(work)], check=True, capture_output=True)
+        subprocess.run(
+            ["git", "-C", str(work), "config", "user.name", "Relay Test"],
+            check=True, capture_output=True,
+        )
+        subprocess.run(
+            ["git", "-C", str(work), "config", "user.email", "relay-test@localhost"],
+            check=True, capture_output=True,
+        )
+        (work / "README.md").write_text("seed\\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(work), "add", "README.md"], check=True)
+        subprocess.run(
+            ["git", "-C", str(work), "commit", "-m", "seed"],
+            check=True, capture_output=True,
+        )
+        subprocess.run(
+            ["git", "-C", str(work), "remote", "add", "origin", str(remote)],
+            check=True, capture_output=True,
+        )
+        for branch in (REQUEST_BRANCH, RESULT_BRANCH):
+            subprocess.run(
+                ["git", "-C", str(work), "push", "origin", f"HEAD:refs/heads/{branch}"],
+                check=True, capture_output=True,
+            )
+
+        def git_output(*args):
+            return subprocess.run(
+                ["git", "-C", str(work), *args],
+                check=True, capture_output=True, text=True,
+            ).stdout.strip()
+
+        head_before = git_output("rev-parse", "HEAD")
+        branch_before = git_output("branch", "--show-current")
+        backend = GitCliBackend(work)
+        transport = StagingRelayTaskTransport(backend)
+        coordinator = ThreadContinuationCoordinator(
+            state_path=self.state_path, transport=transport,
+        )
+
+        queued = coordinator.submit(
+            "Nastavi postojeći razgovor.", now=self.now, task_id=self.task_id,
+        )
+        self.assertEqual(queued["status"], "queued")
+        published = transport.read_published_task(self.task_id)
+        self.assertEqual(
+            published["parameters"]["expected_thread_id"], self.thread_id,
+        )
+
+        # Validate the exact bytes read back from the real Git relay using the
+        # production Bridge schema validator. Freeze only its clock so this
+        # assertion tests the wire contract rather than wall-clock expiry.
+        raw_published = backend.read_file(
+            REQUEST_BRANCH, f"tasks/{self.task_id}.json",
+        )
+        self.assertIsNotNone(raw_published)
+        with patch("eva_local_bridge.utc_now", return_value=self.now):
+            bridge_accepted = validate_task(raw_published.decode("utf-8"))
+        self.assertEqual(bridge_accepted, published)
+
+        # Simulate only the Bridge result publisher; no desktop action is executed.
+        result_payload = {
+            "schema_version": 1,
+            "task_id": self.task_id,
+            "operation": "desktop_action",
+            "status": "success",
+            "completed_at": self.now.isoformat(),
+            "result": self.valid_bridge_result(),
+        }
+        backend.create_immutable_file(
+            RESULT_BRANCH,
+            f"results/{self.task_id}.json",
+            json.dumps(result_payload, sort_keys=True).encode("utf-8"),
+        )
+        confirmed = coordinator.poll(self.task_id, now=self.now)
+        self.assertEqual(confirmed["status"], "same_thread_send_confirmed")
+        self.assertEqual(confirmed["confirmation"]["thread_id"], self.thread_id)
+
+        # Exercise the expiry gate through the same real Git transport. A
+        # synthetically published success completed after the task's immutable
+        # five-minute deadline must remain failed even when polled before it.
+        expired_task_id = "d" * 32
+        expired_queued = coordinator.submit(
+            "Nastavi postojeći razgovor.", now=self.now,
+            task_id=expired_task_id,
+        )
+        self.assertEqual(expired_queued["status"], "queued")
+        expired_result = {
+            "schema_version": 1,
+            "task_id": expired_task_id,
+            "operation": "desktop_action",
+            "status": "success",
+            "completed_at": (self.now + dt.timedelta(minutes=6)).isoformat(),
+            "result": self.valid_bridge_result(),
+        }
+        backend.create_immutable_file(
+            RESULT_BRANCH,
+            f"results/{expired_task_id}.json",
+            json.dumps(expired_result, sort_keys=True).encode("utf-8"),
+        )
+        expired = coordinator.poll(
+            expired_task_id, now=self.now + dt.timedelta(minutes=4),
+        )
+        self.assertEqual(expired, {
+            "status": "failed", "task_id": expired_task_id,
+            "error_code": "task_expired",
+        })
+
+        self.assertEqual(git_output("rev-parse", "HEAD"), head_before)
+        self.assertEqual(git_output("branch", "--show-current"), branch_before)
+        self.assertEqual(git_output("status", "--porcelain"), "")
+        remote_heads = git_output("ls-remote", "--heads", "origin")
+        self.assertEqual(
+            {line.split()[-1] for line in remote_heads.splitlines()},
+            {f"refs/heads/{REQUEST_BRANCH}", f"refs/heads/{RESULT_BRANCH}"},
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
