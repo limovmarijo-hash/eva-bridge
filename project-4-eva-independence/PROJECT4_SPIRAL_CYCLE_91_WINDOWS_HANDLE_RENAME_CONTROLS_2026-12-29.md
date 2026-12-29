@@ -23,3 +23,15 @@ No production code is changed. The cycle-87 regression remains unchanged. A pass
 ## Boundaries
 
 Research and test only. No production importer, installer, configuration, local runtime, stable ten-minute activation, or main-branch change. No merge, new dependencies, secrets, paid services, financial activity, or local Lenovo changes.
+
+## Exact-head results — 2026-12-29
+
+Code/test head: 0211c4f4cf406e90e7174d860186e286ddb965d8. GitHub Actions run [52446714852](https://github.com/limovmarijo-hash/eva-bridge/actions/runs/52446714852).
+
+- Windows single-link FileRenameInfoEx control: passed.
+- Windows normal multi-link sequence: FileRenameInfoEx renamed the still-existing private link to the tombstone; FileDispositionInfoEx then removed that tombstone while the published hard link remained intact. The test passed.
+- Windows replaced-private-name scenario from cycle 90: FileRenameInfoEx and both disposition classes still failed closed with ERROR_ACCESS_DENIED (WinError 5), leaving the replacement and published link untouched.
+- Linux O_TMPFILE probes passed in the corresponding platform test run.
+- Overall Project 4 CI remains red only because the inherited cycle-87 production importer still uses the vulnerable stat/unlink cleanup path. The regression has not been weakened or removed.
+
+Decision: a Windows handle-bound rename followed by FileDispositionInfoEx is a viable candidate for the normal cleanup path. If the private path was replaced first, the operation must fail closed without falling back to path-based unlink. The next cycle should build an isolated, tested cross-platform temporary-object helper (Linux unnamed O_TMPFILE; Windows create/open-by-handle, rename private link to tombstone, then disposition) before wiring it into the production importer.
