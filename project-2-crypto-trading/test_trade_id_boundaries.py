@@ -35,7 +35,7 @@ class TradeIdBoundaryTests(unittest.TestCase):
 
     def test_allows_gaps_inside_each_archive(self):
         result = validate_raw_trade_id_boundaries(
-            reports(first=(10, 25, 50), last=(19, 49, 79)),
+            reports(first=(10, 20, 50), last=(19, 49, 79)),
             ("BTCUSDT",),
             DAYS,
         )
