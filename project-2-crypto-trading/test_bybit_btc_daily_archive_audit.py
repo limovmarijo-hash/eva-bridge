@@ -45,10 +45,14 @@ class BybitBtcArchiveAuditTests(unittest.TestCase):
             "1797724800.002,BTCUSDT,Buy,0.01,90000.0,id-1\n"
             "1797724800.001,BTCUSDT,Sell,0.02,90001.0,id-2\n"
         )
-        report = audit_trade_stream(source)
+        report = audit_trade_stream(
+            source,
+            book_ts_values=array("Q", [1797724800000]),
+            book_cts_values=array("Q", [1797724799990]),
+        )
         self.assertEqual(report["invalid_rows"], 0)
         self.assertEqual(report["timestamp_regressions"], 1)
-        self.assertFalse(report.get("clock_alignment_valid", False))
+        self.assertFalse(report["clock_alignment_valid"])
 
     def test_trade_stream_aligns_to_ts_and_cts_with_preceding_message(self):
         source = io.StringIO(
