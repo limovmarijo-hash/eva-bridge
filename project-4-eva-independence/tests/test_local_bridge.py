@@ -2087,5 +2087,52 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
             self.assertEqual(temporary_paths[0].read_text(encoding="utf-8"), replacement_content)
 
 
+    def test_import_gpt_responses_preserves_temp_replacement_between_identity_check_and_unlink(self):
+        import os
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            inbox = root / "inbox"
+            event_id = "8" * 32
+            target = inbox / f"{event_id}.json"
+            replacement_content = '{"writer":"replacement in stat-unlink window"}'
+            receipt = LocalBridgeOperationTests.make_response_receipt(self, event_id)
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            original_mkstemp = tempfile.mkstemp
+            original_unlink = os.unlink
+            temporary_paths = []
+            replaced = []
+
+            def capture_temporary(*args, **kwargs):
+                descriptor, name = original_mkstemp(*args, **kwargs)
+                temporary_paths.append(Path(name))
+                return descriptor, name
+
+            def replace_before_unlink(path, *args, **kwargs):
+                candidate = Path(path)
+                if candidate in temporary_paths and not replaced:
+                    # Inject the replacement after the implementation's stat
+                    # identity check but immediately before its pathname unlink.
+                    original_unlink(path)
+                    candidate.write_text(replacement_content, encoding="utf-8")
+                    replaced.append(True)
+                return original_unlink(path, *args, **kwargs)
+
+            with patch(
+                "eva_local_bridge.git",
+                side_effect=LocalBridgeOperationTests.fake_response_git(self, event_id, receipt),
+            ):
+                with patch("eva_local_bridge.tempfile.mkstemp", side_effect=capture_temporary):
+                    with patch("eva_local_bridge.os.unlink", side_effect=replace_before_unlink):
+                        imported = relay.import_gpt_responses(inbox)
+
+            self.assertEqual(imported, 1)
+            self.assertEqual(replaced, [True])
+            self.assertEqual(len(temporary_paths), 1)
+            self.assertTrue(temporary_paths[0].is_file())
+            self.assertEqual(temporary_paths[0].read_text(encoding="utf-8"), replacement_content)
+
+
 if __name__ == "__main__":
     unittest.main()
