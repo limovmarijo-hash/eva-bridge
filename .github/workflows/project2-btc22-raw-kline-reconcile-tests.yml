@@ -26,6 +26,7 @@ on:
       - research/project2-boundary-aggregate-constituents-cycle26-2026-12-29
       - research/project2-btc22-raw-kline-audit-cycle28-2026-12-29
       - research/project2-sol22-raw-kline-audit-cycle29-2026-12-29
+      - research/project2-btc22-boundary-group-cycle32-2026-12-29
       - research/project2-explicit-raw-coverage-gate-cycle21-2026-12-29
       - research/project2-coverage-boundary-regressions-cycle22-2026-12-29
     paths:
@@ -46,6 +47,9 @@ on:
       - project-2-crypto-trading/test_audit_aggtrade_crossday_coverage.py
       - project-2-crypto-trading/verify_crossday_aggregate_constituents.py
       - project-2-crypto-trading/test_verify_crossday_aggregate_constituents.py
+      - project-2-crypto-trading/audit_aggtrade_boundary_group.py
+      - project-2-crypto-trading/test_audit_aggtrade_boundary_group.py
+      - project-2-crypto-trading/PROJECT2_BTC22_BOUNDARY_GROUP_CYCLE32_2026-12-29.md
       - project-2-crypto-trading/PROJECT2_CROSSDAY_AGGREGATE_CONSTITUENTS_CYCLE26_2026-12-29.md
       - project-2-crypto-trading/test_diagnose_aggtrade_rawtrade_crosswalk.py
       - project-2-crypto-trading/PROJECT2_UM_AGGTRADE_30DAY_VALIDATION_CYCLE_14_2026-12-29.md
@@ -76,6 +80,9 @@ on:
       - project-2-crypto-trading/test_audit_aggtrade_crossday_coverage.py
       - project-2-crypto-trading/verify_crossday_aggregate_constituents.py
       - project-2-crypto-trading/test_verify_crossday_aggregate_constituents.py
+      - project-2-crypto-trading/audit_aggtrade_boundary_group.py
+      - project-2-crypto-trading/test_audit_aggtrade_boundary_group.py
+      - project-2-crypto-trading/PROJECT2_BTC22_BOUNDARY_GROUP_CYCLE32_2026-12-29.md
       - project-2-crypto-trading/PROJECT2_CROSSDAY_AGGREGATE_CONSTITUENTS_CYCLE26_2026-12-29.md
       - project-2-crypto-trading/test_diagnose_aggtrade_rawtrade_crosswalk.py
       - project-2-crypto-trading/PROJECT2_AGGTRADE_RAWTRADE_CROSSWALK_CYCLE_15_2026-12-29.md
@@ -104,7 +111,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Compile reconciler and tests
-        run: python -m py_compile project-2-crypto-trading/reconcile_raw_trades_daily_kline.py project-2-crypto-trading/test_reconcile_raw_trades_daily_kline.py project-2-crypto-trading/eva_tick_causal_flow_v4.py project-2-crypto-trading/test_eva_tick_causal_flow_v4.py project-2-crypto-trading/eva_tick_causal_flow_v5.py project-2-crypto-trading/test_eva_tick_causal_flow_v5.py project-2-crypto-trading/eva_tick_causal_flow_v6.py project-2-crypto-trading/test_eva_tick_causal_flow_v6.py project-2-crypto-trading/validate_binance_aggtrade_archive.py project-2-crypto-trading/test_validate_binance_aggtrade_archive.py project-2-crypto-trading/validate_binance_aggtrade_window.py project-2-crypto-trading/test_validate_binance_aggtrade_window.py project-2-crypto-trading/diagnose_aggtrade_rawtrade_crosswalk.py project-2-crypto-trading/test_diagnose_aggtrade_rawtrade_crosswalk.py project-2-crypto-trading/audit_aggtrade_crossday_coverage.py project-2-crypto-trading/test_audit_aggtrade_crossday_coverage.py project-2-crypto-trading/verify_crossday_aggregate_constituents.py project-2-crypto-trading/test_verify_crossday_aggregate_constituents.py
+        run: python -m py_compile project-2-crypto-trading/reconcile_raw_trades_daily_kline.py project-2-crypto-trading/test_reconcile_raw_trades_daily_kline.py project-2-crypto-trading/eva_tick_causal_flow_v4.py project-2-crypto-trading/test_eva_tick_causal_flow_v4.py project-2-crypto-trading/eva_tick_causal_flow_v5.py project-2-crypto-trading/test_eva_tick_causal_flow_v5.py project-2-crypto-trading/eva_tick_causal_flow_v6.py project-2-crypto-trading/test_eva_tick_causal_flow_v6.py project-2-crypto-trading/validate_binance_aggtrade_archive.py project-2-crypto-trading/test_validate_binance_aggtrade_archive.py project-2-crypto-trading/validate_binance_aggtrade_window.py project-2-crypto-trading/test_validate_binance_aggtrade_window.py project-2-crypto-trading/diagnose_aggtrade_rawtrade_crosswalk.py project-2-crypto-trading/test_diagnose_aggtrade_rawtrade_crosswalk.py project-2-crypto-trading/audit_aggtrade_crossday_coverage.py project-2-crypto-trading/test_audit_aggtrade_crossday_coverage.py project-2-crypto-trading/verify_crossday_aggregate_constituents.py project-2-crypto-trading/test_verify_crossday_aggregate_constituents.py project-2-crypto-trading/audit_aggtrade_boundary_group.py project-2-crypto-trading/test_audit_aggtrade_boundary_group.py
       - name: Run synthetic regression tests
         run: |
           python -m unittest discover -v -s project-2-crypto-trading -p "test_reconcile_raw_trades_daily_kline.py"
@@ -116,6 +123,7 @@ jobs:
           python -m unittest discover -v -s project-2-crypto-trading -p "test_diagnose_aggtrade_rawtrade_crosswalk.py"
           python -m unittest discover -v -s project-2-crypto-trading -p "test_audit_aggtrade_crossday_coverage.py"
           python -m unittest discover -v -s project-2-crypto-trading -p "test_verify_crossday_aggregate_constituents.py"
+          python -m unittest discover -v -s project-2-crypto-trading -p "test_audit_aggtrade_boundary_group.py"
 
   windows-path-guard:
     runs-on: windows-latest
@@ -139,6 +147,7 @@ jobs:
           python -m unittest discover -v -s project-2-crypto-trading -p "test_diagnose_aggtrade_rawtrade_crosswalk.py"
           python -m unittest discover -v -s project-2-crypto-trading -p "test_audit_aggtrade_crossday_coverage.py"
           python -m unittest discover -v -s project-2-crypto-trading -p "test_verify_crossday_aggregate_constituents.py"
+          python -m unittest discover -v -s project-2-crypto-trading -p "test_audit_aggtrade_boundary_group.py"
 
   real-archive-reconciliation:
     if: github.event_name == 'push' && (github.ref_name == 'research/project2-real-btc22-archive-smoke-cycle4-2026-12-29' || github.ref_name == 'research/project2-real-archive-two-day-cycle5-2026-12-29' || github.ref_name == 'research/project2-real-archive-three-day-cycle6-2026-12-29' || github.ref_name == 'research/project2-real-archive-four-day-cycle7-2026-12-29' || github.ref_name == 'research/project2-real-archive-seven-day-cycle8-2026-12-29' || github.ref_name == 'research/project2-real-archive-fourteen-day-cycle9-2026-12-29' || github.ref_name == 'research/project2-real-archive-thirty-day-available-cycle11-2026-12-29')
@@ -800,5 +809,56 @@ jobs:
         with:
           name: eth22-raw-kline-reconciliation
           path: ${{ runner.temp }}/eth22/reconciliation.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  real-btc22-boundary-group:
+    if: (github.event_name == 'push' && github.ref_name == 'research/project2-btc22-boundary-group-cycle32-2026-12-29') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/project2-btc22-boundary-group-cycle32-2026-12-29')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download BTCUSDT 2026-12-22 raw-trades and aggTrades archives
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/btc22-boundary"
+          cd "$RUNNER_TEMP/btc22-boundary"
+          base="https://data.binance.vision/data/futures/um/daily"
+          for spec in "trades BTCUSDT-trades-2026-12-22.zip" "aggTrades BTCUSDT-aggTrades-2026-12-22.zip"; do
+            read -r kind file <<< "$spec"
+            curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/$kind/BTCUSDT/$file" -o "$file"
+            curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/$kind/BTCUSDT/$file.CHECKSUM" -o "$file.CHECKSUM"
+          done
+      - name: Verify both official SHA-256 sidecars before parsing
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/btc22-boundary"
+          sha256sum -c BTCUSDT-trades-2026-12-22.zip.CHECKSUM
+          sha256sum -c BTCUSDT-aggTrades-2026-12-22.zip.CHECKSUM
+      - name: Reconstruct the selected 63-trade aggregate across 04:00 UTC
+        run: |
+          set -euo pipefail
+          data="$RUNNER_TEMP/btc22-boundary"
+          python project-2-crypto-trading/audit_aggtrade_boundary_group.py \
+            --date 2026-12-22 \
+            --symbol BTCUSDT \
+            --raw-zip "$data/BTCUSDT-trades-2026-12-22.zip" \
+            --raw-checksum "$data/BTCUSDT-trades-2026-12-22.zip.CHECKSUM" \
+            --agg-zip "$data/BTCUSDT-aggTrades-2026-12-22.zip" \
+            --agg-checksum "$data/BTCUSDT-aggTrades-2026-12-22.zip.CHECKSUM" \
+            --aggregate-id 3644187478 \
+            --first-trade-id 8564282492 \
+            --last-trade-id 8564282554 \
+            --boundary-utc 2026-12-22T04:00:00Z \
+            | tee "$data/btc22-boundary-group.json"
+      - name: Preserve the focused constituent report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: btc22-aggtrade-boundary-group
+          path: ${{ runner.temp }}/btc22-boundary/btc22-boundary-group.json
           if-no-files-found: ignore
           retention-days: 14
