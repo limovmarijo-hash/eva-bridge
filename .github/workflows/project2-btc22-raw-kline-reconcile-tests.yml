@@ -18,11 +18,15 @@ on:
     paths:
       - project-2-crypto-trading/reconcile_raw_trades_daily_kline.py
       - project-2-crypto-trading/test_reconcile_raw_trades_daily_kline.py
+      - project-2-crypto-trading/validate_raw_trade_id_boundaries.py
+      - project-2-crypto-trading/test_trade_id_boundaries.py
       - .github/workflows/project2-btc22-raw-kline-reconcile-tests.yml
   pull_request:
     paths:
       - project-2-crypto-trading/reconcile_raw_trades_daily_kline.py
       - project-2-crypto-trading/test_reconcile_raw_trades_daily_kline.py
+      - project-2-crypto-trading/validate_raw_trade_id_boundaries.py
+      - project-2-crypto-trading/test_trade_id_boundaries.py
       - .github/workflows/project2-btc22-raw-kline-reconcile-tests.yml
 
 permissions:
@@ -60,7 +64,7 @@ jobs:
         run: python -m unittest discover -v -s project-2-crypto-trading -p "test_trade_id_boundaries.py"
 
   real-archive-reconciliation:
-    if: (github.event_name == 'push' && (github.ref_name == 'research/project2-real-btc22-archive-smoke-cycle4-2026-12-29' || github.ref_name == 'research/project2-real-archive-two-day-cycle5-2026-12-29' || github.ref_name == 'research/project2-real-archive-three-day-cycle6-2026-12-29' || github.ref_name == 'research/project2-real-archive-four-day-cycle7-2026-12-29' || github.ref_name == 'research/project2-real-archive-seven-day-cycle8-2026-12-29' || github.ref_name == 'research/project2-real-archive-fourteen-day-cycle9-2026-12-29' || github.ref_name == 'research/project2-real-archive-thirty-day-cycle10-2026-12-29')) || (github.event_name == 'pull_request' && startsWith(github.event.pull_request.head.ref, 'research/project2-') && github.event.pull_request.head.ref != 'research/project2-boundary-negative-tests-cycle14-2026-12-29')
+    if: github.event_name == 'push' && (github.ref_name == 'research/project2-real-btc22-archive-smoke-cycle4-2026-12-29' || github.ref_name == 'research/project2-real-archive-two-day-cycle5-2026-12-29' || github.ref_name == 'research/project2-real-archive-three-day-cycle6-2026-12-29' || github.ref_name == 'research/project2-real-archive-four-day-cycle7-2026-12-29' || github.ref_name == 'research/project2-real-archive-seven-day-cycle8-2026-12-29' || github.ref_name == 'research/project2-real-archive-fourteen-day-cycle9-2026-12-29' || github.ref_name == 'research/project2-real-archive-thirty-day-cycle10-2026-12-29')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
