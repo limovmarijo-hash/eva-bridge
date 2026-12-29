@@ -146,11 +146,13 @@ class UnicodeResponseTempFileTests(unittest.TestCase):
     def test_unicode_directory_and_target_name_publish(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            private_directory = root / "privremeno-čćžšđ"
-            inbox = root / "ulaz-čćžšđ"
+            # Supplementary-plane characters occupy two UTF-16 code units
+            # on Windows even though Python len() counts one code point.
+            private_directory = root / "privremeno-🧭-čćžšđ"
+            inbox = root / "ulaz-🧭-čćžšđ"
             private_directory.mkdir()
             inbox.mkdir()
-            target = inbox / "odgovor-čćžšđ.json"
+            target = inbox / "odgovor-🧭-čćžšđ.json"
             temporary = ResponseTempFile.create(private_directory)
             try:
                 temporary.write_bytes(PAYLOAD)
