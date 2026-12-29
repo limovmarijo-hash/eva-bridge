@@ -1823,5 +1823,57 @@ class LocalBridgeActiveTargetProbeTests(unittest.TestCase):
             self.assertEqual(list(inbox.iterdir()), [target])
 
 
+
+    def test_import_gpt_responses_rejects_symlink_created_at_publish(self):
+        import os
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            inbox = root / "inbox"
+            event_id = "3" * 32
+            target = inbox / f"{event_id}.json"
+            outside = root / "outside.json"
+            original_content = '{"outside":"must remain unchanged"}'
+            outside.write_text(original_content, encoding="utf-8")
+            receipt = LocalBridgeOperationTests.make_response_receipt(self, event_id)
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            original_link = os.link
+            temporary_paths = []
+
+            def competing_link(source, destination, *args, **kwargs):
+                Path(destination).symlink_to(outside)
+                return original_link(source, destination, *args, **kwargs)
+
+            original_mkstemp = tempfile.mkstemp
+
+            def tracked_mkstemp(*args, **kwargs):
+                descriptor, name = original_mkstemp(*args, **kwargs)
+                temporary_paths.append(Path(name))
+                return descriptor, name
+
+            with patch(
+                "eva_local_bridge.git",
+                side_effect=LocalBridgeOperationTests.fake_response_git(self, event_id, receipt),
+            ):
+                with patch(
+                    "eva_local_bridge.tempfile.mkstemp",
+                    side_effect=tracked_mkstemp,
+                ):
+                    with patch(
+                        "eva_local_bridge.os.link",
+                        side_effect=competing_link,
+                    ) as publish_link:
+                        self.assertEqual(relay.import_gpt_responses(inbox), 0)
+
+            self.assertEqual(publish_link.call_count, 1)
+            self.assertTrue(target.is_symlink())
+            self.assertEqual(target.resolve(), outside)
+            self.assertEqual(outside.read_text(encoding="utf-8"), original_content)
+            self.assertEqual(len(temporary_paths), 1)
+            self.assertFalse(temporary_paths[0].exists())
+            self.assertEqual(list(inbox.iterdir()), [target])
+
+
 if __name__ == "__main__":
     unittest.main()
