@@ -76,14 +76,14 @@ class CrossdayBoundaryAttributionTests(unittest.TestCase):
             }
         }
 
-    def run_audit(self, *, raw_after=None, aggregate_after=None, kline_after=None,
+    def run_audit(self, *, raw_after=None, aggregate_after=None, agg_before=None, aggregate=None, kline_after=None,
                   day_before="2026-12-20", day_after="2026-12-21",
                   boundary="2026-12-21T00:00:00Z"):
         with (
             patch("audit_aggtrade_crossday_boundary_attribution._raw_trade_rows",
                   side_effect=[(iter(self.raw_before), "raw20"), (iter(self.raw_after if raw_after is None else raw_after), "raw21")]),
             patch("audit_aggtrade_crossday_boundary_attribution._agg_trade_rows",
-                  side_effect=[(iter(self.agg_before), "agg20"), (iter(self.agg_after if aggregate_after is None else aggregate_after), "agg21")]),
+                  side_effect=[(iter(self.agg_before if agg_before is None else agg_before), "agg20"), (iter(self.agg_after if aggregate_after is None else aggregate_after), "agg21")]),
             patch("audit_aggtrade_crossday_boundary_attribution.read_1m_klines",
                   side_effect=[
                       (self.kline_before, {"sha256": "kline20", "row_count": 1440}),
@@ -114,6 +114,19 @@ class CrossdayBoundaryAttributionTests(unittest.TestCase):
             report["observed_kline_minus_aggtrade_delta"][str(self.boundary)]["base_volume"],
             "0.214",
         )
+
+    def test_aggregate_timestamp_may_differ_within_the_same_minute(self):
+        from dataclasses import replace
+        aggregate = replace(
+            self.aggregate,
+            timestamp_us=(self.boundary - 10) * 1000,
+        )
+        report = self.run_audit(agg_before=[
+            self.agg_before[0], self.agg_before[1], aggregate
+        ])
+        self.assertEqual(report["status"], "BOUNDARY_ATTRIBUTION_MATCHED")
+        self.assertFalse(report["aggregate_timestamp_matches_first_raw"])
+        self.assertEqual(report["aggregate_minute_assignment"], "previous_minute")
 
     def test_unexplained_residual_is_reported_not_forced_to_match(self):
         changed = dict(self.kline_after)
