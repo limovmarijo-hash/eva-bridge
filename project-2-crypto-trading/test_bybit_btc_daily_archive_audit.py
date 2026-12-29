@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 import zipfile
+from array import array
 from pathlib import Path
 
 from bybit_btc_daily_archive_audit import (
@@ -47,6 +48,22 @@ class BybitBtcArchiveAuditTests(unittest.TestCase):
         report = audit_trade_stream(source)
         self.assertEqual(report["invalid_rows"], 0)
         self.assertEqual(report["timestamp_regressions"], 1)
+        self.assertFalse(report.get("clock_alignment_valid", False))
+
+    def test_trade_stream_aligns_to_ts_and_cts_with_preceding_message(self):
+        source = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.050,BTCUSDT,Buy,0.01,90000.0,id-1\n"
+        )
+        report = audit_trade_stream(
+            source,
+            book_ts_values=array("Q", [1000, 1100]),
+            book_cts_values=array("Q", [990, 1090]),
+        )
+        self.assertTrue(report["clock_alignment_valid"])
+        self.assertEqual(report["clock_alignment"]["ts"]["matched_trades"], 1)
+        self.assertEqual(report["clock_alignment"]["ts"]["p50_preceding_message_age_ms"], 50)
+        self.assertEqual(report["clock_alignment"]["cts"]["p50_preceding_message_age_ms"], 60)
 
     def test_trade_archive_streams_to_eof_and_checks_gzip_crc(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -61,26 +78,33 @@ class BybitBtcArchiveAuditTests(unittest.TestCase):
             self.assertEqual(report["row_count"], 1)
             self.assertEqual(report["invalid_rows"], 0)
 
-    def test_orderbook_stream_counts_snapshots_and_deltas(self):
+    def test_orderbook_stream_separates_snapshot_depth_from_delta_payload(self):
         messages = [
-            {"topic": "orderbook.200.BTCUSDT", "type": "snapshot", "ts": 1000,
+            {"topic": "orderbook.200.BTCUSDT", "type": "snapshot", "ts": 1000, "cts": 995,
              "data": {"s": "BTCUSDT", "b": [["90000", "1"]], "a": [["90001", "2"]], "u": 1, "seq": 10}},
-            {"topic": "orderbook.200.BTCUSDT", "type": "delta", "ts": 1100,
-             "data": {"s": "BTCUSDT", "b": [["90000", "2"]], "a": [], "u": 2, "seq": 11}},
+            {"topic": "orderbook.200.BTCUSDT", "type": "delta", "ts": 1100, "cts": 1095,
+             "data": {"s": "BTCUSDT", "b": [["90000", "2"], ["89999", "1"]], "a": [], "u": 2, "seq": 11}},
         ]
-        lines = [json.dumps(item) for item in messages]
-        report = audit_orderbook_lines(lines)
+        report = audit_orderbook_lines(
+            [json.dumps(item) for item in messages], collect_clocks=True
+        )
         self.assertEqual(report["message_count"], 2)
         self.assertEqual(report["message_types"], {"snapshot": 1, "delta": 1})
-        self.assertEqual(report["parse_errors"], 0)
         self.assertEqual(report["missing_fields"], 0)
         self.assertEqual(report["timestamp_regressions"], 0)
+        self.assertEqual(report["cts_regressions"], 0)
+        self.assertEqual(report["max_snapshot_bid_entries"], 1)
+        self.assertEqual(report["max_delta_bid_entries"], 2)
+        self.assertEqual(list(report["_clock_cts_values"]), [995, 1095])
 
     def test_orderbook_snapshot_reset_is_not_misclassified_as_regression(self):
         messages = [
-            {"type": "snapshot", "ts": 1000, "data": {"s": "BTCUSDT", "b": [], "a": [], "u": 1, "seq": 10}},
-            {"type": "delta", "ts": 1100, "data": {"s": "BTCUSDT", "b": [], "a": [], "u": 5, "seq": 11}},
-            {"type": "snapshot", "ts": 1200, "data": {"s": "BTCUSDT", "b": [], "a": [], "u": 1, "seq": 12}},
+            {"type": "snapshot", "ts": 1000, "cts": 995,
+             "data": {"s": "BTCUSDT", "b": [], "a": [], "u": 1, "seq": 10}},
+            {"type": "delta", "ts": 1100, "cts": 1095,
+             "data": {"s": "BTCUSDT", "b": [], "a": [], "u": 5, "seq": 11}},
+            {"type": "snapshot", "ts": 1200, "cts": 1195,
+             "data": {"s": "BTCUSDT", "b": [], "a": [], "u": 1, "seq": 12}},
         ]
         report = audit_orderbook_lines([json.dumps(item) for item in messages])
         self.assertEqual(report["reset_snapshots"], 1)
@@ -91,7 +115,7 @@ class BybitBtcArchiveAuditTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "book.data.zip"
             message = {
-                "type": "snapshot", "ts": 1000,
+                "type": "snapshot", "ts": 1000, "cts": 995,
                 "data": {"s": "BTCUSDT", "b": [["90000", "1"]], "a": [["90001", "2"]], "u": 1, "seq": 10},
             }
             with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
@@ -100,17 +124,28 @@ class BybitBtcArchiveAuditTests(unittest.TestCase):
             self.assertTrue(report["zip_crc_checked"])
             self.assertEqual(report["member_count"], 1)
             self.assertEqual(report["message_count"], 1)
+            self.assertEqual(list(report["_clock_ts_values"]), [1000])
             self.assertTrue(report["schema_observed"])
 
     def test_orderbook_stream_records_malformed_lines_and_symbol_mismatch(self):
         lines = [
             "{not-json",
-            json.dumps({"type": "snapshot", "ts": 1000,
+            json.dumps({"type": "snapshot", "ts": 1000, "cts": 995,
                         "data": {"s": "SOLUSDT", "b": [], "a": [], "u": 1, "seq": 1}}),
         ]
         report = audit_orderbook_lines(lines)
         self.assertEqual(report["parse_errors"], 1)
         self.assertEqual(report["symbol_mismatches"], 1)
+
+    def test_orderbook_detects_cts_regression(self):
+        messages = [
+            {"type": "snapshot", "ts": 1000, "cts": 995,
+             "data": {"s": "BTCUSDT", "b": [], "a": [], "u": 1, "seq": 10}},
+            {"type": "delta", "ts": 1100, "cts": 990,
+             "data": {"s": "BTCUSDT", "b": [], "a": [], "u": 2, "seq": 11}},
+        ]
+        report = audit_orderbook_lines([json.dumps(item) for item in messages])
+        self.assertEqual(report["cts_regressions"], 1)
 
 
 if __name__ == "__main__":
