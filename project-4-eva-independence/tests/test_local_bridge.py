@@ -604,6 +604,50 @@ class LocalBridgeOperationTests(unittest.TestCase):
             self.assertTrue(processed_target.is_symlink())
             self.assertEqual(outside.read_text(encoding="utf-8"), "unchanged")
 
+    def test_import_gpt_responses_cleans_temp_when_final_target_symlink_probe_errors(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            inbox = root / "inbox"
+            event_id = "c" * 32
+            target = inbox / f"{event_id}.json"
+            receipt = self.make_response_receipt(event_id)
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            original_is_symlink = Path.is_symlink
+            original_mkstemp = tempfile.mkstemp
+            target_probes = []
+            temporary_paths = []
+
+            def inaccessible(candidate):
+                if candidate == target:
+                    target_probes.append(candidate)
+                    if len(target_probes) == 3:
+                        raise PermissionError("final inbox target symlink metadata unavailable")
+                return original_is_symlink(candidate)
+
+            def tracked_mkstemp(*args, **kwargs):
+                descriptor, name = original_mkstemp(*args, **kwargs)
+                temporary_paths.append(Path(name))
+                return descriptor, name
+
+            with patch(
+                "eva_local_bridge.git",
+                side_effect=self.fake_response_git(event_id, receipt),
+            ) as fake_git:
+                with patch.object(Path, "is_symlink", new=inaccessible):
+                    with patch(
+                        "eva_local_bridge.tempfile.mkstemp",
+                        side_effect=tracked_mkstemp,
+                    ):
+                        self.assertEqual(relay.import_gpt_responses(inbox), 0)
+
+            self.assertEqual(len(target_probes), 3)
+            self.assertEqual(fake_git.call_count, 2)
+            self.assertEqual(len(temporary_paths), 1)
+            self.assertFalse(temporary_paths[0].exists())
+            self.assertFalse(target.exists())
+            self.assertEqual(list(inbox.iterdir()), [])
+
     def make_handoff_event(self):
         now = dt.datetime.now(dt.timezone.utc)
         task_id = "cycle57-task"
