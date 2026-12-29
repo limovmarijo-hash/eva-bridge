@@ -1,8 +1,8 @@
-"""Strict Binance USD-M aggTrade schema adapter for causal PAPER research.
+"""Strict Binance Spot aggTrade archive CSV adapter for causal PAPER research.
 
-This is an ingestion/validation layer only. It does not place orders or model fills.
-The existing v4 causal feature tape remains unchanged and is reused after all
-eight source columns have been validated.
+This eight-column contract is Spot archive CSV only. Do not use it for USD-M
+Futures archive rows or USD-M REST JSON; use the market-specific v6 adapter.
+This is ingestion/validation only and does not place orders or model fills.
 """
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
