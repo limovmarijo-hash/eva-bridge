@@ -347,6 +347,50 @@ class ThreadIdentityStateTests(unittest.TestCase):
 
             self.assertEqual(load_confirmed_thread_state(path, now=now), saved)
 
+    def test_rejects_naive_or_non_utc_clock_on_save_and_load(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            now = dt.datetime(2026, 12, 29, 12, 0, tzinfo=dt.timezone.utc)
+            state_path = root / "confirmed.json"
+            save_confirmed_thread_state(
+                state_path,
+                thread_id="0123456789abcdef0123456789abcdef",
+                receipt=self.make_receipt(at=now),
+                now=now,
+            )
+            saved_bytes = state_path.read_bytes()
+            invalid_clocks = (
+                dt.datetime(2026, 12, 29, 12, 0),
+                dt.datetime(
+                    2026,
+                    12,
+                    29,
+                    13,
+                    0,
+                    tzinfo=dt.timezone(dt.timedelta(hours=1)),
+                ),
+            )
+
+            for index, invalid_now in enumerate(invalid_clocks):
+                with self.subTest(invalid_now=invalid_now):
+                    with self.assertRaisesRegex(
+                        ThreadIdentityStateError, "timestamp_must_be_utc"
+                    ):
+                        load_confirmed_thread_state(state_path, now=invalid_now)
+
+                    rejected_path = root / f"rejected-{index}.json"
+                    with self.assertRaisesRegex(
+                        ThreadIdentityStateError, "timestamp_must_be_utc"
+                    ):
+                        save_confirmed_thread_state(
+                            rejected_path,
+                            thread_id="0123456789abcdef0123456789abcdef",
+                            receipt=self.make_receipt(at=now),
+                            now=invalid_now,
+                        )
+                    self.assertFalse(rejected_path.exists())
+                    self.assertEqual(state_path.read_bytes(), saved_bytes)
+
     def test_rejects_stale_receipt_on_save(self):
         with tempfile.TemporaryDirectory() as temp:
             old = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=8)
