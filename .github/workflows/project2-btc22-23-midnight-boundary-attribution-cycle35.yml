@@ -1,0 +1,127 @@
+name: Project 2 BTC22-23 midnight boundary attribution
+
+on:
+  push:
+    branches:
+      - research/project2-btc22-23-midnight-boundary-attribution-cycle35-2026-12-29
+    paths:
+      - project-2-crypto-trading/audit_aggtrade_crossday_boundary_attribution.py
+      - project-2-crypto-trading/test_audit_aggtrade_crossday_boundary_attribution.py
+      - project-2-crypto-trading/PROJECT2_BTC22_23_MIDNIGHT_BOUNDARY_ATTRIBUTION_CYCLE35_2026-12-29.md
+      - .github/workflows/project2-btc22-23-midnight-boundary-attribution-cycle35.yml
+  pull_request:
+    paths:
+      - project-2-crypto-trading/audit_aggtrade_crossday_boundary_attribution.py
+      - project-2-crypto-trading/test_audit_aggtrade_crossday_boundary_attribution.py
+      - project-2-crypto-trading/PROJECT2_BTC22_23_MIDNIGHT_BOUNDARY_ATTRIBUTION_CYCLE35_2026-12-29.md
+      - .github/workflows/project2-btc22-23-midnight-boundary-attribution-cycle35.yml
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile audit and tests
+        run: python -m py_compile project-2-crypto-trading/audit_aggtrade_crossday_boundary_attribution.py project-2-crypto-trading/test_audit_aggtrade_crossday_boundary_attribution.py
+      - name: Run cross-day synthetic regressions
+        working-directory: project-2-crypto-trading
+        run: python -m unittest -v test_audit_aggtrade_crossday_boundary_attribution
+
+  windows-path-guard:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run cross-day attribution regressions on Windows
+        working-directory: project-2-crypto-trading
+        run: python -m unittest -v test_audit_aggtrade_crossday_boundary_attribution
+
+  real-boundary-attribution:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download the two UTC-day raw, aggTrades and 1m Kline archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/btc22-23"
+          cd "$RUNNER_TEMP/btc22-23"
+          base="https://data.binance.vision/data/futures/um/daily"
+          for day in 2026-12-22 2026-12-23; do
+            curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/trades/BTCUSDT/BTCUSDT-trades-$day.zip" -o "BTCUSDT-trades-$day.zip"
+            curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/trades/BTCUSDT/BTCUSDT-trades-$day.zip.CHECKSUM" -o "BTCUSDT-trades-$day.zip.CHECKSUM"
+            curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/aggTrades/BTCUSDT/BTCUSDT-aggTrades-$day.zip" -o "BTCUSDT-aggTrades-$day.zip"
+            curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/aggTrades/BTCUSDT/BTCUSDT-aggTrades-$day.zip.CHECKSUM" -o "BTCUSDT-aggTrades-$day.zip.CHECKSUM"
+            curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/klines/BTCUSDT/1m/BTCUSDT-1m-$day.zip" -o "BTCUSDT-1m-$day.zip"
+            curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/klines/BTCUSDT/1m/BTCUSDT-1m-$day.zip.CHECKSUM" -o "BTCUSDT-1m-$day.zip.CHECKSUM"
+          done
+      - name: Verify six official SHA-256 sidecars and ZIP CRCs
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/btc22-23"
+          for archive in *.zip; do
+            sha256sum -c "$archive.CHECKSUM"
+            python - "$archive" <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as archive:
+              bad = archive.testzip()
+              if bad is not None:
+                  raise SystemExit(f"ZIP CRC failure: {archive.filename}:{bad}")
+              members = [name for name in archive.namelist() if not name.endswith("/")]
+              if len(members) != 1:
+                  raise SystemExit(f"Unexpected ZIP member count: {archive.filename}:{len(members)}")
+          PY
+          done
+      - name: Run the one-group cross-day attribution audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/btc22-23"
+          python project-2-crypto-trading/audit_aggtrade_crossday_boundary_attribution.py \
+            --raw-before-zip "$root/BTCUSDT-trades-2026-12-22.zip" \
+            --raw-before-checksum "$root/BTCUSDT-trades-2026-12-22.zip.CHECKSUM" \
+            --raw-after-zip "$root/BTCUSDT-trades-2026-12-23.zip" \
+            --raw-after-checksum "$root/BTCUSDT-trades-2026-12-23.zip.CHECKSUM" \
+            --agg-before-zip "$root/BTCUSDT-aggTrades-2026-12-22.zip" \
+            --agg-before-checksum "$root/BTCUSDT-aggTrades-2026-12-22.zip.CHECKSUM" \
+            --agg-after-zip "$root/BTCUSDT-aggTrades-2026-12-23.zip" \
+            --agg-after-checksum "$root/BTCUSDT-aggTrades-2026-12-23.zip.CHECKSUM" \
+            --kline-before-zip "$root/BTCUSDT-1m-2026-12-22.zip" \
+            --kline-after-zip "$root/BTCUSDT-1m-2026-12-23.zip" \
+            --day-before 2026-12-22 --day-after 2026-12-23 \
+            --symbol BTCUSDT --aggregate-id 3646835961 \
+            --first-trade-id 8571007437 --last-trade-id 8571007458 \
+            --boundary-utc 2026-12-23T00:00:00Z \
+            > "$root/crossday-boundary-attribution.json"
+          python - "$root/crossday-boundary-attribution.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as stream:
+              report = json.load(stream)
+          print(json.dumps(report, indent=2, sort_keys=True))
+          if report["status"] not in {"BOUNDARY_ATTRIBUTION_MATCHED", "BOUNDARY_ATTRIBUTION_NOT_EXPLAINED"}:
+              raise SystemExit(f"Unexpected audit status: {report['status']}")
+          PY
+      - name: Upload cross-day evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: btc22-23-midnight-boundary-attribution
+          path: ${{ runner.temp }}/btc22-23/crossday-boundary-attribution.json
+          if-no-files-found: error
+          retention-days: 14
