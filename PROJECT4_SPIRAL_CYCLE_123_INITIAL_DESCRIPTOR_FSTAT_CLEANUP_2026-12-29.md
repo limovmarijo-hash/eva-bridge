@@ -11,7 +11,7 @@ Pregled Windows stvaranja privremene datoteke pokazao je da se početni `os.fsta
 
 Ako početni `os.fstat` podigne iznimku, pokušava se zatvoriti descriptor koji je upravo vratio `mkstemp`. Izvorna pogreška pregleda identiteta ostaje primarna ako zatvaranje podigne običnu iznimku ili drugu `BaseException`. `KeyboardInterrupt`, `SystemExit` i `GeneratorExit` i dalje se propagiraju.
 
-Putanja privremene datoteke namjerno se ne briše: nakon neuspjeha ne uvodi se path-based cleanup koji bi mogao obrisati zamijenjenu datoteku.
+Putanja privremene datoteke namjerno se ne briše: nakon neuspjeha ne uvodi se path-based cleanup koji bi mogao obrisati zamijenjenu datoteku. Staging installer pin za `response_temp_file.py` ažuriran je na točan novi blob SHA `c8a5d7201fe6b10f6a3b65700606b442cc8e2bfa`; integritet pina mora biti potvrđen CI testom.
 
 ## Regresijski test
 
