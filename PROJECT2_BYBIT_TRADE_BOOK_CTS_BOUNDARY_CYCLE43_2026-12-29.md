@@ -22,4 +22,6 @@ Historical/PAPER-only. No API credentials, accounts, live orders, paid services,
 
 ## Status
 
-Test-only branch. Success is not claimed until exact-head CI completes and logs show both new test names.
+## Exact-head CI result — 2026-12-29
+
+Workflow run `52611728988` completed successfully on HEAD `99231c10a6436a9a7bcf845fa144e3c4d8b51755`: all six jobs passed (Python 3.10–3.14 and Windows). The Windows log explicitly shows both new tests; each platform run completed the eight-test module successfully. No historical archive rerun was performed.
