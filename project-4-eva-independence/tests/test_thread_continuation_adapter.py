@@ -1,5 +1,6 @@
 import datetime as dt
 import hashlib
+import json
 import tempfile
 import unittest
 import uuid
@@ -11,6 +12,8 @@ from thread_continuation_adapter import (
     validate_existing_thread_result,
 )
 from thread_identity_state import save_confirmed_thread_state
+from eva_local_bridge import validate_task
+from unittest.mock import patch
 
 
 class ThreadContinuationAdapterTests(unittest.TestCase):
@@ -65,6 +68,24 @@ class ThreadContinuationAdapterTests(unittest.TestCase):
         created = dt.datetime.fromisoformat(task["created_at"].replace("Z", "+00:00"))
         expires = dt.datetime.fromisoformat(task["expires_at"].replace("Z", "+00:00"))
         self.assertEqual(expires - created, dt.timedelta(minutes=5))
+
+    def test_built_task_passes_real_local_bridge_schema_validation(self):
+        task = build_existing_thread_task(
+            self.state_path, "Nastavi isti razgovor.", now=self.now,
+            task_id="c" * 32,
+        )
+        # The Bridge validator uses its own clock; freeze it at task creation
+        # so this test isolates the cross-module schema contract, not expiry.
+        with patch("eva_local_bridge.utc_now", return_value=self.now):
+            accepted = validate_task(json.dumps(task, ensure_ascii=False))
+        self.assertEqual(accepted, task)
+        self.assertEqual(
+            accepted["parameters"]["action"],
+            "continue_existing_chatgpt_thread_and_send",
+        )
+        self.assertEqual(
+            accepted["parameters"]["expected_thread_id"], self.thread_id,
+        )
 
     def test_missing_state_fails_closed(self):
         with self.assertRaisesRegex(ValueError, "thread_state_missing"):
