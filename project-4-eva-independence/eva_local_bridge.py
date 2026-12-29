@@ -482,7 +482,7 @@ class Relay:
                 prefix=f".{event_id}.", suffix=".tmp", dir=str(events_dir)
             )
             try:
-                with os.fdopen(fd, "w", encoding="utf-8", newline="") as temporary:
+                with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as temporary:
                     temporary.write(payload)
                 os.replace(temporary_name, target)
             finally:
@@ -658,7 +658,7 @@ class Relay:
                         raise
                     with handle:
                         json.dump(receipt, handle, ensure_ascii=False, sort_keys=True, indent=2)
-                        handle.write("\\n")
+                        handle.write("\n")
                         handle.flush()
                         os.fsync(handle.fileno())
 
