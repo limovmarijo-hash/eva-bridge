@@ -1597,3 +1597,43 @@ class LinuxDirectoryCloseBeforeSuccessfulPublishProcessControlTests(unittest.Tes
                             real_close(close_attempts[0])
                         if not temporary.closed:
                             self.assertTrue(temporary.cleanup())
+
+
+class LinuxTemporaryDescriptorPostCloseProcessControlTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "linux", "Linux O_TMPFILE tests")
+    def test_process_control_exception_after_descriptor_close_keeps_cleanup_idempotent(self):
+        from unittest.mock import patch
+
+        for exception_type in (KeyboardInterrupt, SystemExit, GeneratorExit):
+            with self.subTest(exception_type=exception_type.__name__):
+                with tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    target = root / "response.json"
+                    temporary = ResponseTempFile.create(root)
+                    real_close = os.close
+                    close_attempts = []
+
+                    try:
+                        temporary.write_bytes(PAYLOAD)
+                        temporary.publish(target)
+
+                        def close_then_raise(fd):
+                            close_attempts.append(fd)
+                            real_close(fd)
+                            raise exception_type("temporary descriptor close failed after close")
+
+                        with patch("response_temp_file.os.close", side_effect=close_then_raise):
+                            with self.assertRaises(exception_type):
+                                temporary.cleanup()
+                            self.assertTrue(temporary.closed)
+                            self.assertFalse(temporary.cleanup())
+
+                        self.assertEqual(close_attempts, [temporary.fd])
+                        self.assertTrue(temporary.published)
+                        self.assertEqual(target.read_bytes(), PAYLOAD)
+                        with self.assertRaises(OSError):
+                            os.fstat(close_attempts[0])
+                    finally:
+                        if not temporary.closed:
+                            temporary.cleanup()
+
