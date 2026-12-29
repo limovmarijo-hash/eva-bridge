@@ -134,6 +134,11 @@ def load_pending_responses(
     # that older receipt forever on the next poll.
     def receipt_time(item: tuple[dict[str, str], Path]) -> dt.datetime:
         raw = item[0]["response_received_at"]
+        # RFC 3339 -00:00 means the local offset is unknown, not UTC.
+        # fromisoformat() normalizes it to a zero offset, so reject it
+        # explicitly rather than treating an unknown timezone as trusted UTC.
+        if raw.endswith("-00:00"):
+            raise ThreadIdentityStateError("timestamp_must_be_utc")
         try:
             parsed = dt.datetime.fromisoformat(raw.replace("Z", "+00:00"))
         except ValueError as exc:

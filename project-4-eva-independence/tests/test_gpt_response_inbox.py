@@ -367,6 +367,8 @@ class GPTResponseInboxTests(unittest.TestCase):
             ("not-a-timestamp", "invalid_confirmation_timestamp"),
             ("2026-12-28T10:00:00", "timestamp_must_be_utc"),
             ("2026-12-28T10:00:00+01:00", "timestamp_must_be_utc"),
+            # RFC 3339 -00:00 denotes an unknown local offset, not UTC.
+            ("2026-12-28T10:00:00-00:00", "timestamp_must_be_utc"),
         )
         for invalid_timestamp, expected_error in cases:
             with self.subTest(timestamp=invalid_timestamp), tempfile.TemporaryDirectory() as temp:
