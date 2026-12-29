@@ -35,7 +35,7 @@ def discover_boundary_attributions(
     day_start_ms: int,
     day_end_ms: int,
 ) -> dict:
-    """Discover candidate aggregates, collect their raw ranges once, and audit crossings."""
+    """Discover candidate aggregates and compare their combined transfer per boundary."""
     candidates = []
     aggregate_minute_totals: dict[int, dict[str, Decimal]] = {}
 
@@ -82,10 +82,9 @@ def discover_boundary_attributions(
                 selected_raw[candidate_index].append(row)
 
     groups = []
+    verified_groups = []
     non_crossing = 0
     rejected = 0
-    matched = 0
-    unexplained = 0
 
     for item, rows in zip(ordered, selected_raw):
         first_id = item["first_trade_id"]
@@ -144,18 +143,105 @@ def discover_boundary_attributions(
             })
             continue
 
-        if report["status"] == "BOUNDARY_ATTRIBUTION_MATCHED":
-            matched += 1
-        else:
-            unexplained += 1
+        # The single-group comparison is not a verdict when several groups share
+        # one boundary. Retain the verified raw split and compare their sum below.
+        for key in (
+            "aggregate_minute_totals",
+            "kline_minute_totals",
+            "predicted_kline_minus_aggtrade_delta",
+            "observed_kline_minus_aggtrade_delta",
+            "metric_matches",
+            "interpretation",
+        ):
+            report.pop(key, None)
+        report["status"] = "RAW_GROUP_VERIFIED"
         report["candidate_boundary_timestamp_ms"] = boundary_ms
         groups.append(report)
+        verified_groups.append(report)
+
+    by_boundary: dict[int, list[dict]] = {}
+    for report in verified_groups:
+        by_boundary.setdefault(report["candidate_boundary_timestamp_ms"], []).append(report)
+
+    boundaries = []
+    matched_boundaries = 0
+    unexplained_boundaries = 0
+    for boundary_ms, boundary_groups in sorted(by_boundary.items()):
+        previous_minute = boundary_ms - 60_000
+        next_minute = boundary_ms
+        transferred_base = Decimal(0)
+        transferred_quote = Decimal(0)
+        transferred_taker_buy_base = Decimal(0)
+        transferred_taker_buy_quote = Decimal(0)
+        for report in boundary_groups:
+            base = Decimal(report["raw_at_or_after_boundary"]["base_volume"])
+            quote = Decimal(report["raw_at_or_after_boundary"]["quote_volume"])
+            transferred_base = _add_exact(transferred_base, base)
+            transferred_quote = _add_exact(transferred_quote, quote)
+            if not report["buyer_maker"]:
+                transferred_taker_buy_base = _add_exact(transferred_taker_buy_base, base)
+                transferred_taker_buy_quote = _add_exact(transferred_taker_buy_quote, quote)
+
+        predicted = {
+            previous_minute: {
+                "base_volume": -transferred_base,
+                "quote_volume": -transferred_quote,
+                "taker_buy_base": -transferred_taker_buy_base,
+                "taker_buy_quote": -transferred_taker_buy_quote,
+            },
+            next_minute: {
+                "base_volume": transferred_base,
+                "quote_volume": transferred_quote,
+                "taker_buy_base": transferred_taker_buy_base,
+                "taker_buy_quote": transferred_taker_buy_quote,
+            },
+        }
+        observed = {}
+        matches = {}
+        for minute in (previous_minute, next_minute):
+            agg = aggregate_minute_totals.get(minute, _zero_totals())
+            kline = kline_totals[minute]
+            observed[minute] = {
+                metric: kline[metric] - agg[metric] for metric in METRICS
+            }
+            matches[minute] = {
+                metric: observed[minute][metric] == predicted[minute][metric]
+                for metric in METRICS
+            }
+
+        all_match = all(value for values in matches.values() for value in values.values())
+        if all_match:
+            matched_boundaries += 1
+        else:
+            unexplained_boundaries += 1
+
+        serialize = lambda values: {
+            str(minute): {key: str(value) for key, value in metrics.items()}
+            for minute, metrics in values.items()
+        }
+        boundaries.append({
+            "status": "BOUNDARY_ATTRIBUTION_MATCHED" if all_match else "BOUNDARY_ATTRIBUTION_NOT_EXPLAINED",
+            "boundary_timestamp_ms": boundary_ms,
+            "group_count": len(boundary_groups),
+            "aggregate_ids": [report["aggregate_id"] for report in boundary_groups],
+            "raw_at_or_after_boundary": {
+                "base_volume": str(transferred_base),
+                "quote_volume": str(transferred_quote),
+                "taker_buy_base": str(transferred_taker_buy_base),
+                "taker_buy_quote": str(transferred_taker_buy_quote),
+            },
+            "predicted_kline_minus_aggtrade_delta": serialize(predicted),
+            "observed_kline_minus_aggtrade_delta": serialize(observed),
+            "metric_matches": {
+                str(minute): values for minute, values in matches.items()
+            },
+        })
 
     if rejected:
         status = "BOUNDARY_CANDIDATE_REVIEW_REQUIRED"
-    elif unexplained:
+    elif unexplained_boundaries:
         status = "BOUNDARY_ATTRIBUTION_REVIEW_REQUIRED"
-    elif matched:
+    elif matched_boundaries:
         status = "BOUNDARY_CANDIDATES_MATCHED"
     else:
         status = "NO_BOUNDARY_CROSSING_GROUPS_FOUND"
@@ -163,18 +249,21 @@ def discover_boundary_attributions(
     return {
         "status": status,
         "candidate_aggtrade_count": len(ordered),
-        "crossing_group_count": matched + unexplained + rejected,
+        "crossing_group_count": len(verified_groups) + rejected,
         "non_crossing_candidate_count": non_crossing,
+        "verified_group_count": len(verified_groups),
         "rejected_group_count": rejected,
-        "matched_group_count": matched,
-        "unexplained_group_count": unexplained,
+        "boundary_count": len(boundaries),
+        "matched_boundary_count": matched_boundaries,
+        "unexplained_boundary_count": unexplained_boundaries,
         "groups": groups,
+        "boundaries": boundaries,
         "interpretation_limit": (
             "Results apply only to discovered candidate groups in this one symbol and UTC day. "
+            "Groups sharing one minute boundary are compared as a combined transfer. "
             "They do not establish a universal Binance timestamp-allocation rule."
         ),
     }
-
 
 def audit_archives(
     raw_archive: Path,
