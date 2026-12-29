@@ -1347,5 +1347,63 @@ class UnicodeResponseTempFileTests(unittest.TestCase):
                             created_path.unlink()
 
 
+class WindowsInitialDescriptorFailureTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "Windows initial descriptor cleanup")
+    def test_initial_fstat_failure_closes_descriptor_and_preserves_error_precedence(self):
+        from unittest.mock import patch
+
+        real_mkstemp = tempfile.mkstemp
+        real_close = os.close
+        close_error_types = (
+            RuntimeError,
+            BaseException,
+            KeyboardInterrupt,
+            SystemExit,
+            GeneratorExit,
+        )
+
+        for close_error_type in close_error_types:
+            with self.subTest(close_error=close_error_type.__name__):
+                created_paths = []
+                created_fds = []
+                close_calls = []
+
+                def capture_mkstemp(*args, **kwargs):
+                    fd, raw_path = real_mkstemp(*args, **kwargs)
+                    created_fds.append(fd)
+                    created_paths.append(Path(raw_path))
+                    return fd, raw_path
+
+                def fail_initial_fstat(fd):
+                    raise OSError("primary initial descriptor inspection failure")
+
+                def close_then_raise(fd):
+                    close_calls.append(fd)
+                    real_close(fd)
+                    raise close_error_type("secondary initial descriptor close failure")
+
+                try:
+                    with patch("response_temp_file.tempfile.mkstemp", side_effect=capture_mkstemp):
+                        with patch("response_temp_file.os.fstat", side_effect=fail_initial_fstat):
+                            with patch("response_temp_file.os.close", side_effect=close_then_raise):
+                                if close_error_type in (KeyboardInterrupt, SystemExit, GeneratorExit):
+                                    with self.assertRaises(close_error_type):
+                                        ResponseTempFile._create_windows(Path(tempfile.gettempdir()))
+                                else:
+                                    with self.assertRaisesRegex(
+                                        OSError, "primary initial descriptor inspection failure"
+                                    ):
+                                        ResponseTempFile._create_windows(Path(tempfile.gettempdir()))
+
+                    self.assertEqual(close_calls, created_fds)
+                    self.assertEqual(len(created_paths), 1)
+                    self.assertTrue(created_paths[0].is_file())
+                    self.assertEqual(created_paths[0].read_bytes(), b"")
+                finally:
+                    for created_path in created_paths:
+                        if created_path.exists():
+                            created_path.unlink()
+
+
 if __name__ == "__main__":
     unittest.main()

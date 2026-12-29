@@ -66,7 +66,7 @@ $SourceCommit = "f194605c394421a2761bf65c56e0269656de6f58"
 $SourceFiles = @(
     @{ Name = "eva_local_bridge.py"; BlobSha = "8bf0fc28ccb4b3904320d0887ee39bc9aa3104b8" },
     @{ Name = "bridge_capabilities.py"; BlobSha = "7f974700f6bbaff7e7c1c3289af40ed6bc9638da" },
-    @{ Name = "response_temp_file.py"; BlobSha = "d837941b9fd6109e3107cd372c56608fc1ddaf72" }
+    @{ Name = "response_temp_file.py"; BlobSha = "c8a5d7201fe6b10f6a3b65700606b442cc8e2bfa" }
 )
 foreach ($item in $SourceFiles) {
     $target = Join-Path $Base $item.Name
