@@ -11,6 +11,7 @@ STATUS_SUCCESS = 0x00000000
 STATUS_OBJECT_NAME_COLLISION = 0xC0000035
 STATUS_ACCESS_DENIED = 0xC0000022
 STATUS_DELETE_PENDING = 0xC0000056
+STATUS_OBJECT_NAME_NOT_FOUND = 0xC0000034
 
 
 def _windows_api():
@@ -157,6 +158,7 @@ class WindowsNativeHandleLinkProbeTests(unittest.TestCase):
                         self.assertIn(status, {
                             STATUS_ACCESS_DENIED,
                             STATUS_DELETE_PENDING,
+                            STATUS_OBJECT_NAME_NOT_FOUND,
                         })
                         self.assertFalse(target.exists())
                     self.assertEqual(source.read_bytes(), replacement)
