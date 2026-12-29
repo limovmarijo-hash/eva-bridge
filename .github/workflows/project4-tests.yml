@@ -13,6 +13,7 @@ on:
       - "research/project4-inbox-temp-cleanup-cycle71-2026-12-29"
       - "research/project4-inbox-temp-fsync-cleanup-cycle72-2026-12-29"
       - "research/project4-inbox-fdopen-failure-cycle73-2026-12-29"
+      - "research/project4-inbox-atomic-publish-failure-cycle74-2026-12-29"
     paths:
       - "project-4-eva-independence/**"
       - "Start-Eva-HandoffActivation.ps1"

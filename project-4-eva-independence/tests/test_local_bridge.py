@@ -738,6 +738,44 @@ class LocalBridgeOperationTests(unittest.TestCase):
             self.assertFalse(temporary_exists)
             self.assertFalse(target.exists())
 
+    def test_import_gpt_responses_cleans_temp_when_atomic_replace_fails(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / ".git").mkdir()
+            inbox = root / "inbox"
+            event_id = "d" * 32
+            target = inbox / f"{event_id}.json"
+            receipt = self.make_response_receipt(event_id)
+            relay = Relay(root, "origin", "requests-v2", "results-v2")
+            original_mkstemp = tempfile.mkstemp
+            temporary_paths = []
+
+            def tracked_mkstemp(*args, **kwargs):
+                descriptor, name = original_mkstemp(*args, **kwargs)
+                temporary_paths.append(Path(name))
+                return descriptor, name
+
+            with patch(
+                "eva_local_bridge.git",
+                side_effect=self.fake_response_git(event_id, receipt),
+            ) as fake_git:
+                with patch(
+                    "eva_local_bridge.tempfile.mkstemp",
+                    side_effect=tracked_mkstemp,
+                ):
+                    with patch(
+                        "eva_local_bridge.os.replace",
+                        side_effect=OSError("simulated atomic inbox publish failure"),
+                    ) as replace:
+                        self.assertEqual(relay.import_gpt_responses(inbox), 0)
+
+            self.assertEqual(fake_git.call_count, 2)
+            self.assertEqual(replace.call_count, 1)
+            self.assertEqual(len(temporary_paths), 1)
+            self.assertFalse(temporary_paths[0].exists())
+            self.assertFalse(target.exists())
+            self.assertEqual(list(inbox.iterdir()), [])
+
     def make_handoff_event(self):
         now = dt.datetime.now(dt.timezone.utc)
         task_id = "cycle57-task"
