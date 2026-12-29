@@ -334,6 +334,19 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertFalse(report["trade_checks_passed"])
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
+    def test_blank_or_whitespace_trade_match_ids_are_rejected(self):
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.050,BTCUSDT,Buy,0.1,101,\n"
+            "1.060,BTCUSDT,Sell,0.1,100,   \n"
+        )
+        report = match_trade_book_streams(trades, self._book_lines(), depth=1)
+        self.assertEqual(report["trade"]["row_count"], 2)
+        self.assertEqual(report["trade"]["invalid_rows"], 2)
+        self.assertEqual(report["trade"]["trades_with_preceding_book"], 0)
+        self.assertFalse(report["trade_checks_passed"])
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
 
 if __name__ == "__main__":
     unittest.main()

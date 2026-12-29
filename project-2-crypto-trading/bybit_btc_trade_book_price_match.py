@@ -245,6 +245,10 @@ def match_trade_book_streams(
         if None in row or any(value is None for value in row.values()):
             trade_metrics["invalid_rows"] += 1
             continue
+        # trdMatchID is a required trade identifier, not an optional annotation.
+        if not row["trdMatchID"].strip():
+            trade_metrics["invalid_rows"] += 1
+            continue
         try:
             timestamp = Decimal(row["timestamp"])
             price = Decimal(row["price"])
