@@ -371,6 +371,54 @@ class ThreadContinuationCoordinatorTests(unittest.TestCase):
         ):
             coordinator.poll(future_task_id, now=self.now)
 
+
+        # Exercise terminal Bridge errors and task/result correlation through
+        # the same production coordinator and temporary Git CLI relay.
+        error_task_id = "3" * 32
+        coordinator.submit(
+            "Nastavi postojeći razgovor.", now=self.now, task_id=error_task_id,
+        )
+        backend.create_immutable_file(
+            RESULT_BRANCH,
+            f"results/{error_task_id}.json",
+            json.dumps({
+                "schema_version": 1,
+                "task_id": error_task_id,
+                "operation": "rejected_or_failed",
+                "status": "error",
+                "completed_at": self.now.isoformat(),
+                "error_code": "bridge_action_rejected",
+            }, sort_keys=True).encode("utf-8"),
+        )
+        self.assertEqual(
+            coordinator.poll(error_task_id, now=self.now),
+            {
+                "status": "failed", "task_id": error_task_id,
+                "error_code": "bridge_action_rejected",
+            },
+        )
+
+        mismatch_task_id = "4" * 32
+        coordinator.submit(
+            "Nastavi postojeći razgovor.", now=self.now, task_id=mismatch_task_id,
+        )
+        backend.create_immutable_file(
+            RESULT_BRANCH,
+            f"results/{mismatch_task_id}.json",
+            json.dumps({
+                "schema_version": 1,
+                "task_id": "5" * 32,
+                "operation": "desktop_action",
+                "status": "success",
+                "completed_at": self.now.isoformat(),
+                "result": self.valid_bridge_result(),
+            }, sort_keys=True).encode("utf-8"),
+        )
+        with self.assertRaisesRegex(
+            RelayTransportError, "transport_result_correlation_mismatch",
+        ):
+            coordinator.poll(mismatch_task_id, now=self.now)
+
         self.assertEqual(git_output("rev-parse", "HEAD"), head_before)
         self.assertEqual(git_output("branch", "--show-current"), branch_before)
         self.assertEqual(git_output("status", "--porcelain"), "")
