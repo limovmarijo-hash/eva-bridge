@@ -63,7 +63,8 @@ class ThreadContinuationCoordinator:
             return {"status": "failed", "task_id": task_id, "error_code": "task_expired"}
 
         outcome = self.transport.read_task_result(
-            task_id, now=current, expires_at=task["expires_at"],
+            task_id, now=current, created_at=task["created_at"],
+            expires_at=task["expires_at"],
         )
         if outcome["status"] != "completed":
             return outcome
