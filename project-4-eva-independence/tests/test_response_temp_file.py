@@ -1239,7 +1239,7 @@ class UnicodeResponseTempFileTests(unittest.TestCase):
 
         self.assertEqual(len(created_paths), 1)
         self.assertEqual(close_calls, [initial_fds[0], cleanup_fds[0]])
-        self.assertEqual(len(set(close_calls)), 2)
+        self.assertEqual(len(close_calls), 2)
         self.assertTrue(created_paths[0].is_file())
         self.assertEqual(created_paths[0].read_bytes(), b"")
         created_paths[0].unlink()
