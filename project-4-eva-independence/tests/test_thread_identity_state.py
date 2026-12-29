@@ -7,6 +7,7 @@ import os
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 import uuid
 from pathlib import Path
 
@@ -738,6 +739,40 @@ class ThreadIdentityStateTests(unittest.TestCase):
             ):
                 load_confirmed_thread_state(junction_leaf)
             self.assertEqual(load_confirmed_thread_state(existing_state), saved)
+
+
+    def test_replace_failure_preserves_existing_state_and_cleans_temp_file(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "thread.json"
+            now = dt.datetime(2026, 12, 29, 12, 0, tzinfo=dt.timezone.utc)
+            original = save_confirmed_thread_state(
+                path,
+                thread_id="0123456789abcdef0123456789abcdef",
+                receipt=self.make_receipt(at=now, event_id="e" * 32),
+                now=now,
+            )
+            original_bytes = path.read_bytes()
+
+            newer = self.make_receipt(
+                at=now + dt.timedelta(seconds=1), event_id="f" * 32
+            )
+            with patch(
+                "thread_identity_state.os.replace",
+                side_effect=OSError("simulated atomic replace failure"),
+            ):
+                with self.assertRaisesRegex(
+                    OSError, "simulated atomic replace failure"
+                ):
+                    save_confirmed_thread_state(
+                        path,
+                        thread_id="0123456789abcdef0123456789abcdef",
+                        receipt=newer,
+                        now=now + dt.timedelta(seconds=1),
+                    )
+
+            self.assertEqual(path.read_bytes(), original_bytes)
+            self.assertEqual(load_confirmed_thread_state(path, now=now), original)
+            self.assertEqual(list(path.parent.glob(f".{path.name}.*.tmp")), [])
 
 
 if __name__ == "__main__":
