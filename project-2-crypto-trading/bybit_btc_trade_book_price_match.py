@@ -211,8 +211,15 @@ def match_trade_book_streams(
     book_line_iterator = iter(book_lines)
     next_event = _next_book_event(book_line_iterator, book_metrics)
     reader = csv.DictReader(trade_stream, strict=True)
-    header = reader.fieldnames or []
     required = {"timestamp", "symbol", "side", "size", "price", "trdMatchID"}
+    header_parse_error = False
+    try:
+        # DictReader parses the header lazily when fieldnames is first accessed.
+        # Keep that boundary inside the same fail-closed contract as data rows.
+        header = reader.fieldnames or []
+    except csv.Error:
+        header = []
+        header_parse_error = True
     missing_columns = sorted(required - set(header))
     duplicate_columns = sorted(
         name for name, count in Counter(header).items() if count > 1
@@ -223,7 +230,8 @@ def match_trade_book_streams(
         "duplicate_columns": duplicate_columns,
         "row_count": 0,
         "invalid_rows": 0,
-        "csv_parse_errors": 0,
+        "csv_parse_errors": int(header_parse_error),
+        "header_parse_errors": int(header_parse_error),
         "symbol_mismatches": 0,
         "timestamp_regressions": 0,
         "trades_before_first_book": 0,
@@ -234,7 +242,7 @@ def match_trade_book_streams(
         "rpi_value_counts": Counter(),
         "by_side": {"Buy": _side_metrics(), "Sell": _side_metrics()},
     }
-    if missing_columns or duplicate_columns:
+    if header_parse_error or missing_columns or duplicate_columns:
         trade_metrics["schema_ok"] = False
         return {"trade": trade_metrics, "book": book_metrics, "overall_status": "REVIEW_REQUIRED"}
     trade_metrics["schema_ok"] = True
