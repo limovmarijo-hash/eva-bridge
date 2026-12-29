@@ -225,6 +225,9 @@ class ThreadContinuationRelayTests(unittest.TestCase):
             request_branch = "requests-v2"
             result_branch = "results-v2"
 
+            def submit(self, task):
+                raise AssertionError("submit must not be called by the result reader")
+
             def wait_for_result(self, task_id, **kwargs):
                 return {
                     "status": "success",
