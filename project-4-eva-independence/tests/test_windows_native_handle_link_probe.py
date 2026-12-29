@@ -54,6 +54,35 @@ def _create_open_file(path: Path, payload: bytes) -> int:
     return fd
 
 
+def _read_path_with_share_delete(path: Path) -> bytes:
+    import msvcrt
+
+    _, create_file, close_handle = _windows_api()
+    handle = create_file(
+        str(path), 0x80000000,
+        0x00000001 | 0x00000002 | 0x00000004,
+        None, 3, 0x00000080, None,
+    )
+    if handle == ctypes.c_void_p(-1).value:
+        error = ctypes.get_last_error()
+        raise OSError(error, ctypes.FormatError(error), str(path))
+    raw = handle if isinstance(handle, int) else handle.value
+    try:
+        fd = msvcrt.open_osfhandle(raw, os.O_RDONLY | os.O_BINARY)
+    except BaseException:
+        close_handle(handle)
+        raise
+    try:
+        chunks = []
+        while True:
+            chunk = os.read(fd, 65536)
+            if not chunk:
+                return b"".join(chunks)
+            chunks.append(chunk)
+    finally:
+        os.close(fd)
+
+
 def _open_directory_for_links(path: Path):
     _, create_file, _ = _windows_api()
     handle = create_file(
@@ -146,14 +175,14 @@ class WindowsNativeHandleLinkProbeTests(unittest.TestCase):
 
                 if target_exists:
                     self.assertEqual(status, STATUS_OBJECT_NAME_COLLISION)
-                    self.assertEqual(target.read_bytes(), b"pre-existing-target")
-                    self.assertEqual(source.read_bytes(), original if not replace_source else replacement)
+                    self.assertEqual(_read_path_with_share_delete(target), b"pre-existing-target")
+                    self.assertEqual(_read_path_with_share_delete(source), original if not replace_source else replacement)
                 elif replace_source:
                     # Either the native operation can link the still-open
                     # original object, or it must fail closed. It must never
                     # publish the replacement now occupying the old pathname.
                     if status == STATUS_SUCCESS:
-                        self.assertEqual(target.read_bytes(), original)
+                        self.assertEqual(_read_path_with_share_delete(target), original)
                     else:
                         self.assertIn(status, {
                             STATUS_ACCESS_DENIED,
@@ -165,7 +194,7 @@ class WindowsNativeHandleLinkProbeTests(unittest.TestCase):
                 else:
                     self.assertEqual(status, STATUS_SUCCESS)
                     self.assertEqual(target.read_bytes(), original)
-                    self.assertEqual(source.read_bytes(), original)
+                    self.assertEqual(_read_path_with_share_delete(source), original)
                 if status == STATUS_SUCCESS:
                     self.assertEqual(iosb_status, STATUS_SUCCESS)
                 return status
