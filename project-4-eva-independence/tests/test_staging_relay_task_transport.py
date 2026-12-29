@@ -1,10 +1,14 @@
 import datetime as dt
 import json
+import shutil
+import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 
 from staging_relay_task_transport import (
-    REQUEST_BRANCH, RESULT_BRANCH, RelayConflict, RelayTransportError,
-    StagingRelayTaskTransport,
+    REQUEST_BRANCH, RESULT_BRANCH, GitCliBackend, RelayConflict,
+    RelayTransportError, StagingRelayTaskTransport,
 )
 
 
@@ -131,6 +135,65 @@ class StagingRelayTaskTransportTests(unittest.TestCase):
         with self.assertRaises(RelayTransportError):
             self.transport.read_task_result("../escape", now=self.now)
         self.assertEqual(self.backend.writes, [])
+
+
+    def test_git_cli_backend_publishes_without_switching_or_dirtying_worktree(self):
+        if shutil.which("git") is None:
+            self.skipTest("Git CLI is unavailable")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            remote = root / "relay.git"
+            work = root / "work"
+            subprocess.run(["git", "init", "--bare", str(remote)], check=True, capture_output=True)
+            subprocess.run(["git", "init", str(work)], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(work), "config", "user.name", "Relay Test"], check=True)
+            subprocess.run(["git", "-C", str(work), "config", "user.email", "relay-test@localhost"], check=True)
+            (work / "README.md").write_text("seed\\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(work), "add", "README.md"], check=True)
+            subprocess.run(["git", "-C", str(work), "commit", "-m", "seed"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(work), "remote", "add", "origin", str(remote)], check=True)
+            for branch in (REQUEST_BRANCH, RESULT_BRANCH):
+                subprocess.run(
+                    ["git", "-C", str(work), "push", "origin", f"HEAD:refs/heads/{branch}"],
+                    check=True, capture_output=True,
+                )
+            head_before = subprocess.run(
+                ["git", "-C", str(work), "rev-parse", "HEAD"],
+                check=True, capture_output=True, text=True,
+            ).stdout.strip()
+
+            backend = GitCliBackend(work)
+            task_path = f"tasks/{self.task_id}.json"
+            task_bytes = json.dumps(self.task, sort_keys=True).encode("utf-8")
+            self.assertEqual(backend.create_immutable_file(REQUEST_BRANCH, task_path, task_bytes), "created")
+            self.assertEqual(backend.read_file(REQUEST_BRANCH, task_path), task_bytes)
+            self.assertEqual(backend.create_immutable_file(REQUEST_BRANCH, task_path, task_bytes), "identical")
+            with self.assertRaises(RelayConflict):
+                backend.create_immutable_file(REQUEST_BRANCH, task_path, b"different")
+
+            result_bytes = json.dumps({
+                "schema_version": 1, "task_id": self.task_id,
+                "operation": "desktop_action", "status": "success",
+                "completed_at": self.now.isoformat(), "result": {"completed": True},
+            }).encode("utf-8")
+            backend.create_immutable_file(RESULT_BRANCH, f"results/{self.task_id}.json", result_bytes)
+            transport = StagingRelayTaskTransport(backend)
+            self.assertEqual(
+                transport.read_task_result(self.task_id, now=self.now)["status"],
+                "completed",
+            )
+            head_after = subprocess.run(
+                ["git", "-C", str(work), "rev-parse", "HEAD"],
+                check=True, capture_output=True, text=True,
+            ).stdout.strip()
+            status = subprocess.run(
+                ["git", "-C", str(work), "status", "--porcelain"],
+                check=True, capture_output=True, text=True,
+            ).stdout
+            self.assertEqual(head_after, head_before)
+            self.assertEqual(status, "")
+            with self.assertRaisesRegex(RelayTransportError, "relay_branch_not_allowed"):
+                backend.read_file("requests", task_path)
 
 
 if __name__ == "__main__":
