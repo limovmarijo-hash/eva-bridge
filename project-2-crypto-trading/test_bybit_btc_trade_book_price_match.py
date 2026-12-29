@@ -163,5 +163,21 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
 
+    def test_malformed_trailing_book_event_forces_review_required(self):
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.050,BTCUSDT,Buy,0.1,101,id-1\n"
+        )
+        # The malformed event occurs after the final trade and after the
+        # end-of-day snapshot. The EOF drain must still record it.
+        book_lines = [*self._book_lines(), "not-json"]
+        report = match_trade_book_streams(trades, book_lines, depth=1)
+        self.assertEqual(report["book"]["snapshot_count"], 2)
+        self.assertTrue(report["book"]["final_snapshot_matches"])
+        self.assertEqual(report["book"]["parse_errors"], 1)
+        self.assertFalse(report["book_checks_passed"])
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
+
 if __name__ == "__main__":
     unittest.main()
