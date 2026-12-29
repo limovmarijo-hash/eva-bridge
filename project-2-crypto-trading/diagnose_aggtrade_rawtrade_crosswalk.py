@@ -10,7 +10,6 @@ from __future__ import annotations
 import argparse
 import csv
 import datetime as dt
-import hashlib
 import io
 import json
 import zipfile
@@ -81,8 +80,6 @@ def _raw_trade_rows(archive: Path, sidecar: Path, day: str, symbol: str):
                     if maker_text not in ("true", "false"):
                         raise ArchiveValidationError(f"RAW_INVALID_MAKER_FLAG:row={row_number}")
                     maker = maker_text == "true"
-                    if _multiply_exact(price, quantity) != quote_quantity:
-                        raise ArchiveValidationError(f"RAW_QUOTE_QTY_MISMATCH:row={row_number}")
                     previous_id = trade_id
                     previous_time = timestamp_ms
                     count += 1
@@ -90,6 +87,7 @@ def _raw_trade_rows(archive: Path, sidecar: Path, day: str, symbol: str):
                         "trade_id": trade_id,
                         "price": price,
                         "quantity": quantity,
+                        "quote_quantity": quote_quantity,
                         "timestamp_ms": timestamp_ms,
                         "buyer_maker": maker,
                     }
@@ -186,8 +184,12 @@ def diagnose_crosswalk(
     group_span_over_100ms_count = 0
     max_group_span_ms = 0
     total_agg_quantity = Decimal(0)
+    total_agg_quote_quantity = Decimal(0)
     total_raw_quantity_in_ranges = Decimal(0)
     total_matching_raw_quantity = Decimal(0)
+    total_raw_quote_quantity_in_ranges = Decimal(0)
+    total_matching_raw_quote_quantity = Decimal(0)
+    quote_quantity_mismatch_count = 0
 
     def mark_uncovered(raw_row, bucket):
         nonlocal raw_uncovered_count, raw_uncovered_first_id, raw_uncovered_last_id
@@ -209,6 +211,8 @@ def diagnose_crosswalk(
     for aggregate in agg_iter:
         agg_trade_count += 1
         total_agg_quantity = _add_exact(total_agg_quantity, aggregate.quantity)
+        aggregate_quote_quantity = _multiply_exact(aggregate.price, aggregate.quantity)
+        total_agg_quote_quantity = _add_exact(total_agg_quote_quantity, aggregate_quote_quantity)
 
         while current_raw is not None and current_raw["trade_id"] < aggregate.first_trade_id:
             raw_trade_count += 1
@@ -245,11 +249,14 @@ def diagnose_crosswalk(
 
         range_quantity = Decimal(0)
         matching_quantity = Decimal(0)
+        range_quote_quantity = Decimal(0)
+        matching_quote_quantity = Decimal(0)
         nonmatching = 0
         min_raw_time = None
         max_raw_time = None
         for raw_row in range_rows:
             range_quantity = _add_exact(range_quantity, raw_row["quantity"])
+            range_quote_quantity = _add_exact(range_quote_quantity, raw_row["quote_quantity"])
             min_raw_time = (
                 raw_row["timestamp_ms"] if min_raw_time is None
                 else min(min_raw_time, raw_row["timestamp_ms"])
@@ -263,19 +270,36 @@ def diagnose_crosswalk(
                 and raw_row["buyer_maker"] == aggregate.buyer_maker
             ):
                 matching_quantity = _add_exact(matching_quantity, raw_row["quantity"])
+                matching_quote_quantity = _add_exact(
+                    matching_quote_quantity, raw_row["quote_quantity"]
+                )
             else:
                 nonmatching += 1
 
         total_raw_quantity_in_ranges = _add_exact(total_raw_quantity_in_ranges, range_quantity)
         total_matching_raw_quantity = _add_exact(total_matching_raw_quantity, matching_quantity)
+        total_raw_quote_quantity_in_ranges = _add_exact(
+            total_raw_quote_quantity_in_ranges, range_quote_quantity
+        )
+        total_matching_raw_quote_quantity = _add_exact(
+            total_matching_raw_quote_quantity, matching_quote_quantity
+        )
         if nonmatching:
             price_side_mismatch_count += nonmatching
 
         qty_match_all = range_quantity == aggregate.quantity
         qty_match_matching = matching_quantity == aggregate.quantity
-        if qty_match_all and nonmatching == 0 and first_present and last_present:
+        quote_match_all = range_quote_quantity == aggregate_quote_quantity
+        quote_match_matching = matching_quote_quantity == aggregate_quote_quantity
+        if not quote_match_all and not quote_match_matching:
+            quote_quantity_mismatch_count += 1
+        no_id_gaps = len(range_rows) == expected_id_span
+        if (
+            qty_match_all and quote_match_all and nonmatching == 0
+            and no_id_gaps and first_present and last_present
+        ):
             exact_range_count += 1
-        elif qty_match_matching:
+        elif qty_match_matching and quote_match_matching and first_present and last_present:
             filtered_quantity_match_count += 1
         else:
             quantity_mismatch_count += 1
@@ -306,6 +330,8 @@ def diagnose_crosswalk(
 
     review_required = bool(
         quantity_mismatch_count
+        or quote_quantity_mismatch_count
+        or raw_id_gap_count
         or boundary_range_count
         or endpoint_mismatch_count
         or price_side_mismatch_count
@@ -329,6 +355,7 @@ def diagnose_crosswalk(
         "exact_range_match_count": exact_range_count,
         "filtered_quantity_match_count": filtered_quantity_match_count,
         "quantity_mismatch_count": quantity_mismatch_count,
+        "quote_quantity_mismatch_count": quote_quantity_mismatch_count,
         "boundary_range_count": boundary_range_count,
         "endpoint_mismatch_count": endpoint_mismatch_count,
         "price_side_mismatch_raw_count": price_side_mismatch_count,
@@ -339,8 +366,11 @@ def diagnose_crosswalk(
         "group_span_over_100ms_count": group_span_over_100ms_count,
         "max_group_span_ms": max_group_span_ms,
         "total_agg_quantity": str(total_agg_quantity),
+        "total_agg_quote_quantity": str(total_agg_quote_quantity),
         "total_raw_quantity_inside_agg_ranges": str(total_raw_quantity_in_ranges),
         "total_matching_raw_quantity_inside_agg_ranges": str(total_matching_raw_quantity),
+        "total_raw_quote_quantity_inside_agg_ranges": str(total_raw_quote_quantity_in_ranges),
+        "total_matching_raw_quote_quantity_inside_agg_ranges": str(total_matching_raw_quote_quantity),
         "interpretation": (
             "Uncovered raw trades and non-exact ranges are diagnostic observations, not automatically errors. "
             "USD-M aggTrades contain market-trade aggregates; insurance-fund and ADL trades are not aggregated. "
