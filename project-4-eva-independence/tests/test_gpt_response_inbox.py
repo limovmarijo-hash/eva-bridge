@@ -966,6 +966,34 @@ class GPTResponseInboxTests(unittest.TestCase):
                 self.assertEqual([path.name for path in paths], [f"{valid_id}.json"])
 
 
+    def test_rejects_noncanonical_correlation_id_and_continues_loading_other_receipts(self):
+        for version in (1, 2):
+            with self.subTest(schema_version=version), tempfile.TemporaryDirectory() as temp:
+                inbox = Path(temp)
+                invalid_id = "1" * 32
+                valid_id = "2" * 32
+                invalid = self.make_receipt(invalid_id)
+                invalid["correlation_id"] = "not-a-canonical-uuid"
+                if version == 2:
+                    invalid["schema_version"] = 2
+                    invalid["receipt_sha256"] = gpt_response_receipt_digest(invalid)
+                (inbox / f"{invalid_id}.json").write_text(
+                    json.dumps(invalid), encoding="utf-8"
+                )
+
+                valid = self.make_receipt(valid_id)
+                if version == 2:
+                    valid["schema_version"] = 2
+                    valid["receipt_sha256"] = gpt_response_receipt_digest(valid)
+                (inbox / f"{valid_id}.json").write_text(
+                    json.dumps(valid), encoding="utf-8"
+                )
+
+                responses, paths = load_pending_responses(inbox)
+                self.assertEqual([item["event_id"] for item in responses], [valid_id])
+                self.assertEqual([path.name for path in paths], [f"{valid_id}.json"])
+
+
     def test_skips_invalid_utf8_receipt_and_continues_loading_other_receipts(self):
         with tempfile.TemporaryDirectory() as temp:
             inbox = Path(temp)
