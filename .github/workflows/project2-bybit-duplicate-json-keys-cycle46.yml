@@ -12,6 +12,7 @@ on:
       - project-2-crypto-trading/bybit_btc_trade_book_price_match.py
       - project-2-crypto-trading/test_bybit_btc_trade_book_price_match.py
       - .github/workflows/project2-bybit-duplicate-json-keys-cycle46.yml
+ # Dedicated exact-head verification matrix.
 permissions:
   contents: read
 jobs:
