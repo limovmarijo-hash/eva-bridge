@@ -97,6 +97,34 @@ class ThreadContinuationCoordinatorTests(unittest.TestCase):
         result = self.coordinator.poll(self.task_id, now=self.now)
         self.assertEqual(result, {"status": "pending", "task_id": self.task_id})
 
+    def test_poll_expires_pending_task_at_its_deadline(self):
+        self.coordinator.submit("Nastavi.", now=self.now, task_id=self.task_id)
+        result = self.coordinator.poll(
+            self.task_id, now=self.now + dt.timedelta(minutes=5),
+        )
+        self.assertEqual(result, {
+            "status": "failed", "task_id": self.task_id,
+            "error_code": "task_expired",
+        })
+
+    def test_poll_rejects_success_completed_after_task_expiry(self):
+        self.coordinator.submit("Nastavi.", now=self.now, task_id=self.task_id)
+        self.store_result({
+            "schema_version": 1,
+            "task_id": self.task_id,
+            "operation": "desktop_action",
+            "status": "success",
+            "completed_at": (self.now + dt.timedelta(minutes=6)).isoformat(),
+            "result": self.valid_bridge_result(),
+        })
+        result = self.coordinator.poll(
+            self.task_id, now=self.now + dt.timedelta(minutes=4),
+        )
+        self.assertEqual(result, {
+            "status": "failed", "task_id": self.task_id,
+            "error_code": "task_expired",
+        })
+
     def test_poll_confirms_only_matching_thread_and_foreground_window(self):
         self.coordinator.submit("Nastavi.", now=self.now, task_id=self.task_id)
         self.store_result({
