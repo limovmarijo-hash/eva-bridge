@@ -752,30 +752,33 @@ class LocalBridgeOperationTests(unittest.TestCase):
             target = inbox / f"{event_id}.json"
             receipt = self.make_response_receipt(event_id)
             relay = Relay(root, "origin", "requests-v2", "results-v2")
-            original_mkstemp = tempfile.mkstemp
+            original_create = ResponseTempFile.create
             temporary_paths = []
+            publish_calls = []
 
-            def tracked_mkstemp(*args, **kwargs):
-                descriptor, name = original_mkstemp(*args, **kwargs)
-                temporary_paths.append(Path(name))
-                return descriptor, name
+            def tracked_create(parent):
+                temporary_file = original_create(parent)
+                if temporary_file.path is not None:
+                    temporary_paths.append(temporary_file.path)
+                return temporary_file
+
+            def fail_publish(temporary_file, destination, expected_directory_identity=None):
+                publish_calls.append(True)
+                raise OSError("simulated atomic inbox publish failure")
 
             with patch(
                 "eva_local_bridge.git",
                 side_effect=self.fake_response_git(event_id, receipt),
             ) as fake_git:
                 with patch(
-                    "eva_local_bridge.tempfile.mkstemp",
-                    side_effect=tracked_mkstemp,
+                    "eva_local_bridge.ResponseTempFile.create",
+                    side_effect=tracked_create,
                 ):
-                    with patch(
-                        "eva_local_bridge.os.link",
-                        side_effect=OSError("simulated atomic inbox publish failure"),
-                    ) as link:
+                    with patch.object(ResponseTempFile, "publish", new=fail_publish):
                         self.assertEqual(relay.import_gpt_responses(inbox), 0)
 
             self.assertEqual(fake_git.call_count, 2)
-            self.assertEqual(link.call_count, 1)
+            self.assertEqual(len(publish_calls), 1)
             self.assertEqual(len(temporary_paths), 1)
             self.assertFalse(temporary_paths[0].exists())
             self.assertFalse(target.exists())
