@@ -305,6 +305,23 @@ class ThreadContinuationCoordinatorTests(unittest.TestCase):
             "error_code": "task_expired",
         })
 
+        # One microsecond before the exclusive deadline must still be pending.
+        # This pairs with the exact-deadline failure above and guards the
+        # coordinator's strict boundary over the real Git CLI transport.
+        predeadline_task_id = "f" * 32
+        predeadline_queued = coordinator.submit(
+            "Nastavi postojeći razgovor.", now=self.now,
+            task_id=predeadline_task_id,
+        )
+        self.assertEqual(predeadline_queued["status"], "queued")
+        predeadline = coordinator.poll(
+            predeadline_task_id,
+            now=self.now + dt.timedelta(minutes=5) - dt.timedelta(microseconds=1),
+        )
+        self.assertEqual(predeadline, {
+            "status": "pending", "task_id": predeadline_task_id,
+        })
+
         self.assertEqual(git_output("rev-parse", "HEAD"), head_before)
         self.assertEqual(git_output("branch", "--show-current"), branch_before)
         self.assertEqual(git_output("status", "--porcelain"), "")
