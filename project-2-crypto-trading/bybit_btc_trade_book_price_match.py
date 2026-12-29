@@ -242,7 +242,8 @@ def match_trade_book_streams(
     for row in reader:
         trade_metrics["row_count"] += 1
         # DictReader stores surplus CSV cells under the None key; reject them.
-        if None in row:
+        if None in row or any(value is None for value in row.values()):
+            # DictReader uses None for surplus cells and for missing trailing fields.
             trade_metrics["invalid_rows"] += 1
             continue
         try:
