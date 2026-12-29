@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -98,6 +99,12 @@ def load_pending_responses(
                 or not response_text.strip()
                 or len(response_text) > 30_000
             ):
+                continue
+            try:
+                correlation_id = value["correlation_id"]
+                if str(uuid.UUID(correlation_id)) != correlation_id:
+                    continue
+            except (ValueError, TypeError, AttributeError):
                 continue
             digest = hashlib.sha256(response_text.encode("utf-8")).hexdigest()
             if value.get("response_sha256") != digest:
