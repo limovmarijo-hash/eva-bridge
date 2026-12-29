@@ -185,5 +185,86 @@ class WindowsHandleDispositionProbeTests(unittest.TestCase):
                 self.assertEqual(stream.read(), b'{"writer":"replacement"}')
 
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows handle-rename probe")
+    def test_handle_rename_ex_does_not_move_published_link_after_private_name_replacement(self):
+        with tempfile.TemporaryDirectory() as directory:
+            temporary_path = os.path.join(directory, "private.tmp")
+            published_path = os.path.join(directory, "response.json")
+            tombstone_path = os.path.join(directory, "cleanup-tombstone.tmp")
+            with open(temporary_path, "wb") as stream:
+                stream.write(b'{"writer":"original"}')
+            os.link(temporary_path, published_path)
+
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            create_file = kernel32.CreateFileW
+            create_file.argtypes = [
+                wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD,
+                wintypes.HANDLE,
+            ]
+            create_file.restype = wintypes.HANDLE
+            close_handle = kernel32.CloseHandle
+            close_handle.argtypes = [wintypes.HANDLE]
+            close_handle.restype = wintypes.BOOL
+            set_file_information = kernel32.SetFileInformationByHandle
+            set_file_information.argtypes = [
+                wintypes.HANDLE, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD,
+            ]
+            set_file_information.restype = wintypes.BOOL
+
+            handle = create_file(
+                temporary_path, 0x00010000,
+                0x00000001 | 0x00000002 | 0x00000004,
+                None, 3, 0x00000080, None,
+            )
+            self.assertNotEqual(
+                handle, ctypes.c_void_p(-1).value,
+                f"CreateFileW failed: {ctypes.get_last_error()}",
+            )
+
+            try:
+                # Replace the private name while preserving the original object
+                # through its open handle and the already-published hard link.
+                os.unlink(temporary_path)
+                with open(temporary_path, "wb") as replacement:
+                    replacement.write(b'{"writer":"replacement"}')
+
+                class FileRenameInfoEx(ctypes.Structure):
+                    _fields_ = [
+                        ("Flags", wintypes.DWORD),
+                        ("RootDirectory", wintypes.HANDLE),
+                        ("FileNameLength", wintypes.DWORD),
+                        ("FileName", wintypes.WCHAR * (len(tombstone_path) + 1)),
+                    ]
+
+                rename_info = FileRenameInfoEx()
+                rename_info.Flags = 0  # no replace-if-exists
+                rename_info.RootDirectory = None
+                rename_info.FileNameLength = len(tombstone_path.encode("utf-16-le"))
+                rename_info.FileName = tombstone_path
+                succeeded = set_file_information(
+                    handle, 22, ctypes.byref(rename_info), ctypes.sizeof(rename_info),
+                )
+                self.assertTrue(
+                    succeeded,
+                    f"SetFileInformationByHandle(FileRenameInfoEx) failed: {ctypes.get_last_error()}",
+                )
+            finally:
+                close_handle(handle)
+
+            # A safe private-name operation must preserve both the published
+            # original and the replacement now occupying the old private path.
+            self.assertTrue(os.path.isfile(published_path))
+            with open(published_path, "rb") as stream:
+                self.assertEqual(stream.read(), b'{"writer":"original"}')
+            self.assertTrue(os.path.isfile(temporary_path))
+            with open(temporary_path, "rb") as stream:
+                self.assertEqual(stream.read(), b'{"writer":"replacement"}')
+            self.assertFalse(
+                os.path.exists(tombstone_path),
+                "handle rename moved the published/original object to the tombstone",
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
