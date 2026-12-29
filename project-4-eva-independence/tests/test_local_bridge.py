@@ -777,6 +777,8 @@ class LocalBridgeOperationTests(unittest.TestCase):
             self.assertEqual(list(inbox.iterdir()), [])
 
     def test_import_gpt_responses_cleans_temp_when_temp_write_fails(self):
+        import os
+
         class WriteFailingHandle:
             def __init__(self, wrapped):
                 self.wrapped = wrapped
