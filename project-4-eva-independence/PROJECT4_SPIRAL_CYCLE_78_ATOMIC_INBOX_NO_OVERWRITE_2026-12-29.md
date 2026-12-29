@@ -12,7 +12,7 @@ Pregled `Relay.import_gpt_responses` otkrio je race između prethodne provjere `
 - Zamijenjen je `os.replace(temp, target)` s `os.link(temp, target)`, koji atomskim stvaranjem hard-linka ne prepisuje postojeći target.
 - Ako target nastane konkurentno, postojeći sadržaj se provjerava: symlink/junction i neispravan target se odbijaju; identičan receipt ostaje idempotentan; različit sadržaj se odbija kao `gpt_response_inbox_conflict`.
 - Postojeći `finally` uklanja privremenu datoteku i nakon uspjeha i nakon odbijanja.
-- Ažuriran je SHA-1 blob pin staging instalera za `eva_local_bridge.py` na `988e2aae4b43ec691a56bffedc076d12bcbc3c90`; immutable `SourceCommit` je `3eb5cc875ac21975b8b098bc398b0409d7679cc6`? (see verification below).
+- Ažuriran je SHA-1 blob pin staging instalera za `eva_local_bridge.py` na `988e2aae4b43ec691a56bffedc076d12bcbc3c90`; immutable `SourceCommit` je `3eb5cc875ac21975c08fb1749b6b218064fd4e36`, čiji je dohvaćeni blob neovisno provjeren.
 - Nema izmjena stabilnog instalera ili stabilnog runtimea; promijenjen je samo Project 4 staging installer u izoliranoj grani.
 
 ## Verifikacija
