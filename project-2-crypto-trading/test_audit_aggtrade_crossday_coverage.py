@@ -43,8 +43,10 @@ class CrossDayCoverageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "sample_contains_nonleading_uncovered_row"):
             match_samples_to_aggregate_ranges([{"bucket": "between", "trade_id": 5}], [])
         rows = [
-            SimpleNamespace(first_trade_id=1, last_trade_id=5),
-            SimpleNamespace(first_trade_id=5, last_trade_id=8),
+            SimpleNamespace(agg_id=1, first_trade_id=1, last_trade_id=5,
+                            timestamp_us=1000, price="10", quantity="1", buyer_maker=True),
+            SimpleNamespace(agg_id=2, first_trade_id=5, last_trade_id=8,
+                            timestamp_us=2000, price="11", quantity="1", buyer_maker=False),
         ]
         with self.assertRaisesRegex(ValueError, "aggregate_id_ranges_overlap"):
             match_samples_to_aggregate_ranges([{"bucket": "before", "trade_id": 5}], rows)
