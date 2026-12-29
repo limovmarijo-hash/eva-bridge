@@ -180,35 +180,35 @@ jobs:
           root = Path(sys.argv[1])
           days = [
               "2026-11-27",
-    "2026-11-28",
-    "2026-11-29",
-    "2026-11-30",
-    "2026-12-01",
-    "2026-12-02",
-    "2026-12-03",
-    "2026-12-04",
-    "2026-12-05",
-    "2026-12-06",
-    "2026-12-07",
-    "2026-12-08",
-    "2026-12-09",
-    "2026-12-10",
-    "2026-12-11",
-    "2026-12-12",
-    "2026-12-13",
-    "2026-12-14",
-    "2026-12-15",
-    "2026-12-16",
-    "2026-12-17",
-    "2026-12-18",
-    "2026-12-19",
-    "2026-12-20",
-    "2026-12-21",
-    "2026-12-22",
-    "2026-12-23",
-    "2026-12-24",
-    "2026-12-25",
-    "2026-12-26",
+              "2026-11-28",
+              "2026-11-29",
+              "2026-11-30",
+              "2026-12-01",
+              "2026-12-02",
+              "2026-12-03",
+              "2026-12-04",
+              "2026-12-05",
+              "2026-12-06",
+              "2026-12-07",
+              "2026-12-08",
+              "2026-12-09",
+              "2026-12-10",
+              "2026-12-11",
+              "2026-12-12",
+              "2026-12-13",
+              "2026-12-14",
+              "2026-12-15",
+              "2026-12-16",
+              "2026-12-17",
+              "2026-12-18",
+              "2026-12-19",
+              "2026-12-20",
+              "2026-12-21",
+              "2026-12-22",
+              "2026-12-23",
+              "2026-12-24",
+              "2026-12-25",
+              "2026-12-26",
           ]
           symbols = ("BTCUSDT", "SOLUSDT")
           expected = {(symbol, day) for symbol in symbols for day in days}
@@ -219,7 +219,7 @@ jobs:
           seen = set()
           records = []
           for path in files:
-              match = re.fullmatch(r"(BTCUSDT|SOLUSDT)-(\\d{4}-\\d{2}-\\d{2})-report\\.json", path.name)
+              match = re.fullmatch(r"(BTCUSDT|SOLUSDT)-(\d{4}-\d{2}-\d{2})-report\.json", path.name)
               if match is None:
                   raise SystemExit(f"Unexpected report filename: {path.name}")
               symbol, day = match.groups()
@@ -268,7 +268,7 @@ jobs:
               "review_required": review,
           }
           (root / "30-day-summary.json").write_text(
-              json.dumps(summary, indent=2) + "\\n", encoding="utf-8"
+              json.dumps(summary, indent=2) + "\n", encoding="utf-8"
           )
           lines = [
               "# 30-day BTCUSDT/SOLUSDT raw-trades vs daily-Kline reconciliation",
@@ -297,7 +297,7 @@ jobs:
                       f"taker_quote={row['taker_buy_quote_difference']}, "
                       f"count={row['trade_count_difference']}"
                   )
-          (root / "30-day-summary.md").write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+          (root / "30-day-summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
           print(json.dumps(summary, indent=2))
           PY
       - name: Preserve complete thirty-day evidence bundle
