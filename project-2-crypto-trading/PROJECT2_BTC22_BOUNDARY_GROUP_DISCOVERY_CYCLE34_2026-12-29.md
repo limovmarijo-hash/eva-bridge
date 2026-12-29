@@ -18,15 +18,16 @@ Are there other aggTrade groups on the same BTCUSDT UTC day whose first aggregat
 - Collect only each candidate's inclusive raw trade-ID range during one pass over the checksum-verified raw archive.
 - Reject missing, duplicated, overlapping or inconsistent raw-ID ranges; do not infer a crossing from the aggregate timestamp alone.
 - Ignore complete candidate groups whose raw timestamps do not cross the boundary.
-- For every actual crossing, reuse the cycle-33 exact Decimal attribution audit against both adjacent 1m Kline rows.
-- Preserve matched, unexplained and rejected outcomes independently. No forced pass and no universal rule claim.
+- For every actual crossing, validate the exact raw group with the cycle-33 Decimal audit.
+- Sum all verified crossing groups that share the same minute boundary, then compare the combined transfer with both adjacent 1m Kline rows. Do not compare each individual group against a residual that may represent several groups.
+- Preserve matched, unexplained and rejected boundary outcomes independently. No forced pass and no universal rule claim.
 - Inspect a JSON artifact containing all discovered crossing-group evidence and source archive hashes.
 
 ## Verification gate
 
 Require Python 3.10–3.14, Windows path/regression tests, all three official SHA-256 sidecars and ZIP CRC checks, and an inspectable JSON artifact. The workflow downloads only BTC22 raw trades, aggTrades and 1m Klines for 2026-12-22.
 
-Synthetic tests cover the 100 ms candidate boundary, a matched crossing group, a complete non-crossing candidate, a missing raw constituent, an out-of-window aggregate and overlapping candidate ranges.
+Synthetic tests cover the 100 ms candidate boundary, a matched crossing group, two groups sharing one boundary, a complete non-crossing candidate, a missing raw constituent, an out-of-window aggregate and overlapping candidate ranges.
 
 ## Interpretation and safeguards
 
