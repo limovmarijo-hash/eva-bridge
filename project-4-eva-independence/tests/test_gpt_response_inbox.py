@@ -364,6 +364,45 @@ class GPTResponseInboxTests(unittest.TestCase):
             self.assertFalse((inbox / "processed").exists())
 
 
+    def test_unknown_offset_after_five_receipts_keeps_entire_inbox_pending(self):
+        for schema_version in (1, 2):
+            with self.subTest(schema_version=schema_version), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                inbox = root / "inbox"
+                inbox.mkdir()
+                state_path = root / "state" / "thread.json"
+
+                event_ids = [letter * 32 for letter in "abcdef"]
+                for index, event_id in enumerate(event_ids):
+                    receipt = self.make_receipt(event_id)
+                    if schema_version == 2:
+                        receipt["schema_version"] = 2
+                    receipt["response_received_at"] = (
+                        "2026-12-28T10:00:00-00:00"
+                        if index == 5
+                        else f"2026-12-28T10:0{index}:00Z"
+                    )
+                    if schema_version == 2:
+                        receipt["receipt_sha256"] = gpt_response_receipt_digest(receipt)
+                    (inbox / f"{event_id}.json").write_text(
+                        json.dumps(receipt), encoding="utf-8"
+                    )
+
+                # The unknown-offset receipt is sixth, beyond the five-item
+                # processing limit, but validation must still reject the batch.
+                with self.assertRaisesRegex(
+                    ThreadIdentityStateError, "timestamp_must_be_utc"
+                ):
+                    persist_confirmed_thread_identity(inbox, state_path)
+
+                self.assertEqual(
+                    sorted(path.name for path in inbox.glob("*.json")),
+                    [f"{event_id}.json" for event_id in event_ids],
+                )
+                self.assertFalse(state_path.exists())
+                self.assertFalse((inbox / "processed").exists())
+
+
     def test_v2_invalid_or_non_utc_timestamp_keeps_entire_batch_pending(self):
         cases = (
             ("not-a-timestamp", "invalid_confirmation_timestamp"),
