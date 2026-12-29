@@ -23,3 +23,7 @@ This validates a different data product from PR #161. It does not repeat the raw
 The cycle-14 real-data job downloads the 60 public Binance Vision UM aggTrades ZIPs and their SHA-256 sidecars, verifies each sidecar, then parses every row in all archives. It is isolated from the existing 30-day raw-trades/Kline job, which remains skipped here because PR #161 already verifies that data window.
 
 No order placement, trading, portfolio changes, private API keys, paid services, new dependencies, or changes to main. Draft only until the exact-head 30-day job and all synthetic/Windows CI jobs pass.
+
+## Schema source
+
+The market-specific archive contract is grounded in the official [Binance Public Data README](https://github.com/binance/binance-public-data#data-information): Spot aggTrades include the best-price-match field; USD-M Futures aggTrades do not. This cycle validates the seven-column USD-M archive shape, not the separate REST JSON response.
