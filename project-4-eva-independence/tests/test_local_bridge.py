@@ -360,11 +360,13 @@ class LocalBridgeResponseImportTests(unittest.TestCase):
                 root = Path(temp)
                 (root / ".git").mkdir()
                 relay = Relay(root, "origin")
-                listing = f"events/{event_id}.json\\nactivations/{event_id}.json"
+                listing = f"events/{event_id}.json\nactivations/{event_id}.json"
+                show_calls = []
                 def fake_git(repo, *args, timeout=90):
                     if args[:3] == ("ls-tree", "-r", "--name-only"):
                         return listing
                     if args[:1] == ("show",):
+                        show_calls.append(args[1])
                         if args[1] == f"origin/results:activations/{event_id}.json":
                             return json.dumps(receipt)
                         if args[1] == f"origin/results:events/{event_id}.json":
@@ -372,6 +374,7 @@ class LocalBridgeResponseImportTests(unittest.TestCase):
                     raise AssertionError(args)
                 with patch("eva_local_bridge.git", side_effect=fake_git):
                     self.assertEqual(relay.import_gpt_responses(root / "inbox"), 0)
+                self.assertEqual(show_calls, [f"origin/results:activations/{event_id}.json"])
                 self.assertFalse((root / "inbox" / f"{event_id}.json").exists())
 
     def test_valid_failed_and_submitted_attempt_receipts_are_not_imported(self):
@@ -771,17 +774,19 @@ class LocalBridgeOperationTests(unittest.TestCase):
             processed_target = processed / f"{event_id}.json"
             processed_target.write_text("preserve-me", encoding="utf-8")
             calls = []
+            junction_probes = []
 
             def fake_git(repo, *args, timeout=90):
                 calls.append(args)
                 if args[:3] == ("ls-tree", "-r", "--name-only"):
-                    return f"events/{event_id}.json\\nactivations/{event_id}.json"
+                    return f"events/{event_id}.json\nactivations/{event_id}.json"
                 raise AssertionError(args)
 
             relay = Relay(root, "origin", "requests-v2", "results-v2")
 
             def inaccessible(candidate):
                 if candidate == processed_target:
+                    junction_probes.append(candidate)
                     raise PermissionError("processed target junction metadata unavailable")
                 return False
 
@@ -791,6 +796,7 @@ class LocalBridgeOperationTests(unittest.TestCase):
                 ):
                     self.assertEqual(relay.import_gpt_responses(inbox), 0)
 
+            self.assertEqual(junction_probes, [processed_target])
             self.assertEqual(len(calls), 1)
             self.assertEqual(calls[0][:3], ("ls-tree", "-r", "--name-only"))
             self.assertEqual(processed_target.read_text(encoding="utf-8"), "preserve-me")
@@ -874,20 +880,26 @@ class LocalBridgeOperationTests(unittest.TestCase):
             alias.mkdir()
             event_id = "5" * 32
             calls = []
+            junction_probes = []
 
             def fake_git(repo, *args, timeout=90):
                 calls.append(args)
                 if args[:3] == ("ls-tree", "-r", "--name-only"):
-                    return f"events/{event_id}.json\\nactivations/{event_id}.json"
+                    return f"events/{event_id}.json\nactivations/{event_id}.json"
                 raise AssertionError(args)
 
             relay = Relay(root, "origin", "requests-v2", "results-v2")
+            def junction_probe(candidate):
+                junction_probes.append(candidate)
+                return candidate == alias
+
             with patch("eva_local_bridge.git", side_effect=fake_git):
                 with patch.object(
                     Path, "is_junction", create=True,
-                    new=lambda candidate: candidate == alias,
+                    new=junction_probe,
                 ):
                     self.assertEqual(relay.import_gpt_responses(alias / "inbox"), 0)
+            self.assertIn(alias, junction_probes)
             self.assertEqual(len(calls), 1)
             self.assertEqual(calls[0][:3], ("ls-tree", "-r", "--name-only"))
             self.assertFalse((alias / "inbox" / f"{event_id}.json").exists())
@@ -908,11 +920,21 @@ class LocalBridgeOperationTests(unittest.TestCase):
             def fake_git(repo, *args, timeout=90):
                 calls.append(args)
                 if args[:3] == ("ls-tree", "-r", "--name-only"):
-                    return f"events/{event_id}.json\\nactivations/{event_id}.json"
+                    return f"events/{event_id}.json\nactivations/{event_id}.json"
                 raise AssertionError(args)
             relay = Relay(root, "origin", "requests-v2", "results-v2")
+            original_is_symlink = Path.is_symlink
+            symlink_probes = []
+
+            def track_symlink(candidate):
+                if candidate == alias:
+                    symlink_probes.append(candidate)
+                return original_is_symlink(candidate)
+
             with patch("eva_local_bridge.git", side_effect=fake_git):
-                self.assertEqual(relay.import_gpt_responses(alias / "inbox"), 0)
+                with patch.object(Path, "is_symlink", new=track_symlink):
+                    self.assertEqual(relay.import_gpt_responses(alias / "inbox"), 0)
+            self.assertEqual(symlink_probes, [alias])
             self.assertEqual(len(calls), 1)
             self.assertEqual(calls[0][:3], ("ls-tree", "-r", "--name-only"))
             self.assertFalse((real_parent / "inbox" / f"{event_id}.json").exists())
