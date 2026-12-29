@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from response_temp_file import ResponseTempFile
 from eva_local_bridge import (
     ALLOWED_OPERATIONS,
     BridgeError,
