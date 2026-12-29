@@ -6,11 +6,13 @@ on:
       - "research/project4-isolated-handle-rename-ci-cycle92-2026-12-29"
     paths:
       - "project-4-eva-independence/tests/test_handle_bound_temp_cleanup_prototype.py"
+      - "project-4-eva-independence/tests/test_direct_handle_publication_roundtrip.py"
       - ".github/workflows/project4-handle-rename-probes.yml"
       - "project-4-eva-independence/PROJECT4_SPIRAL_CYCLE_92_ISOLATED_HANDLE_RENAME_CI_2026-12-29.md"
   pull_request:
     paths:
       - "project-4-eva-independence/tests/test_handle_bound_temp_cleanup_prototype.py"
+      - "project-4-eva-independence/tests/test_direct_handle_publication_roundtrip.py"
       - ".github/workflows/project4-handle-rename-probes.yml"
       - "project-4-eva-independence/PROJECT4_SPIRAL_CYCLE_92_ISOLATED_HANDLE_RENAME_CI_2026-12-29.md"
 
@@ -36,3 +38,6 @@ jobs:
       - name: Verify direct handle-rename publication only
         working-directory: project-4-eva-independence/tests
         run: python -m unittest test_handle_bound_temp_cleanup_prototype.WindowsHandleDispositionProbeTests.test_handle_bound_rename_publishes_completed_temp_without_second_private_link -v
+      - name: Verify complete receipt collision recovery and round trip
+        working-directory: project-4-eva-independence/tests
+        run: python -m unittest test_direct_handle_publication_roundtrip -v
