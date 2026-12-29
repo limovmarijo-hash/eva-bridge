@@ -357,6 +357,53 @@ class ThreadIdentityStateTests(unittest.TestCase):
                     receipt=self.make_receipt(at=old),
                 )
 
+    def test_honors_custom_max_age_boundary_on_load(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "thread.json"
+            now = dt.datetime(2026, 12, 29, 12, 0, tzinfo=dt.timezone.utc)
+            confirmed_at = now - dt.timedelta(hours=1)
+            saved = save_confirmed_thread_state(
+                path,
+                thread_id="0123456789abcdef0123456789abcdef",
+                receipt=self.make_receipt(at=confirmed_at),
+                now=now,
+            )
+
+            self.assertEqual(
+                load_confirmed_thread_state(
+                    path, now=now, max_age=dt.timedelta(hours=1)
+                ),
+                saved,
+            )
+            with self.assertRaisesRegex(ThreadIdentityStateError, "thread_state_stale"):
+                load_confirmed_thread_state(
+                    path,
+                    now=now,
+                    max_age=dt.timedelta(minutes=59, seconds=59),
+                )
+
+    def test_rejects_invalid_max_age_on_load(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "thread.json"
+            save_confirmed_thread_state(
+                path,
+                thread_id="0123456789abcdef0123456789abcdef",
+                receipt=self.make_receipt(),
+            )
+
+            invalid_values = (
+                dt.timedelta(0),
+                dt.timedelta(seconds=-1),
+                None,
+                1,
+            )
+            for value in invalid_values:
+                with self.subTest(max_age=value):
+                    with self.assertRaisesRegex(
+                        ThreadIdentityStateError, "invalid_max_age"
+                    ):
+                        load_confirmed_thread_state(path, max_age=value)
+
     def test_rejects_stale_state_on_load(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "thread.json"
