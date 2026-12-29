@@ -197,8 +197,7 @@ class LinuxResponseTempFileTests(unittest.TestCase):
                 real_close(fd)
                 raise OSError("simulated close failure after descriptor close")
 
-            with patch("response_temp_file.os.close", side_effect=close_then_raise):
-                with self.assertRaisesRegex(OSError, "simulated close failure"):
+            with patch("response_temp_file.os.close", side_effect=close_then_raise):                with self.assertRaisesRegex(OSError, "simulated close failure"):
                     temporary.cleanup()
                 self.assertTrue(temporary.closed)
                 self.assertFalse(temporary.cleanup())
@@ -398,7 +397,6 @@ class WindowsResponseTempFileTests(unittest.TestCase):
             target = inbox / "response.json"
             existing_payload = b'{"writer":"pre-existing target"}'
             target.write_bytes(existing_payload)
-
             temporary = ResponseTempFile.create(root)
             temp_path = temporary.path
             self.assertIsNotNone(temp_path)
@@ -464,7 +462,6 @@ class WindowsResponseTempFileTests(unittest.TestCase):
 
 
     @unittest.skipUnless(os.name == "nt", "Windows handle-bound cleanup tests")
-    @unittest.skipUnless(os.name == "nt", "Windows handle-bound cleanup tests")
     def test_base_exception_during_disposition_preserves_tombstone_and_closes_handle(self):
         from ctypes import wintypes
         from unittest.mock import patch
@@ -518,6 +515,7 @@ class WindowsResponseTempFileTests(unittest.TestCase):
             self.assertEqual(tombstones[0].read_bytes(), PAYLOAD)
 
 
+    @unittest.skipUnless(os.name == "nt", "Windows handle-bound cleanup tests")
     def test_disposition_failure_leaves_tombstone_and_closes_handle(self):
         from ctypes import wintypes
         from unittest.mock import patch
@@ -597,8 +595,7 @@ class WindowsResponseTempFileTests(unittest.TestCase):
             self.assertIsNotNone(temp_path)
             temporary.write_bytes(PAYLOAD)
 
-            class SetInformationProxy:
-                def __init__(self):
+            class SetInformationProxy:                def __init__(self):
                     self.argtypes = None
                     self.restype = None
                     self.calls = []
@@ -797,8 +794,7 @@ class WindowsResponseTempFileTests(unittest.TestCase):
             closed_fds = []
 
             def counted_close(fd):
-                closed_fds.append(fd)
-                return real_close(fd)
+                closed_fds.append(fd)                return real_close(fd)
 
             with patch("response_temp_file.ctypes.WinDLL", side_effect=OSError("simulated native API load failure")):
                 with patch("response_temp_file.os.close", side_effect=counted_close):
@@ -997,8 +993,7 @@ class ResponseTempDirectoryIdentityTests(unittest.TestCase):
                 inbox.mkdir()
                 with self.assertRaises(OSError):
                     temporary.publish(
-                        inbox / "response.json",
-                        expected_directory_identity=expected_identity,
+                        inbox / "response.json",                        expected_directory_identity=expected_identity,
                     )
             finally:
                 temporary.cleanup()
