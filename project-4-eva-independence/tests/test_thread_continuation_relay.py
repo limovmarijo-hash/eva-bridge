@@ -148,6 +148,18 @@ class ThreadContinuationRelayTests(unittest.TestCase):
             build_existing_thread_task(self.state_path, "Test.", ttl_seconds=0, now=self.now)
         self.assertEqual(self.git.writes, [])
 
+    def test_rejects_relay_not_configured_for_exact_v2_branches(self):
+        other = StagingBridgeTaskRelay(
+            request_branch="requests-staging",
+            result_branch="results-staging",
+            read_file=self.git.read,
+            create_file=self.git.create,
+            now=lambda: self.now,
+        )
+        with self.assertRaisesRegex(ThreadContinuationRelayError, "requests_v2_results_v2"):
+            submit_existing_thread_task(other, self.task())
+        self.assertEqual(self.git.writes, [])
+
     def test_wait_returns_timeout_without_claiming_completion(self):
         submission = submit_existing_thread_task(self.relay, self.task())
         result = wait_for_existing_thread_result(
@@ -185,6 +197,9 @@ class ThreadContinuationRelayTests(unittest.TestCase):
         test_case = self
 
         class CompletingRelay:
+            request_branch = real_relay.request_branch
+            result_branch = real_relay.result_branch
+
             def submit(self, task):
                 receipt = real_relay.submit(task)
                 test_case.git.files[("results-v2", f"results/{task['task_id']}.json")] = (
@@ -207,6 +222,9 @@ class ThreadContinuationRelayTests(unittest.TestCase):
 
     def test_task_id_mismatch_is_rejected(self):
         class MismatchedRelay:
+            request_branch = "requests-v2"
+            result_branch = "results-v2"
+
             def wait_for_result(self, task_id, **kwargs):
                 return {
                     "status": "success",

@@ -110,14 +110,23 @@ def _validate_task(task: Any) -> dict[str, Any]:
     return task
 
 
+def _require_staging_v2_relay(relay: StagingBridgeTaskRelay) -> None:
+    if (
+        getattr(relay, "request_branch", None) != "requests-v2"
+        or getattr(relay, "result_branch", None) != "results-v2"
+    ):
+        raise ThreadContinuationRelayError("requests_v2_results_v2_branches_required")
+    if not callable(getattr(relay, "submit", None)) or not callable(getattr(relay, "wait_for_result", None)):
+        raise ThreadContinuationRelayError("staging_relay_required")
+
+
 def submit_existing_thread_task(
     relay: StagingBridgeTaskRelay,
     task: dict[str, Any],
 ) -> dict[str, str]:
-    """Submit one immutable task to the relay's configured staging request branch."""
+    """Submit one immutable task only to the explicitly configured v2 branches."""
     validated = _validate_task(task)
-    if not callable(getattr(relay, "submit", None)):
-        raise ThreadContinuationRelayError("staging_relay_required")
+    _require_staging_v2_relay(relay)
     try:
         receipt = relay.submit(validated)
     except RelayProtocolError:
@@ -148,9 +157,8 @@ def wait_for_existing_thread_result(
         or not _TASK_ID_RE.fullmatch(submission["task_id"])
     ):
         raise ThreadContinuationRelayError("queued_submission_required")
-    waiter = getattr(relay, "wait_for_result", None)
-    if not callable(waiter):
-        raise ThreadContinuationRelayError("staging_result_reader_required")
+    _require_staging_v2_relay(relay)
+    waiter = relay.wait_for_result
     result = waiter(
         submission["task_id"],
         timeout_seconds=timeout_seconds,
