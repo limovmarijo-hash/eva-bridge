@@ -14,11 +14,11 @@ from typing import Any
 
 from thread_identity_state import load_confirmed_thread_state
 
-_THREAD_ID_RE = re.compile(r"[A-Za-z0-9_-]{16,80}\\Z")
-_TASK_ID_RE = re.compile(r"[a-f0-9]{32}\\Z")
+_THREAD_ID_RE = re.compile(r"[A-Za-z0-9_-]{16,80}\Z")
+_TASK_ID_RE = re.compile(r"[a-f0-9]{32}\Z")
 _SECRET_RE = re.compile(
-    r"(?i)(api[_-]?key|access[_-]?token|password|secret)\\s*[:=]\\s*\\S+"
-    r"|gh[pousr]_[A-Za-z0-9]{20,}|(?i:bearer)\\s+[A-Za-z0-9._~+/-]{16,}"
+    r"(?i)(api[_-]?key|access[_-]?token|password|secret)\s*[:=]\s*\S+"
+    r"|gh[pousr]_[A-Za-z0-9]{20,}|(?i:bearer)\s+[A-Za-z0-9._~+/-]{16,}"
 )
 
 
