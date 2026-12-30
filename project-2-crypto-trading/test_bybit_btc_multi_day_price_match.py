@@ -23,6 +23,7 @@ def sample_audit():
             "row_count": 100,
             "invalid_rows": 0,
             "trades_before_first_book": 2,
+            "trades_before_snapshot_replacement": 0,
             "trades_with_preceding_book": 98,
             "gzip_crc_checked": True,
             "trade_stream_fully_consumed": True,
@@ -270,6 +271,26 @@ class MultiDayPriceMatchTests(unittest.TestCase):
         missing_final_comparison = sample_audit()
         del missing_final_comparison["book"]["final_snapshot_matches"]
         self.assertFalse(assess_day(missing_final_comparison, day)["passed"])
+
+    def test_daily_gate_rejects_trades_before_snapshot_replacement_even_if_upstream_passes(self):
+        day = dt.date(2026, 12, 17)
+        audit = sample_audit()
+        audit["trade"]["trades_before_snapshot_replacement"] = 1
+        audit["book_checks_passed"] = True
+        result = assess_day(audit, day)
+        self.assertFalse(result["passed"])
+        self.assertIs(result["book_integrity_passed"], False)
+        self.assertIn("trade.trades_before_snapshot_replacement", result["failed_evidence_fields"])
+
+    def test_daily_gate_rejects_invalid_snapshot_replacement_trade_counter(self):
+        day = dt.date(2026, 12, 17)
+        for value in (True, False, 0.0, "0", -1, None):
+            with self.subTest(value=value):
+                audit = sample_audit()
+                audit["trade"]["trades_before_snapshot_replacement"] = value
+                result = assess_day(audit, day)
+                self.assertFalse(result["passed"])
+                self.assertIn("trade.trades_before_snapshot_replacement", result["failed_evidence_fields"])
 
     def test_daily_gate_rejects_missing_gzip_or_zip_crc(self):
         day = dt.date(2026, 12, 18)

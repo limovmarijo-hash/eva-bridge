@@ -146,6 +146,15 @@ def _apply_book_event(event, state: dict[str, Any], metrics: dict[str, Any], dep
         "update_id": state["previous_u"],
         "sequence": state["previous_seq"],
     }
+    if event["type"] == "snapshot" and state["initialized"]:
+        metrics["snapshot_replacement_count"] += 1
+        metrics["snapshot_replacement_boundaries"].append({
+            "previous_event": previous_event,
+            "snapshot_event": {
+                "type": event["type"], "ts": ts, "cts": cts,
+                "update_id": update_id, "sequence": sequence,
+            },
+        })
     state["previous_type"] = event["type"]
     state["previous_ts"], state["previous_cts"] = ts, cts
     state["previous_u"], state["previous_seq"] = update_id, sequence
@@ -272,6 +281,8 @@ def match_trade_book_streams(
         "snapshot_depths": [],
         "snapshot_comparisons": [],
         "snapshot_comparison_skips": [],
+        "snapshot_replacement_count": 0,
+        "snapshot_replacement_boundaries": [],
         "delta_price_updates": 0,
         "zero_size_deletions": 0,
         "deletion_misses": 0,
@@ -320,6 +331,7 @@ def match_trade_book_streams(
         "symbol_mismatches": 0,
         "timestamp_regressions": 0,
         "trades_before_first_book": 0,
+        "trades_before_snapshot_replacement": 0,
         "trades_with_preceding_book": 0,
         "first_timestamp": None,
         "last_timestamp": None,
@@ -387,6 +399,18 @@ def match_trade_book_streams(
 
         if not state["initialized"]:
             trade_metrics["trades_before_first_book"] += 1
+            continue
+
+        # A later snapshot is an authoritative replacement. Trades after the
+        # last applied event but before that snapshot have no proven preceding
+        # book in this replay and must not enter the price/book sample.
+        if (
+            next_event is not None
+            and next_event["type"] == "snapshot"
+            and state["previous_cts"] is not None
+            and state["previous_cts"] < trade_ms < next_event["cts"]
+        ):
+            trade_metrics["trades_before_snapshot_replacement"] += 1
             continue
 
         trade_metrics["trades_with_preceding_book"] += 1
@@ -475,6 +499,7 @@ def match_trade_book_streams(
         and book_metrics["sequence_regressions"] == 0
         and book_metrics["deletion_misses"] == 0
         and book_metrics["snapshot_count"] >= 2
+        and trade_metrics["trades_before_snapshot_replacement"] == 0
         and book_metrics["delta_count"] > 0
         and all_snapshot_comparisons_match
         and all(

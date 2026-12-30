@@ -37,8 +37,8 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         trades = io.StringIO(
             "timestamp,symbol,side,size,price,trdMatchID,RPI\n"
             "1.050,BTCUSDT,Buy,0.1,101,id-1,0\n"
-            "1.150,BTCUSDT,Buy,0.2,102,id-2,0\n"
-            "1.160,BTCUSDT,Sell,0.3,100,id-3,0\n"
+            "1.250,BTCUSDT,Buy,0.2,102,id-2,0\n"
+            "1.260,BTCUSDT,Sell,0.3,100,id-3,0\n"
         )
         report = match_trade_book_streams(trades, self._book_lines(), depth=1)
         self.assertEqual(report["overall_status"], "TRADE_BOOK_MATCH_AUDIT_OK")
@@ -46,7 +46,9 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertTrue(report["book"]["zip_crc_checked"])
         self.assertEqual(report["trade"]["row_count"], 3)
         self.assertEqual(report["trade"]["trades_before_first_book"], 0)
+        self.assertEqual(report["trade"]["trades_before_snapshot_replacement"], 0)
         self.assertEqual(report["trade"]["trades_with_preceding_book"], 3)
+        self.assertEqual(report["book"]["snapshot_replacement_count"], 1)
         self.assertEqual(report["trade"]["by_side"]["Buy"]["price_in_opposite_book"], 2)
         self.assertEqual(report["trade"]["by_side"]["Sell"]["price_in_opposite_book"], 1)
         self.assertEqual(report["trade"]["by_side"]["Buy"]["price_at_best_opposite"], 2)
@@ -54,6 +56,25 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertTrue(report["book"]["final_snapshot_matches"])
         self.assertEqual(report["book"]["zero_size_deletions"], 1)
         self.assertEqual(report["book"]["deletion_misses"], 0)
+
+    def test_trade_between_last_delta_and_replacement_snapshot_is_excluded(self):
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.150,BTCUSDT,Buy,0.1,102,id-uncertain\n"
+            "1.250,BTCUSDT,Buy,0.1,102,id-after-snapshot\n"
+        )
+        report = match_trade_book_streams(trades, self._book_lines(), depth=1)
+        self.assertEqual(report["trade"]["trades_before_snapshot_replacement"], 1)
+        self.assertEqual(report["trade"]["trades_with_preceding_book"], 1)
+        self.assertEqual(report["trade"]["by_side"]["Buy"]["trades"], 1)
+        self.assertEqual(report["book"]["snapshot_replacement_count"], 1)
+        self.assertEqual(len(report["book"]["snapshot_replacement_boundaries"]), 1)
+        boundary = report["book"]["snapshot_replacement_boundaries"][0]
+        self.assertEqual(boundary["previous_event"]["type"], "delta")
+        self.assertEqual(boundary["previous_event"]["cts"], 1100)
+        self.assertEqual(boundary["snapshot_event"]["type"], "snapshot")
+        self.assertEqual(boundary["snapshot_event"]["cts"], 1200)
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
     def test_counts_trades_before_first_snapshot_without_fabricating_book_state(self):
         trades = io.StringIO(
@@ -98,6 +119,7 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
             trades, [json.dumps(item) for item in messages], depth=1
         )
         self.assertEqual(report["book"]["reset_snapshots"], 1)
+        self.assertEqual(report["book"]["snapshot_replacement_count"], 2)
         self.assertEqual(report["book"]["snapshot_update_id_gap_events"], 0)
         self.assertTrue(report["book_checks_passed"])
         self.assertEqual(report["book"]["snapshot_comparison_skips"], [{
@@ -138,6 +160,7 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
             trades, [json.dumps(item) for item in messages], depth=1
         )
         self.assertFalse(report["book"]["snapshot_comparisons"][0]["matches"])
+        self.assertEqual(report["trade"]["trades_before_snapshot_replacement"], 1)
         comparison = report["book"]["snapshot_comparisons"][0]
         self.assertEqual(comparison["previous_event"], {
             "type": "delta", "ts": 1100, "cts": 1100,
