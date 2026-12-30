@@ -1213,18 +1213,18 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
 
     def test_ancestry_depth_limit_is_validated_and_has_a_bounded_default(self):
         helper_start = self.source.index("function Get-EvaExistingChatControlAncestry")
-        helper_end = self.source.index("\\n}\\n", helper_start) + len("\\n}\\n")
+        helper_end = self.source.index("\n}\n", helper_start) + len("\n}\n")
         helper = self.source[helper_start:helper_end]
         parameter_block_end = helper.index("    $path = @()")
         parameter_block = helper[:parameter_block_end]
 
         # A caller cannot request zero, negative, or unbounded traversal depth.
         self.assertIn("[ValidateRange(1, 8)]", parameter_block)
-        self.assertRegex(parameter_block, r"(?m)^\\s*\\[int\\]\\$MaximumDepth = 6\\s*$")
+        self.assertRegex(parameter_block, r"(?m)^\s*\[int\]\$MaximumDepth = 6\s*$")
         self.assertRegex(
             helper,
-            r"(?s)while \\(\\$complete -and \\$null -ne \\$parent "
-            r"-and \\$depth -lt \\$MaximumDepth\\)",
+            r"(?s)while \(\$complete -and \$null -ne \$parent "
+            r"-and \$depth -lt \$MaximumDepth\)",
         )
         self.assertEqual(helper.count("$depth++"), 1)
 
