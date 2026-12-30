@@ -109,6 +109,15 @@ class MultiDayPriceMatchTests(unittest.TestCase):
         audit["book"]["final_snapshot_matches"] = False
         self.assertFalse(assess_day(audit, day)["passed"])
 
+    def test_daily_gate_rejects_intermediate_snapshot_mismatch_when_final_matches(self):
+        day = dt.date(2026, 12, 17)
+        audit = sample_audit()
+        # This is the observed archive shape: an intermediate snapshot differs,
+        # while the later final snapshot matches. The day must remain fail-closed.
+        audit["book"]["all_snapshot_comparisons_match"] = False
+        audit["book"]["final_snapshot_matches"] = True
+        self.assertFalse(assess_day(audit, day)["passed"])
+
     def test_daily_gate_rejects_missing_gzip_or_zip_crc(self):
         day = dt.date(2026, 12, 18)
         audit = sample_audit()
