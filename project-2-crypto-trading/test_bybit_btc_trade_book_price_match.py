@@ -149,6 +149,37 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertFalse(report["book"]["all_snapshot_comparisons_match"])
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
+    def test_non_reset_snapshot_update_id_jump_is_reported_without_waiving_mismatch(self):
+        messages = [
+            book_message("snapshot", 1000, 1000, 1, 10,
+                         [["100", "1"]], [["101", "1"]]),
+            book_message("delta", 1100, 1100, 2, 11,
+                         [["100", "2"]], [["101", "0"], ["102", "2"]]),
+            # A non-reset snapshot jumps over two update IDs. Keep the comparison
+            # strict, but expose the discontinuity separately from delta gaps.
+            book_message("snapshot", 1200, 1200, 5, 12,
+                         [["100", "2"]], [["102", "9"]]),
+            book_message("delta", 1250, 1250, 6, 13,
+                         [], [["102", "2"]]),
+            book_message("snapshot", 1300, 1300, 7, 14,
+                         [["100", "2"]], [["102", "2"]]),
+        ]
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\\n"
+            "1.150,BTCUSDT,Buy,0.1,102,id-snapshot-update-gap\\n"
+        )
+        report = match_trade_book_streams(
+            trades, [json.dumps(item) for item in messages], depth=1
+        )
+        self.assertEqual(report["book"]["snapshot_update_id_gap_events"], 1)
+        self.assertEqual(report["book"]["snapshot_update_ids_skipped"], 2)
+        self.assertEqual(report["book"]["update_id_gap_events"], 0)
+        self.assertFalse(report["book"]["snapshot_comparisons"][0]["matches"])
+        self.assertTrue(report["book"]["final_snapshot_matches"])
+        self.assertFalse(report["book"]["all_snapshot_comparisons_match"])
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
+
     def test_final_snapshot_mismatch_is_review_required(self):
         trades = io.StringIO(
             "timestamp,symbol,side,size,price,trdMatchID\n"
