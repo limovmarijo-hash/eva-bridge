@@ -281,13 +281,13 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         # The failure branch must not acquire or read ValuePattern. Acquisition
         # and the subsequent value read must be nested only in the proven else path.
         success_path = re.compile(
-            r'if \\(-not \\$preReadOmniboxOwnerStable\\) \\{\\s*'
-            r'\\$routeClass = "omnibox_owner_changed_before_route_read"\\s*'
-            r'\\}\\s*else \\{\\s*try \\{\\s*'
-            r'\\$valuePattern = \\[System\\.Windows\\.Automation\\.ValuePattern\\]'
-            r'\\$omniboxes\\[0\\]\\.GetCurrentPattern\\(\\s*'
-            r'\\[System\\.Windows\\.Automation\\.ValuePattern\\]::Pattern\\s*'
-            r'\\)\\s*\\$activeUri = \\[Uri\\]\\$valuePattern\\.Current\\.Value',
+            r'if \(-not \$preReadOmniboxOwnerStable\) \{\s*'
+            r'\$routeClass = "omnibox_owner_changed_before_route_read"\s*'
+            r'\}\s*else \{\s*try \{\s*'
+            r'\$valuePattern = \[System\.Windows\.Automation\.ValuePattern\]'
+            r'\$omniboxes\[0\]\.GetCurrentPattern\(\s*'
+            r'\[System\.Windows\.Automation\.ValuePattern\]::Pattern\s*'
+            r'\)\s*\$activeUri = \[Uri\]\$valuePattern\.Current\.Value',
             re.S,
         )
         self.assertRegex(self.source, success_path)
