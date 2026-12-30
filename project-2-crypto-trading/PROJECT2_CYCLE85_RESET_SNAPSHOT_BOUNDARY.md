@@ -1,7 +1,7 @@
 # Project 2 — cycle 85: distinguish reset snapshot boundaries from replay mismatches
 
 ## Finding
-The seven-day historical audit in cycle 84 correctly returned `REVIEW_REQUIRED` because two non-reset snapshot comparisons did not match the replay. It also exposed a separate classification issue: when Bybit resets the order-book update ID to 1, comparing that new-epoch snapshot with the prior epoch's book is not a valid continuity check.
+The seven-day historical audit in cycle 84 correctly returned `REVIEW_REQUIRED` because snapshot comparisons did not match the replay. The day-level detail shows two update-ID reset boundaries on 2026-12-15 and a separate non-reset checkpoint mismatch on 2026-12-17. Comparing a reset snapshot with the prior epoch's book is not a valid continuity check, but the non-reset mismatch must remain a hard review failure.
 
 ## Isolated correction
 - Detect a genuine update-ID reset boundary (`u == 1` and lower than the prior update ID).
