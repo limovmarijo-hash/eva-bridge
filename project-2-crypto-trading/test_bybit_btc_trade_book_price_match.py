@@ -193,6 +193,42 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
 
+    def test_sell_trade_at_shared_delta_and_replacement_snapshot_cts_uses_last_snapshot(self):
+        # The Sell-side counterpart must attribute against the replacement bid
+        # when a delta and authoritative snapshot share the trade's cts.
+        messages = [
+            book_message("snapshot", 1000, 1000, 1, 10,
+                         [["100", "1"]], [["101", "1"]]),
+            book_message("delta", 1100, 1100, 2, 11,
+                         [["100", "0"], ["98", "1"]], []),
+            book_message("snapshot", 1100, 1100, 3, 12,
+                         [["97", "1"]], [["103", "1"]]),
+        ]
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\\n"
+            "1.100,BTCUSDT,Sell,0.1,97,id-shared-cts-sell-replacement-snapshot\\n"
+        )
+        report = match_trade_book_streams(
+            trades, [json.dumps(item) for item in messages], depth=1
+        )
+
+        sell = report["trade"]["by_side"]["Sell"]
+        self.assertEqual(report["trade"]["trades_before_snapshot_replacement"], 0)
+        self.assertEqual(report["trade"]["trades_with_preceding_book"], 1)
+        self.assertEqual(sell["trades"], 1)
+        self.assertEqual(sell["price_in_opposite_book"], 1)
+        self.assertEqual(sell["price_at_best_opposite"], 1)
+        self.assertEqual(sell["quote_age_ms_sum"], 0)
+        self.assertEqual(report["book"]["snapshot_replacement_count"], 1)
+        boundary = report["book"]["snapshot_replacement_boundaries"][0]
+        self.assertEqual(boundary["previous_event"]["type"], "delta")
+        self.assertEqual(boundary["previous_event"]["cts"], 1100)
+        self.assertEqual(boundary["snapshot_event"]["type"], "snapshot")
+        self.assertEqual(boundary["snapshot_event"]["cts"], 1100)
+        self.assertFalse(report["book"]["snapshot_comparisons"][0]["matches"])
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
+
     def test_counts_trades_before_first_snapshot_without_fabricating_book_state(self):
         trades = io.StringIO(
             "timestamp,symbol,side,size,price,trdMatchID\n"
