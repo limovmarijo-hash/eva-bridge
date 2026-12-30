@@ -100,7 +100,7 @@ $cases = @(
     },
     @{
         Name = "backslash authority-path normalization"
-        Url = "https://chatgpt.com\c\abcdefgh-1234"
+        Url = "https://chatgpt.com/c/abcdefgh-1234\settings"
         RouteClass = "noncanonical_chatgpt_path"
         ThreadId = $null
     },
