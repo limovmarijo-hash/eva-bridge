@@ -45,6 +45,54 @@ $cases = @(
         ThreadId = $null
     },
     @{
+        Name = "uppercase canonical host"
+        Url = "https://CHATGPT.COM/c/abcdefgh-1234"
+        RouteClass = "existing_conversation_candidate"
+        ThreadId = "abcdefgh-1234"
+    },
+    @{
+        Name = "trailing-dot host"
+        Url = "https://chatgpt.com./c/abcdefgh-1234"
+        RouteClass = "non_chatgpt_https"
+        ThreadId = $null
+    },
+    @{
+        Name = "unapproved subdomain"
+        Url = "https://evil.chatgpt.com/c/abcdefgh-1234"
+        RouteClass = "non_chatgpt_https"
+        ThreadId = $null
+    },
+    @{
+        Name = "encoded slash in conversation path"
+        Url = "https://chatgpt.com/c/abcdefgh-1234%2Fextra"
+        RouteClass = "other_chatgpt_route"
+        ThreadId = $null
+    },
+    @{
+        Name = "encoded identifier character"
+        Url = "https://chatgpt.com/c/%61bcdefgh-1234"
+        RouteClass = "other_chatgpt_route"
+        ThreadId = $null
+    },
+    @{
+        Name = "short conversation identifier"
+        Url = "https://chatgpt.com/c/short"
+        RouteClass = "other_chatgpt_route"
+        ThreadId = $null
+    },
+    @{
+        Name = "dot-segment path normalization"
+        Url = "https://chatgpt.com/c/abcdefgh-1234/../settings"
+        RouteClass = "other_chatgpt_route"
+        ThreadId = $null
+    },
+    @{
+        Name = "query and fragment do not change path identity candidate"
+        Url = "https://chatgpt.com/c/abcdefgh-1234?view=compact#top"
+        RouteClass = "existing_conversation_candidate"
+        ThreadId = "abcdefgh-1234"
+    },
+    @{
         Name = "plain HTTP"
         Url = "http://chatgpt.com/c/abcdefgh-1234"
         RouteClass = "non_https_or_relative"
