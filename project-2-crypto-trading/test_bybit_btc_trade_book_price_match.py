@@ -390,5 +390,44 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
 
+
+    def test_corrupt_gzip_trailer_crc_is_rejected_at_eof(self):
+        import gzip
+
+        payload = (
+            b"timestamp,symbol,side,size,price,trdMatchID\n"
+            b"1.050,BTCUSDT,Buy,0.1,101,id-1\n"
+        )
+        compressed = bytearray(gzip.compress(payload))
+        compressed[-8] ^= 0x01  # Corrupt the stored CRC32, not the payload.
+        with gzip.GzipFile(fileobj=io.BytesIO(compressed), mode="rb") as raw:
+            with io.TextIOWrapper(raw, encoding="utf-8", newline="") as trades:
+                with self.assertRaises(gzip.BadGzipFile):
+                    match_trade_book_streams(trades, self._book_lines(), depth=1)
+
+    def test_corrupt_zip_member_crc_is_rejected_at_eof(self):
+        import zipfile
+
+        payload = ("\n".join(self._book_lines()) + "\n").encode("utf-8")
+        archive_buffer = io.BytesIO()
+        with zipfile.ZipFile(archive_buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("book.jsonl", payload)
+
+        corrupted = bytearray(archive_buffer.getvalue())
+        central_directory = corrupted.find(b"PK\x01\x02")
+        self.assertGreaterEqual(central_directory, 0)
+        # Central-directory CRC32 is at offset 16; leave compressed bytes intact.
+        corrupted[central_directory + 16] ^= 0x01
+
+        with zipfile.ZipFile(io.BytesIO(corrupted), "r") as archive:
+            with archive.open("book.jsonl", "r") as raw:
+                with io.TextIOWrapper(raw, encoding="utf-8") as book_lines:
+                    trades = io.StringIO(
+                        "timestamp,symbol,side,size,price,trdMatchID\n"
+                        "1.050,BTCUSDT,Buy,0.1,101,id-1\n"
+                    )
+                    with self.assertRaises(zipfile.BadZipFile):
+                        match_trade_book_streams(trades, book_lines, depth=1)
+
 if __name__ == "__main__":
     unittest.main()
