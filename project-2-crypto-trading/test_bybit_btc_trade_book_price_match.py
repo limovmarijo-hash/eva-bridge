@@ -484,7 +484,13 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
             "timestamp,symbol,side,size,price,trdMatchID\n"
             "1.150,BTCUSDT,Buy,0.1,102,id-quote-age\n"
         )
-        report = match_trade_book_streams(trades, self._book_lines(), depth=1)
+        messages = [json.loads(line) for line in self._book_lines()]
+        # Deliberately separate exchange ts from cts: freshness uses cts.
+        messages[1]["ts"] = 1090
+        messages[1]["cts"] = 1100
+        report = match_trade_book_streams(
+            trades, [json.dumps(item) for item in messages], depth=1
+        )
         buy = report["trade"]["by_side"]["Buy"]
         self.assertEqual(buy["quote_age_ms_sum"], 50)
         self.assertEqual(buy["quote_age_ms_max"], 50)
