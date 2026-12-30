@@ -49,8 +49,18 @@ class MultiDayArchiveAuditTests(unittest.TestCase):
                                  "first_cts": 1798848000000, "last_cts": 1798934399000}},
         ]
         self.assertTrue(assess_cross_day_ordering(days)["passed"])
-        days[1]["orderbook_audit"]["first_timestamp"] -= 1
+        days[1]["orderbook_audit"]["first_timestamp"] -= 1000
         self.assertFalse(assess_cross_day_ordering(days)["passed"])
+
+    def test_cross_day_ordering_rejects_boolean_clock_values(self):
+        day = {
+            "trades_audit": {"first_timestamp": "1798761600", "last_timestamp": "1798847999"},
+            "orderbook_audit": {
+                "first_timestamp": True, "last_timestamp": 1798847999000,
+                "first_cts": 1798761600000, "last_cts": 1798847999000,
+            },
+        }
+        self.assertFalse(assess_cross_day_ordering([day])["passed"])
 
     def test_cross_day_ordering_fails_closed_when_clock_is_missing(self):
         self.assertFalse(assess_cross_day_ordering([{}])["passed"])
