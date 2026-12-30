@@ -802,5 +802,29 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         self.assertRegex(output, r"(?m)^\s*read_only = \$true$")
 
 
+    def test_serialized_safety_flags_each_appear_exactly_once(self):
+        # A duplicate key or a second assignment could make the serialized
+        # trust boundary ambiguous even when one expected literal is present.
+        output_start = self.source.rindex("[pscustomobject]@{")
+        output_end = self.source.index("} | ConvertTo-Json -Depth 6", output_start)
+        output = self.source[output_start:output_end]
+        expected = {
+            "thread_id_candidate_is_trusted": r"\\$false",
+            "thread_identity_verified": r"\\$false",
+            "send_authorized": r"\\$false",
+            "message_sent": r"\\$false",
+            "raw_url_emitted": r"\\$false",
+            "focused_control_changed": r"\\$false",
+            "read_only": r"\\$true",
+        }
+        for field, literal in expected.items():
+            with self.subTest(field=field):
+                matches = re.findall(
+                    rf"(?m)^[ \\t]*{re.escape(field)}[ \\t]*=[ \\t]*{literal}[ \\t]*$",
+                    output,
+                )
+                self.assertEqual(len(matches), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
