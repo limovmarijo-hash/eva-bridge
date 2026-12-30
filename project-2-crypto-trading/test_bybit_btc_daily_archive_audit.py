@@ -141,6 +141,45 @@ class BybitBtcArchiveAuditTests(unittest.TestCase):
         self.assertEqual(report["parse_errors"], 1)
         self.assertEqual(report["symbol_mismatches"], 1)
 
+    def test_foreign_or_missing_symbol_events_do_not_contaminate_btc_clocks(self):
+        for symbol_state in ("foreign", "missing"):
+            with self.subTest(symbol_state=symbol_state):
+                messages = [
+                    {"type": "snapshot", "ts": 1000, "cts": 995,
+                     "data": {"s": "BTCUSDT", "b": [["100", "1"]],
+                              "a": [["101", "1"]], "u": 1, "seq": 10}},
+                    {"type": "delta", "ts": 9000, "cts": 8995,
+                     "data": {"s": "ETHUSDT", "b": [["99", "50"], ["98", "40"]],
+                              "a": [["102", "30"]], "u": 90, "seq": 900}},
+                    {"type": "delta", "ts": 1100, "cts": 1095,
+                     "data": {"s": "BTCUSDT", "b": [["100", "2"]],
+                              "a": [], "u": 2, "seq": 11}},
+                    {"type": "snapshot", "ts": 1200, "cts": 1195,
+                     "data": {"s": "BTCUSDT", "b": [["100", "2"]],
+                              "a": [["101", "1"]], "u": 3, "seq": 12}},
+                ]
+                if symbol_state == "missing":
+                    del messages[1]["data"]["s"]
+
+                report = audit_orderbook_lines(
+                    [json.dumps(item) for item in messages], collect_clocks=True
+                )
+
+                self.assertEqual(report["message_count"], 4)
+                self.assertEqual(report["message_types"], {"snapshot": 2, "delta": 2})
+                self.assertEqual(report["symbol_mismatches"], int(symbol_state == "foreign"))
+                self.assertEqual(report["missing_fields"], int(symbol_state == "missing"))
+                self.assertEqual(report["timestamp_regressions"], 0)
+                self.assertEqual(report["cts_regressions"], 0)
+                self.assertEqual(report["first_timestamp"], 1000)
+                self.assertEqual(report["last_timestamp"], 1200)
+                self.assertEqual(report["first_cts"], 995)
+                self.assertEqual(report["last_cts"], 1195)
+                self.assertEqual(list(report["_clock_ts_values"]), [1000, 1100, 1200])
+                self.assertEqual(list(report["_clock_cts_values"]), [995, 1095, 1195])
+                self.assertEqual(report["max_delta_bid_entries"], 1)
+                self.assertEqual(report["max_delta_ask_entries"], 0)
+
     def test_orderbook_detects_cts_regression(self):
         messages = [
             {"type": "snapshot", "ts": 1000, "cts": 995,

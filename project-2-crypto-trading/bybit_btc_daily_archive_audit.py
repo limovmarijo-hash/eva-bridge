@@ -252,8 +252,13 @@ def audit_orderbook_lines(
         message_symbol = data.get("s")
         if message_symbol is None:
             missing_fields += 1
+            # An unidentified event cannot contribute to this symbol's clocks.
+            continue
         elif message_symbol != symbol:
             symbol_mismatches += 1
+            # Keep the mismatch visible, but exclude foreign-market events
+            # from BTC timestamps, sequence checks, depth metrics, and clocks.
+            continue
 
         timestamp = message.get("ts", data.get("ts"))
         try:
