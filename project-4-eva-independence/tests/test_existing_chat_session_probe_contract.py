@@ -1190,5 +1190,26 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         self.assertLess(catch_end, loop_body.index("$depth++"))
 
 
+    def test_ancestry_depth_cap_marks_remaining_parent_incomplete_before_return(self):
+        helper_start = self.source.index("function Get-EvaExistingChatControlAncestry")
+        helper_end = self.source.index("\\n}\\n", helper_start) + len("\\n}\\n")
+        helper = self.source[helper_start:helper_end]
+
+        loop_start = helper.index("while (")
+        loop_end = helper.index("\\n    if ($null -ne $parent", loop_start)
+        loop = helper[loop_start:loop_end]
+        condition_end = loop.index(")")
+        condition = loop[len("while ("):condition_end]
+        self.assertIn("$depth -lt $MaximumDepth", condition)
+        self.assertEqual(loop.count("$depth++"), 1)
+
+        truncation_start = helper.index("if ($null -ne $parent -and $depth -ge $MaximumDepth)")
+        return_start = helper.index("return [pscustomobject]@{", truncation_start)
+        truncation_guard = helper[truncation_start:return_start]
+        self.assertIn("$complete = $false", truncation_guard)
+        self.assertLess(truncation_start, return_start)
+        self.assertIn("complete = [bool]$complete", helper[return_start:])
+
+
 if __name__ == "__main__":
     unittest.main()
