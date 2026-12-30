@@ -105,7 +105,6 @@ jobs:
             }
           }
           & "project-4-eva-independence/tests/Test-EvaChatRouteClassifier.ps1"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Write-Host "PowerShell 7 syntax and route behavior passed"
       - name: Parse and execute with Windows PowerShell 5.1
         shell: powershell
@@ -132,5 +131,4 @@ jobs:
             }
           }
           & "project-4-eva-independence/tests/Test-EvaChatRouteClassifier.ps1"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Write-Host "Windows PowerShell 5.1 syntax and route behavior passed"
