@@ -1269,5 +1269,39 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
             self.assertEqual(window_ids, sorted(window_ids))
             self.assertEqual(len(window_ids), len(set(window_ids)))
 
+    def test_snapshot_gap_context_preserves_only_observed_partial_following_window(self):
+        # If the stream ends before five later events arrive, retain only the
+        # events actually observed; never pad a diagnostic window with guesses.
+        messages = [
+            book_message("snapshot", 1000, 1000, 1, 10,
+                         [["100", "1"]], [["101", "1"]]),
+            book_message("delta", 1100, 1100, 2, 11, [], []),
+            book_message("snapshot", 1200, 1200, 5, 14,
+                         [["100", "1"]], [["101", "1"]]),
+            book_message("delta", 1300, 1300, 6, 15, [], []),
+            book_message("delta", 1400, 1400, 7, 16, [], []),
+        ]
+        report = match_trade_book_streams(
+            io.StringIO("timestamp,symbol,side,size,price,trdMatchID\n"),
+            [json.dumps(item) for item in messages],
+            depth=1,
+        )
+
+        contexts = report["book"]["snapshot_update_id_gap_contexts"]
+        self.assertEqual(report["book"]["snapshot_update_id_gap_events"], 1)
+        self.assertEqual(report["book"]["snapshot_update_ids_skipped"], 2)
+        self.assertEqual(len(contexts), 1)
+        context = contexts[0]
+        self.assertEqual(context["snapshot_event"]["update_id"], 5)
+        self.assertEqual(
+            [event["update_id"] for event in context["previous_events"]],
+            [1, 2],
+        )
+        self.assertEqual(
+            [event["update_id"] for event in context["following_events"]],
+            [6, 7],
+        )
+        self.assertEqual(len(context["following_events"]), 2)
+
 if __name__ == "__main__":
     unittest.main()
