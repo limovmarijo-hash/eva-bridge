@@ -161,6 +161,18 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         self.assertIn('ThreadIdCandidate = $threadIdCandidate', self.helper)
 
 
+    def test_omnibox_candidate_must_belong_to_the_captured_foreground_process(self):
+        # UIA provider trees can expose elements owned by a different process.
+        self.assertIn("$omniboxOwnerMismatch = $false", self.source)
+        self.assertIn("if ([int]$current.ProcessId -eq [int]$ownerPid)", self.source)
+        self.assertIn("$omniboxes += $element", self.source)
+        self.assertIn('$routeClass = "omnibox_owner_mismatch"', self.source)
+        self.assertLess(
+            self.source.index('$routeClass = "omnibox_owner_mismatch"'),
+            self.source.index("$valuePattern.Current.Value"),
+        )
+        self.assertIn("send_authorized = $false", self.source)
+
     def test_foreground_identity_requires_same_hwnd_owner_pid_and_process_instance(self):
         # HWND equality alone is insufficient if the owning process changes.
         self.assertIn("$finalHwnd -eq $hwnd", self.source)
