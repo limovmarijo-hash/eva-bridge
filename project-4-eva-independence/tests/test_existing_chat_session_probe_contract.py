@@ -214,7 +214,7 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
             self.assertNotIn(child_inventory_token, expression)
         self.assertEqual(
             len(re.findall(
-                r"(?m)^\\s*process_id = \\[int\\]\\$current\\.ProcessId\\s*$",
+                r"(?m)^\s*process_id = \[int\]\$current\.ProcessId\s*$",
                 self.source,
             )),
             2,
