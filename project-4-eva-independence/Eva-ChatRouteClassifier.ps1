@@ -16,7 +16,31 @@ function Get-EvaChatRouteClassification {
     } else {
         $conversationHost = $Uri.Host.ToLowerInvariant()
         if ($conversationHost -in @("chatgpt.com", "chat.openai.com")) {
-            if ($Uri.AbsolutePath -match "^/c/([A-Za-z0-9-]{8,128})/?$") {
+            # System.Uri can normalize escaped unreserved path characters (for
+            # example %61 to 'a') and dot segments before AbsolutePath is read.
+            # Compare the untouched path from OriginalString so normalization
+            # cannot turn a noncanonical input into a conversation candidate.
+            $originalPathMatch = [regex]::Match(
+                $Uri.OriginalString,
+                '^https://[^/?#]*(?<path>/[^?#]*)?(?:[?#]|$)',
+                [System.Text.RegularExpressions.RegexOptions]::IgnoreCase
+            )
+            $originalPath = $null
+            if ($originalPathMatch.Success) {
+                $originalPath = $originalPathMatch.Groups["path"].Value
+                if ([string]::IsNullOrEmpty($originalPath)) {
+                    $originalPath = "/"
+                }
+            }
+
+            if (-not $originalPathMatch.Success -or
+                -not [string]::Equals(
+                    $originalPath,
+                    $Uri.AbsolutePath,
+                    [System.StringComparison]::Ordinal
+                )) {
+                $routeClass = "noncanonical_chatgpt_path"
+            } elseif ($Uri.AbsolutePath -match "^/c/([A-Za-z0-9-]{8,128})/?$") {
                 $threadIdCandidate = $Matches[1]
                 $routeClass = "existing_conversation_candidate"
             } elseif ($Uri.AbsolutePath -eq "/") {
