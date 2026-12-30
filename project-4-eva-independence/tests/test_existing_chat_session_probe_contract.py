@@ -1172,7 +1172,7 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         loop_condition = helper[loop_start + len("while ("):loop_condition_end]
         self.assertRegex(
             loop_condition,
-            r"^\\$complete\\s+-and\\s+\\$null\\s+-ne\\s+\\$parent",
+            r"^\$complete\s+-and\s+\$null\s+-ne\s+\$parent",
         )
 
         loop_body_end = helper.index("\n    if ($null -ne $parent", loop_start)
