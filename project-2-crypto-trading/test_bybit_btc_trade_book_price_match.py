@@ -608,10 +608,10 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
 
     def test_interleaved_foreign_trade_cannot_change_btc_timestamp_bounds(self):
         trades = io.StringIO(
-            "timestamp,symbol,side,size,price,trdMatchID\\n"
-            "1.050,BTCUSDT,Buy,0.1,101,btc-1\\n"
-            "9.999,ETHUSDT,Sell,0.2,100,foreign-1\\n"
-            "1.150,BTCUSDT,Buy,0.1,102,btc-2\\n"
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.050,BTCUSDT,Buy,0.1,101,btc-1\n"
+            "9.999,ETHUSDT,Sell,0.2,100,foreign-1\n"
+            "1.150,BTCUSDT,Buy,0.1,102,btc-2\n"
         )
         report = match_trade_book_streams(trades, self._book_lines(), depth=1)
 
