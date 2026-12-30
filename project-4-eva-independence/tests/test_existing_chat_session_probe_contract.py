@@ -413,6 +413,31 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         self.assertNotRegex(expression, r"\s-or\s")
 
 
+    def test_post_pattern_foreground_gate_requires_same_process_name_and_start_time(self):
+        # The foreground may change while UIA GetCurrentPattern is blocked.
+        # Pin the complete process-instance identity tuple before Value is read.
+        start = self.source.index("$postPatternForegroundStable = $false")
+        read = self.source.index("$activeUri = [Uri]$valuePattern.Current.Value", start)
+        gate = self.source[start:read]
+        predicate = re.search(
+            r"\$postPatternForegroundStable = \((.*?)\)", gate, re.DOTALL
+        )
+        self.assertIsNotNone(predicate)
+        expression = predicate.group(1)
+        self.assertRegex(
+            expression,
+            r"\$postPatternProcess\.ProcessName\s+-ieq\s+\$process\.ProcessName"
+            r"\s+-and\s+\$postPatternStartTimeUtc\s+-ceq\s+\$processStartTimeUtc",
+        )
+        self.assertNotRegex(expression, r"\s-or\s")
+        self.assertLess(
+            gate.index("$postPatternProcess.ProcessName -ieq $process.ProcessName"),
+            gate.index("$postPatternStartTimeUtc -ceq $processStartTimeUtc"),
+        )
+        self.assertIn(
+            '$routeClass = "foreground_window_changed_before_value_read"', gate
+        )
+
     def test_value_read_revalidates_omnibox_owner_and_foreground_after_pattern_acquisition(self):
         # GetCurrentPattern may block in a UIA provider. Revalidate the retained
         # element and foreground process instance after acquisition, before Value.
