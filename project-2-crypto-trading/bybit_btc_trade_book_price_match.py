@@ -96,6 +96,16 @@ def _apply_book_event(event, state: dict[str, Any], metrics: dict[str, Any], dep
     metrics["message_types"][event["type"]] += 1
     ts, cts, update_id, sequence = event["ts"], event["cts"], event["u"], event["seq"]
 
+    # A delta before the first snapshot is rejected, not applied. Do not let
+    # its timestamps or sequence values alter the replay timeline.
+    if event["type"] == "delta":
+        metrics["delta_count"] += 1
+        if not state["initialized"]:
+            metrics["parse_errors"] += 1
+            return
+    message_bids = _parse_side(event["b"])
+    message_asks = _parse_side(event["a"])
+
     if state["previous_ts"] is not None and ts < state["previous_ts"]:
         metrics["timestamp_regressions"] += 1
     if state["previous_cts"] is not None and cts < state["previous_cts"]:
@@ -116,8 +126,6 @@ def _apply_book_event(event, state: dict[str, Any], metrics: dict[str, Any], dep
         state["first_ts"], state["first_cts"] = ts, cts
     state["last_ts"], state["last_cts"] = ts, cts
 
-    message_bids = _parse_side(event["b"])
-    message_asks = _parse_side(event["a"])
     if event["type"] == "snapshot":
         metrics["snapshot_count"] += 1
         metrics["snapshot_depths"].append({
@@ -134,10 +142,6 @@ def _apply_book_event(event, state: dict[str, Any], metrics: dict[str, Any], dep
         state["bids"], state["asks"] = message_bids, message_asks
         state["initialized"] = True
     else:
-        metrics["delta_count"] += 1
-        if not state["initialized"]:
-            metrics["parse_errors"] += 1
-            return
         metrics["delta_price_updates"] += len(event["b"]) + len(event["a"])
         for price_raw, size_raw in event["b"]:
             price, size = Decimal(str(price_raw)), Decimal(str(size_raw))
