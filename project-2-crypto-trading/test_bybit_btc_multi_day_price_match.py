@@ -80,6 +80,22 @@ class MultiDayPriceMatchTests(unittest.TestCase):
         self.assertEqual(daily[0]["aggregates"]["snapshot_update_id_gap_events"], 0)
         self.assertEqual(daily[0]["aggregates"]["snapshot_update_ids_skipped"], 0)
 
+    def test_partial_legacy_snapshot_gap_fields_default_independently(self):
+        missing_skipped = {"date_utc": "2026-12-16", "audit": sample_audit()}
+        missing_skipped["audit"]["book"]["snapshot_update_id_gap_events"] = 2
+        missing_events = {"date_utc": "2026-12-17", "audit": sample_audit()}
+        missing_events["audit"]["book"]["snapshot_update_ids_skipped"] = 11
+
+        pooled = aggregate_price_match_days([missing_skipped, missing_events])
+        daily = aggregate_daily_price_match_days([missing_skipped, missing_events])
+
+        self.assertEqual(pooled["snapshot_update_id_gap_events"], 2)
+        self.assertEqual(pooled["snapshot_update_ids_skipped"], 11)
+        self.assertEqual(daily[0]["aggregates"]["snapshot_update_id_gap_events"], 2)
+        self.assertEqual(daily[0]["aggregates"]["snapshot_update_ids_skipped"], 0)
+        self.assertEqual(daily[1]["aggregates"]["snapshot_update_id_gap_events"], 0)
+        self.assertEqual(daily[1]["aggregates"]["snapshot_update_ids_skipped"], 11)
+
     def test_builds_consecutive_dates(self):
         self.assertEqual(
             [day.isoformat() for day in build_date_range("2026-12-30", 3)],
