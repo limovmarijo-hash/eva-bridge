@@ -502,7 +502,7 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
     $threadId = $null
 }"""
         guard_start = "$conversationCandidateValid = ("
-        serialization = '[pscustomobject]@{\\n    schema_version = 3'
+        serialization = '[pscustomobject]@{\n    schema_version = 3'
         self.assertIn(foreground_failure, self.source)
         self.assertIn(guard_start, self.source)
         self.assertLess(self.source.index(foreground_failure), self.source.index(guard_start))
