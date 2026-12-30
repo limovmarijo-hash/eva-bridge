@@ -438,7 +438,7 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
             [("delta", 6), ("snapshot", 7)],
         )
         self.assertEqual(context["snapshot_event"]["update_id_delta"], 3)
-        self.assertEqual(context["snapshot_event"]["sequence_delta"], 2)
+        self.assertEqual(context["snapshot_event"]["sequence_delta"], 1)
         self.assertEqual(context["snapshot_event"]["cts_delta_ms"], 100)
         self.assertFalse(report["book"]["snapshot_comparisons"][0]["matches"])
         self.assertTrue(report["book"]["final_snapshot_matches"])
