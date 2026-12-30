@@ -259,5 +259,42 @@ class BybitBtcSnapshotDeltaReplayTests(unittest.TestCase):
             self.assertTrue(report["all_snapshot_comparisons_match"])
 
 
+    def test_duplicate_snapshot_levels_are_rejected_without_state_mutation(self):
+        duplicate_sides = (
+            ("bids", [["97.0", "0"], ["97", "50"]], []),
+            ("asks", [], [["103.0", "0"], ["103", "50"]]),
+        )
+        for position in ("before_initial", "between_valid"):
+            for side, duplicate_bids, duplicate_asks in duplicate_sides:
+                with self.subTest(position=position, side=side):
+                    valid = self._valid_messages()
+                    invalid = message(
+                        "snapshot", 9000, 8998, 90, 900,
+                        duplicate_bids, duplicate_asks,
+                    )
+                    if position == "before_initial":
+                        sequence = [invalid, *valid]
+                    else:
+                        sequence = [valid[0], invalid, *valid[1:]]
+                    report = replay_orderbook_lines(
+                        [json.dumps(item) for item in sequence], depth=2
+                    )
+
+                    self.assertEqual(report["missing_fields"], 1)
+                    self.assertEqual(report["parse_errors"], 0)
+                    self.assertEqual(report["timestamp_regressions"], 0)
+                    self.assertEqual(report["cts_regressions"], 0)
+                    self.assertEqual(report["update_id_regressions"], 0)
+                    self.assertEqual(report["sequence_regressions"], 0)
+                    self.assertEqual(report["first_ts"], 1000)
+                    self.assertEqual(report["last_ts"], 1200)
+                    self.assertEqual(report["first_cts"], 998)
+                    self.assertEqual(report["last_cts"], 1198)
+                    self.assertEqual(report["snapshot_count"], 2)
+                    self.assertEqual(report["delta_count"], 1)
+                    self.assertTrue(report["final_snapshot_matches"])
+                    self.assertTrue(report["all_snapshot_comparisons_match"])
+
+
 if __name__ == "__main__":
     unittest.main()
