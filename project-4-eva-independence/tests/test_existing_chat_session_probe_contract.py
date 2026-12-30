@@ -46,6 +46,20 @@ def _extract_assignment_expression(source: str, assignment: str) -> str:
                 continue
             index += 1
             continue
+        # PowerShell here-strings begin with @\" or @' followed by a newline.
+        # Their bodies may contain quotes, parentheses and comment markers;
+        # only a matching quote-at sign at the start of a line terminates them.
+        if source.startswith('@"', index) or source.startswith("@'", index):
+            marker = source[index + 1]
+            opening_newline = source.find("\n", index + 2)
+            if opening_newline < 0:
+                raise AssertionError(f"Unclosed here-string for {assignment}")
+            terminator = "\n" + marker + "@"
+            closing = source.find(terminator, opening_newline + 1)
+            if closing < 0:
+                raise AssertionError(f"Unclosed here-string for {assignment}")
+            index = closing + len(terminator)
+            continue
         if source.startswith("<#", index):
             block_comment_depth = 1
             index += 2
