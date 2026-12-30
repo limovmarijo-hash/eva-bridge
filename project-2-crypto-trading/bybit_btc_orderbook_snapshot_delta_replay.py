@@ -48,9 +48,11 @@ def _parse_side(rows: Any) -> dict[Decimal, Decimal]:
     for pair in rows:
         if not isinstance(pair, list) or len(pair) != 2:
             raise ValueError("invalid_price_size_pair")
+        if not isinstance(pair[0], str) or not isinstance(pair[1], str):
+            raise ValueError("price_size_string_required")
         try:
-            price = Decimal(str(pair[0]))
-            size = Decimal(str(pair[1]))
+            price = Decimal(pair[0])
+            size = Decimal(pair[1])
         except InvalidOperation as exc:
             raise ValueError("invalid_price_size_decimal") from exc
         if not price.is_finite() or not size.is_finite() or price <= 0 or size < 0:
