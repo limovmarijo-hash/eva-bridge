@@ -41,6 +41,38 @@ class BybitBtcSnapshotDeltaReplayTests(unittest.TestCase):
                     [["101", "1"], ["102", "2.5"]]),
         ]
 
+    def test_duplicate_price_levels_are_rejected_before_replay_state_mutation(self):
+        duplicate_sides = (
+            ("bids", [["97", "50"], ["97", "0"]], []),
+            ("asks", [], [["103", "50"], ["103", "0"]]),
+        )
+        for side, duplicate_bids, duplicate_asks in duplicate_sides:
+            with self.subTest(side=side):
+                valid = self._valid_messages()
+                invalid = message(
+                    "delta", 9000, 8998, 90, 900,
+                    duplicate_bids, duplicate_asks,
+                )
+                lines = [json.dumps(valid[0]), json.dumps(invalid)]
+                lines.extend(json.dumps(item) for item in valid[1:])
+                report = replay_orderbook_lines(lines, depth=2)
+
+                self.assertEqual(report["missing_fields"], 1)
+                self.assertEqual(report["parse_errors"], 0)
+                self.assertEqual(report["timestamp_regressions"], 0)
+                self.assertEqual(report["cts_regressions"], 0)
+                self.assertEqual(report["update_id_regressions"], 0)
+                self.assertEqual(report["sequence_regressions"], 0)
+                self.assertEqual(report["first_ts"], 1000)
+                self.assertEqual(report["last_ts"], 1200)
+                self.assertEqual(report["first_cts"], 998)
+                self.assertEqual(report["last_cts"], 1198)
+                self.assertEqual(report["snapshot_count"], 2)
+                self.assertEqual(report["delta_count"], 1)
+                self.assertEqual(report["delta_price_updates"], 3)
+                self.assertTrue(report["final_snapshot_matches"])
+                self.assertTrue(report["all_snapshot_comparisons_match"])
+
     def test_replays_deltas_and_matches_next_snapshot_exactly(self):
         lines = [json.dumps(item) for item in self._valid_messages()]
         report = replay_orderbook_lines(lines, depth=2)
