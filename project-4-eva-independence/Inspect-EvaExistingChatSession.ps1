@@ -37,6 +37,12 @@ if ($ownerPid -eq 0) {
 }
 
 $process = Get-Process -Id $ownerPid -ErrorAction Stop
+$processStartTimeUtc = $null
+try {
+    $processStartTimeUtc = $process.StartTime.ToUniversalTime().ToString("o")
+} catch {
+    # Missing process provenance prevents a stable foreground identity claim.
+}
 $root = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
 if ($null -eq $root) {
     throw "UI Automation could not bind to the foreground window."
@@ -168,10 +174,43 @@ if ($process.ProcessName -ieq "chrome") {
     }
 }
 
+
+# Revalidate the foreground HWND and owning process after UIA enumeration.
+# The foreground window may change while a slow provider is being inspected.
+$foregroundIdentityStable = $false
+try {
+    $finalHwnd = [EvaExistingChatSessionProbeNative]::GetForegroundWindow()
+    if ($finalHwnd -eq $hwnd -and $null -ne $processStartTimeUtc) {
+        [uint32]$finalOwnerPid = 0
+        [void][EvaExistingChatSessionProbeNative]::GetWindowThreadProcessId(
+            $finalHwnd, [ref]$finalOwnerPid
+        )
+        if ($finalOwnerPid -eq $ownerPid) {
+            $finalProcess = Get-Process -Id $finalOwnerPid -ErrorAction Stop
+            $finalStartTimeUtc = $finalProcess.StartTime.ToUniversalTime().ToString("o")
+            $foregroundIdentityStable = (
+                $finalProcess.ProcessName -ieq $process.ProcessName -and
+                $finalStartTimeUtc -ceq $processStartTimeUtc
+            )
+        }
+    }
+} catch {
+    $foregroundIdentityStable = $false
+}
+
+if (-not $foregroundIdentityStable) {
+    # Never associate a route candidate with a window that changed during inspection.
+    $routeClass = "foreground_window_changed_during_probe"
+    $conversationHost = $null
+    $threadId = $null
+}
+
 [pscustomobject]@{
-    schema_version = 2
+    schema_version = 3
     observed_at_utc = [DateTime]::UtcNow.ToString("o")
     foreground_hwnd = ("0x{0:X}" -f $hwnd.ToInt64())
+    foreground_window_still_active = $foregroundIdentityStable
+    foreground_window_identity_stable = $foregroundIdentityStable
     process_id = $ownerPid
     process_name = $process.ProcessName
     foreground_is_chrome = ($process.ProcessName -ieq "chrome")

@@ -96,8 +96,23 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         self.assertIn("focused_control_changed = $false", self.source)
         self.assertIn('Get-EvaChatRouteClassification -Uri $activeUri', self.source)
 
+    def test_foreground_window_and_process_are_revalidated_before_candidate_output(self):
+        self.assertGreaterEqual(self.source.count("GetForegroundWindow()"), 2)
+        self.assertGreaterEqual(self.source.count("GetWindowThreadProcessId("), 2)
+        self.assertIn("$process.StartTime.ToUniversalTime().ToString(\"o\")", self.source)
+        self.assertIn("$finalProcess.StartTime.ToUniversalTime().ToString(\"o\")", self.source)
+        self.assertIn("$finalProcess.ProcessName -ieq $process.ProcessName", self.source)
+        self.assertIn("$finalStartTimeUtc -ceq $processStartTimeUtc", self.source)
+        self.assertIn('$routeClass = "foreground_window_changed_during_probe"', self.source)
+        self.assertIn("$threadId = $null", self.source)
+        self.assertIn("foreground_window_still_active = $foregroundIdentityStable", self.source)
+        self.assertLess(
+            self.source.index("$foregroundIdentityStable = $false"),
+            self.source.index("[pscustomobject]@{\n    schema_version = 3"),
+        )
+
     def test_thread_identifier_is_candidate_only_not_an_authorization(self):
-        self.assertIn("schema_version = 2", self.source)
+        self.assertIn("schema_version = 3", self.source)
         self.assertIn("thread_id_candidate = $threadId", self.source)
         self.assertIn("thread_id_candidate_is_trusted = $false", self.source)
         self.assertIn("thread_identity_verified = $false", self.source)
