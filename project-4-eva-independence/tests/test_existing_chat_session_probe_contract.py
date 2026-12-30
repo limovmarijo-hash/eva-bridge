@@ -300,12 +300,12 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         # Parent ancestry is diagnostic-only. Keep its serialized shape limited
         # to stable structure metadata, never UIA Name/Value or page content.
         helper_start = self.source.index("function Get-EvaExistingChatControlAncestry")
-        helper_end = self.source.index("\\n}\\n", helper_start) + len("\\n}\\n")
+        helper_end = self.source.index("\n}\n", helper_start) + len("\n}\n")
         helper = self.source[helper_start:helper_end]
         record_start = helper.index("$path += [pscustomobject]@{")
-        record_end = helper.index("\\n            }", record_start)
+        record_end = helper.index("\n            }", record_start)
         record = helper[record_start:record_end]
-        fields = re.findall(r"^\\s*([a-z_]+)\\s*=", record, re.MULTILINE)
+        fields = re.findall(r"^\s*([a-z_]+)\s*=", record, re.MULTILINE)
         self.assertEqual(fields, [
             "control_type", "process_id", "automation_id",
             "class_name", "framework_id", "native_window_handle",
