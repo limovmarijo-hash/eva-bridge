@@ -194,6 +194,32 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
                 )
                 self.assertNotRegex(expression, r"\s-or\s")
 
+    def test_foreground_identity_fail_closed_output_contract_is_line_ending_invariant(self):
+        fail_closed = (
+            'if (-not $foregroundIdentityStable) {\n'
+            '    # Never associate a route candidate with a window that changed during inspection.\n'
+            '    $routeClass = "foreground_window_changed_during_probe"\n'
+            '    $conversationHost = $null\n'
+            '    $threadId = $null\n'
+            '}'
+        )
+        for line_ending in ("LF", "CRLF"):
+            with self.subTest(line_ending=line_ending):
+                source = self.source
+                if line_ending == "CRLF":
+                    source = source.replace("\r\n", "\n").replace("\n", "\r\n")
+                normalized = source.replace("\r\n", "\n")
+                self.assertIn(fail_closed, normalized)
+
+                fail_closed_end = normalized.index(fail_closed) + len(fail_closed)
+                output_start = normalized.index("[pscustomobject]@{\n    schema_version = 3")
+                self.assertLess(fail_closed_end, output_start)
+                output_contract = normalized[output_start:]
+                self.assertIn("foreground_window_identity_stable = $foregroundIdentityStable", output_contract)
+                self.assertIn("thread_identity_verified = $false", output_contract)
+                self.assertIn("send_authorized = $false", output_contract)
+                self.assertIn("read_only = $true", output_contract)
+
     def test_foreground_window_and_process_are_revalidated_before_candidate_output(self):
         self.assertGreaterEqual(self.source.count("GetForegroundWindow()"), 2)
         self.assertGreaterEqual(self.source.count("GetWindowThreadProcessId("), 2)
