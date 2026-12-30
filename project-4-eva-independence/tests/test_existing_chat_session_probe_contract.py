@@ -198,6 +198,29 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         )
 
 
+    def test_foreground_identity_uses_top_level_process_instance_not_child_control_pid(self):
+        # UIA child PIDs are diagnostic inventory only. The final window identity
+        # decision must remain bound to the HWND owner and captured process instance.
+        expression = _extract_assignment_expression(
+            self.source, "$foregroundIdentityStable = ("
+        )
+        self.assertIn("$finalProcess.ProcessName -ieq $process.ProcessName", expression)
+        self.assertIn("$finalStartTimeUtc -ceq $processStartTimeUtc", expression)
+        self.assertIn("$finalOwnerPid -eq $ownerPid", self.source)
+        for child_inventory_token in (
+            "$current.ProcessId", "$editControls", "$documents",
+            "process_id = [int]$current.ProcessId",
+        ):
+            self.assertNotIn(child_inventory_token, expression)
+        self.assertEqual(
+            len(re.findall(
+                r"(?m)^\\s*process_id = \\[int\\]\\$current\\.ProcessId\\s*$",
+                self.source,
+            )),
+            2,
+        )
+
+
     def test_control_inventory_exposes_only_bounded_provenance_fields(self):
         for field in (
             "control_type", "automation_id", "class_name", "framework_id",
