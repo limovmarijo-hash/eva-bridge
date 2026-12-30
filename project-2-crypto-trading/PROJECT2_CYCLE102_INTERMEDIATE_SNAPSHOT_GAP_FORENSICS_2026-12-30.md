@@ -18,7 +18,7 @@ Ova bilješka klasificira rezultat sedmodnevne povijesne/PAPER provjere pokrenut
 - snapshot_count = 3; postoje dvije usporedbe nakon početne bazne snimke.
 - Prva međusnimka koja se uspoređuje ima update_id 1763700; neposredno prethodni događaj je delta update_id 1763661.
 - Razlika je 39 u update ID-ju, odnosno 38 preskočenih ID-jeva. snapshot_update_id_gap_events = 1; snapshot_update_ids_skipped = 38.
-- Prethodni delta ima cts = 1797497785381 i seq = 873621608987; međusnimka ima cts = 1797497789280 i seq = 873621634102. Razmak cts iznosi 3.899 ms, a razlika seq 25.115.
+- Prethodni delta ima cts = 1797497785381 i seq = 873621608987; međusnimka ima cts = 1797497789280 i seq = 873621634102. Razmak cts iznosi 3 899 ms, a razlika seq 25.115.
 - `seq` je Bybitov cross-sequence identifikator, a ne jamčeno uzastopni brojač za jedan simbol. Zato se razlika 25.115 bilježi kao provenijencijski podatak, ali se ne tumači kao 25.115 izgubljenih BTCUSDT poruka niti kao dokaz samostalnog kontinuitetnog kvara.
 - Ta usporedba nije jednaka: bid strana ima 40 dodatnih i 40 nedostajućih razina te 94 razlike količina; ask strana ima 30 dodatnih i 30 nedostajućih razina te 92 razlike količina.
 - Završna usporedba međusnimke prolazi; final_snapshot_matches = true.
