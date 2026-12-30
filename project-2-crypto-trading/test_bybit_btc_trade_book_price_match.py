@@ -422,6 +422,24 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(report["book"]["snapshot_update_id_gap_events"], 1)
         self.assertEqual(report["book"]["snapshot_update_ids_skipped"], 2)
         self.assertEqual(report["book"]["update_id_gap_events"], 0)
+        contexts = report["book"]["snapshot_update_id_gap_contexts"]
+        self.assertEqual(len(contexts), 1)
+        context = contexts[0]
+        self.assertEqual(
+            [(event["type"], event["update_id"]) for event in context["previous_events"]],
+            [("snapshot", 1), ("delta", 2)],
+        )
+        self.assertEqual(
+            (context["snapshot_event"]["type"], context["snapshot_event"]["update_id"]),
+            ("snapshot", 5),
+        )
+        self.assertEqual(
+            [(event["type"], event["update_id"]) for event in context["following_events"]],
+            [("delta", 6), ("snapshot", 7)],
+        )
+        self.assertEqual(context["snapshot_event"]["update_id_delta"], 3)
+        self.assertEqual(context["snapshot_event"]["sequence_delta"], 1)
+        self.assertEqual(context["snapshot_event"]["cts_delta_ms"], 100)
         self.assertFalse(report["book"]["snapshot_comparisons"][0]["matches"])
         self.assertTrue(report["book"]["final_snapshot_matches"])
         self.assertFalse(report["book"]["all_snapshot_comparisons_match"])

@@ -114,6 +114,25 @@ def _apply_book_event(event, state: dict[str, Any], metrics: dict[str, Any], dep
             return
     message_bids = _parse_side(event["b"])
     message_asks = _parse_side(event["a"])
+    event_summary = {
+        "type": event["type"],
+        "ts": ts,
+        "cts": cts,
+        "update_id": update_id,
+        "sequence": sequence,
+        "update_id_delta": (
+            update_id - state["previous_u"] if state["previous_u"] is not None else None
+        ),
+        "sequence_delta": (
+            sequence - state["previous_seq"] if state["previous_seq"] is not None else None
+        ),
+        "cts_delta_ms": (
+            cts - state["previous_cts"] if state["previous_cts"] is not None else None
+        ),
+        "bid_update_count": len(event["b"]),
+        "ask_update_count": len(event["a"]),
+    }
+    snapshot_gap_detected = False
 
     if state["previous_ts"] is not None and ts < state["previous_ts"]:
         metrics["timestamp_regressions"] += 1
@@ -137,6 +156,7 @@ def _apply_book_event(event, state: dict[str, Any], metrics: dict[str, Any], dep
         # Record this separately from delta gaps; keep snapshot comparisons fail-closed.
         metrics["snapshot_update_id_gap_events"] += 1
         metrics["snapshot_update_ids_skipped"] += update_id - state["previous_u"] - 1
+        snapshot_gap_detected = True
     if state["previous_seq"] is not None and sequence < state["previous_seq"]:
         metrics["sequence_regressions"] += 1
     previous_event = {
@@ -229,6 +249,23 @@ def _apply_book_event(event, state: dict[str, Any], metrics: dict[str, Any], dep
     metrics["max_book_bid_levels"] = max(metrics["max_book_bid_levels"], len(state["bids"]))
     metrics["max_book_ask_levels"] = max(metrics["max_book_ask_levels"], len(state["asks"]))
 
+    # Keep only a small metadata window around each non-reset snapshot gap.
+    # This is forensic context, not a continuity waiver or a retained raw archive.
+    for context in metrics["snapshot_update_id_gap_contexts"]:
+        if len(context["following_events"]) < 5:
+            context["following_events"].append(event_summary)
+    if snapshot_gap_detected:
+        metrics["snapshot_update_id_gap_contexts"].append({
+            "previous_events": list(state["recent_event_summaries"]),
+            "snapshot_event": event_summary,
+            "following_events": [],
+        })
+        metrics["snapshot_update_id_gap_contexts"] = (
+            metrics["snapshot_update_id_gap_contexts"][-20:]
+        )
+    state["recent_event_summaries"].append(event_summary)
+    state["recent_event_summaries"] = state["recent_event_summaries"][-5:]
+
 
 FRESHNESS_WINDOWS_MS = (10, 50, 100, 250, 500, 1000)
 
@@ -274,6 +311,7 @@ def match_trade_book_streams(
         "update_ids_skipped": 0,
         "snapshot_update_id_gap_events": 0,
         "snapshot_update_ids_skipped": 0,
+        "snapshot_update_id_gap_contexts": [],
         "sequence_regressions": 0,
         "reset_snapshots": 0,
         "snapshot_count": 0,
@@ -299,6 +337,7 @@ def match_trade_book_streams(
         "bids": {}, "asks": {}, "initialized": False,
         "previous_type": None, "previous_ts": None, "previous_cts": None,
         "previous_u": None, "previous_seq": None,
+        "recent_event_summaries": [],
         "first_ts": None, "last_ts": None,
         "first_cts": None, "last_cts": None,
     }
