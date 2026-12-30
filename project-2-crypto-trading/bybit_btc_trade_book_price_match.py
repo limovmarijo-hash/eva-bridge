@@ -300,6 +300,10 @@ def match_trade_book_streams(
             continue
         if row["symbol"] != SYMBOL:
             trade_metrics["symbol_mismatches"] += 1
+            # This audit describes BTCUSDT trades only. Keep the row-level
+            # mismatch visible, but never let a foreign symbol affect BTC
+            # timestamps, side counts, or book-price observations.
+            continue
         if previous_trade_timestamp is not None and timestamp < previous_trade_timestamp:
             trade_metrics["timestamp_regressions"] += 1
         if trade_metrics["first_timestamp"] is None:
