@@ -296,6 +296,30 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
             self.assertEqual(block.count("parent_path = @($ancestry.path)"), 1)
             self.assertEqual(block.count("parent_path_complete = [bool]$ancestry.complete"), 1)
 
+    def test_ancestor_path_serializes_only_allowlisted_structural_fields(self):
+        # Parent ancestry is diagnostic-only. Keep its serialized shape limited
+        # to stable structure metadata, never UIA Name/Value or page content.
+        helper_start = self.source.index("function Get-EvaExistingChatControlAncestry")
+        helper_end = self.source.index("\\n}\\n", helper_start) + len("\\n}\\n")
+        helper = self.source[helper_start:helper_end]
+        record_start = helper.index("$path += [pscustomobject]@{")
+        record_end = helper.index("\\n            }", record_start)
+        record = helper[record_start:record_end]
+        fields = re.findall(r"^\\s*([a-z_]+)\\s*=", record, re.MULTILINE)
+        self.assertEqual(fields, [
+            "control_type", "process_id", "automation_id",
+            "class_name", "framework_id", "native_window_handle",
+        ])
+        for forbidden in (
+            ".Name", ".Value", "TextPattern", "ValuePattern",
+            "SendKeys", "SetFocus",
+        ):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, record)
+        self.assertIn("parent_path = @($ancestry.path)", self.source)
+        self.assertIn("parent_path_complete = [bool]$ancestry.complete", self.source)
+
+
     def test_control_inventory_exposes_only_bounded_provenance_fields(self):
         for field in (
             "control_type", "automation_id", "class_name", "framework_id",
