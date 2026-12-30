@@ -1126,11 +1126,15 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
             with self.subTest(gap=context["snapshot_event"]["update_id"]):
                 self.assertLessEqual(len(context["previous_events"]), 5)
                 self.assertEqual(len(context["following_events"]), 5)
-                for event in (
+                window_events = (
                     context["previous_events"]
                     + [context["snapshot_event"]]
                     + context["following_events"]
-                ):
+                )
+                window_update_ids = [event["update_id"] for event in window_events]
+                self.assertEqual(window_update_ids, sorted(window_update_ids))
+                self.assertEqual(len(window_update_ids), len(set(window_update_ids)))
+                for event in window_events:
                     self.assertEqual(set(event), {
                         "type", "ts", "cts", "update_id", "sequence",
                         "update_id_delta", "sequence_delta", "cts_delta_ms",
