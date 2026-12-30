@@ -52,7 +52,7 @@ $routeClass = "not_chrome"
 $threadId = $null
 
 if ($process.ProcessName -ieq "chrome") {
-    $omniboxCondition = New-Object System.Windows.Automation.PropertyCondition(
+    $omniboxCondition = [System.Windows.Automation.PropertyCondition]::new(
         [System.Windows.Automation.AutomationElement]::AutomationIdProperty,
         "omnibox"
     )
@@ -73,7 +73,7 @@ if ($process.ProcessName -ieq "chrome") {
                     if ($activeUri.AbsolutePath -match "^/c/([A-Za-z0-9-]{8,128})/?$") {
                         $threadId = $Matches[1]
                         $routeClass = "existing_conversation_candidate"
-                    } elseif ($activeUri.AbsolutePath -in @("/", "/")) {
+                    } elseif ($activeUri.AbsolutePath -eq "/") {
                         $routeClass = "chatgpt_home_or_new_chat"
                     } else {
                         $routeClass = "other_chatgpt_route"
@@ -93,7 +93,7 @@ if ($process.ProcessName -ieq "chrome") {
         $routeClass = "ambiguous_omnibox"
     }
 
-    $editCondition = New-Object System.Windows.Automation.PropertyCondition(
+    $editCondition = [System.Windows.Automation.PropertyCondition]::new(
         [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
         [System.Windows.Automation.ControlType]::Edit
     )
@@ -115,7 +115,7 @@ if ($process.ProcessName -ieq "chrome") {
         }
     }
 
-    $documentCondition = New-Object System.Windows.Automation.PropertyCondition(
+    $documentCondition = [System.Windows.Automation.PropertyCondition]::new(
         [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
         [System.Windows.Automation.ControlType]::Document
     )
