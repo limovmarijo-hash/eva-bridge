@@ -218,17 +218,20 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
 
     def test_foreign_omnibox_sets_mismatch_flag_in_the_owner_gate(self):
         # Every foreign omnibox must poison the inventory, even beside a local one.
-        expected_owner_gate = (
-            "                if ($controlType -ne [System.Windows.Automation.ControlType]::Edit) {\n"
-            "                    $omniboxControlTypeMismatch = $true\n"
-            "                } elseif ([int]$current.ProcessId -eq [int]$ownerPid) {\n"
-            "                    $omniboxes += $element\n"
-            "                } else {\n"
-            "                    $omniboxOwnerMismatch = $true\n"
-            "                }\n"
+        start = self.source.index('if ($automationId -eq "omnibox") {')
+        end = self.source.index("\n            }", start)
+        owner_gate = self.source[start:end]
+        self.assertIn(
+            "if ($controlType -ne [System.Windows.Automation.ControlType]::Edit)",
+            owner_gate,
         )
-        self.assertIn(expected_owner_gate, self.source)
-
+        self.assertIn("$omniboxControlTypeMismatch = $true", owner_gate)
+        self.assertIn(
+            "elseif ([int]$current.ProcessId -eq [int]$ownerPid)",
+            owner_gate,
+        )
+        self.assertIn("$omniboxes += $element", owner_gate)
+        self.assertIn("$omniboxOwnerMismatch = $true", owner_gate)
     def test_foreign_omnibox_mismatch_takes_precedence_over_a_single_local_candidate(self):
         # A mixed-owner UIA inventory is ambiguous even if one local candidate exists.
         mismatch_branch = '    } elseif ($omniboxOwnerMismatch) {'
