@@ -13,6 +13,31 @@ SCRIPT = ROOT / "Inspect-EvaExistingChatSession.ps1"
 HELPER = ROOT / "Eva-ChatRouteClassifier.ps1"
 
 
+
+
+def _extract_assignment_expression(source: str, assignment: str) -> str:
+    """Extract one balanced parenthesized assignment, ignoring quoted parentheses."""
+    assignment_start = source.index(assignment)
+    opening = source.index("(", assignment_start)
+    depth = 0
+    quote = None
+    for index in range(opening, len(source)):
+        char = source[index]
+        if quote:
+            if char == quote:
+                quote = None
+            continue
+        if char in ("'", '"'):
+            quote = char
+        elif char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+            if depth == 0:
+                return source[opening + 1:index]
+    raise AssertionError(f"Unclosed expression for {assignment}")
+
+
 class ExistingChatSessionProbeContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -637,13 +662,9 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         for prefix in ("preRead", "postPattern"):
             with self.subTest(gate=prefix):
                 start = self.source.index(f"${prefix}OmniboxOwnerStable = (")
-                predicate = re.search(
-                    rf"\${prefix}OmniboxOwnerStable = \((.*?)\)",
-                    self.source[start:],
-                    re.DOTALL,
+                expression = _extract_assignment_expression(
+                    self.source, f"${prefix}OmniboxOwnerStable ="
                 )
-                self.assertIsNotNone(predicate)
-                expression = predicate.group(1)
                 expected = (
                     rf"\[int\]\${prefix}OmniboxCurrent\.ProcessId\s+-eq\s+\[int\]\$ownerPid"
                     rf"\s+-and\s+\[string\]\${prefix}OmniboxCurrent\.AutomationId"
@@ -651,8 +672,7 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
                     rf"\${prefix}OmniboxCurrent\.ControlType\s+-eq\s+"
                     r"\[System\.Windows\.Automation\.ControlType\]::Edit"
                 )
-                self.assertRegex(expression, expected)
-                self.assertNotRegex(expression, r"\s-or\s")
+                self.assertIsNotNone(re.fullmatch(expected, expression, re.IGNORECASE))
 
         pre_pattern = self.source.index("$preReadOmniboxOwnerStable = (")
         pattern_acquisition = self.source.index(
