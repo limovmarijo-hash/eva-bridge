@@ -69,7 +69,7 @@ class BybitBtcSnapshotDeltaReplayTests(unittest.TestCase):
                 self.assertEqual(report["last_cts"], 1198)
                 self.assertEqual(report["snapshot_count"], 2)
                 self.assertEqual(report["delta_count"], 1)
-                self.assertEqual(report["delta_price_updates"], 3)
+                self.assertEqual(report["delta_price_updates"], 4)
                 self.assertTrue(report["final_snapshot_matches"])
                 self.assertTrue(report["all_snapshot_comparisons_match"])
 
