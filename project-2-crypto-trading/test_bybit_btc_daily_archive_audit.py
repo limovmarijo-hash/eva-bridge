@@ -249,6 +249,55 @@ class BybitBtcArchiveAuditTests(unittest.TestCase):
         self.assertEqual(report["max_delta_bid_entries"], 1)
         self.assertEqual(report["max_delta_ask_entries"], 0)
 
+    def test_invalid_book_event_fields_are_rejected_atomically(self):
+        invalid_fields = (
+            ("ts", True, "message"),
+            ("cts", 1200.5, "message"),
+            ("u", "4", "data"),
+            ("seq", False, "data"),
+            ("b", None, "data"),
+            ("a", "not-a-list", "data"),
+        )
+        for field, invalid_value, section in invalid_fields:
+            with self.subTest(field=field, value=invalid_value):
+                messages = [
+                    {"type": "snapshot", "ts": 1000, "cts": 995,
+                     "data": {"s": "BTCUSDT", "b": [["100", "1"]],
+                              "a": [["101", "1"]], "u": 1, "seq": 10}},
+                    {"type": "delta", "ts": 9000, "cts": 8995,
+                     "data": {"s": "BTCUSDT", "b": [["99", "50"], ["98", "40"]],
+                              "a": [["102", "30"], ["103", "20"]], "u": 90, "seq": 900}},
+                    {"type": "delta", "ts": 1100, "cts": 1095,
+                     "data": {"s": "BTCUSDT", "b": [["100", "2"]], "a": [],
+                              "u": 2, "seq": 11}},
+                    {"type": "snapshot", "ts": 1200, "cts": 1195,
+                     "data": {"s": "BTCUSDT", "b": [["100", "2"]],
+                              "a": [["101", "1"]], "u": 3, "seq": 12}},
+                ]
+                target = messages[1] if section == "message" else messages[1]["data"]
+                target[field] = invalid_value
+
+                report = audit_orderbook_lines(
+                    [json.dumps(item) for item in messages], collect_clocks=True
+                )
+
+                self.assertEqual(report["message_count"], 4)
+                self.assertEqual(report["missing_fields"], 1)
+                self.assertEqual(report["timestamp_regressions"], 0)
+                self.assertEqual(report["cts_regressions"], 0)
+                self.assertEqual(report["update_id_regressions"], 0)
+                self.assertEqual(report["sequence_regressions"], 0)
+                self.assertEqual(report["first_timestamp"], 1000)
+                self.assertEqual(report["last_timestamp"], 1200)
+                self.assertEqual(report["first_cts"], 995)
+                self.assertEqual(report["last_cts"], 1195)
+                self.assertEqual(list(report["_clock_ts_values"]), [1000, 1100, 1200])
+                self.assertEqual(list(report["_clock_cts_values"]), [995, 1095, 1195])
+                self.assertEqual(report["max_bid_entries_per_message"], 1)
+                self.assertEqual(report["max_ask_entries_per_message"], 1)
+                self.assertEqual(report["max_delta_bid_entries"], 1)
+                self.assertEqual(report["max_delta_ask_entries"], 0)
+
     def test_orderbook_detects_cts_regression(self):
         messages = [
             {"type": "snapshot", "ts": 1000, "cts": 995,
