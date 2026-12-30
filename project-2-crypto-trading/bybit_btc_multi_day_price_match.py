@@ -65,8 +65,21 @@ def assess_day(audit: dict[str, Any], day: dt.date) -> dict[str, Any]:
         "trade_integrity_passed": bool(trade_integrity),
         "book_integrity_passed": bool(book_integrity),
         "utc_day_bounds_passed": bool(trade_bounds and book_bounds),
+        "evidence_assessment_available": True,
         "failed_evidence_fields": failed_evidence_fields,
         "passed": bool(trade_integrity and book_integrity and trade_bounds and book_bounds),
+    }
+
+
+def unavailable_day_checks() -> dict[str, Any]:
+    """Return a schema-stable fail-closed result when no audit was produced."""
+    return {
+        "trade_integrity_passed": False,
+        "book_integrity_passed": False,
+        "utc_day_bounds_passed": False,
+        "evidence_assessment_available": False,
+        "failed_evidence_fields": [],
+        "passed": False,
     }
 
 
@@ -229,12 +242,7 @@ def run_multi_day_price_match(
                 item["checks"] = assess_day(item["audit"], day)
             except Exception as exc:
                 item["error"] = f"{type(exc).__name__}:{exc}"
-                item["checks"] = {
-                    "trade_integrity_passed": False,
-                    "book_integrity_passed": False,
-                    "utc_day_bounds_passed": False,
-                    "passed": False,
-                }
+                item["checks"] = unavailable_day_checks()
             report["days"].append(item)
 
     report["aggregates"] = aggregate_price_match_days(report["days"])
