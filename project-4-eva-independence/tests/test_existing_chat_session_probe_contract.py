@@ -178,6 +178,22 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         self.assertIn("$finalProcess.ProcessName -ieq $process.ProcessName", crlf_expression)
         self.assertIn("$finalStartTimeUtc -ceq $processStartTimeUtc", crlf_expression)
 
+    def test_final_foreground_identity_is_conjunctive_under_lf_and_crlf(self):
+        assignment = "$foregroundIdentityStable = ("
+        lf_expression = _extract_assignment_expression(self.source, assignment)
+        crlf_source = self.source.replace("\\r\\n", "\\n").replace("\\n", "\\r\\n")
+        crlf_expression = _extract_assignment_expression(crlf_source, assignment)
+
+        self.assertEqual(crlf_expression.replace("\\r\\n", "\\n"), lf_expression)
+        for expression in (lf_expression, crlf_expression):
+            with self.subTest(line_endings="CRLF" if "\\r\\n" in expression else "LF"):
+                self.assertRegex(
+                    expression,
+                    r"\\$finalProcess\\.ProcessName\\s+-ieq\\s+\\$process\\.ProcessName"
+                    r"\\s+-and\\s+\\$finalStartTimeUtc\\s+-ceq\\s+\\$processStartTimeUtc",
+                )
+                self.assertNotRegex(expression, r"\\s-or\\s")
+
     def test_foreground_window_and_process_are_revalidated_before_candidate_output(self):
         self.assertGreaterEqual(self.source.count("GetForegroundWindow()"), 2)
         self.assertGreaterEqual(self.source.count("GetWindowThreadProcessId("), 2)
