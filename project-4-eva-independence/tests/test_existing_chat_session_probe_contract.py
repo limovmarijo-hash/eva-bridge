@@ -491,5 +491,28 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         self.assertIn("send_authorized = $false", self.source)
 
 
+    def test_serialization_guard_runs_after_final_foreground_fail_closed_gate(self):
+        # The candidate invariant must be the final gate after foreground
+        # identity revalidation, not an earlier check that can be bypassed by
+        # a later window-change failure branch.
+        foreground_failure = """if (-not $foregroundIdentityStable) {
+    # Never associate a route candidate with a window that changed during inspection.
+    $routeClass = "foreground_window_changed_during_probe"
+    $conversationHost = $null
+    $threadId = $null
+}"""
+        guard_start = "$conversationCandidateValid = ("
+        serialization = '[pscustomobject]@{\n    schema_version = 3'
+        self.assertIn(foreground_failure, self.source)
+        self.assertIn(guard_start, self.source)
+        self.assertLess(self.source.index(foreground_failure), self.source.index(guard_start))
+        self.assertLess(self.source.index(guard_start), self.source.index(serialization))
+        guard_block = self.source[self.source.index(guard_start):self.source.index(serialization)]
+        self.assertIn('$conversationHost = $null', guard_block)
+        self.assertIn('$threadId = $null', guard_block)
+        self.assertIn('thread_identity_verified = $false', self.source)
+        self.assertIn('send_authorized = $false', self.source)
+
+
 if __name__ == "__main__":
     unittest.main()
