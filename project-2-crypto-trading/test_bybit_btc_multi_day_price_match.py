@@ -50,6 +50,24 @@ def sample_audit():
 
 
 class MultiDayPriceMatchTests(unittest.TestCase):
+    def test_aggregates_non_reset_snapshot_update_id_gap_diagnostics(self):
+        first = {"date_utc": "2026-12-17", "audit": sample_audit()}
+        second = {"date_utc": "2026-12-18", "audit": sample_audit()}
+        first["audit"]["book"]["snapshot_update_id_gap_events"] = 1
+        first["audit"]["book"]["snapshot_update_ids_skipped"] = 38
+        second["audit"]["book"]["snapshot_update_id_gap_events"] = 2
+        second["audit"]["book"]["snapshot_update_ids_skipped"] = 7
+
+        pooled = aggregate_price_match_days([first, second])
+        daily = aggregate_daily_price_match_days([first, second])
+
+        self.assertEqual(pooled["snapshot_update_id_gap_events"], 3)
+        self.assertEqual(pooled["snapshot_update_ids_skipped"], 45)
+        self.assertEqual(daily[0]["aggregates"]["snapshot_update_id_gap_events"], 1)
+        self.assertEqual(daily[0]["aggregates"]["snapshot_update_ids_skipped"], 38)
+        self.assertEqual(daily[1]["aggregates"]["snapshot_update_id_gap_events"], 2)
+        self.assertEqual(daily[1]["aggregates"]["snapshot_update_ids_skipped"], 7)
+
     def test_builds_consecutive_dates(self):
         self.assertEqual(
             [day.isoformat() for day in build_date_range("2026-12-30", 3)],
