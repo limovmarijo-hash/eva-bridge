@@ -130,6 +130,9 @@ def audit_trade_stream(
                 raise ValueError("invalid_taker_side")
             if row["symbol"] != symbol:
                 symbol_mismatches += 1
+                # Preserve the mismatch count, but never let another or
+                # unidentified market affect BTC time, side, RPI, or clock metrics.
+                continue
             if previous_timestamp is not None and timestamp < previous_timestamp:
                 timestamp_regressions += 1
             if first_timestamp is None:
