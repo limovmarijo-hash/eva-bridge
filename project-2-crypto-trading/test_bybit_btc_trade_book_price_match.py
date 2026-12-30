@@ -1195,5 +1195,59 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
             self.assertEqual(window_ids, sorted(window_ids))
             self.assertEqual(len(window_ids), len(set(window_ids)))
 
+
+    def test_three_overlapping_snapshot_gap_contexts_remain_independent(self):
+        messages = [
+            book_message("snapshot", 1000, 1000, 1, 10,
+                         [["100", "1"]], [["101", "1"]]),
+            book_message("snapshot", 1100, 1100, 4, 13,
+                         [["100", "1"]], [["101", "1"]]),
+            book_message("delta", 1200, 1200, 5, 14, [], []),
+            book_message("snapshot", 1300, 1300, 8, 17,
+                         [["100", "1"]], [["101", "1"]]),
+            book_message("delta", 1400, 1400, 9, 18, [], []),
+            book_message("snapshot", 1500, 1500, 12, 21,
+                         [["100", "1"]], [["101", "1"]]),
+        ]
+        for update_id in range(13, 18):
+            ts = 1500 + (update_id - 12) * 100
+            messages.append(book_message(
+                "delta", ts, ts, update_id, update_id + 9, [], [],
+            ))
+
+        report = match_trade_book_streams(
+            io.StringIO("timestamp,symbol,side,size,price,trdMatchID\n"),
+            [json.dumps(item) for item in messages],
+            depth=1,
+        )
+        contexts = report["book"]["snapshot_update_id_gap_contexts"]
+
+        self.assertEqual(report["book"]["snapshot_update_id_gap_events"], 3)
+        self.assertEqual(report["book"]["snapshot_update_ids_skipped"], 6)
+        self.assertEqual(
+            [context["snapshot_event"]["update_id"] for context in contexts],
+            [4, 8, 12],
+        )
+        self.assertEqual(
+            [event["update_id"] for event in contexts[0]["following_events"]],
+            [5, 8, 9, 12, 13],
+        )
+        self.assertEqual(
+            [event["update_id"] for event in contexts[1]["previous_events"]],
+            [1, 4, 5],
+        )
+        self.assertEqual(
+            [event["update_id"] for event in contexts[2]["previous_events"]],
+            [1, 4, 5, 8, 9],
+        )
+        for context in contexts:
+            window_ids = (
+                [event["update_id"] for event in context["previous_events"]]
+                + [context["snapshot_event"]["update_id"]]
+                + [event["update_id"] for event in context["following_events"]]
+            )
+            self.assertEqual(window_ids, sorted(window_ids))
+            self.assertEqual(len(window_ids), len(set(window_ids)))
+
 if __name__ == "__main__":
     unittest.main()
