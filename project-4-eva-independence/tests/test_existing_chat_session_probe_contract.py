@@ -277,12 +277,54 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         self.assertIn('if (-not $preReadForegroundStable) {', self.source)
 
 
+    def test_foreground_identity_is_revalidated_after_omnibox_owner_check_before_value_pattern(self):
+        # UIA owner-property reads can take time; recheck the foreground process
+        # instance after those reads and immediately before ValuePattern acquisition.
+        owner_check = self.source.index("$preReadOmniboxOwnerStable = (")
+        second_gate = self.source.index("$prePatternForegroundStable = $false")
+        acquisition = self.source.index("$valuePattern = [System.Windows.Automation.ValuePattern]")
+        self.assertLess(owner_check, second_gate)
+        self.assertLess(second_gate, acquisition)
+        for token in (
+            "GetForegroundWindow()",
+            "$prePatternHwnd -eq $hwnd",
+            "$prePatternOwnerPid -eq $ownerPid",
+            "$prePatternProcess.ProcessName -ieq $process.ProcessName",
+            "$prePatternStartTimeUtc -ceq $processStartTimeUtc",
+            '$routeClass = "foreground_window_changed_before_value_pattern"',
+        ):
+            self.assertIn(token, self.source)
+        self.assertLess(
+            self.source.index('$routeClass = "foreground_window_changed_before_value_pattern"'),
+            acquisition,
+        )
+
+    def test_value_pattern_is_not_acquired_when_second_foreground_gate_fails(self):
+        failure = (
+            'if (-not $prePatternForegroundStable) {\n'
+            '                    $routeClass = "foreground_window_changed_before_value_pattern"\n'
+            '                } else {\n'
+            '                    try {\n'
+            '                        $valuePattern = [System.Windows.Automation.ValuePattern]'
+        )
+        self.assertIn(failure, self.source)
+        self.assertLess(
+            self.source.index(failure),
+            self.source.index("$valuePattern.Current.Value"),
+        )
+        self.assertIn("thread_identity_verified = $false", self.source)
+        self.assertIn("send_authorized = $false", self.source)
+
     def test_value_pattern_acquisition_is_inside_successful_element_owner_branch(self):
         # The failure branch must not acquire or read ValuePattern. Acquisition
         # and the subsequent value read must be nested only in the proven else path.
         success_path = re.compile(
             r'if \(-not \$preReadOmniboxOwnerStable\) \{\s*'
             r'\$routeClass = "omnibox_owner_changed_before_route_read"\s*'
+            r'\}\s*else \{\s*'
+            r'\$prePatternForegroundStable = \$false[\s\S]*?'
+            r'if \(-not \$prePatternForegroundStable\) \{\s*'
+            r'\$routeClass = "foreground_window_changed_before_value_pattern"\s*'
             r'\}\s*else \{\s*try \{\s*'
             r'\$valuePattern = \[System\.Windows\.Automation\.ValuePattern\]'
             r'\$omniboxes\[0\]\.GetCurrentPattern\(\s*'
