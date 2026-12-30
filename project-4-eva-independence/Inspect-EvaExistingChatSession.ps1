@@ -169,7 +169,7 @@ if ($process.ProcessName -ieq "chrome") {
 }
 
 [pscustomobject]@{
-    schema_version = 1
+    schema_version = 2
     observed_at_utc = [DateTime]::UtcNow.ToString("o")
     foreground_hwnd = ("0x{0:X}" -f $hwnd.ToInt64())
     process_id = $ownerPid
@@ -183,6 +183,10 @@ if ($process.ProcessName -ieq "chrome") {
     conversation_host = $conversationHost
     route_classification = $routeClass
     thread_id_candidate = $threadId
+    # A URL-derived identifier is diagnostic evidence only, never thread identity proof.
+    thread_id_candidate_is_trusted = $false
+    thread_identity_verified = $false
+    send_authorized = $false
     document_count = $documents.Count
     documents = @($documents)
     edit_control_count = $editControls.Count

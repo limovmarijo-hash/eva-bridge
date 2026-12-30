@@ -97,11 +97,15 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         self.assertIn('Get-EvaChatRouteClassification -Uri $activeUri', self.source)
 
     def test_thread_identifier_is_candidate_only_not_an_authorization(self):
+        self.assertIn("schema_version = 2", self.source)
         self.assertIn("thread_id_candidate = $threadId", self.source)
+        self.assertIn("thread_id_candidate_is_trusted = $false", self.source)
+        self.assertIn("thread_identity_verified = $false", self.source)
+        self.assertIn("send_authorized = $false", self.source)
         self.assertIn("existing_conversation_candidate", self.helper)
         for token in (
             "expected_thread_id", "trusted_thread_id", "thread_id_verified",
-            "send_authorized", "authorization_token",
+            "authorization_token",
         ):
             self.assertNotIn(token, self.source)
             self.assertNotIn(token, self.helper)
