@@ -84,5 +84,20 @@ class BalancedAssignmentExpressionTests(unittest.TestCase):
         )
 
 
+    def test_incomplete_expressions_cannot_be_closed_by_comment_or_quote_text(self):
+        malformed_sources = (
+            # A closing parenthesis inside a line comment is not PowerShell syntax.
+            "$predicate = ($left -eq 1 # fake ) closer at end of file",
+            # Nested block-comment text must not close an otherwise open expression.
+            "$predicate = ($left -eq 1 <# outer ) <# nested ) #> still comment",
+            # Parentheses inside an unterminated quoted literal are not delimiters.
+            '$predicate = ($left -eq "unterminated )',
+        )
+        for source in malformed_sources:
+            with self.subTest(source=source):
+                with self.assertRaises(AssertionError):
+                    _extract_assignment_expression(source, "$predicate =")
+
+
 if __name__ == "__main__":
     unittest.main()
