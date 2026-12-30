@@ -13,11 +13,12 @@ SCRIPT = ROOT / "Inspect-EvaExistingChatSession.ps1"
 HELPER = ROOT / "Eva-ChatRouteClassifier.ps1"
 
 def _extract_assignment_expression(source: str, assignment: str) -> str:
-    """Extract one balanced PowerShell assignment, honoring quoted-string escapes."""
+    """Extract one balanced PowerShell assignment, honoring strings and comments."""
     assignment_start = source.index(assignment)
     opening = source.index("(", assignment_start)
     depth = 0
     quote = None
+    block_comment_depth = 0
     index = opening
     while index < len(source):
         char = source[index]
@@ -33,6 +34,28 @@ def _extract_assignment_expression(source: str, assignment: str) -> str:
             if char == quote:
                 quote = None
             index += 1
+            continue
+        if block_comment_depth:
+            if source.startswith("<#", index):
+                block_comment_depth += 1
+                index += 2
+                continue
+            if source.startswith("#>", index):
+                block_comment_depth -= 1
+                index += 2
+                continue
+            index += 1
+            continue
+        if source.startswith("<#", index):
+            block_comment_depth = 1
+            index += 2
+            continue
+        if char == "#":
+            newline = source.find("\n", index)
+            index = len(source) if newline < 0 else newline + 1
+            continue
+        if char == "`":
+            index += 2
             continue
         if char in ("'", '"'):
             quote = char
