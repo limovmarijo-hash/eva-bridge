@@ -167,6 +167,26 @@ class BybitBtcSnapshotDeltaReplayTests(unittest.TestCase):
                 self.assertTrue(report["final_snapshot_matches"])
                 self.assertTrue(report["all_snapshot_comparisons_match"])
 
+    def test_duplicate_json_keys_are_rejected_at_every_depth(self):
+        escaped_equivalent = json.loads(r'{"s":"BTCUSDT","\u0073":"ETHUSDT"}')
+        self.assertEqual(escaped_equivalent, {"s": "ETHUSDT"})
+
+        duplicate_lines = [
+            r'{"type":"snapshot","type":"delta","ts":9000,"cts":8998,"data":{"s":"BTCUSDT","b":[],"a":[],"u":90,"seq":900}}',
+            r'{"type":"snapshot","ts":9000,"cts":8998,"data":{"s":"BTCUSDT","\u0073":"ETHUSDT","b":[],"a":[],"u":90,"seq":900}}',
+        ]
+        valid_lines = [json.dumps(item) for item in self._valid_messages()]
+        report = replay_orderbook_lines(duplicate_lines + valid_lines, depth=2)
+
+        self.assertEqual(report["parse_errors"], 2)
+        self.assertEqual(report["message_count"], 3)
+        self.assertEqual(report["snapshot_count"], 2)
+        self.assertEqual(report["delta_count"], 1)
+        self.assertEqual(report["timestamp_regressions"], 0)
+        self.assertEqual(report["cts_regressions"], 0)
+        self.assertTrue(report["final_snapshot_matches"])
+        self.assertTrue(report["all_snapshot_comparisons_match"])
+
     def test_replay_archive_reads_zip_member_to_eof(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "book.data.zip"
