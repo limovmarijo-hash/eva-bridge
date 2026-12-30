@@ -1129,5 +1129,24 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         self.assertIn("path = @($path)", helper)
         self.assertIn("complete = [bool]$complete", helper)
 
+
+    def test_root_parent_provider_failure_marks_ancestry_incomplete(self):
+        helper_start = self.source.index("function Get-EvaExistingChatControlAncestry")
+        helper_end = self.source.index("\n}\n", helper_start) + len("\\n}\\n")
+        helper = self.source[helper_start:helper_end]
+
+        initial_read = helper.index("$parent = $Walker.GetParent($Element)")
+        initial_guard_start = helper.rfind("try {", 0, initial_read)
+        initial_guard_end = helper.index("} catch {", initial_read)
+        initial_guard = helper[initial_guard_start:initial_guard_end]
+        initial_catch_end = helper.index("}", initial_guard_end + len("} catch {"))
+        initial_catch = helper[initial_guard_end:initial_catch_end]
+
+        self.assertGreaterEqual(initial_guard_start, 0)
+        self.assertIn("$complete = $false", initial_catch)
+        self.assertLess(initial_read, helper.index("while ("))
+        self.assertIn("$path = @()", helper)
+        self.assertIn("complete = [bool]$complete", helper)
+
 if __name__ == "__main__":
     unittest.main()
