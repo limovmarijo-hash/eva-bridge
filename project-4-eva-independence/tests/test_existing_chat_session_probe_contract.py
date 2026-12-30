@@ -36,6 +36,16 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
     def test_tree_walker_provider_errors_fail_closed(self):
         self.assertGreaterEqual(self.source.count("$enumerationTruncated = $true"), 4)
 
+    def test_sibling_navigation_provider_errors_fail_closed(self):
+        sibling_error_path = re.compile(
+            r"try\\s*\\{\\s*\\$child\\s*=\\s*\\$walker\\.GetNextSibling\\(\\$child\\)"
+            r"\\s*\\}\\s*catch\\s*\\{\\s*\\$enumerationTruncated\\s*=\\s*\\$true"
+            r"\\s*\\$child\\s*=\\s*\\$null\\s*\\}",
+            re.MULTILINE,
+        )
+        self.assertRegex(self.source, sibling_error_path)
+
+
     def test_control_inventory_exposes_only_bounded_provenance_fields(self):
         for field in (
             "control_type", "automation_id", "class_name", "framework_id",
