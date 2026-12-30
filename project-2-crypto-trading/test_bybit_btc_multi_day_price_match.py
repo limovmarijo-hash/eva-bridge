@@ -136,6 +136,36 @@ class MultiDayPriceMatchTests(unittest.TestCase):
             self.assertIs(day["checks"]["passed"], False)
             self.assertIn("OSError:archive unavailable", day["error"])
 
+    def test_invalid_downloaded_zip_uses_unavailable_schema_and_fails_closed(self):
+        def write_invalid_archive(_url, path, _timeout):
+            path.write_bytes(b"not-a-valid-zip-archive")
+            return {"bytes": path.stat().st_size}
+
+        with patch("bybit_btc_multi_day_price_match.download_archive",
+                   side_effect=write_invalid_archive) as download:
+            report = run_multi_day_price_match("2026-12-18", days=2)
+
+        expected_keys = {
+            "trade_integrity_passed",
+            "book_integrity_passed",
+            "utc_day_bounds_passed",
+            "evidence_assessment_available",
+            "failed_evidence_fields",
+            "passed",
+        }
+        self.assertEqual(download.call_count, 4)
+        self.assertEqual(len(report["days"]), 2)
+        self.assertFalse(report["all_daily_checks_passed"])
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+        self.assertFalse(report["cross_day_chronology"]["passed"])
+        for day in report["days"]:
+            self.assertEqual(set(day["checks"]), expected_keys)
+            self.assertIs(day["checks"]["evidence_assessment_available"], False)
+            self.assertEqual(day["checks"]["failed_evidence_fields"], [])
+            self.assertIs(day["checks"]["passed"], False)
+            self.assertTrue(day["error"].startswith("BadZipFile:"))
+            self.assertNotIn("audit", day)
+
     def test_daily_gate_requires_crc_snapshot_and_utc_bounds(self):
         day = dt.date(2026, 12, 18)
         audit = sample_audit()
