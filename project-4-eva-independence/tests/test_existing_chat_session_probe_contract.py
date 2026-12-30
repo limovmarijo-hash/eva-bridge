@@ -67,5 +67,19 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
 
 
 
+    def test_only_exact_chatgpt_hosts_and_conversation_routes_are_candidates(self):
+        self.assertIn("$activeUri.Host.ToLowerInvariant()", self.source)
+        self.assertIn(
+            'if ($conversationHost -in @("chatgpt.com", "chat.openai.com"))',
+            self.source,
+        )
+        self.assertIn(
+            '$activeUri.AbsolutePath -match "^/c/([A-Za-z0-9-]{8,128})/?$"',
+            self.source,
+        )
+        self.assertIn('$routeClass = "existing_conversation_candidate"', self.source)
+        self.assertIn('$routeClass = "other_chatgpt_route"', self.source)
+
+
 if __name__ == "__main__":
     unittest.main()
