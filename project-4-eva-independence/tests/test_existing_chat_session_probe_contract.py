@@ -33,6 +33,9 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         self.assertIn('$routeClass = "uia_enumeration_truncated"', self.source)
         self.assertIn("} elseif ($omniboxes.Count -eq 1)", self.source)
 
+    def test_tree_walker_provider_errors_fail_closed(self):
+        self.assertGreaterEqual(self.source.count("$enumerationTruncated = $true"), 4)
+
     def test_control_inventory_exposes_only_bounded_provenance_fields(self):
         for field in (
             "control_type", "automation_id", "class_name", "framework_id",
