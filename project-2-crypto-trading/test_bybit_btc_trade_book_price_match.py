@@ -429,5 +429,28 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
                     with self.assertRaises(zipfile.BadZipFile):
                         match_trade_book_streams(trades, book_lines, depth=1)
 
+    def test_malformed_csv_before_eof_does_not_claim_gzip_crc_validation(self):
+        import gzip
+
+        payload = (
+            b"timestamp,symbol,side,size,price,trdMatchID\\n"
+            b'1.050,BTCUSDT,"Buy"x,0.1,101,id-1\\n'
+            b"2.050,BTCUSDT,Buy,0.1,101,id-2\\n"
+        )
+        compressed = bytearray(gzip.compress(payload))
+        compressed[-8] ^= 0x01  # The unread trailer CRC is deliberately corrupt.
+
+        with gzip.GzipFile(fileobj=io.BytesIO(compressed), mode="rb") as raw:
+            with io.TextIOWrapper(raw, encoding="utf-8", newline="") as trades:
+                report = match_trade_book_streams(
+                    trades, self._book_lines(), depth=1
+                )
+
+        self.assertEqual(report["trade"]["csv_parse_errors"], 1)
+        self.assertFalse(report["trade"]["trade_stream_fully_consumed"])
+        self.assertFalse(report["trade"]["gzip_crc_checked"])
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
+
 if __name__ == "__main__":
     unittest.main()
