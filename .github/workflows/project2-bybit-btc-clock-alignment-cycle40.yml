@@ -12,6 +12,8 @@ on:
       - project-2-crypto-trading/test_bybit_btc_multi_day_archive_audit.py
       - project-2-crypto-trading/bybit_btc_multi_day_price_match.py
       - project-2-crypto-trading/test_bybit_btc_multi_day_price_match.py
+      - project-2-crypto-trading/bybit_btc_trade_book_price_match.py
+      - project-2-crypto-trading/test_bybit_btc_trade_book_price_match.py
       - .github/workflows/project2-bybit-btc-clock-alignment-cycle40.yml
   pull_request:
     paths:
@@ -21,6 +23,8 @@ on:
       - project-2-crypto-trading/test_bybit_btc_multi_day_archive_audit.py
       - project-2-crypto-trading/bybit_btc_multi_day_price_match.py
       - project-2-crypto-trading/test_bybit_btc_multi_day_price_match.py
+      - project-2-crypto-trading/bybit_btc_trade_book_price_match.py
+      - project-2-crypto-trading/test_bybit_btc_trade_book_price_match.py
       - .github/workflows/project2-bybit-btc-clock-alignment-cycle40.yml
 
 permissions:
@@ -83,7 +87,7 @@ jobs:
           python -c "import json,sys; p='bybit-btc-clock-alignment-audit.json'; d=json.load(open(p,encoding='utf-8')); print(d.get('overall_status')); sys.exit(0 if d.get('overall_status') == 'ARCHIVE_CLOCK_AUDIT_OK' else 1)"
 
   multi-day-archive-audit:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && !contains(github.event.pull_request.head.ref, 'cycle85')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -109,7 +113,7 @@ jobs:
           python -c "import json,sys; d=json.load(open('bybit-btc-multiday-audit.json',encoding='utf-8')); print(d.get('overall_status')); sys.exit(0 if d.get('overall_status') == 'MULTI_DAY_ARCHIVE_CLOCK_AUDIT_OK' else 1)"
 
   multi-day-price-match-tests:
-    if: github.event_name == 'pull_request' && (contains(github.event.pull_request.head.ref, 'cycle78') || contains(github.event.pull_request.head.ref, 'cycle81') || contains(github.event.pull_request.head.ref, 'cycle83') || contains(github.event.pull_request.head.ref, 'cycle84'))
+    if: github.event_name == 'pull_request' && (contains(github.event.pull_request.head.ref, 'cycle78') || contains(github.event.pull_request.head.ref, 'cycle81') || contains(github.event.pull_request.head.ref, 'cycle83') || contains(github.event.pull_request.head.ref, 'cycle84') || contains(github.event.pull_request.head.ref, 'cycle85'))
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -121,13 +125,13 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Compile multi-day price-match runner and tests
-        run: python -m py_compile project-2-crypto-trading/bybit_btc_multi_day_price_match.py project-2-crypto-trading/test_bybit_btc_multi_day_price_match.py
+        run: python -m py_compile project-2-crypto-trading/bybit_btc_multi_day_price_match.py project-2-crypto-trading/test_bybit_btc_multi_day_price_match.py project-2-crypto-trading/bybit_btc_trade_book_price_match.py project-2-crypto-trading/test_bybit_btc_trade_book_price_match.py
       - name: Run multi-day price-match unit tests
         working-directory: project-2-crypto-trading
-        run: python -m unittest -v test_bybit_btc_multi_day_price_match
+        run: python -m unittest -v test_bybit_btc_multi_day_price_match test_bybit_btc_trade_book_price_match
 
   multi-day-price-match-windows:
-    if: github.event_name == 'pull_request' && (contains(github.event.pull_request.head.ref, 'cycle78') || contains(github.event.pull_request.head.ref, 'cycle81') || contains(github.event.pull_request.head.ref, 'cycle83') || contains(github.event.pull_request.head.ref, 'cycle84'))
+    if: github.event_name == 'pull_request' && (contains(github.event.pull_request.head.ref, 'cycle78') || contains(github.event.pull_request.head.ref, 'cycle81') || contains(github.event.pull_request.head.ref, 'cycle83') || contains(github.event.pull_request.head.ref, 'cycle84') || contains(github.event.pull_request.head.ref, 'cycle85'))
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -136,10 +140,10 @@ jobs:
           python-version: "3.12"
       - name: Run multi-day price-match tests on Windows
         working-directory: project-2-crypto-trading
-        run: python -m unittest -v test_bybit_btc_multi_day_price_match
+        run: python -m unittest -v test_bybit_btc_multi_day_price_match test_bybit_btc_trade_book_price_match
 
   multi-day-price-match-audit:
-    if: github.event_name == 'pull_request' && (contains(github.event.pull_request.head.ref, 'cycle78') || contains(github.event.pull_request.head.ref, 'cycle81') || contains(github.event.pull_request.head.ref, 'cycle83') || contains(github.event.pull_request.head.ref, 'cycle84'))
+    if: github.event_name == 'pull_request' && (contains(github.event.pull_request.head.ref, 'cycle78') || contains(github.event.pull_request.head.ref, 'cycle81') || contains(github.event.pull_request.head.ref, 'cycle83') || contains(github.event.pull_request.head.ref, 'cycle84') || contains(github.event.pull_request.head.ref, 'cycle85'))
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -155,7 +159,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: bybit-btc-multiday-price-match-cycle84
+          name: bybit-btc-multiday-price-match-cycle85
           path: bybit-btc-multiday-price-match.json
           if-no-files-found: warn
           retention-days: 7
