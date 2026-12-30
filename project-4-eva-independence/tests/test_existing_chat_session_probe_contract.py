@@ -53,5 +53,19 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         self.assertIn("focused_control_changed = $false", self.source)
 
 
+    def test_thread_identifier_is_candidate_only_not_an_authorization(self):
+        self.assertIn('thread_id_candidate = $threadId', self.source)
+        self.assertIn('existing_conversation_candidate', self.source)
+        for token in (
+            "expected_thread_id",
+            "trusted_thread_id",
+            "thread_id_verified",
+            "send_authorized",
+            "authorization_token",
+        ):
+            self.assertNotIn(token, self.source)
+
+
+
 if __name__ == "__main__":
     unittest.main()
