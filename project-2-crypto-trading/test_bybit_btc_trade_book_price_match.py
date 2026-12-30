@@ -1346,10 +1346,6 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
                 )
                 self.assertEqual(len(context["following_events"]), following_count)
 
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_incomplete_snapshot_gap_windows_keep_exact_prior_metadata(self):
         # The stream-end boundary must not truncate preceding evidence or
         # leak book payload fields when the following window is incomplete.
@@ -1400,3 +1396,6 @@ if __name__ == "__main__":
                 for event in all_events:
                     self.assertEqual(set(event), expected_metadata)
                     self.assertFalse(forbidden_payload.intersection(event))
+
+if __name__ == "__main__":
+    unittest.main()
