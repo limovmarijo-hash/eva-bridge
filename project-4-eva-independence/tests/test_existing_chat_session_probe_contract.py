@@ -1213,3 +1213,31 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_ancestry_depth_limit_is_validated_and_has_a_bounded_default(self):
+        helper_start = self.source.index("function Get-EvaExistingChatControlAncestry")
+        helper_end = self.source.index("\\n}\\n", helper_start) + len("\\n}\\n")
+        helper = self.source[helper_start:helper_end]
+        parameter_block_end = helper.index("    $path = @()")
+        parameter_block = helper[:parameter_block_end]
+
+        # A caller cannot request zero, negative, or unbounded traversal depth.
+        self.assertIn("[ValidateRange(1, 8)]", parameter_block)
+        self.assertRegex(parameter_block, r"(?m)^\\s*\\[int\\]\\$MaximumDepth = 6\\s*$")
+        self.assertRegex(
+            helper,
+            r"(?s)while \\(\\$complete -and \\$null -ne \\$parent "
+            r"-and \\$depth -lt \\$MaximumDepth\\)",
+        )
+        self.assertEqual(helper.count("$depth++"), 1)
+
+        # If a parent remains when the configured cap is reached, the
+        # returned ancestry must be explicitly incomplete.
+        truncation = helper.index(
+            "if ($null -ne $parent -and $depth -ge $MaximumDepth)"
+        )
+        return_start = helper.index("return [pscustomobject]@{", truncation)
+        self.assertIn("$complete = $false", helper[truncation:return_start])
+        self.assertLess(truncation, return_start)
+        self.assertIn("complete = [bool]$complete", helper[return_start:])
