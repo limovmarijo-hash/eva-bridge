@@ -187,7 +187,7 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
             with self.subTest(field=field):
                 self.assertEqual(
                     len(re.findall(
-                        rf"(?m)^[ \\t]*{field}[ \\t]*=[ \\t]*{re.escape(literal)}[ \\t\\r]*$",
+                        rf"(?m)^[ \t]*{field}[ \t]*=[ \t]*{re.escape(literal)}[ \t\r]*$",
                         output,
                     )),
                     1,
