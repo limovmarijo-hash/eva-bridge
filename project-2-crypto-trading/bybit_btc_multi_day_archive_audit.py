@@ -97,7 +97,7 @@ def assess_cross_day_ordering(day_reports: list[dict[str, Any]]) -> dict[str, An
             ("book_cts", current["book_cts"], current["book_cts_last"]),
         )
         for name, first, last in pairs:
-            if not isinstance(first, int) or not isinstance(last, int) or first <= 0 or last < first:
+            if type(first) is not int or type(last) is not int or first <= 0 or last < first:
                 checks[name] = False
                 continue
             if name in previous and first <= previous[name]:
@@ -107,7 +107,7 @@ def assess_cross_day_ordering(day_reports: list[dict[str, Any]]) -> dict[str, An
 
 
 def _within_utc_day(value_ms: Any, day: dt.date) -> bool:
-    if not isinstance(value_ms, int):
+    if type(value_ms) is not int:
         return False
     start = int(dt.datetime.combine(day, dt.time(), tzinfo=dt.timezone.utc).timestamp() * 1000)
     return start <= value_ms < start + 86_400_000
