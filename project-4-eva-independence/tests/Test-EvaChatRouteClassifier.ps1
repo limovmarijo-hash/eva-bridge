@@ -71,7 +71,7 @@ $cases = @(
     @{
         Name = "encoded identifier character"
         Url = "https://chatgpt.com/c/%61bcdefgh-1234"
-        RouteClass = "other_chatgpt_route"
+        RouteClass = "noncanonical_chatgpt_path"
         ThreadId = $null
     },
     @{
@@ -83,7 +83,7 @@ $cases = @(
     @{
         Name = "dot-segment path normalization"
         Url = "https://chatgpt.com/c/abcdefgh-1234/../settings"
-        RouteClass = "other_chatgpt_route"
+        RouteClass = "noncanonical_chatgpt_path"
         ThreadId = $null
     },
     @{
