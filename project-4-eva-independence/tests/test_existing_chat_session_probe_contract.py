@@ -660,7 +660,7 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
             with self.subTest(gate=prefix):
                 expression = _extract_assignment_expression(
                     self.source, f"${prefix}OmniboxOwnerStable ="
-                )
+                ).strip()
                 expected = (
                     rf"\[int\]\${prefix}OmniboxCurrent\.ProcessId\s+-eq\s+\[int\]\$ownerPid"
                     rf"\s+-and\s+\[string\]\${prefix}OmniboxCurrent\.AutomationId"
