@@ -15,9 +15,26 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
     def setUpClass(cls):
         cls.source = SCRIPT.read_text(encoding="utf-8")
 
-    def test_inventory_is_bounded(self):
-        self.assertIn("$editLimit = [Math]::Min($allEdits.Count, 40)", self.source)
-        self.assertIn("$documentLimit = [Math]::Min($allDocuments.Count, 20)", self.source)
+    def test_inventory_has_a_global_node_budget_and_bounded_output(self):
+        self.assertIn("$enumerationNodeLimit = 2000", self.source)
+        self.assertIn("$enumerationNodesVisited -lt $enumerationNodeLimit", self.source)
+        self.assertIn("$editControls.Count -lt 40", self.source)
+        self.assertIn("$documents.Count -lt 20", self.source)
+        self.assertIn("enumeration_truncated = $enumerationTruncated", self.source)
+
+    def test_inventory_uses_bounded_tree_walker_not_findall(self):
+        self.assertIn("TreeWalker]::ControlViewWalker", self.source)
+        self.assertIn("$walker.GetFirstChild($element)", self.source)
+        self.assertIn("$walker.GetNextSibling($child)", self.source)
+        self.assertNotIn(".FindAll(", self.source)
+
+    def test_truncated_enumeration_fails_closed_for_thread_candidate(self):
+        self.assertIn("if ($enumerationTruncated)", self.source)
+        self.assertIn('$routeClass = "uia_enumeration_truncated"', self.source)
+        self.assertIn("} elseif ($omniboxes.Count -eq 1)", self.source)
+
+    def test_tree_walker_provider_errors_fail_closed(self):
+        self.assertGreaterEqual(self.source.count("$enumerationTruncated = $true"), 4)
 
     def test_control_inventory_exposes_only_bounded_provenance_fields(self):
         for field in (
