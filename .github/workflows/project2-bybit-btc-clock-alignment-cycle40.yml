@@ -109,7 +109,7 @@ jobs:
           python -c "import json,sys; d=json.load(open('bybit-btc-multiday-audit.json',encoding='utf-8')); print(d.get('overall_status')); sys.exit(0 if d.get('overall_status') == 'MULTI_DAY_ARCHIVE_CLOCK_AUDIT_OK' else 1)"
 
   multi-day-price-match-tests:
-    if: github.event_name == 'pull_request' && (contains(github.event.pull_request.head.ref, 'cycle78') || contains(github.event.pull_request.head.ref, 'cycle81'))
+    if: github.event_name == 'pull_request' && (contains(github.event.pull_request.head.ref, 'cycle78') || contains(github.event.pull_request.head.ref, 'cycle81') || contains(github.event.pull_request.head.ref, 'cycle83'))
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -127,7 +127,7 @@ jobs:
         run: python -m unittest -v test_bybit_btc_multi_day_price_match
 
   multi-day-price-match-windows:
-    if: github.event_name == 'pull_request' && (contains(github.event.pull_request.head.ref, 'cycle78') || contains(github.event.pull_request.head.ref, 'cycle81'))
+    if: github.event_name == 'pull_request' && (contains(github.event.pull_request.head.ref, 'cycle78') || contains(github.event.pull_request.head.ref, 'cycle81') || contains(github.event.pull_request.head.ref, 'cycle83'))
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -139,7 +139,7 @@ jobs:
         run: python -m unittest -v test_bybit_btc_multi_day_price_match
 
   multi-day-price-match-audit:
-    if: github.event_name == 'pull_request' && (contains(github.event.pull_request.head.ref, 'cycle78') || contains(github.event.pull_request.head.ref, 'cycle81'))
+    if: github.event_name == 'pull_request' && (contains(github.event.pull_request.head.ref, 'cycle78') || contains(github.event.pull_request.head.ref, 'cycle81') || contains(github.event.pull_request.head.ref, 'cycle83'))
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
