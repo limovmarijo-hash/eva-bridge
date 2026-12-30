@@ -72,5 +72,17 @@ class BalancedAssignmentExpressionTests(unittest.TestCase):
             "$left -eq 1 <# ignored ) <# nested ( ) #> still ignored ( #> -and $right -eq 2",
         )
 
+
+    def test_comment_markers_inside_quoted_strings_are_not_comments(self):
+        source = (
+            '$predicate = ($label -eq "# <# ) #>" -and '
+            "$other -eq '# ) <# #>')"
+        )
+        self.assertEqual(
+            _extract_assignment_expression(source, "$predicate ="),
+            '$label -eq "# <# ) #>" -and $other -eq \'# ) <# #>\'',
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
