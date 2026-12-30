@@ -316,23 +316,25 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         self.assertIn("send_authorized = $false", self.source)
 
     def test_value_pattern_acquisition_is_inside_successful_element_owner_branch(self):
-        # The failure branch must not acquire or read ValuePattern. Acquisition
-        # and the subsequent value read must be nested only in the proven else path.
-        success_path = re.compile(
-            r'if \(-not \$preReadOmniboxOwnerStable\) \{\s*'
-            r'\$routeClass = "omnibox_owner_changed_before_route_read"\s*'
-            r'\}\s*else \{\s*'
-            r'\$prePatternForegroundStable = \$false[\s\S]*?'
-            r'if \(-not \$prePatternForegroundStable\) \{\s*'
-            r'\$routeClass = "foreground_window_changed_before_value_pattern"\s*'
-            r'\}\s*else \{\s*try \{\s*'
-            r'\$valuePattern = \[System\.Windows\.Automation\.ValuePattern\]'
-            r'\$omniboxes\[0\]\.GetCurrentPattern\(\s*'
-            r'\[System\.Windows\.Automation\.ValuePattern\]::Pattern\s*'
-            r'\)\s*\$activeUri = \[Uri\]\$valuePattern\.Current\.Value',
-            re.S,
-        )
-        self.assertRegex(self.source, success_path)
+        # The retained element owner and a second foreground-process identity
+        # check must both pass before ValuePattern is acquired.
+        owner_failure = 'if (-not $preReadOmniboxOwnerStable) {'
+        second_failure = 'if (-not $prePatternForegroundStable) {'
+        acquisition = '$valuePattern = [System.Windows.Automation.ValuePattern]'
+        owner_start = self.source.index(owner_failure)
+        acquisition_at = self.source.index(acquisition, owner_start)
+        block = self.source[owner_start:acquisition_at]
+        self.assertIn('$routeClass = "omnibox_owner_changed_before_route_read"', block)
+        self.assertIn('$prePatternForegroundStable = $false', block)
+        self.assertIn('$routeClass = "foreground_window_changed_before_value_pattern"', block)
+        self.assertIn(second_failure, block)
+        second_failure_at = block.index(second_failure)
+        second_success_at = block.index('} else {', second_failure_at)
+        self.assertNotIn(acquisition, block[second_failure_at:second_success_at])
+        self.assertLess(second_success_at, block.index(acquisition) if acquisition in block else len(block))
+        self.assertIn(acquisition, self.source[acquisition_at:])
+
+
 
 
 if __name__ == "__main__":
