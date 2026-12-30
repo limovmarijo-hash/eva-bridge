@@ -5,7 +5,7 @@
 - Source PR: #381, cycle 81.
 - Verified code head: `514aa2c87530b91b072c0d1fc6da56ba4be7b800`.
 - Exact-head GitHub Actions run: [#52695515638](https://github.com/limovmarijo-hash/eva-bridge/actions/runs/52695515638).
-- All 15 jobs completed successfully: Python 3.10–3.14, Windows tests, three-day trade/book audit, and three-day price-match tests.
+- All 15 jobs completed: 14 succeeded and the separate `clock-alignment-audit` job was skipped. All executed Python 3.10–3.14, Windows, three-day trade/book audit, and three-day price-match jobs succeeded.
 - Price-match artifact: `bybit-btc-multiday-price-match-cycle78`, artifact ID `18218760795`.
 - Artifact ZIP SHA-256 independently recomputed after download: `1c27effcf2a1383bfdad81247f33cc18d8e4fd8602569d1e5d37598092cc9624`.
 - Report status: `MULTI_DAY_TRADE_BOOK_MATCH_AUDIT_OK`; checked at `2026-12-30T06:43:44.110307Z`.
