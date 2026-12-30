@@ -219,7 +219,9 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
     def test_foreign_omnibox_sets_mismatch_flag_in_the_owner_gate(self):
         # Every foreign omnibox must poison the inventory, even beside a local one.
         expected_owner_gate = (
-            "                if ([int]$current.ProcessId -eq [int]$ownerPid) {\n"
+            "                if ($controlType -ne [System.Windows.Automation.ControlType]::Edit) {\n"
+            "                    $omniboxControlTypeMismatch = $true\n"
+            "                } elseif ([int]$current.ProcessId -eq [int]$ownerPid) {\n"
             "                    $omniboxes += $element\n"
             "                } else {\n"
             "                    $omniboxOwnerMismatch = $true\n"
@@ -284,7 +286,8 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
             '                $preReadOmniboxCurrent = $omniboxes[0].Current\n'
             '                $preReadOmniboxOwnerStable = (\n'
             '                    [int]$preReadOmniboxCurrent.ProcessId -eq [int]$ownerPid -and\n'
-            '                    [string]$preReadOmniboxCurrent.AutomationId -ceq "omnibox"\n'
+            '                    [string]$preReadOmniboxCurrent.AutomationId -ceq "omnibox" -and\n'
+            '                    $preReadOmniboxCurrent.ControlType -eq [System.Windows.Automation.ControlType]::Edit\n'
             '                )\n'
             '            } catch {\n'
             '                $preReadOmniboxOwnerStable = $false\n'
