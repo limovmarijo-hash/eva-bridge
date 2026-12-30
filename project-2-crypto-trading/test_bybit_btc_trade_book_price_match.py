@@ -118,7 +118,9 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
             # Same update-ID epoch, but the checkpoint is deliberately wrong.
             book_message("snapshot", 1200, 1200, 3, 12,
                          [["100", "2"]], [["102", "9"]]),
-            book_message("snapshot", 1300, 1300, 4, 13,
+            book_message("delta", 1250, 1250, 4, 13,
+                         [], [["102", "2"]]),
+            book_message("snapshot", 1300, 1300, 5, 14,
                          [["100", "2"]], [["102", "2"]]),
         ]
         trades = io.StringIO(
