@@ -93,6 +93,39 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(report["book"]["snapshot_replacement_count"], 1)
         self.assertEqual(report["overall_status"], "TRADE_BOOK_MATCH_AUDIT_OK")
 
+    def test_trade_at_replacement_snapshot_cts_uses_replacement_book_not_previous_book(self):
+        # Deliberately change the replacement snapshot's ask so this test can
+        # distinguish the book selected at the exact boundary. The snapshot
+        # comparison is expected to require review because it differs from the
+        # replayed pre-boundary book; the trade attribution itself is isolated.
+        messages = [
+            book_message("snapshot", 1000, 1000, 1, 10,
+                         [["100", "1"]], [["101", "1"]]),
+            book_message("delta", 1100, 1100, 2, 11,
+                         [], [["101", "0"], ["102", "1"]]),
+            book_message("snapshot", 1200, 1200, 3, 12,
+                         [["100", "1"]], [["103", "1"]]),
+        ]
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.100,BTCUSDT,Buy,0.1,102,id-previous-book\n"
+            "1.200,BTCUSDT,Buy,0.1,103,id-replacement-book\n"
+        )
+        report = match_trade_book_streams(
+            trades, [json.dumps(item) for item in messages], depth=1
+        )
+
+        buy = report["trade"]["by_side"]["Buy"]
+        self.assertEqual(report["trade"]["trades_before_snapshot_replacement"], 0)
+        self.assertEqual(report["trade"]["trades_with_preceding_book"], 2)
+        self.assertEqual(buy["trades"], 2)
+        self.assertEqual(buy["price_in_opposite_book"], 2)
+        self.assertEqual(buy["price_at_best_opposite"], 2)
+        self.assertEqual(buy["quote_age_ms_sum"], 0)
+        self.assertFalse(report["book"]["snapshot_comparisons"][-1]["matches"])
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
+
     def test_counts_trades_before_first_snapshot_without_fabricating_book_state(self):
         trades = io.StringIO(
             "timestamp,symbol,side,size,price,trdMatchID\n"
