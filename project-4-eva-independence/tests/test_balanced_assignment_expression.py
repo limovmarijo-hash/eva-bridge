@@ -114,13 +114,13 @@ class BalancedAssignmentExpressionTests(unittest.TestCase):
 
     def test_double_quoted_here_string_contents_do_not_close_assignment(self):
         source = (
-            '$predicate = ($label -eq @"\\n'
-            'text with "quotes", ) parentheses, # and <# markers\\n'
-            '"@)\\n$following = ($other -eq 1)'
+            '$predicate = ($label -eq @"\n'
+            'text with "quotes", ) parentheses, # and <# markers\n'
+            '"@)\n$following = ($other -eq 1)'
         )
         self.assertEqual(
             _extract_assignment_expression(source, "$predicate ="),
-            '$label -eq @"\\ntext with "quotes", ) parentheses, # and <# markers\\n"@',
+            '$label -eq @"\ntext with "quotes", ) parentheses, # and <# markers\n"@',
         )
 
     def test_dangling_backtick_inside_double_quoted_literal_is_rejected(self):
