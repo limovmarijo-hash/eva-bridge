@@ -347,6 +347,8 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
     $conversationHost = $null
     $threadId = $null
 } elseif (-not $conversationCandidateValid) {
+    # Invalid routes must never retain either half of a conversation candidate.
+    $conversationHost = $null
     $threadId = $null
 }
 
