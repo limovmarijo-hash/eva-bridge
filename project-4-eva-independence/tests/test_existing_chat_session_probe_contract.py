@@ -156,6 +156,48 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         self.assertIn("$processStartTimeUtc = $process.StartTime.ToUniversalTime().ToString(\"o\")", self.source)
 
 
+    def test_new_process_provenance_is_observational_not_identity_or_send_authority(self):
+        # Child-control PIDs and the foreground start time improve diagnostics;
+        # they must not promote a URL candidate into verified identity or send permission.
+        for control_type in ("Edit", "Document"):
+            with self.subTest(control_type=control_type):
+                block_start = self.source.index(f'control_type = "{control_type}"')
+                block_end = self.source.index("}", block_start)
+                block = self.source[block_start:block_end]
+                self.assertEqual(
+                    block.count("process_id = [int]$current.ProcessId"), 1
+                )
+                self.assertNotIn("$ownerPid", block)
+                self.assertNotIn("thread_identity_verified", block)
+                self.assertNotIn("send_authorized", block)
+
+        self.assertIn(
+            "elseif ([int]$current.ProcessId -eq [int]$ownerPid)",
+            self.source,
+        )
+        output_start = self.source.rindex("[pscustomobject]@{")
+        output_end = self.source.index("} | ConvertTo-Json -Depth 6", output_start)
+        output = self.source[output_start:output_end]
+        for field, literal in (
+            ("thread_id_candidate_is_trusted", "$false"),
+            ("thread_identity_verified", "$false"),
+            ("send_authorized", "$false"),
+            ("read_only", "$true"),
+        ):
+            with self.subTest(field=field):
+                self.assertEqual(
+                    len(re.findall(
+                        rf"(?m)^[ \t]*{field}[ \t]*=[ \t]*{re.escape(literal)}[ \t\r]*$",
+                        output,
+                    )),
+                    1,
+                )
+        self.assertEqual(
+            output.count("foreground_process_start_time_utc = $processStartTimeUtc"),
+            1,
+        )
+
+
     def test_control_inventory_exposes_only_bounded_provenance_fields(self):
         for field in (
             "control_type", "automation_id", "class_name", "framework_id",
