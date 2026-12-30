@@ -176,11 +176,11 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
     def test_foreign_omnibox_sets_mismatch_flag_in_the_owner_gate(self):
         # Every foreign omnibox must poison the inventory, even beside a local one.
         expected_owner_gate = (
-            "                if ([int]$current.ProcessId -eq [int]$ownerPid) {\\n"
-            "                    $omniboxes += $element\\n"
-            "                } else {\\n"
-            "                    $omniboxOwnerMismatch = $true\\n"
-            "                }\\n"
+            "                if ([int]$current.ProcessId -eq [int]$ownerPid) {\n"
+            "                    $omniboxes += $element\n"
+            "                } else {\n"
+            "                    $omniboxOwnerMismatch = $true\n"
+            "                }\n"
         )
         self.assertIn(expected_owner_gate, self.source)
 
