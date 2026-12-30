@@ -37,7 +37,7 @@ class BalancedAssignmentExpressionTests(unittest.TestCase):
         source = '$predicate = ($label -eq "literal `" (parentheses) `"")'
         self.assertEqual(
             _extract_assignment_expression(source, "$predicate ="),
-            '$label -eq "literal `" (parentheses) `"',
+            '$label -eq "literal `" (parentheses) `""',
         )
 
     def test_doubled_single_quotes_do_not_end_quoted_string(self):
