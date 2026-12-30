@@ -103,10 +103,21 @@ if ($process.ProcessName -ieq "chrome") {
         $element = $allEdits[$i]
         $automationId = [string]$element.Current.AutomationId
         if ($automationId -eq "omnibox") { continue }
+        $runtimeId = @()
+        try {
+            $runtimeId = @($element.GetRuntimeId() | ForEach-Object { [int]$_ })
+        } catch {
+            $runtimeId = @()
+        }
         $editControls += [pscustomobject]@{
+            control_type = "Edit"
             automation_id = $automationId
             class_name = [string]$element.Current.ClassName
             framework_id = [string]$element.Current.FrameworkId
+            native_window_handle = [int]$element.Current.NativeWindowHandle
+            runtime_id = @($runtimeId)
+            enabled = [bool]$element.Current.IsEnabled
+            has_keyboard_focus = [bool]$element.Current.HasKeyboardFocus
             keyboard_focusable = [bool]$element.Current.IsKeyboardFocusable
             offscreen = [bool]$element.Current.IsOffscreen
         }
@@ -123,10 +134,21 @@ if ($process.ProcessName -ieq "chrome") {
     $documentLimit = [Math]::Min($allDocuments.Count, 20)
     for ($i = 0; $i -lt $documentLimit; $i++) {
         $element = $allDocuments[$i]
+        $runtimeId = @()
+        try {
+            $runtimeId = @($element.GetRuntimeId() | ForEach-Object { [int]$_ })
+        } catch {
+            $runtimeId = @()
+        }
         $documents += [pscustomobject]@{
+            control_type = "Document"
             automation_id = [string]$element.Current.AutomationId
             class_name = [string]$element.Current.ClassName
             framework_id = [string]$element.Current.FrameworkId
+            native_window_handle = [int]$element.Current.NativeWindowHandle
+            runtime_id = @($runtimeId)
+            enabled = [bool]$element.Current.IsEnabled
+            has_keyboard_focus = [bool]$element.Current.HasKeyboardFocus
             offscreen = [bool]$element.Current.IsOffscreen
         }
     }
