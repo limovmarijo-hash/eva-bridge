@@ -246,6 +246,8 @@ def audit_orderbook_lines(
         message_types[str(message_type)] += 1
         if message_type not in ("snapshot", "delta"):
             missing_fields += 1
+            # Unknown message types are not valid BTC book observations.
+            continue
         data = message.get("data")
         if not isinstance(data, dict):
             missing_fields += 1
