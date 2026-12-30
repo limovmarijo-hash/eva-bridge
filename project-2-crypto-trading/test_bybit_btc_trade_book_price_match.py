@@ -451,6 +451,20 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertFalse(report["trade"]["gzip_crc_checked"])
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
+    def test_book_event_time_metrics_report_first_and_last_consumed_events(self):
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\\n"
+            "1.250,BTCUSDT,Buy,0.1,102,id-time-metrics\\n"
+        )
+        report = match_trade_book_streams(trades, self._book_lines(), depth=1)
+
+        self.assertEqual(report["overall_status"], "TRADE_BOOK_MATCH_AUDIT_OK")
+        self.assertEqual(report["book"]["first_ts"], 1000)
+        self.assertEqual(report["book"]["first_cts"], 1000)
+        self.assertEqual(report["book"]["last_ts"], 1200)
+        self.assertEqual(report["book"]["last_cts"], 1200)
+        self.assertTrue(report["book"]["book_stream_fully_consumed"])
+
 
 if __name__ == "__main__":
     unittest.main()
