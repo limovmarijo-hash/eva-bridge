@@ -1150,6 +1150,11 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         self.assertIn("$parent = $Walker.GetParent($Element)", initial_guard)
         self.assertIn("$complete = $false", initial_catch)
         self.assertLess(initial_read, helper.index("while ("))
+        loop_start = helper.index("while (", initial_read)
+        loop_end = helper.index(")", loop_start)
+        loop_condition = helper[loop_start:loop_end + 1]
+        self.assertIn("$complete -and $null -ne $parent", loop_condition)
+        self.assertLess(initial_guard_end, loop_start)
         self.assertIn("$path = @()", helper)
         self.assertIn("complete = [bool]$complete", helper)
 
