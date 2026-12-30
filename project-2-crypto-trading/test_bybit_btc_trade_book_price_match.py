@@ -606,5 +606,23 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
 
+    def test_interleaved_foreign_trade_cannot_change_btc_timestamp_bounds(self):
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\\n"
+            "1.050,BTCUSDT,Buy,0.1,101,btc-1\\n"
+            "9.999,ETHUSDT,Sell,0.2,100,foreign-1\\n"
+            "1.150,BTCUSDT,Buy,0.1,102,btc-2\\n"
+        )
+        report = match_trade_book_streams(trades, self._book_lines(), depth=1)
+
+        self.assertEqual(report["trade"]["row_count"], 3)
+        self.assertEqual(report["trade"]["symbol_mismatches"], 1)
+        self.assertEqual(report["trade"]["first_timestamp"], "1.050")
+        self.assertEqual(report["trade"]["last_timestamp"], "1.150")
+        self.assertEqual(report["trade"]["timestamp_regressions"], 0)
+        self.assertEqual(report["trade"]["by_side"]["Buy"]["trades"], 2)
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
+
 if __name__ == "__main__":
     unittest.main()
