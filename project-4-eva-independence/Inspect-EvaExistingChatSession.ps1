@@ -49,6 +49,7 @@ if ($null -eq $root) {
 }
 
 $omniboxes = @()
+$omniboxOwnerMismatch = $false
 $editControls = @()
 $documents = @()
 $conversationHost = $null
@@ -74,7 +75,14 @@ if ($process.ProcessName -ieq "chrome") {
             $automationId = [string]$current.AutomationId
 
             if ($automationId -eq "omnibox") {
-                $omniboxes += $element
+                # UIA trees can expose provider-owned elements from another process.
+                # Never read a route candidate unless the element belongs to the
+                # foreground process whose identity was captured above.
+                if ([int]$current.ProcessId -eq [int]$ownerPid) {
+                    $omniboxes += $element
+                } else {
+                    $omniboxOwnerMismatch = $true
+                }
             }
 
             if ($controlType -eq [System.Windows.Automation.ControlType]::Edit -and
@@ -154,6 +162,9 @@ if ($process.ProcessName -ieq "chrome") {
 
     if ($enumerationTruncated) {
         $routeClass = "uia_enumeration_truncated"
+    } elseif ($omniboxOwnerMismatch) {
+        # A foreign-process omnibox makes the inventory ambiguous; fail closed.
+        $routeClass = "omnibox_owner_mismatch"
     } elseif ($omniboxes.Count -eq 1) {
         try {
             $valuePattern = [System.Windows.Automation.ValuePattern]$omniboxes[0].GetCurrentPattern(
