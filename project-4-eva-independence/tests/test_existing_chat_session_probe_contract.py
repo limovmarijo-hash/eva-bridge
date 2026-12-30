@@ -782,5 +782,25 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         self.assertLess(post_pattern, value_read)
 
 
+    def test_serialized_safety_flags_are_literal_constants(self):
+        # These fields are part of the serialized trust boundary. Token presence
+        # elsewhere is insufficient: the final output must not derive them from
+        # UIA state, URL candidates, or any caller-controlled variable.
+        output_start = self.source.rindex("[pscustomobject]@{")
+        output_end = self.source.index("} | ConvertTo-Json -Depth 6", output_start)
+        output = self.source[output_start:output_end]
+        for field in (
+            "thread_id_candidate_is_trusted",
+            "thread_identity_verified",
+            "send_authorized",
+            "message_sent",
+            "raw_url_emitted",
+            "focused_control_changed",
+        ):
+            with self.subTest(field=field):
+                self.assertRegex(output, rf"(?m)^\s*{field} = \$false$")
+        self.assertRegex(output, r"(?m)^\s*read_only = \$true$")
+
+
 if __name__ == "__main__":
     unittest.main()
