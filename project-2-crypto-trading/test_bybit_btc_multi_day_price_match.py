@@ -6,6 +6,7 @@ from bybit_btc_multi_day_price_match import (
     aggregate_daily_price_match_days,
     aggregate_price_match_days,
     assess_day,
+    unavailable_day_checks,
 )
 from bybit_btc_multi_day_archive_audit import assess_cross_day_ordering, build_date_range
 
@@ -101,6 +102,15 @@ class MultiDayPriceMatchTests(unittest.TestCase):
             [day.isoformat() for day in build_date_range("2026-12-30", 3)],
             ["2026-12-30", "2026-12-31", "2027-01-01"],
         )
+
+    def test_unavailable_day_checks_preserve_schema_and_fail_closed(self):
+        result = unavailable_day_checks()
+        self.assertIs(result["evidence_assessment_available"], False)
+        self.assertEqual(result["failed_evidence_fields"], [])
+        self.assertIs(result["passed"], False)
+        self.assertIs(result["trade_integrity_passed"], False)
+        self.assertIs(result["book_integrity_passed"], False)
+        self.assertIs(result["utc_day_bounds_passed"], False)
 
     def test_daily_gate_requires_crc_snapshot_and_utc_bounds(self):
         day = dt.date(2026, 12, 18)
