@@ -5,6 +5,7 @@ on:
     branches:
       - research/project2-bybit-btc-snapshot-delta-replay-cycle41-2026-12-29
       - research/project2-replay-duplicate-json-guard-cycle71-2026-12-30
+      - research/project2-reject-nonstandard-json-constants-cycle72-2026-12-30
     paths:
       - project-2-crypto-trading/bybit_btc_orderbook_snapshot_delta_replay.py
       - project-2-crypto-trading/test_bybit_btc_orderbook_snapshot_delta_replay.py
