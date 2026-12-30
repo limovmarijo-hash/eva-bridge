@@ -235,30 +235,46 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
 
 
     def test_omnibox_value_read_is_nested_only_under_confirmed_pre_read_identity(self):
-        # The stale-foreground path must not reach ValuePattern.Current.Value.
-        gate = (
-            '        if (-not $preReadForegroundStable) {\n'
-            '            $routeClass = "foreground_window_changed_before_route_read"\n'
-            '        } else {\n'
+        # Both the foreground process and the retained UIA element must pass
+        # their fail-closed gates before ValuePattern is acquired or read.
+        self.assertIn('if (-not $preReadForegroundStable) {', self.source)
+        self.assertIn('$preReadOmniboxOwnerStable = $false', self.source)
+        self.assertIn('[int]$preReadOmniboxCurrent.ProcessId -eq [int]$ownerPid -and', self.source)
+        self.assertIn('[string]$preReadOmniboxCurrent.AutomationId -ceq "omnibox"', self.source)
+        self.assertIn('$routeClass = "omnibox_owner_changed_before_route_read"', self.source)
+        owner_failure = 'if (-not $preReadOmniboxOwnerStable) {'
+        value_read = '$valuePattern.Current.Value'
+        self.assertLess(self.source.index(owner_failure), self.source.index(value_read))
+        self.assertLess(self.source.index('$preReadOmniboxCurrent.ProcessId'), self.source.index(value_read))
+        self.assertLess(self.source.index('$preReadForegroundStable = ('), self.source.index(value_read))
+
+
+    def test_omnibox_value_read_revalidates_element_owner_and_identity(self):
+        # The retained UIA element must still be the foreground-owned omnibox
+        # immediately before its ValuePattern is acquired and read.
+        owner_gate = (
+            '            $preReadOmniboxOwnerStable = $false\n'
             '            try {\n'
-            '                $valuePattern = [System.Windows.Automation.ValuePattern]$omniboxes[0].GetCurrentPattern(\n'
-            '                    [System.Windows.Automation.ValuePattern]::Pattern\n'
+            '                $preReadOmniboxCurrent = $omniboxes[0].Current\n'
+            '                $preReadOmniboxOwnerStable = (\n'
+            '                    [int]$preReadOmniboxCurrent.ProcessId -eq [int]$ownerPid -and\n'
+            '                    [string]$preReadOmniboxCurrent.AutomationId -ceq "omnibox"\n'
             '                )\n'
-            '                $activeUri = [Uri]$valuePattern.Current.Value\n'
-            '                $route = Get-EvaChatRouteClassification -Uri $activeUri\n'
-            '                $conversationHost = $route.ConversationHost\n'
-            '                $routeClass = $route.RouteClass\n'
-            '                $threadId = $route.ThreadIdCandidate\n'
             '            } catch {\n'
-            '                $routeClass = "omnibox_value_unavailable"\n'
-            '            }\n'
-            '        }'
+            '                $preReadOmniboxOwnerStable = $false\n'
+            '            }'
         )
-        self.assertIn(gate, self.source)
+        self.assertIn(owner_gate, self.source)
+        self.assertIn('$routeClass = "omnibox_owner_changed_before_route_read"', self.source)
         self.assertLess(
-            self.source.index('if (-not $preReadForegroundStable) {'),
+            self.source.index('if (-not $preReadOmniboxOwnerStable) {'),
             self.source.index('$valuePattern.Current.Value'),
         )
+        self.assertLess(
+            self.source.index('$preReadOmniboxCurrent.ProcessId'),
+            self.source.index('$valuePattern.Current.Value'),
+        )
+        self.assertIn('if (-not $preReadForegroundStable) {', self.source)
 
 
 if __name__ == "__main__":
