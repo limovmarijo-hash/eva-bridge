@@ -123,6 +123,18 @@ class BalancedAssignmentExpressionTests(unittest.TestCase):
             '$label -eq @"\ntext with "quotes", ) parentheses, # and <# markers\n"@',
         )
 
+
+    def test_here_string_opening_delimiter_rejects_trailing_source_text(self):
+        malformed_sources = (
+            '$predicate = ($label -eq @"unexpected text\\nbody\\n"@)',
+            "$predicate = ($label -eq @'unexpected text\\nbody\\n'@)",
+        )
+        for source in malformed_sources:
+            with self.subTest(source=source):
+                with self.assertRaises(AssertionError):
+                    _extract_assignment_expression(source, "$predicate =")
+
+
     def test_dangling_backtick_inside_double_quoted_literal_is_rejected(self):
         # The final backtick escapes no character; the quote and expression
         # remain unterminated and must not be accepted as balanced.
