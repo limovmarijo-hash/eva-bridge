@@ -1,12 +1,14 @@
 """Offline tests for multi-day BTC trade/book price-presence diagnostics."""
 import datetime as dt
 import unittest
+from unittest.mock import patch
 
 from bybit_btc_multi_day_price_match import (
     aggregate_daily_price_match_days,
     aggregate_price_match_days,
     assess_day,
     unavailable_day_checks,
+    run_multi_day_price_match,
 )
 from bybit_btc_multi_day_archive_audit import assess_cross_day_ordering, build_date_range
 
@@ -111,6 +113,28 @@ class MultiDayPriceMatchTests(unittest.TestCase):
         self.assertIs(result["trade_integrity_passed"], False)
         self.assertIs(result["book_integrity_passed"], False)
         self.assertIs(result["utc_day_bounds_passed"], False)
+
+    @patch("bybit_btc_multi_day_price_match.download_archive", side_effect=OSError("archive unavailable"))
+    def test_download_failure_uses_same_unavailable_schema_for_every_day(self, _download):
+        report = run_multi_day_price_match("2026-12-18", days=2)
+
+        expected_keys = {
+            "trade_integrity_passed",
+            "book_integrity_passed",
+            "utc_day_bounds_passed",
+            "evidence_assessment_available",
+            "failed_evidence_fields",
+            "passed",
+        }
+        self.assertEqual(len(report["days"]), 2)
+        self.assertFalse(report["all_daily_checks_passed"])
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+        for day in report["days"]:
+            self.assertEqual(set(day["checks"]), expected_keys)
+            self.assertIs(day["checks"]["evidence_assessment_available"], False)
+            self.assertEqual(day["checks"]["failed_evidence_fields"], [])
+            self.assertIs(day["checks"]["passed"], False)
+            self.assertIn("OSError:archive unavailable", day["error"])
 
     def test_daily_gate_requires_crc_snapshot_and_utc_bounds(self):
         day = dt.date(2026, 12, 18)
