@@ -1122,29 +1122,19 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
             [context["snapshot_event"]["update_id"] for context in contexts],
             gap_ids[-20:],
         )
-        # The retention cap must preserve complete edge windows for both
-        # the oldest retained context and the newest observed context.
-        self.assertEqual(
-            [event["update_id"] for event in contexts[0]["previous_events"]],
-            [13, 14, 15, 16, 17],
-        )
-        self.assertEqual(
-            [event["update_id"] for event in contexts[0]["following_events"]],
-            [21, 22, 23, 24, 25],
-        )
-        self.assertEqual(
-            [event["update_id"] for event in contexts[-1]["previous_events"]],
-            [165, 166, 167, 168, 169],
-        )
-        self.assertEqual(
-            [event["update_id"] for event in contexts[-1]["following_events"]],
-            [173, 174, 175, 176, 177],
-        )
-
+        # Every retained context must keep its complete five-event evidence
+        # window, not only the two retention-boundary contexts.
         for context in contexts:
             with self.subTest(gap=context["snapshot_event"]["update_id"]):
-                self.assertLessEqual(len(context["previous_events"]), 5)
-                self.assertEqual(len(context["following_events"]), 5)
+                gap_id = context["snapshot_event"]["update_id"]
+                self.assertEqual(
+                    [event["update_id"] for event in context["previous_events"]],
+                    list(range(gap_id - 7, gap_id - 2)),
+                )
+                self.assertEqual(
+                    [event["update_id"] for event in context["following_events"]],
+                    list(range(gap_id + 1, gap_id + 6)),
+                )
                 window_events = (
                     context["previous_events"]
                     + [context["snapshot_event"]]
