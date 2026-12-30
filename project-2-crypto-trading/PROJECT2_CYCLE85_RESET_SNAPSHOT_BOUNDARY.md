@@ -8,7 +8,7 @@ The seven-day historical audit in cycle 84 correctly returned `REVIEW_REQUIRED` 
 - Record the skipped cross-epoch comparison explicitly, then use the reset snapshot as the new replay baseline.
 - Continue strict comparisons for every non-reset snapshot; a later matching final snapshot must not erase an earlier non-reset mismatch.
 - Add deterministic regressions for both cases.
-- Extend the existing Python 3.10–3.14 and Windows test jobs to execute the matcher regression. Do not rerun the seven-day trade-versus-book price-match audit for this test-only cycle; the separate archive/clock audit remains an independent workflow gate.
+- Extend the existing Python 3.10–3.14 and Windows test jobs to execute the matcher regression. Rerun the seven-day trade-versus-book price-match audit as a direct validation of the reset-boundary correction. Skip the separate seven-day archive/clock audit in this cycle because it was already exercised by cycle 84.
 
 ## Verification boundary
 This is historical/PAPER-only book-replay integrity work. The correction must not convert non-reset snapshot mismatches into passes. The cycle-84 data still requires review for its non-reset mismatch on 2026-12-17 and any other remaining failed daily gates.
