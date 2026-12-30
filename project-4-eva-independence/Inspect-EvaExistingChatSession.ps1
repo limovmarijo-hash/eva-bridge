@@ -36,9 +36,6 @@ if ($ownerPid -eq 0) {
 }
 
 $process = Get-Process -Id $ownerPid -ErrorAction Stop
-$processPath = $null
-try { $processPath = $process.MainModule.FileName } catch { $processPath = $null }
-
 $root = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
 if ($null -eq $root) {
     throw "UI Automation could not bind to the foreground window."
@@ -141,7 +138,6 @@ if ($process.ProcessName -ieq "chrome") {
     foreground_hwnd = ("0x{0:X}" -f $hwnd.ToInt64())
     process_id = $ownerPid
     process_name = $process.ProcessName
-    process_path = $processPath
     foreground_is_chrome = ($process.ProcessName -ieq "chrome")
     omnibox_count = $omniboxes.Count
     conversation_host = $conversationHost
