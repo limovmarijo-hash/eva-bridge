@@ -207,12 +207,12 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
             with self.subTest(line_ending=line_ending):
                 source = self.source
                 if line_ending == "CRLF":
-                    source = source.replace("\\r\\n", "\\n").replace("\\n", "\\r\\n")
-                normalized = source.replace("\\r\\n", "\\n")
+                    source = source.replace("\r\n", "\n").replace("\n", "\r\n")
+                normalized = source.replace("\r\n", "\n")
                 self.assertIn(fail_closed, normalized)
 
                 fail_closed_end = normalized.index(fail_closed) + len(fail_closed)
-                output_start = normalized.index("[pscustomobject]@{\\n    schema_version = 3")
+                output_start = normalized.index("[pscustomobject]@{\n    schema_version = 3")
                 self.assertLess(fail_closed_end, output_start)
                 output_contract = normalized[output_start:]
                 self.assertIn("foreground_window_identity_stable = $foregroundIdentityStable", output_contract)
