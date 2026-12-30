@@ -111,5 +111,14 @@ class BalancedAssignmentExpressionTests(unittest.TestCase):
             _extract_assignment_expression(source, "$predicate =")
 
 
+
+    def test_dangling_backtick_inside_double_quoted_literal_is_rejected(self):
+        # The final backtick escapes no character; the quote and expression
+        # remain unterminated and must not be accepted as balanced.
+        source = '$predicate = ($label -eq "unterminated`'
+        with self.assertRaises(AssertionError):
+            _extract_assignment_expression(source, "$predicate =")
+
+
 if __name__ == "__main__":
     unittest.main()
