@@ -6,7 +6,7 @@ from bybit_btc_multi_day_price_match import (
     aggregate_price_match_days,
     assess_day,
 )
-from bybit_btc_multi_day_archive_audit import build_date_range
+from bybit_btc_multi_day_archive_audit import assess_cross_day_ordering, build_date_range
 
 
 def sample_audit():
@@ -90,6 +90,33 @@ class MultiDayPriceMatchTests(unittest.TestCase):
         self.assertEqual(result["orderbook_messages"], 60)
         self.assertEqual(result["trades_before_first_book"], 4)
         self.assertEqual(result["rpi_value_counts"], {"0": 200})
+
+    def test_price_match_report_rechecks_cross_day_trade_and_book_chronology(self):
+        first = sample_audit()
+        second = sample_audit()
+        second["trade"]["first_timestamp"] = "1797638400.1000"
+        second["trade"]["last_timestamp"] = "1797724799.9000"
+        second["book"]["first_ts"] = first["book"]["last_ts"]
+        second["book"]["last_ts"] = 1797724801283
+        second["book"]["first_cts"] = first["book"]["last_cts"]
+        second["book"]["last_cts"] = 1797724801181
+        reports = []
+        for audit in (first, second):
+            reports.append({
+                "trades_audit": {
+                    "first_timestamp": audit["trade"]["first_timestamp"],
+                    "last_timestamp": audit["trade"]["last_timestamp"],
+                },
+                "orderbook_audit": {
+                    "first_timestamp": audit["book"]["first_ts"],
+                    "last_timestamp": audit["book"]["last_ts"],
+                    "first_cts": audit["book"]["first_cts"],
+                    "last_cts": audit["book"]["last_cts"],
+                },
+            })
+        self.assertTrue(assess_cross_day_ordering(reports)["passed"])
+        reports[1]["orderbook_audit"]["first_cts"] -= 1
+        self.assertFalse(assess_cross_day_ordering(reports)["passed"])
 
     def test_empty_reports_fail_closed(self):
         result = aggregate_price_match_days([])
