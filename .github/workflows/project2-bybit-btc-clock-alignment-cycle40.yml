@@ -1,5 +1,5 @@
 name: Project 2 Bybit BTC trade-book clock alignment
-# Cycle 77 extends the existing workflow with multi-day archive validation.
+# Cycle 84 extends the daily freshness report with a seven-day historical audit.
 
 on:
   push:
@@ -56,7 +56,7 @@ jobs:
         run: python -m unittest -v test_bybit_btc_daily_archive_audit test_bybit_btc_multi_day_archive_audit
 
   clock-alignment-audit:
-    if: github.event_name == 'pull_request' && github.event.action == 'opened'
+    if: github.event_name == 'pull_request' && (github.event.action == 'opened' || contains(github.event.pull_request.head.ref, 'cycle84'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -91,15 +91,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Audit three consecutive public BTCUSDT archive days
+      - name: Audit seven consecutive public BTCUSDT archive days
         run: |
           python project-2-crypto-trading/bybit_btc_multi_day_archive_audit.py \
-            --start-date 2026-12-18 --days 3 --timeout 180 \
+            --start-date 2026-12-14 --days 7 --timeout 180 \
             --output bybit-btc-multiday-audit.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: bybit-btc-multiday-archive-audit-cycle77
+          name: bybit-btc-multiday-archive-audit-cycle84
           path: bybit-btc-multiday-audit.json
           if-no-files-found: warn
           retention-days: 7
@@ -109,7 +109,7 @@ jobs:
           python -c "import json,sys; d=json.load(open('bybit-btc-multiday-audit.json',encoding='utf-8')); print(d.get('overall_status')); sys.exit(0 if d.get('overall_status') == 'MULTI_DAY_ARCHIVE_CLOCK_AUDIT_OK' else 1)"
 
   multi-day-price-match-tests:
-    if: github.event_name == 'pull_request' && (contains(github.event.pull_request.head.ref, 'cycle78') || contains(github.event.pull_request.head.ref, 'cycle81') || contains(github.event.pull_request.head.ref, 'cycle83'))
+    if: github.event_name == 'pull_request' && (contains(github.event.pull_request.head.ref, 'cycle78') || contains(github.event.pull_request.head.ref, 'cycle81') || contains(github.event.pull_request.head.ref, 'cycle83') || contains(github.event.pull_request.head.ref, 'cycle84'))
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -127,7 +127,7 @@ jobs:
         run: python -m unittest -v test_bybit_btc_multi_day_price_match
 
   multi-day-price-match-windows:
-    if: github.event_name == 'pull_request' && (contains(github.event.pull_request.head.ref, 'cycle78') || contains(github.event.pull_request.head.ref, 'cycle81') || contains(github.event.pull_request.head.ref, 'cycle83'))
+    if: github.event_name == 'pull_request' && (contains(github.event.pull_request.head.ref, 'cycle78') || contains(github.event.pull_request.head.ref, 'cycle81') || contains(github.event.pull_request.head.ref, 'cycle83') || contains(github.event.pull_request.head.ref, 'cycle84'))
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -139,7 +139,7 @@ jobs:
         run: python -m unittest -v test_bybit_btc_multi_day_price_match
 
   multi-day-price-match-audit:
-    if: github.event_name == 'pull_request' && (contains(github.event.pull_request.head.ref, 'cycle78') || contains(github.event.pull_request.head.ref, 'cycle81') || contains(github.event.pull_request.head.ref, 'cycle83'))
+    if: github.event_name == 'pull_request' && (contains(github.event.pull_request.head.ref, 'cycle78') || contains(github.event.pull_request.head.ref, 'cycle81') || contains(github.event.pull_request.head.ref, 'cycle83') || contains(github.event.pull_request.head.ref, 'cycle84'))
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -147,15 +147,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Compare three days of BTCUSDT trades with preceding reconstructed L2 books
+      - name: Compare seven days of BTCUSDT trades with preceding reconstructed L2 books
         run: |
           python project-2-crypto-trading/bybit_btc_multi_day_price_match.py \
-            --start-date 2026-12-18 --days 3 --timeout 180 \
+            --start-date 2026-12-14 --days 7 --timeout 180 \
             --output bybit-btc-multiday-price-match.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: bybit-btc-multiday-price-match-cycle78
+          name: bybit-btc-multiday-price-match-cycle84
           path: bybit-btc-multiday-price-match.json
           if-no-files-found: warn
           retention-days: 7
