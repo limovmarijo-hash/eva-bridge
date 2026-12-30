@@ -187,6 +187,34 @@ class BybitBtcSnapshotDeltaReplayTests(unittest.TestCase):
         self.assertTrue(report["final_snapshot_matches"])
         self.assertTrue(report["all_snapshot_comparisons_match"])
 
+    def test_nonstandard_json_constants_are_rejected_without_state_mutation(self):
+        valid = self._valid_messages()
+        invalid_events = []
+        for constant in (float("nan"), float("inf"), float("-inf")):
+            invalid = message(
+                "delta", 9000, 8998, 90, 900,
+                [["97", "50"]], [["103", "50"]],
+            )
+            invalid["extension_metric"] = constant
+            invalid_events.append(json.dumps(invalid))
+
+        lines = [json.dumps(valid[0]), *invalid_events]
+        lines.extend(json.dumps(item) for item in valid[1:])
+        report = replay_orderbook_lines(lines, depth=2)
+
+        self.assertEqual(report["parse_errors"], 3)
+        self.assertEqual(report["message_count"], 3)
+        self.assertEqual(report["snapshot_count"], 2)
+        self.assertEqual(report["delta_count"], 1)
+        self.assertEqual(report["timestamp_regressions"], 0)
+        self.assertEqual(report["cts_regressions"], 0)
+        self.assertEqual(report["update_id_regressions"], 0)
+        self.assertEqual(report["sequence_regressions"], 0)
+        self.assertEqual(report["first_ts"], 1000)
+        self.assertEqual(report["last_ts"], 1200)
+        self.assertTrue(report["final_snapshot_matches"])
+        self.assertTrue(report["all_snapshot_comparisons_match"])
+
     def test_replay_archive_reads_zip_member_to_eof(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "book.data.zip"
