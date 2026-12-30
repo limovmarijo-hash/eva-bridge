@@ -1,0 +1,57 @@
+"""Static safety contract for the read-only existing-session UIA probe.
+
+These checks guard source-level boundaries; they do not claim live UIA execution.
+"""
+from pathlib import Path
+import re
+import unittest
+
+
+SCRIPT = Path(__file__).resolve().parents[1] / "Inspect-EvaExistingChatSession.ps1"
+
+
+class ExistingChatSessionProbeContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = SCRIPT.read_text(encoding="utf-8")
+
+    def test_inventory_is_bounded(self):
+        self.assertIn("$editLimit = [Math]::Min($allEdits.Count, 40)", self.source)
+        self.assertIn("$documentLimit = [Math]::Min($allDocuments.Count, 20)", self.source)
+
+    def test_control_inventory_exposes_only_bounded_provenance_fields(self):
+        for field in (
+            "control_type", "automation_id", "class_name", "framework_id",
+            "native_window_handle", "runtime_id", "enabled",
+            "has_keyboard_focus", "keyboard_focusable", "offscreen",
+        ):
+            self.assertIn(field, self.source)
+        self.assertIn("GetRuntimeId()", self.source)
+        self.assertGreaterEqual(self.source.count("$runtimeId = @()"), 2)
+
+    def test_runtime_id_failure_is_nonfatal_and_not_promoted_to_identity(self):
+        self.assertGreaterEqual(len(re.findall(r"try\s*\{\s*\$runtimeId\s*=", self.source)), 2)
+        self.assertGreaterEqual(len(re.findall(r"catch\s*\{\s*\$runtimeId\s*=\s*@\(\)", self.source)), 2)
+        self.assertIn("thread_id_candidate = $threadId", self.source)
+        self.assertIn("read_only = $true", self.source)
+
+    def test_probe_does_not_read_page_or_composer_content(self):
+        forbidden = (
+            "TextPattern", "AutomationElement]::NameProperty",
+            "AutomationElement]::ValueProperty", ".Current.Name",
+            "SendKeys", "InvokePattern", ".SetFocus()",
+        )
+        for token in forbidden:
+            self.assertNotIn(token, self.source)
+
+    def test_only_omnibox_value_pattern_is_read(self):
+        self.assertEqual(self.source.count("ValuePattern]::Pattern"), 1)
+        self.assertEqual(self.source.count("ValuePattern]$omniboxes"), 1)
+        self.assertIn("$valuePattern.Current.Value", self.source)
+        self.assertIn("raw_url_emitted = $false", self.source)
+        self.assertIn("message_sent = $false", self.source)
+        self.assertIn("focused_control_changed = $false", self.source)
+
+
+if __name__ == "__main__":
+    unittest.main()
