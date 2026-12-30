@@ -320,6 +320,27 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         self.assertIn("parent_path_complete = [bool]$ancestry.complete", self.source)
 
 
+    def test_ancestry_helper_reads_only_structural_parent_properties(self):
+        # The ancestry walk must never inspect UIA names, values, text patterns,
+        # or invoke interaction methods; it is structural provenance only.
+        helper_start = self.source.index("function Get-EvaExistingChatControlAncestry")
+        helper_end = self.source.index("\n}\n", helper_start) + len("\n}\n")
+        helper = self.source[helper_start:helper_end]
+        properties = re.findall(r"\$currentParent\.([A-Za-z]+)", helper)
+        self.assertEqual(properties, [
+            "ControlType", "ProcessId", "AutomationId",
+            "ClassName", "FrameworkId", "NativeWindowHandle",
+        ])
+        for forbidden in (
+            ".Name", ".Value", "TextPattern", "ValuePattern",
+            "GetCurrentPattern", "GetCurrentPropertyValue",
+            "SendKeys", "SetFocus",
+        ):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, helper)
+        self.assertIn("$Walker.GetParent($Element)", helper)
+        self.assertIn("$Walker.GetParent($parent)", helper)
+
     def test_control_inventory_exposes_only_bounded_provenance_fields(self):
         for field in (
             "control_type", "automation_id", "class_name", "framework_id",
