@@ -65,7 +65,7 @@ $cases = @(
     @{
         Name = "encoded slash in conversation path"
         Url = "https://chatgpt.com/c/abcdefgh-1234%2Fextra"
-        RouteClass = "other_chatgpt_route"
+        RouteClass = "noncanonical_chatgpt_path"
         ThreadId = $null
     },
     @{
