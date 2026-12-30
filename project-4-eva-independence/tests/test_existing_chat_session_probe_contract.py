@@ -161,5 +161,23 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         self.assertIn('ThreadIdCandidate = $threadIdCandidate', self.helper)
 
 
+    def test_foreground_identity_requires_same_hwnd_owner_pid_and_process_instance(self):
+        # HWND equality alone is insufficient if the owning process changes.
+        self.assertIn("$finalHwnd -eq $hwnd", self.source)
+        self.assertIn("$finalOwnerPid -eq $ownerPid", self.source)
+        self.assertIn("$finalProcess.ProcessName -ieq $process.ProcessName", self.source)
+        self.assertIn("$finalStartTimeUtc -ceq $processStartTimeUtc", self.source)
+
+    def test_missing_initial_process_start_time_cannot_validate_foreground_identity(self):
+        # If process provenance cannot be read, the final identity gate is skipped;
+        # the initialized false result must therefore clear all route candidates.
+        self.assertIn("$foregroundIdentityStable = $false", self.source)
+        self.assertIn("if ($finalHwnd -eq $hwnd -and $null -ne $processStartTimeUtc)", self.source)
+        self.assertIn("if (-not $foregroundIdentityStable)", self.source)
+        self.assertIn('$conversationHost = $null', self.source)
+        self.assertIn('$threadId = $null', self.source)
+        self.assertIn("send_authorized = $false", self.source)
+
+
 if __name__ == "__main__":
     unittest.main()
