@@ -586,5 +586,43 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         )
 
 
+    def test_omnibox_candidate_requires_edit_control_type(self):
+        # AutomationId alone must not promote a non-Edit provider element to a route source.
+        candidate = self.source.index('if ($automationId -eq "omnibox") {')
+        mismatch = self.source.index(
+            'if ($controlType -ne [System.Windows.Automation.ControlType]::Edit)',
+            candidate,
+        )
+        accepted = self.source.index('$omniboxes += $element', candidate)
+        self.assertLess(candidate, mismatch)
+        self.assertLess(mismatch, accepted)
+        self.assertIn('$omniboxControlTypeMismatch = $true', self.source)
+        self.assertIn('$routeClass = "omnibox_control_type_mismatch"', self.source)
+        self.assertLess(
+            self.source.index('$routeClass = "omnibox_control_type_mismatch"'),
+            self.source.index('} elseif ($omniboxes.Count -eq 1) {'),
+        )
+
+    def test_retained_omnibox_rechecks_edit_control_type_before_value_read(self):
+        # The retained UIA element must remain the same kind of control at both
+        # validation boundaries, not merely keep its process and AutomationId.
+        for prefix, token in (
+            ("preRead", "$preReadOmniboxCurrent.ControlType"),
+            ("postPattern", "$postPatternOmniboxCurrent.ControlType"),
+        ):
+            self.assertIn(
+                token + " -eq [System.Windows.Automation.ControlType]::Edit",
+                self.source,
+            )
+        self.assertLess(
+            self.source.index("$preReadOmniboxCurrent.ControlType"),
+            self.source.index("$valuePattern.Current.Value"),
+        )
+        self.assertLess(
+            self.source.index("$postPatternOmniboxCurrent.ControlType"),
+            self.source.index("$valuePattern.Current.Value"),
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
