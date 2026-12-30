@@ -12,9 +12,6 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "Inspect-EvaExistingChatSession.ps1"
 HELPER = ROOT / "Eva-ChatRouteClassifier.ps1"
 
-
-
-
 def _extract_assignment_expression(source: str, assignment: str) -> str:
     """Extract one balanced parenthesized assignment, ignoring quoted parentheses."""
     assignment_start = source.index(assignment)
@@ -661,7 +658,6 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         # must not satisfy this contract.
         for prefix in ("preRead", "postPattern"):
             with self.subTest(gate=prefix):
-                start = self.source.index(f"${prefix}OmniboxOwnerStable = (")
                 expression = _extract_assignment_expression(
                     self.source, f"${prefix}OmniboxOwnerStable ="
                 )
