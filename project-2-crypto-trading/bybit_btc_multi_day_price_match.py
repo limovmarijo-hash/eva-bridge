@@ -71,16 +71,20 @@ def aggregate_price_match_days(day_reports: list[dict[str, Any]]) -> dict[str, A
         "delta_count": 0,
         "rpi_value_counts": Counter(),
         "by_side": {
-            "Buy": {
+            side: {
                 "trades": 0, "price_in_opposite_book": 0,
                 "price_at_best_opposite": 0, "price_at_or_beyond_best_opposite": 0,
-                "no_opposite_book": 0,
-            },
-            "Sell": {
-                "trades": 0, "price_in_opposite_book": 0,
-                "price_at_best_opposite": 0, "price_at_or_beyond_best_opposite": 0,
-                "no_opposite_book": 0,
-            },
+                "no_opposite_book": 0, "quote_age_ms_sum": 0, "quote_age_ms_max": None,
+                "freshness": {
+                    str(window): {
+                        "trades": 0, "price_in_opposite_book": 0,
+                        "price_at_best_opposite": 0,
+                        "price_at_or_beyond_best_opposite": 0,
+                    }
+                    for window in (10, 50, 100, 250, 500, 1000)
+                },
+            }
+            for side in ("Buy", "Sell"),
         },
     }
     for item in day_reports:
@@ -97,10 +101,37 @@ def aggregate_price_match_days(day_reports: list[dict[str, Any]]) -> dict[str, A
         result["rpi_value_counts"].update(trade.get("rpi_value_counts", {}))
         for side in ("Buy", "Sell"):
             source = trade.get("by_side", {}).get(side, {})
-            for key in result["by_side"][side]:
-                result["by_side"][side][key] += source.get(key, 0)
+            target = result["by_side"][side]
+            for key in ("trades", "price_in_opposite_book", "price_at_best_opposite",
+                        "price_at_or_beyond_best_opposite", "no_opposite_book",
+                        "quote_age_ms_sum"):
+                target[key] += source.get(key, 0)
+            source_max = source.get("quote_age_ms_max")
+            if source_max is not None:
+                target["quote_age_ms_max"] = (
+                    source_max if target["quote_age_ms_max"] is None
+                    else max(target["quote_age_ms_max"], source_max)
+                )
+            for window, counts in target["freshness"].items():
+                source_counts = source.get("freshness", {}).get(window, {})
+                for key in counts:
+                    counts[key] += source_counts.get(key, 0)
     for values in result["by_side"].values():
         denominator = values["trades"]
+        values["quote_age_ms_avg"] = (
+            round(values["quote_age_ms_sum"] / denominator, 4) if denominator else None
+        )
+        for counts in values["freshness"].values():
+            fresh_denominator = counts["trades"]
+            counts["price_in_opposite_book_pct"] = _percent(
+                counts["price_in_opposite_book"], fresh_denominator
+            )
+            counts["price_at_best_opposite_pct"] = _percent(
+                counts["price_at_best_opposite"], fresh_denominator
+            )
+            counts["price_at_or_beyond_best_opposite_pct"] = _percent(
+                counts["price_at_or_beyond_best_opposite"], fresh_denominator
+            )
         values["price_in_opposite_book_pct"] = _percent(
             values["price_in_opposite_book"], denominator
         )
