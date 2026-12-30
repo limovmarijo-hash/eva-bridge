@@ -39,6 +39,12 @@ $cases = @(
         ThreadId = $null
     },
     @{
+        Name = "empty path with query and fragment"
+        Url = "https://chatgpt.com?view=compact#top"
+        RouteClass = "chatgpt_home_or_new_chat"
+        ThreadId = $null
+    },
+    @{
         Name = "noncanonical conversation path"
         Url = "https://chatgpt.com/c/abcdefgh-1234/extra"
         RouteClass = "other_chatgpt_route"
