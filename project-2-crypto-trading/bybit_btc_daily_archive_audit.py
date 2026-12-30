@@ -37,6 +37,16 @@ def _required_json_integer(value: Any) -> int:
     return value
 
 
+def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Reject ambiguous JSON objects at every nesting depth."""
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate_json_key")
+        result[key] = value
+    return result
+
+
 def _decimal(value: Any) -> Decimal:
     if not isinstance(value, str) or not value.strip():
         raise ValueError("numeric_field_missing")
@@ -239,8 +249,8 @@ def audit_orderbook_lines(
         if not raw_line.strip():
             continue
         try:
-            message = json.loads(raw_line)
-        except (json.JSONDecodeError, UnicodeDecodeError):
+            message = json.loads(raw_line, object_pairs_hook=_reject_duplicate_json_keys)
+        except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
             parse_errors += 1
             continue
         if not isinstance(message, dict):

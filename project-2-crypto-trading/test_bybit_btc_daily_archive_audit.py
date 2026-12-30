@@ -298,6 +298,46 @@ class BybitBtcArchiveAuditTests(unittest.TestCase):
                 self.assertEqual(report["max_delta_bid_entries"], 1)
                 self.assertEqual(report["max_delta_ask_entries"], 0)
 
+    def test_orderbook_stream_rejects_duplicate_json_keys_at_every_depth(self):
+        first = {
+            "type": "snapshot", "ts": 1000, "cts": 995,
+            "data": {"s": "BTCUSDT", "b": [["100", "1"]],
+                     "a": [["101", "1"]], "u": 1, "seq": 10},
+        }
+        last = {
+            "type": "delta", "ts": 1100, "cts": 1095,
+            "data": {"s": "BTCUSDT", "b": [["100", "2"]],
+                     "a": [], "u": 2, "seq": 11},
+        }
+        duplicate_lines = [
+            '{"type":"snapshot","type":"trade","ts":9000,"cts":8995,'
+            '"data":{"s":"BTCUSDT","b":[],"a":[],"u":90,"seq":900}}',
+            '{"type":"snapshot","ts":9000,"cts":8995,'
+            '"data":{"s":"BTCUSDT","s":"ETHUSDT","b":[],"a":[],"u":90,"seq":900}}',
+            r'{"type":"snapshot","ts":9000,"cts":8995,'
+            r'"data":{"s":"BTCUSDT","\u0073":"ETHUSDT","b":[],"a":[],"u":90,"seq":900}}',
+        ]
+
+        # The escaped spelling is valid JSON and decodes to the same key "s".
+        self.assertEqual(json.loads(duplicate_lines[2])["data"]["s"], "ETHUSDT")
+        report = audit_orderbook_lines(
+            [json.dumps(first), *duplicate_lines, json.dumps(last)],
+            collect_clocks=True,
+        )
+
+        self.assertEqual(report["parse_errors"], 3)
+        self.assertEqual(report["message_count"], 2)
+        self.assertEqual(report["message_types"], {"snapshot": 1, "delta": 1})
+        self.assertEqual(report["missing_fields"], 0)
+        self.assertEqual(report["timestamp_regressions"], 0)
+        self.assertEqual(report["cts_regressions"], 0)
+        self.assertEqual(report["first_timestamp"], 1000)
+        self.assertEqual(report["last_timestamp"], 1100)
+        self.assertEqual(report["first_cts"], 995)
+        self.assertEqual(report["last_cts"], 1095)
+        self.assertEqual(list(report["_clock_ts_values"]), [1000, 1100])
+        self.assertEqual(list(report["_clock_cts_values"]), [995, 1095])
+
     def test_orderbook_detects_cts_regression(self):
         messages = [
             {"type": "snapshot", "ts": 1000, "cts": 995,
