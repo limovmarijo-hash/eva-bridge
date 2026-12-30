@@ -48,6 +48,7 @@ $conversationHost = $null
 $routeClass = "not_chrome"
 $threadId = $null
 $enumerationNodeLimit = 2000
+$enumerationNodesDiscovered = 0
 $enumerationNodesVisited = 0
 $enumerationTruncated = $false
 
@@ -55,6 +56,7 @@ if ($process.ProcessName -ieq "chrome") {
     $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
     $pending = New-Object System.Collections.Stack
     $pending.Push($root)
+    $enumerationNodesDiscovered = 1
     while ($pending.Count -gt 0 -and $enumerationNodesVisited -lt $enumerationNodeLimit) {
         $element = $pending.Pop()
         $enumerationNodesVisited++
@@ -119,11 +121,14 @@ if ($process.ProcessName -ieq "chrome") {
             $child = $null
         }
         while ($null -ne $child) {
-            if ($pending.Count -ge $enumerationNodeLimit) {
+            # Count discovered nodes across both visited and pending work.
+            # This enforces one global budget rather than two independent caps.
+            if ($enumerationNodesDiscovered -ge $enumerationNodeLimit) {
                 $enumerationTruncated = $true
                 break
             }
             $pending.Push($child)
+            $enumerationNodesDiscovered++
             try {
                 $child = $walker.GetNextSibling($child)
             } catch {
@@ -136,7 +141,7 @@ if ($process.ProcessName -ieq "chrome") {
         if ($enumerationTruncated) { break }
     }
 
-    if ($pending.Count -gt 0 -or $enumerationNodesVisited -ge $enumerationNodeLimit) {
+    if ($pending.Count -gt 0) {
         $enumerationTruncated = $true
     }
 
@@ -184,6 +189,7 @@ if ($process.ProcessName -ieq "chrome") {
     foreground_is_chrome = ($process.ProcessName -ieq "chrome")
     omnibox_count = $omniboxes.Count
     enumeration_node_limit = $enumerationNodeLimit
+    enumeration_nodes_discovered = $enumerationNodesDiscovered
     enumeration_nodes_visited = $enumerationNodesVisited
     enumeration_truncated = $enumerationTruncated
     conversation_host = $conversationHost

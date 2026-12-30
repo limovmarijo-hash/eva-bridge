@@ -17,10 +17,19 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
 
     def test_inventory_has_a_global_node_budget_and_bounded_output(self):
         self.assertIn("$enumerationNodeLimit = 2000", self.source)
+        self.assertIn("$enumerationNodesDiscovered = 0", self.source)
         self.assertIn("$enumerationNodesVisited -lt $enumerationNodeLimit", self.source)
+        self.assertIn("enumeration_nodes_discovered = $enumerationNodesDiscovered", self.source)
         self.assertIn("$editControls.Count -lt 40", self.source)
         self.assertIn("$documents.Count -lt 20", self.source)
         self.assertIn("enumeration_truncated = $enumerationTruncated", self.source)
+
+    def test_discovery_budget_counts_visited_and_pending_nodes_together(self):
+        self.assertIn("    $pending.Push($root)\n    $enumerationNodesDiscovered = 1", self.source)
+        self.assertIn("if ($enumerationNodesDiscovered -ge $enumerationNodeLimit)", self.source)
+        self.assertIn("            $pending.Push($child)\n            $enumerationNodesDiscovered++", self.source)
+        self.assertNotIn("$pending.Count -ge $enumerationNodeLimit", self.source)
+        self.assertIn("if ($pending.Count -gt 0)", self.source)
 
     def test_inventory_uses_bounded_tree_walker_not_findall(self):
         self.assertIn("TreeWalker]::ControlViewWalker", self.source)
