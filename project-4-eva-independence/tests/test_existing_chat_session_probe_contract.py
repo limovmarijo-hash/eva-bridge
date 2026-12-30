@@ -261,5 +261,33 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         )
 
 
+    def test_omnibox_value_read_revalidates_element_owner_and_identity(self):
+        # The retained UIA element must still be the foreground-owned omnibox
+        # immediately before its ValuePattern is acquired and read.
+        owner_gate = (
+            '            $preReadOmniboxOwnerStable = $false\\n'
+            '            try {\\n'
+            '                $preReadOmniboxCurrent = $omniboxes[0].Current\\n'
+            '                $preReadOmniboxOwnerStable = (\\n'
+            '                    [int]$preReadOmniboxCurrent.ProcessId -eq [int]$ownerPid -and\\n'
+            '                    [string]$preReadOmniboxCurrent.AutomationId -ceq "omnibox"\\n'
+            '                )\\n'
+            '            } catch {\\n'
+            '                $preReadOmniboxOwnerStable = $false\\n'
+            '            }'
+        )
+        self.assertIn(owner_gate, self.source)
+        self.assertIn('$routeClass = "omnibox_owner_changed_before_route_read"', self.source)
+        self.assertLess(
+            self.source.index('if (-not $preReadOmniboxOwnerStable) {'),
+            self.source.index('$valuePattern.Current.Value'),
+        )
+        self.assertLess(
+            self.source.index('$preReadOmniboxCurrent.ProcessId'),
+            self.source.index('$valuePattern.Current.Value'),
+        )
+        self.assertIn('if (-not $preReadForegroundStable) {', self.source)
+
+
 if __name__ == "__main__":
     unittest.main()
