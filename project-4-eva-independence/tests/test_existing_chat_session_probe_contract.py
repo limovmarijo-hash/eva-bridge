@@ -45,7 +45,8 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
             self.assertNotIn(token, self.source)
 
     def test_only_omnibox_value_pattern_is_read(self):
-        self.assertEqual(self.source.count("ValuePattern]"), 1)
+        self.assertEqual(self.source.count("ValuePattern]::Pattern"), 1)
+        self.assertEqual(self.source.count("ValuePattern]$omniboxes"), 1)
         self.assertIn("$valuePattern.Current.Value", self.source)
         self.assertIn("raw_url_emitted = $false", self.source)
         self.assertIn("message_sent = $false", self.source)
