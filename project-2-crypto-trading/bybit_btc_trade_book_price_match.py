@@ -172,6 +172,9 @@ def _apply_book_event(event, state: dict[str, Any], metrics: dict[str, Any], dep
     metrics["max_book_ask_levels"] = max(metrics["max_book_ask_levels"], len(state["asks"]))
 
 
+FRESHNESS_WINDOWS_MS = (10, 50, 100, 250, 500, 1000)
+
+
 def _side_metrics():
     return {
         "trades": 0,
@@ -179,6 +182,17 @@ def _side_metrics():
         "price_at_best_opposite": 0,
         "price_at_or_beyond_best_opposite": 0,
         "no_opposite_book": 0,
+        "quote_age_ms_sum": 0,
+        "quote_age_ms_max": None,
+        "freshness": {
+            str(window): {
+                "trades": 0,
+                "price_in_opposite_book": 0,
+                "price_at_best_opposite": 0,
+                "price_at_or_beyond_best_opposite": 0,
+            }
+            for window in FRESHNESS_WINDOWS_MS
+        },
     }
 
 
@@ -326,19 +340,40 @@ def match_trade_book_streams(
         trade_metrics["trades_with_preceding_book"] += 1
         side_report = trade_metrics["by_side"][side]
         side_report["trades"] += 1
+        # Quote age is measured against the latest applied book event's cts,
+        # using the same clock that selects the preceding book state.
+        quote_age_ms = trade_ms - state["previous_cts"]
+        side_report["quote_age_ms_sum"] += quote_age_ms
+        if side_report["quote_age_ms_max"] is None or quote_age_ms > side_report["quote_age_ms_max"]:
+            side_report["quote_age_ms_max"] = quote_age_ms
         opposite = state["asks"] if side == "Buy" else state["bids"]
+        price_present = price in opposite if opposite else False
+        best_opposite = (min(opposite) if side == "Buy" else max(opposite)) if opposite else None
+        at_best = bool(opposite) and price == best_opposite
+        at_or_beyond_best = bool(opposite) and (
+            (side == "Buy" and price >= best_opposite) or
+            (side == "Sell" and price <= best_opposite)
+        )
         if not opposite:
             side_report["no_opposite_book"] += 1
-            continue
-        best_opposite = min(opposite) if side == "Buy" else max(opposite)
-        if price in opposite:
-            side_report["price_in_opposite_book"] += 1
-        if price == best_opposite:
-            side_report["price_at_best_opposite"] += 1
-        if (side == "Buy" and price >= best_opposite) or (
-            side == "Sell" and price <= best_opposite
-        ):
-            side_report["price_at_or_beyond_best_opposite"] += 1
+        else:
+            if price_present:
+                side_report["price_in_opposite_book"] += 1
+            if at_best:
+                side_report["price_at_best_opposite"] += 1
+            if at_or_beyond_best:
+                side_report["price_at_or_beyond_best_opposite"] += 1
+
+        for window_ms in FRESHNESS_WINDOWS_MS:
+            if quote_age_ms <= window_ms:
+                window = side_report["freshness"][str(window_ms)]
+                window["trades"] += 1
+                if price_present:
+                    window["price_in_opposite_book"] += 1
+                if at_best:
+                    window["price_at_best_opposite"] += 1
+                if at_or_beyond_best:
+                    window["price_at_or_beyond_best_opposite"] += 1
 
     # The gzip CRC is checked only when the text reader reaches actual EOF.
     # A caught csv.Error terminates the DictReader early, so do not claim CRC validation.
