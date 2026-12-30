@@ -1103,5 +1103,31 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
                 self.assertIn('send_authorized = $false', output)
 
 
+
+    def test_ancestry_property_read_failure_marks_partial_path_incomplete(self):
+        helper_start = self.source.index("function Get-EvaExistingChatControlAncestry")
+        helper_end = self.source.index("\\n}\\n", helper_start) + len("\\n}\\n")
+        helper = self.source[helper_start:helper_end]
+
+        # Reading the current parent and every structural property is inside
+        # the same guarded region; any provider/property failure must clear
+        # completeness rather than certify a partial ancestry path.
+        guarded = re.search(
+            r"try\\s*\\{\\s*\\$currentParent = \\$parent\\.Current(?P<body>.*?)"
+            r"\\n\\s*\\}\\s*catch\\s*\\{\\s*\\$complete = \\$false",
+            helper,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(guarded)
+        for property_name in (
+            "ControlType", "ProcessId", "AutomationId",
+            "ClassName", "FrameworkId", "NativeWindowHandle",
+        ):
+            with self.subTest(property_name=property_name):
+                self.assertIn(f"$currentParent.{property_name}", guarded.group("body"))
+        self.assertIn("$Walker.GetParent($parent)", guarded.group("body"))
+        self.assertIn("path = @($path)", helper)
+        self.assertIn("complete = [bool]$complete", helper)
+
 if __name__ == "__main__":
     unittest.main()
