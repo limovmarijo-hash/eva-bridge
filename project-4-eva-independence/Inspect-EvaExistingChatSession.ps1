@@ -209,17 +209,45 @@ if ($process.ProcessName -ieq "chrome") {
             if (-not $preReadOmniboxOwnerStable) {
                 $routeClass = "omnibox_owner_changed_before_route_read"
             } else {
+                # UIA property access above can itself take time. Revalidate the
+                # foreground process instance again immediately before acquiring
+                # ValuePattern, after the retained element owner check.
+                $prePatternForegroundStable = $false
                 try {
-                    $valuePattern = [System.Windows.Automation.ValuePattern]$omniboxes[0].GetCurrentPattern(
-                        [System.Windows.Automation.ValuePattern]::Pattern
-                    )
-                    $activeUri = [Uri]$valuePattern.Current.Value
-                    $route = Get-EvaChatRouteClassification -Uri $activeUri
-                    $conversationHost = $route.ConversationHost
-                    $routeClass = $route.RouteClass
-                    $threadId = $route.ThreadIdCandidate
+                    $prePatternHwnd = [EvaExistingChatSessionProbeNative]::GetForegroundWindow()
+                    if ($prePatternHwnd -eq $hwnd -and $null -ne $processStartTimeUtc) {
+                        [uint32]$prePatternOwnerPid = 0
+                        [void][EvaExistingChatSessionProbeNative]::GetWindowThreadProcessId(
+                            $prePatternHwnd, [ref]$prePatternOwnerPid
+                        )
+                        if ($prePatternOwnerPid -eq $ownerPid) {
+                            $prePatternProcess = Get-Process -Id $prePatternOwnerPid -ErrorAction Stop
+                            $prePatternStartTimeUtc = $prePatternProcess.StartTime.ToUniversalTime().ToString("o")
+                            $prePatternForegroundStable = (
+                                $prePatternProcess.ProcessName -ieq $process.ProcessName -and
+                                $prePatternStartTimeUtc -ceq $processStartTimeUtc
+                            )
+                        }
+                    }
                 } catch {
-                    $routeClass = "omnibox_value_unavailable"
+                    $prePatternForegroundStable = $false
+                }
+
+                if (-not $prePatternForegroundStable) {
+                    $routeClass = "foreground_window_changed_before_value_pattern"
+                } else {
+                    try {
+                        $valuePattern = [System.Windows.Automation.ValuePattern]$omniboxes[0].GetCurrentPattern(
+                            [System.Windows.Automation.ValuePattern]::Pattern
+                        )
+                        $activeUri = [Uri]$valuePattern.Current.Value
+                        $route = Get-EvaChatRouteClassification -Uri $activeUri
+                        $conversationHost = $route.ConversationHost
+                        $routeClass = $route.RouteClass
+                        $threadId = $route.ThreadIdCandidate
+                    } catch {
+                        $routeClass = "omnibox_value_unavailable"
+                    }
                 }
             }
         }
