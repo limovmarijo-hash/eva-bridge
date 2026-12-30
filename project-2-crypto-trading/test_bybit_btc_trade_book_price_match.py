@@ -264,6 +264,41 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(report["overall_status"], "TRADE_BOOK_MATCH_AUDIT_OK")
 
 
+    def test_sell_trade_at_shared_snapshot_then_delta_cts_uses_later_delta(self):
+        # The Sell-side counterpart proves stream order when a replacement
+        # snapshot is followed by a delta at the same cts: use the final bid.
+        messages = [
+            book_message("snapshot", 1000, 1000, 1, 10,
+                         [["100", "1"]], [["101", "1"]]),
+            book_message("snapshot", 1100, 1100, 2, 11,
+                         [["100", "1"]], [["101", "1"]]),
+            book_message("delta", 1100, 1100, 3, 12,
+                         [["100", "0"], ["97", "1"]], []),
+        ]
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.100,BTCUSDT,Sell,0.1,97,id-shared-cts-snapshot-then-delta-sell\n"
+        )
+        report = match_trade_book_streams(
+            trades, [json.dumps(item) for item in messages], depth=1
+        )
+
+        sell = report["trade"]["by_side"]["Sell"]
+        self.assertEqual(report["trade"]["trades_before_snapshot_replacement"], 0)
+        self.assertEqual(report["trade"]["trades_with_preceding_book"], 1)
+        self.assertEqual(sell["trades"], 1)
+        self.assertEqual(sell["price_in_opposite_book"], 1)
+        self.assertEqual(sell["price_at_best_opposite"], 1)
+        self.assertEqual(sell["quote_age_ms_sum"], 0)
+        self.assertEqual(report["book"]["snapshot_replacement_count"], 1)
+        boundary = report["book"]["snapshot_replacement_boundaries"][0]
+        self.assertEqual(boundary["previous_event"]["type"], "snapshot")
+        self.assertEqual(boundary["previous_event"]["cts"], 1000)
+        self.assertEqual(boundary["snapshot_event"]["cts"], 1100)
+        self.assertTrue(report["book"]["snapshot_comparisons"][0]["matches"])
+        self.assertEqual(report["overall_status"], "TRADE_BOOK_MATCH_AUDIT_OK")
+
+
     def test_counts_trades_before_first_snapshot_without_fabricating_book_state(self):
         trades = io.StringIO(
             "timestamp,symbol,side,size,price,trdMatchID\n"
