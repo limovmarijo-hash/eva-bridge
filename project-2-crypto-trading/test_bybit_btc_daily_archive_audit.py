@@ -72,12 +72,13 @@ class BybitBtcArchiveAuditTests(unittest.TestCase):
     def test_foreign_or_unidentified_trades_do_not_contaminate_btc_clocks(self):
         for foreign_symbol in ("ETHUSDT", ""):
             with self.subTest(foreign_symbol=foreign_symbol):
-                source = io.StringIO(
-                    "timestamp,symbol,side,size,price,trdMatchID,RPI\\n"
-                    "1.050,BTCUSDT,Buy,0.01,90000.0,id-btc-1,true\\n"
-                    f"9.999,{foreign_symbol},Sell,0.02,90001.0,id-foreign,false\\n"
-                    "1.150,BTCUSDT,Sell,0.03,89999.0,id-btc-2,false\\n"
-                )
+                rows = [
+                    "timestamp,symbol,side,size,price,trdMatchID,RPI",
+                    "1.050,BTCUSDT,Buy,0.01,90000.0,id-btc-1,true",
+                    f"9.999,{foreign_symbol},Sell,0.02,90001.0,id-foreign,false",
+                    "1.150,BTCUSDT,Sell,0.03,89999.0,id-btc-2,false",
+                ]
+                source = io.StringIO("\n".join(rows) + "\n")
                 report = audit_trade_stream(
                     source,
                     book_ts_values=array("Q", [1000, 1100, 9000]),
