@@ -48,5 +48,29 @@ class BalancedAssignmentExpressionTests(unittest.TestCase):
         )
 
 
+    def test_parentheses_inside_line_comments_do_not_end_assignment(self):
+        source = (
+            "$predicate = (\n"
+            "    $left -eq 1 # this ) and ( are comment text\n"
+            "    -and $right -eq 2\n"
+            ")\n"
+            "$following = ($unrelated -eq 3)"
+        )
+        self.assertEqual(
+            _extract_assignment_expression(source, "$predicate ="),
+            "\n    $left -eq 1 # this ) and ( are comment text\n    -and $right -eq 2\n",
+        )
+
+    def test_parentheses_inside_nested_block_comments_do_not_end_assignment(self):
+        source = (
+            "$predicate = ($left -eq 1 "
+            "<# ignored ) <# nested ( ) #> still ignored ( #> "
+            "-and $right -eq 2)"
+        )
+        self.assertEqual(
+            _extract_assignment_expression(source, "$predicate ="),
+            "$left -eq 1 <# ignored ) <# nested ( ) #> still ignored ( #> -and $right -eq 2",
+        )
+
 if __name__ == "__main__":
     unittest.main()
