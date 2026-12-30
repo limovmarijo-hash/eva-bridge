@@ -1239,5 +1239,34 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         self.assertIn("complete = [bool]$complete", helper[return_start:])
 
 
+
+    def test_edit_and_document_ancestry_calls_use_the_bounded_depth_budget(self):
+        # Both inventory paths must pass the same explicit bounded budget;
+        # relying on an implicit default would make future call-site drift easy.
+        calls = re.findall(
+            r"Get-EvaExistingChatControlAncestry\\s+-Element\\s+\\$element"
+            r"\\s+-Walker\\s+\\$walker(?:\\s+-MaximumDepth\\s+(\\d+))?",
+            self.source,
+        )
+        self.assertEqual(calls, ["6", "6"])
+
+        edit_start = self.source.index(
+            "if ($controlType -eq [System.Windows.Automation.ControlType]::Edit"
+        )
+        edit_call = self.source.index("Get-EvaExistingChatControlAncestry", edit_start)
+        edit_record = self.source.index("$editControls += [pscustomobject]@{", edit_start)
+        self.assertLess(edit_call, edit_record)
+        self.assertIn("-MaximumDepth 6", self.source[edit_start:edit_record])
+
+        document_start = self.source.index(
+            "} elseif ($controlType -eq [System.Windows.Automation.ControlType]::Document",
+            edit_start,
+        )
+        document_call = self.source.index("Get-EvaExistingChatControlAncestry", document_start)
+        document_record = self.source.index("$documents += [pscustomobject]@{", document_start)
+        self.assertLess(document_call, document_record)
+        self.assertIn("-MaximumDepth 6", self.source[document_start:document_record])
+
+
 if __name__ == "__main__":
     unittest.main()
