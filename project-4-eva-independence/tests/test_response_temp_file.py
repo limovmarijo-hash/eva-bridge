@@ -1,4 +1,5 @@
 import ctypes
+import errno
 import os
 import sys
 import tempfile
@@ -1895,6 +1896,75 @@ class WindowsDirectoryCloseFalseAfterPublicationTests(unittest.TestCase):
             finally:
                 # CloseHandle(FALSE) deliberately retains the test-owned
                 # directory handle; release it once outside the production path.
+                for handle in close_calls:
+                    self.assertTrue(real_close_handle(handle))
+                if not temporary.closed:
+                    self.assertTrue(temporary.cleanup())
+
+            self.assertTrue(temporary.closed)
+            self.assertFalse(temp_path.exists())
+            self.assertEqual(target.read_bytes(), PAYLOAD)
+
+
+class WindowsDirectoryCloseFalseWithoutLastErrorTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "Windows handle-bound publication")
+    def test_false_directory_close_without_last_error_uses_eio_fallback(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "response.json"
+            temporary = ResponseTempFile.create(root)
+            temp_path = temporary.path
+            self.assertIsNotNone(temp_path)
+            close_calls = []
+
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            real_close_handle = kernel32.CloseHandle
+            real_close_handle.argtypes = [ctypes.c_void_p]
+            real_close_handle.restype = ctypes.c_int
+
+            class Kernel32Proxy:
+                def __getattr__(self, name):
+                    if name == "CloseHandle":
+                        def close_return_false(handle):
+                            close_calls.append(handle)
+                            ctypes.set_last_error(0)
+                            return 0
+                        return close_return_false
+                    return getattr(kernel32, name)
+
+            class NtdllProxy:
+                def __getattr__(self, name):
+                    if name == "NtSetInformationFile":
+                        def publish_link(handle, *args):
+                            os.link(temp_path, target)
+                            return 0
+                        return publish_link
+                    raise AttributeError(name)
+
+            def load_library(name, *args, **kwargs):
+                if name.lower() == "kernel32":
+                    return Kernel32Proxy()
+                if name.lower() == "ntdll":
+                    return NtdllProxy()
+                return ctypes.WinDLL(name, *args, **kwargs)
+
+            try:
+                temporary.write_bytes(PAYLOAD)
+                with patch("response_temp_file.ctypes.WinDLL", side_effect=load_library):
+                    with self.assertRaisesRegex(
+                        OSError, "response directory handle close failed after publication"
+                    ) as raised:
+                        temporary.publish(target)
+
+                self.assertEqual(raised.exception.errno, errno.EIO)
+                self.assertEqual(len(close_calls), 1)
+                self.assertTrue(temporary.published)
+                self.assertEqual(target.read_bytes(), PAYLOAD)
+            finally:
+                # CloseHandle(FALSE) deliberately retains the test-owned
+                # native handle; release it once outside the production path.
                 for handle in close_calls:
                     self.assertTrue(real_close_handle(handle))
                 if not temporary.closed:
