@@ -277,20 +277,68 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         self.assertIn('if (-not $preReadForegroundStable) {', self.source)
 
 
-    def test_value_pattern_acquisition_is_inside_successful_element_owner_branch(self):
-        # The failure branch must not acquire or read ValuePattern. Acquisition
-        # and the subsequent value read must be nested only in the proven else path.
-        success_path = re.compile(
-            r'if \(-not \$preReadOmniboxOwnerStable\) \{\s*'
-            r'\$routeClass = "omnibox_owner_changed_before_route_read"\s*'
-            r'\}\s*else \{\s*try \{\s*'
-            r'\$valuePattern = \[System\.Windows\.Automation\.ValuePattern\]'
-            r'\$omniboxes\[0\]\.GetCurrentPattern\(\s*'
-            r'\[System\.Windows\.Automation\.ValuePattern\]::Pattern\s*'
-            r'\)\s*\$activeUri = \[Uri\]\$valuePattern\.Current\.Value',
-            re.S,
+    def test_foreground_identity_is_revalidated_after_omnibox_owner_check_before_value_pattern(self):
+        # UIA owner-property reads can take time; recheck the foreground process
+        # instance after those reads and immediately before ValuePattern acquisition.
+        owner_check = self.source.index("$preReadOmniboxOwnerStable = (")
+        second_gate = self.source.index("$prePatternForegroundStable = $false")
+        acquisition = self.source.index("$valuePattern = [System.Windows.Automation.ValuePattern]")
+        self.assertLess(owner_check, second_gate)
+        self.assertLess(second_gate, acquisition)
+        for token in (
+            "GetForegroundWindow()",
+            "$prePatternHwnd -eq $hwnd",
+            "$prePatternOwnerPid -eq $ownerPid",
+            "$prePatternProcess.ProcessName -ieq $process.ProcessName",
+            "$prePatternStartTimeUtc -ceq $processStartTimeUtc",
+            '$routeClass = "foreground_window_changed_before_value_pattern"',
+        ):
+            self.assertIn(token, self.source)
+        self.assertLess(
+            self.source.index('$routeClass = "foreground_window_changed_before_value_pattern"'),
+            acquisition,
         )
-        self.assertRegex(self.source, success_path)
+
+    def test_value_pattern_is_not_acquired_when_second_foreground_gate_fails(self):
+        failure = (
+            'if (-not $prePatternForegroundStable) {\n'
+            '                    $routeClass = "foreground_window_changed_before_value_pattern"\n'
+            '                } else {\n'
+            '                    try {\n'
+            '                        $valuePattern = [System.Windows.Automation.ValuePattern]'
+        )
+        self.assertIn(failure, self.source)
+        self.assertLess(
+            self.source.index(failure),
+            self.source.index("$valuePattern.Current.Value"),
+        )
+        self.assertIn("thread_identity_verified = $false", self.source)
+        self.assertIn("send_authorized = $false", self.source)
+
+    def test_value_pattern_acquisition_is_inside_successful_element_owner_branch(self):
+        # The retained element owner and a second foreground-process identity
+        # check must both pass before ValuePattern is acquired.
+        owner_failure = 'if (-not $preReadOmniboxOwnerStable) {'
+        second_failure = 'if (-not $prePatternForegroundStable) {'
+        acquisition = '$valuePattern = [System.Windows.Automation.ValuePattern]'
+        owner_start = self.source.index(owner_failure)
+        acquisition_at = self.source.index(acquisition, owner_start)
+        read_statement = "$activeUri = [Uri]$valuePattern.Current.Value"
+        read_end = self.source.index(read_statement, acquisition_at) + len(read_statement)
+        block = self.source[owner_start:read_end]
+        self.assertIn('$routeClass = "omnibox_owner_changed_before_route_read"', block)
+        self.assertIn('$prePatternForegroundStable = $false', block)
+        self.assertIn('$routeClass = "foreground_window_changed_before_value_pattern"', block)
+        self.assertIn(second_failure, block)
+        owner_success_at = block.index('} else {', owner_start - owner_start)
+        self.assertNotIn(acquisition, block[:owner_success_at])
+        second_failure_at = block.index(second_failure)
+        second_success_at = block.index('} else {', second_failure_at)
+        self.assertNotIn(acquisition, block[second_failure_at:second_success_at])
+        self.assertIn(acquisition, block[second_success_at:])
+        self.assertIn("$activeUri = [Uri]$valuePattern.Current.Value", block[second_success_at:])
+
+
 
 
 if __name__ == "__main__":
