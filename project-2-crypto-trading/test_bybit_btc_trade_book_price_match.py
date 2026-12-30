@@ -258,7 +258,7 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(report["book"]["snapshot_replacement_count"], 1)
         boundary = report["book"]["snapshot_replacement_boundaries"][0]
         self.assertEqual(boundary["previous_event"]["type"], "snapshot")
-        self.assertEqual(boundary["previous_event"]["cts"], 1100)
+        self.assertEqual(boundary["previous_event"]["cts"], 1000)
         self.assertEqual(boundary["snapshot_event"]["cts"], 1100)
         self.assertTrue(report["book"]["snapshot_comparisons"][0]["matches"])
         self.assertEqual(report["overall_status"], "TRADE_BOOK_MATCH_AUDIT_OK")
