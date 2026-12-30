@@ -1158,5 +1158,37 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         self.assertIn("$path = @()", helper)
         self.assertIn("complete = [bool]$complete", helper)
 
+
+    def test_loop_parent_provider_failure_suppresses_next_ancestry_iteration(self):
+        helper_start = self.source.index("function Get-EvaExistingChatControlAncestry")
+        helper_end = self.source.index("\n}\n", helper_start) + len("\n}\n")
+        helper = self.source[helper_start:helper_end]
+
+        # A provider exception during an iteration must clear completeness,
+        # and the next loop condition must observe that state before another
+        # parent read can occur.
+        loop_start = helper.index("while (")
+        loop_condition_end = helper.index(")", loop_start)
+        loop_condition = helper[loop_start + len("while ("):loop_condition_end]
+        self.assertRegex(
+            loop_condition,
+            r"^\$complete\s+-and\s+\$null\s+-ne\s+\$parent",
+        )
+
+        loop_body_end = helper.index("\n    if ($null -ne $parent", loop_start)
+        loop_body = helper[loop_start:loop_body_end]
+        guard_start = loop_body.index("try {")
+        guard_end = loop_body.index("} catch {", guard_start)
+        catch_end = loop_body.index("\n        }", guard_end)
+        guarded = loop_body[guard_start:guard_end]
+        catch = loop_body[guard_end:catch_end]
+
+        self.assertIn("$currentParent = $parent.Current", guarded)
+        self.assertIn("$parent = $Walker.GetParent($parent)", guarded)
+        self.assertIn("$complete = $false", catch)
+        self.assertLess(guard_end, catch_end)
+        self.assertLess(catch_end, loop_body.index("$depth++"))
+
+
 if __name__ == "__main__":
     unittest.main()
