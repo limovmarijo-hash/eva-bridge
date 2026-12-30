@@ -168,6 +168,16 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         self.assertIn("focused_control_changed = $false", self.source)
         self.assertIn('Get-EvaChatRouteClassification -Uri $activeUri', self.source)
 
+    def test_foreground_identity_assignment_is_extractable_from_crlf_script(self):
+        assignment = "$foregroundIdentityStable = ("
+        lf_expression = _extract_assignment_expression(self.source, assignment)
+        crlf_source = self.source.replace("\r\n", "\n").replace("\n", "\r\n")
+        crlf_expression = _extract_assignment_expression(crlf_source, assignment)
+
+        self.assertEqual(crlf_expression.replace("\r\n", "\n"), lf_expression)
+        self.assertIn("$finalProcess.ProcessName -ieq $process.ProcessName", crlf_expression)
+        self.assertIn("$finalStartTimeUtc -ceq $processStartTimeUtc", crlf_expression)
+
     def test_foreground_window_and_process_are_revalidated_before_candidate_output(self):
         self.assertGreaterEqual(self.source.count("GetForegroundWindow()"), 2)
         self.assertGreaterEqual(self.source.count("GetWindowThreadProcessId("), 2)
