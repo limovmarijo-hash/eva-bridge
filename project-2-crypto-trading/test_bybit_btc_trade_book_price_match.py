@@ -1131,11 +1131,11 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
                     + [context["snapshot_event"]]
                     + context["following_events"]
                 ):
-                    self.assertTrue({
+                    self.assertEqual(set(event), {
                         "type", "ts", "cts", "update_id", "sequence",
                         "update_id_delta", "sequence_delta", "cts_delta_ms",
                         "bid_update_count", "ask_update_count",
-                    }.issuperset(event))
+                    })
                     self.assertFalse({
                         "b", "a", "bids", "asks", "price", "size",
                     }.intersection(event))
