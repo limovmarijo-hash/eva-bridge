@@ -73,8 +73,8 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         self.assertGreaterEqual(self.source.count("$runtimeId = @()"), 2)
 
     def test_runtime_id_failure_is_nonfatal_and_not_promoted_to_identity(self):
-        self.assertGreaterEqual(len(re.findall(r"try\s*\{\s*\$runtimeId\s*=", self.source)), 2)
-        self.assertGreaterEqual(len(re.findall(r"catch\s*\{\s*\$runtimeId\s*=\s*@\(\)", self.source)), 2)
+        self.assertGreaterEqual(len(re.findall(r"try\\s*\\{\\s*\\$runtimeId\\s*=", self.source)), 2)
+        self.assertGreaterEqual(len(re.findall(r"catch\\s*\\{\\s*\\$runtimeId\\s*=\\s*@\\(\\)", self.source)), 2)
         self.assertIn("thread_id_candidate = $threadId", self.source)
         self.assertIn("read_only = $true", self.source)
 
@@ -99,8 +99,8 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
     def test_foreground_window_and_process_are_revalidated_before_candidate_output(self):
         self.assertGreaterEqual(self.source.count("GetForegroundWindow()"), 2)
         self.assertGreaterEqual(self.source.count("GetWindowThreadProcessId("), 2)
-        self.assertIn("$process.StartTime.ToUniversalTime().ToString(\"o\")", self.source)
-        self.assertIn("$finalProcess.StartTime.ToUniversalTime().ToString(\"o\")", self.source)
+        self.assertIn("$process.StartTime.ToUniversalTime().ToString(\\"o\\")", self.source)
+        self.assertIn("$finalProcess.StartTime.ToUniversalTime().ToString(\\"o\\")", self.source)
         self.assertIn("$finalProcess.ProcessName -ieq $process.ProcessName", self.source)
         self.assertIn("$finalStartTimeUtc -ceq $processStartTimeUtc", self.source)
         self.assertIn('$routeClass = "foreground_window_changed_during_probe"', self.source)
@@ -110,6 +110,23 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
             self.source.index("$foregroundIdentityStable = $false"),
             self.source.index("[pscustomobject]@{\n    schema_version = 3"),
         )
+
+    def test_foreground_mismatch_clears_every_route_candidate_before_output(self):
+        fail_closed = (
+            'if (-not $foregroundIdentityStable) {\n'
+            '    # Never associate a route candidate with a window that changed during inspection.\n'
+            '    $routeClass = "foreground_window_changed_during_probe"\n'
+            '    $conversationHost = $null\n'
+            '    $threadId = $null\n'
+            '}'
+        )
+        self.assertIn(fail_closed, self.source)
+        self.assertLess(
+            self.source.index(fail_closed),
+            self.source.index('[pscustomobject]@{\n    schema_version = 3'),
+        )
+        self.assertIn("conversation_host = $conversationHost", self.source)
+        self.assertIn("thread_id_candidate = $threadId", self.source)
 
     def test_thread_identifier_is_candidate_only_not_an_authorization(self):
         self.assertIn("schema_version = 3", self.source)
@@ -127,9 +144,9 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
 
     def test_candidate_requires_canonical_https_origin(self):
         guard = (
-            '    } elseif (-not $Uri.IsDefaultPort -or\n'
-            '        -not [string]::IsNullOrEmpty($Uri.UserInfo)) {\n'
-            '        $routeClass = "noncanonical_https_origin"\n'
+            '    } elseif (-not $Uri.IsDefaultPort -or\\n'
+            '        -not [string]::IsNullOrEmpty($Uri.UserInfo)) {\\n'
+            '        $routeClass = "noncanonical_https_origin"\\n'
         )
         self.assertIn(guard, self.helper)
         self.assertLess(
