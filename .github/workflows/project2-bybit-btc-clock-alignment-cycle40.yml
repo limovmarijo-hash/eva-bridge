@@ -143,7 +143,7 @@ jobs:
         run: python -m unittest -v test_bybit_btc_multi_day_price_match test_bybit_btc_trade_book_price_match
 
   multi-day-price-match-audit:
-    if: github.event_name == 'pull_request' && (contains(github.event.pull_request.head.ref, 'cycle78') || contains(github.event.pull_request.head.ref, 'cycle81') || contains(github.event.pull_request.head.ref, 'cycle83') || contains(github.event.pull_request.head.ref, 'cycle84') || contains(github.event.pull_request.head.ref, 'cycle85') || contains(github.event.pull_request.head.ref, 'cycle86') || contains(github.event.pull_request.head.ref, 'cycle87') || contains(github.event.pull_request.head.ref, 'cycle88') || contains(github.event.pull_request.head.ref, 'cycle101')) && !contains(github.event.pull_request.head.ref, 'cycle90')
+    if: github.event_name == 'pull_request' && (contains(github.event.pull_request.head.ref, 'cycle78') || contains(github.event.pull_request.head.ref, 'cycle81') || contains(github.event.pull_request.head.ref, 'cycle83') || contains(github.event.pull_request.head.ref, 'cycle84') || contains(github.event.pull_request.head.ref, 'cycle85') || contains(github.event.pull_request.head.ref, 'cycle86') || contains(github.event.pull_request.head.ref, 'cycle87') || contains(github.event.pull_request.head.ref, 'cycle88') || contains(github.event.pull_request.head.ref, 'cycle101') || contains(github.event.pull_request.head.ref, 'cycle107')) && !contains(github.event.pull_request.head.ref, 'cycle90')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
