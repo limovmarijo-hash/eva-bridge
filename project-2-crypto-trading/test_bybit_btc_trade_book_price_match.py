@@ -482,17 +482,17 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
     def test_freshness_windows_are_inclusive_and_nested_at_every_boundary(self):
         # Exercise the exact inclusive boundary for every configured window.
         trades = io.StringIO(
-            "timestamp,symbol,side,size,price,trdMatchID\\n"
-            "1.010,BTCUSDT,Buy,0.1,102,id-age-10\\n"
-            "1.050,BTCUSDT,Buy,0.1,102,id-age-50\\n"
-            "1.100,BTCUSDT,Buy,0.1,102,id-age-zero\\n"
-            "1.200,BTCUSDT,Buy,0.1,102,id-age-zero-2\\n"
-            "1.210,BTCUSDT,Buy,0.1,102,id-age-10-2\\n"
-            "1.250,BTCUSDT,Buy,0.1,102,id-age-50-2\\n"
-            "1.300,BTCUSDT,Buy,0.1,102,id-age-100\\n"
-            "1.450,BTCUSDT,Buy,0.1,102,id-age-250\\n"
-            "1.700,BTCUSDT,Buy,0.1,102,id-age-500\\n"
-            "2.200,BTCUSDT,Buy,0.1,102,id-age-1000\\n"
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.010,BTCUSDT,Buy,0.1,102,id-age-10\n"
+            "1.050,BTCUSDT,Buy,0.1,102,id-age-50\n"
+            "1.100,BTCUSDT,Buy,0.1,102,id-age-zero\n"
+            "1.200,BTCUSDT,Buy,0.1,102,id-age-zero-2\n"
+            "1.210,BTCUSDT,Buy,0.1,102,id-age-10-2\n"
+            "1.250,BTCUSDT,Buy,0.1,102,id-age-50-2\n"
+            "1.300,BTCUSDT,Buy,0.1,102,id-age-100\n"
+            "1.450,BTCUSDT,Buy,0.1,102,id-age-250\n"
+            "1.700,BTCUSDT,Buy,0.1,102,id-age-500\n"
+            "2.200,BTCUSDT,Buy,0.1,102,id-age-1000\n"
         )
         report = match_trade_book_streams(trades, self._book_lines(), depth=1)
         freshness = report["trade"]["by_side"]["Buy"]["freshness"]
