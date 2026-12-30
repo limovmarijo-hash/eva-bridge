@@ -365,5 +365,29 @@ class BybitBtcSnapshotDeltaReplayTests(unittest.TestCase):
                 self.assertTrue(report["all_snapshot_comparisons_match"])
 
 
+    def test_snapshot_mismatch_retains_complete_bounded_price_level_evidence(self):
+        messages = self._valid_messages()
+        messages[-1]["data"]["b"] = [["100", "1.6"], ["97", "0.5"]]
+        messages[-1]["data"]["a"] = [["101", "1"], ["103", "0.75"]]
+        report = replay_orderbook_lines(
+            [json.dumps(item) for item in messages], depth=2
+        )
+        comparison = report["snapshot_comparisons"][-1]
+        self.assertFalse(comparison["matches"])
+        self.assertEqual(comparison["bid"]["missing_from_replay"], ["97"])
+        self.assertEqual(comparison["bid"]["extra_in_replay"], ["98"])
+        self.assertEqual(comparison["bid"]["size_mismatches"], [
+            {"price": "100", "replay_size": "1.5", "snapshot_size": "1.6"}
+        ])
+        self.assertEqual(comparison["ask"]["missing_from_replay"], ["103"])
+        self.assertEqual(comparison["ask"]["extra_in_replay"], ["102"])
+        self.assertEqual(comparison["ask"]["size_mismatches"], [])
+        self.assertLessEqual(
+            len(comparison["bid"]["missing_from_replay"]), 2
+        )
+        self.assertLessEqual(
+            len(comparison["ask"]["size_mismatches"]), 2
+        )
+
 if __name__ == "__main__":
     unittest.main()
