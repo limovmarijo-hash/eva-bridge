@@ -84,7 +84,7 @@ def aggregate_price_match_days(day_reports: list[dict[str, Any]]) -> dict[str, A
                     for window in (10, 50, 100, 250, 500, 1000)
                 },
             }
-            for side in ("Buy", "Sell"),
+            for side in ("Buy", "Sell")
         },
     }
     for item in day_reports:
