@@ -250,6 +250,27 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
                 self.assertEqual(output.count(field), 1)
 
 
+    def test_foreground_identity_requires_same_hwnd_owner_and_process_instance(self):
+        # A stable PID alone is insufficient: the foreground HWND must still
+        # be the captured window, owned by the same PID and process instance.
+        expression = _extract_assignment_expression(
+            self.source, "$foregroundIdentityStable = ("
+        )
+        self.assertIn("$finalHwnd -eq $hwnd", expression)
+        self.assertIn("$finalOwnerPid -eq $ownerPid", expression)
+        self.assertIn("$finalProcess.ProcessName -ieq $process.ProcessName", expression)
+        self.assertIn("$finalStartTimeUtc -ceq $processStartTimeUtc", expression)
+        for diagnostic_only in (
+            "$ancestry", "parent_path", "parent_path_complete",
+            "$current.ProcessId", "$editControls", "$documents",
+        ):
+            with self.subTest(token=diagnostic_only):
+                self.assertNotIn(diagnostic_only, expression)
+
+        self.assertIn('foreground_window_identity_stable = $foregroundIdentityStable', self.source)
+        self.assertIn('if (-not $foregroundIdentityStable)', self.source)
+
+
     def test_control_inventory_records_bounded_parent_structure_without_content(self):
         # A short ancestor path helps identify the composer structurally while
         # keeping the probe read-only and excluding page/composer text.
