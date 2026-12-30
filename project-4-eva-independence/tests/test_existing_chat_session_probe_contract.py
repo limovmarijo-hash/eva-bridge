@@ -1106,15 +1106,15 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
 
     def test_ancestry_property_read_failure_marks_partial_path_incomplete(self):
         helper_start = self.source.index("function Get-EvaExistingChatControlAncestry")
-        helper_end = self.source.index("\\n}\\n", helper_start) + len("\\n}\\n")
+        helper_end = self.source.index("\n}\n", helper_start) + len("\n}\n")
         helper = self.source[helper_start:helper_end]
 
         # Reading the current parent and every structural property is inside
         # the same guarded region; any provider/property failure must clear
         # completeness rather than certify a partial ancestry path.
         guarded = re.search(
-            r"try\\s*\\{\\s*\\$currentParent = \\$parent\\.Current(?P<body>.*?)"
-            r"\\n\\s*\\}\\s*catch\\s*\\{\\s*\\$complete = \\$false",
+            r"try\s*\{\s*\$currentParent = \$parent\.Current(?P<body>.*?)"
+            r"\\n\s*\\}\s*catch\s*\{\s*\$complete = \$false",
             helper,
             re.DOTALL,
         )
