@@ -203,6 +203,22 @@ class MultiDayPriceMatchTests(unittest.TestCase):
             ["book.snapshot_update_id_gap_events"],
         )
 
+    def test_daily_gate_rejects_invalid_snapshot_gap_counter_types(self):
+        day = dt.date(2026, 12, 17)
+        for invalid_value in (False, True, 0.0, "0", -1, None):
+            with self.subTest(snapshot_update_id_gap_events=invalid_value):
+                audit = sample_audit()
+                audit["book"]["snapshot_update_id_gap_events"] = invalid_value
+
+                result = assess_day(audit, day)
+
+                self.assertFalse(result["passed"])
+                self.assertIs(result["book_integrity_passed"], False)
+                self.assertEqual(
+                    result["failed_evidence_fields"],
+                    ["book.snapshot_update_id_gap_events"],
+                )
+
     def test_daily_gate_reports_exact_intermediate_snapshot_evidence_failure(self):
         day = dt.date(2026, 12, 17)
         audit = sample_audit()
