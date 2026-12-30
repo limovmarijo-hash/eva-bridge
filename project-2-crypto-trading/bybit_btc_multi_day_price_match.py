@@ -42,7 +42,10 @@ def assess_day(audit: dict[str, Any], day: dt.date) -> dict[str, Any]:
         and trade.get("gzip_crc_checked") is True
     )
     snapshot_gap_events = book.get("snapshot_update_id_gap_events", 0)
+    snapshot_ids_skipped = book.get("snapshot_update_ids_skipped", 0)
     snapshot_gap_events_valid = type(snapshot_gap_events) is int and snapshot_gap_events >= 0
+    snapshot_ids_skipped_valid = type(snapshot_ids_skipped) is int and snapshot_ids_skipped >= 0
+    snapshot_gap_ids_consistent = snapshot_gap_events != 0 or snapshot_ids_skipped == 0
     book_integrity = (
         audit.get("book_checks_passed") is True
         and book.get("book_stream_fully_consumed") is True
@@ -50,7 +53,9 @@ def assess_day(audit: dict[str, Any], day: dt.date) -> dict[str, Any]:
         and book.get("all_snapshot_comparisons_match") is True
         and book.get("final_snapshot_matches") is True
         and snapshot_gap_events_valid
+        and snapshot_ids_skipped_valid
         and snapshot_gap_events == 0
+        and snapshot_gap_ids_consistent
     )
     evidence_fields = (
         ("audit.trade_checks_passed", audit, "trade_checks_passed"),
@@ -67,6 +72,11 @@ def assess_day(audit: dict[str, Any], day: dt.date) -> dict[str, Any]:
     ]
     if not snapshot_gap_events_valid or snapshot_gap_events != 0:
         failed_evidence_fields.append("book.snapshot_update_id_gap_events")
+    if (
+        not snapshot_ids_skipped_valid
+        or (snapshot_gap_events_valid and snapshot_gap_events == 0 and snapshot_ids_skipped != 0)
+    ):
+        failed_evidence_fields.append("book.snapshot_update_ids_skipped")
     return {
         "trade_integrity_passed": bool(trade_integrity),
         "book_integrity_passed": bool(book_integrity),
@@ -104,6 +114,7 @@ def aggregate_price_match_days(day_reports: list[dict[str, Any]]) -> dict[str, A
         "delta_count": 0,
         "snapshot_update_id_gap_events": 0,
         "snapshot_update_ids_skipped": 0,
+        "invalid_snapshot_gap_counter_values": 0,
         "rpi_value_counts": Counter(),
         "by_side": {
             side: {
@@ -133,8 +144,13 @@ def aggregate_price_match_days(day_reports: list[dict[str, Any]]) -> dict[str, A
         result["orderbook_messages"] += book.get("message_count", 0)
         result["snapshot_count"] += book.get("snapshot_count", 0)
         result["delta_count"] += book.get("delta_count", 0)
-        result["snapshot_update_id_gap_events"] += book.get("snapshot_update_id_gap_events", 0)
-        result["snapshot_update_ids_skipped"] += book.get("snapshot_update_ids_skipped", 0)
+        for field in ("snapshot_update_id_gap_events", "snapshot_update_ids_skipped"):
+            value = book.get(field, 0)
+            if type(value) is int and value >= 0:
+                result[field] += value
+            else:
+                # Preserve a usable aggregate while exposing malformed source evidence.
+                result["invalid_snapshot_gap_counter_values"] += 1
         result["rpi_value_counts"].update(trade.get("rpi_value_counts", {}))
         for side in ("Buy", "Sell"):
             source = trade.get("by_side", {}).get(side, {})
