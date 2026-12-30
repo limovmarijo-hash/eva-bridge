@@ -1244,8 +1244,8 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         # Both inventory paths must pass the same explicit bounded budget;
         # relying on an implicit default would make future call-site drift easy.
         calls = re.findall(
-            r"Get-EvaExistingChatControlAncestry\s+-Element\s+\\$element"
-            r"\s+-Walker\s+\\$walker(?:\s+-MaximumDepth\s+(\\d+))?",
+            r"Get-EvaExistingChatControlAncestry\s+-Element\s+\$element"
+            r"\s+-Walker\s+\$walker(?:\s+-MaximumDepth\s+(\d+))?",
             self.source,
         )
         self.assertEqual(calls, ["6", "6"])
