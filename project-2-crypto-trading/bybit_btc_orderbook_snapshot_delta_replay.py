@@ -98,6 +98,16 @@ def compare_snapshot(
                  "snapshot_size": str(observed[price])}
                 for price in size_mismatch[:5]
             ],
+            # Preserve the complete bounded difference set (at most depth
+            # levels per side) so a historical mismatch can be investigated
+            # without retaining or re-downloading the raw exchange archive.
+            "missing_from_replay": [str(price) for price in missing],
+            "extra_in_replay": [str(price) for price in extra],
+            "size_mismatches": [
+                {"price": str(price), "replay_size": str(expected[price]),
+                 "snapshot_size": str(observed[price])}
+                for price in size_mismatch
+            ],
             "matches": expected == observed,
         }
 
