@@ -76,6 +76,97 @@ class BybitBtcSnapshotDeltaReplayTests(unittest.TestCase):
         self.assertEqual(report["parse_errors"], 1)
         self.assertEqual(report["snapshot_count"], 0)
 
+    def test_foreign_or_missing_symbol_events_do_not_mutate_btc_replay(self):
+        for symbol_state in ("foreign", "missing"):
+            with self.subTest(symbol_state=symbol_state):
+                foreign = message(
+                    "delta", 9000, 8998, 90, 900,
+                    [["97", "50"]], [["103", "50"]],
+                )
+                if symbol_state == "missing":
+                    del foreign["data"]["s"]
+                else:
+                    foreign["data"]["s"] = "ETHUSDT"
+
+                valid = self._valid_messages()
+                lines = [json.dumps(item) for item in [valid[0], foreign, valid[1], valid[2]]]
+                report = replay_orderbook_lines(lines, depth=2)
+
+                self.assertEqual(report["message_count"], 4)
+                self.assertEqual(report["missing_fields"], int(symbol_state == "missing"))
+                self.assertEqual(report["symbol_mismatches"], int(symbol_state == "foreign"))
+                self.assertEqual(report["parse_errors"], 0)
+                self.assertEqual(report["timestamp_regressions"], 0)
+                self.assertEqual(report["cts_regressions"], 0)
+                self.assertEqual(report["update_id_regressions"], 0)
+                self.assertEqual(report["sequence_regressions"], 0)
+                self.assertEqual(report["first_ts"], 1000)
+                self.assertEqual(report["last_ts"], 1200)
+                self.assertEqual(report["first_cts"], 998)
+                self.assertEqual(report["last_cts"], 1198)
+                self.assertEqual(report["snapshot_count"], 2)
+                self.assertEqual(report["delta_count"], 1)
+                self.assertTrue(report["final_snapshot_matches"])
+                self.assertTrue(report["all_snapshot_comparisons_match"])
+
+    def test_delta_before_initial_snapshot_does_not_mutate_replay_state(self):
+        premature = message(
+            "delta", 1100, 1098, 2, 11,
+            [["100", "9"]], [["101", "9"]],
+        )
+        lines = [json.dumps(premature)] + [
+            json.dumps(item) for item in self._valid_messages()
+        ]
+        report = replay_orderbook_lines(lines, depth=2)
+
+        self.assertEqual(report["parse_errors"], 1)
+        self.assertEqual(report["snapshot_count"], 2)
+        self.assertEqual(report["delta_count"], 1)
+        self.assertEqual(report["timestamp_regressions"], 0)
+        self.assertEqual(report["cts_regressions"], 0)
+        self.assertEqual(report["update_id_regressions"], 0)
+        self.assertEqual(report["sequence_regressions"], 0)
+        self.assertEqual(report["first_ts"], 1000)
+        self.assertEqual(report["last_ts"], 1200)
+        self.assertEqual(report["first_cts"], 998)
+        self.assertEqual(report["last_cts"], 1198)
+        self.assertTrue(report["final_snapshot_matches"])
+        self.assertTrue(report["all_snapshot_comparisons_match"])
+
+    def test_replay_requires_actual_json_integers_before_state_mutation(self):
+        invalid_fields = (
+            ("ts", True, "message"),
+            ("cts", 1100.5, "message"),
+            ("u", "4", "data"),
+            ("seq", False, "data"),
+        )
+        for field, invalid_value, section in invalid_fields:
+            with self.subTest(field=field, value=invalid_value):
+                valid = self._valid_messages()
+                invalid = message(
+                    "delta", 9000, 8998, 90, 900,
+                    [["97", "50"]], [["103", "50"]],
+                )
+                target = invalid if section == "message" else invalid["data"]
+                target[field] = invalid_value
+                lines = [json.dumps(valid[0]), json.dumps(invalid)]
+                lines.extend(json.dumps(item) for item in valid[1:])
+                report = replay_orderbook_lines(lines, depth=2)
+
+                self.assertEqual(report["missing_fields"], 1)
+                self.assertEqual(report["timestamp_regressions"], 0)
+                self.assertEqual(report["cts_regressions"], 0)
+                self.assertEqual(report["update_id_regressions"], 0)
+                self.assertEqual(report["sequence_regressions"], 0)
+                self.assertEqual(report["first_ts"], 1000)
+                self.assertEqual(report["last_ts"], 1200)
+                self.assertEqual(report["first_cts"], 998)
+                self.assertEqual(report["last_cts"], 1198)
+                self.assertEqual(report["snapshot_count"], 2)
+                self.assertEqual(report["delta_count"], 1)
+                self.assertTrue(report["final_snapshot_matches"])
+                self.assertTrue(report["all_snapshot_comparisons_match"])
+
     def test_replay_archive_reads_zip_member_to_eof(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "book.data.zip"
