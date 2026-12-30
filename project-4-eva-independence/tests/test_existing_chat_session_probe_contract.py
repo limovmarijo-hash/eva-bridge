@@ -265,15 +265,15 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         # The retained UIA element must still be the foreground-owned omnibox
         # immediately before its ValuePattern is acquired and read.
         owner_gate = (
-            '            $preReadOmniboxOwnerStable = $false\\n'
-            '            try {\\n'
-            '                $preReadOmniboxCurrent = $omniboxes[0].Current\\n'
-            '                $preReadOmniboxOwnerStable = (\\n'
-            '                    [int]$preReadOmniboxCurrent.ProcessId -eq [int]$ownerPid -and\\n'
-            '                    [string]$preReadOmniboxCurrent.AutomationId -ceq "omnibox"\\n'
-            '                )\\n'
-            '            } catch {\\n'
-            '                $preReadOmniboxOwnerStable = $false\\n'
+            '            $preReadOmniboxOwnerStable = $false\n'
+            '            try {\n'
+            '                $preReadOmniboxCurrent = $omniboxes[0].Current\n'
+            '                $preReadOmniboxOwnerStable = (\n'
+            '                    [int]$preReadOmniboxCurrent.ProcessId -eq [int]$ownerPid -and\n'
+            '                    [string]$preReadOmniboxCurrent.AutomationId -ceq "omnibox"\n'
+            '                )\n'
+            '            } catch {\n'
+            '                $preReadOmniboxOwnerStable = $false\n'
             '            }'
         )
         self.assertIn(owner_gate, self.source)
