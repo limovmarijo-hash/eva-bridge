@@ -13,16 +13,26 @@ SCRIPT = ROOT / "Inspect-EvaExistingChatSession.ps1"
 HELPER = ROOT / "Eva-ChatRouteClassifier.ps1"
 
 def _extract_assignment_expression(source: str, assignment: str) -> str:
-    """Extract one balanced parenthesized assignment, ignoring quoted parentheses."""
+    """Extract one balanced PowerShell assignment, honoring quoted-string escapes."""
     assignment_start = source.index(assignment)
     opening = source.index("(", assignment_start)
     depth = 0
     quote = None
-    for index in range(opening, len(source)):
+    index = opening
+    while index < len(source):
         char = source[index]
         if quote:
+            if quote == '"' and char == "`":
+                # PowerShell uses the backtick to escape characters in double quotes.
+                index += 2
+                continue
+            if quote == "'" and char == "'" and index + 1 < len(source) and source[index + 1] == "'":
+                # PowerShell single-quoted strings escape a quote by doubling it.
+                index += 2
+                continue
             if char == quote:
                 quote = None
+            index += 1
             continue
         if char in ("'", '"'):
             quote = char
@@ -32,6 +42,7 @@ def _extract_assignment_expression(source: str, assignment: str) -> str:
             depth -= 1
             if depth == 0:
                 return source[opening + 1:index]
+        index += 1
     raise AssertionError(f"Unclosed expression for {assignment}")
 
 
