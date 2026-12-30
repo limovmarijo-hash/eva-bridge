@@ -139,9 +139,25 @@ def _apply_book_event(event, state: dict[str, Any], metrics: dict[str, Any], dep
             "update_id": update_id,
         })
         if state["initialized"]:
-            metrics["snapshot_comparisons"].append(
-                compare_snapshot(state["bids"], state["asks"], message_bids, message_asks, depth)
+            reset_boundary = (
+                update_id == 1
+                and state["previous_u"] is not None
+                and update_id < state["previous_u"]
             )
+            if reset_boundary:
+                # A new update-ID epoch is not comparable with the prior epoch's
+                # replay state. Record the boundary, then establish the new
+                # snapshot as the baseline. Non-reset snapshots remain strict.
+                metrics["snapshot_comparison_skips"].append({
+                    "reason": "update_id_reset_boundary",
+                    "update_id": update_id,
+                    "ts": ts,
+                    "cts": cts,
+                })
+            else:
+                metrics["snapshot_comparisons"].append(
+                    compare_snapshot(state["bids"], state["asks"], message_bids, message_asks, depth)
+                )
         state["bids"], state["asks"] = message_bids, message_asks
         state["initialized"] = True
     else:
@@ -220,6 +236,7 @@ def match_trade_book_streams(
         "delta_count": 0,
         "snapshot_depths": [],
         "snapshot_comparisons": [],
+        "snapshot_comparison_skips": [],
         "delta_price_updates": 0,
         "zero_size_deletions": 0,
         "deletion_misses": 0,
