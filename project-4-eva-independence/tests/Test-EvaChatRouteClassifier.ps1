@@ -1,6 +1,9 @@
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "..\Eva-ChatRouteClassifier.ps1")
 
+$maxThreadId = "a" * 128
+$overlongThreadId = "a" * 129
+
 $cases = @(
     @{
         Name = "canonical conversation"
@@ -89,6 +92,30 @@ $cases = @(
     @{
         Name = "short conversation identifier"
         Url = "https://chatgpt.com/c/short"
+        RouteClass = "other_chatgpt_route"
+        ThreadId = $null
+    },
+    @{
+        Name = "minimum-length conversation identifier"
+        Url = "https://chatgpt.com/c/abcdefgh"
+        RouteClass = "existing_conversation_candidate"
+        ThreadId = "abcdefgh"
+    },
+    @{
+        Name = "maximum-length conversation identifier"
+        Url = "https://chatgpt.com/c/$maxThreadId"
+        RouteClass = "existing_conversation_candidate"
+        ThreadId = $maxThreadId
+    },
+    @{
+        Name = "identifier one character below minimum"
+        Url = "https://chatgpt.com/c/abcdefg"
+        RouteClass = "other_chatgpt_route"
+        ThreadId = $null
+    },
+    @{
+        Name = "identifier one character above maximum"
+        Url = "https://chatgpt.com/c/$overlongThreadId"
         RouteClass = "other_chatgpt_route"
         ThreadId = $null
     },
