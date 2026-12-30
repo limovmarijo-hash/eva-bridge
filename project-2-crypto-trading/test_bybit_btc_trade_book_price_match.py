@@ -1080,5 +1080,65 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
 
+    def test_snapshot_gap_context_retention_is_bounded_and_metadata_only(self):
+        # More gaps than the report cap must retain only the newest twenty
+        # contexts, each with at most five events on either side.
+        messages = [
+            book_message("snapshot", 1000, 1000, 1, 10,
+                         [["100", "1"]], [["101", "1"]])
+        ]
+        current_u = 1
+        current_seq = 10
+        ts = 1000
+        gap_ids = []
+        for gap_index in range(22):
+            current_u += 3
+            current_seq += 3
+            ts += 100
+            gap_ids.append(current_u)
+            messages.append(book_message(
+                "snapshot", ts, ts, current_u, current_seq,
+                [["100", "1"]], [["101", "1"]],
+            ))
+            for _ in range(5):
+                current_u += 1
+                current_seq += 1
+                ts += 100
+                messages.append(book_message(
+                    "delta", ts, ts, current_u, current_seq, [], [],
+                ))
+
+        report = match_trade_book_streams(
+            io.StringIO("timestamp,symbol,side,size,price,trdMatchID\n"),
+            [json.dumps(item) for item in messages],
+            depth=1,
+        )
+        contexts = report["book"]["snapshot_update_id_gap_contexts"]
+
+        self.assertEqual(report["book"]["snapshot_update_id_gap_events"], 22)
+        self.assertEqual(report["book"]["snapshot_update_ids_skipped"], 44)
+        self.assertEqual(len(contexts), 20)
+        self.assertEqual(
+            [context["snapshot_event"]["update_id"] for context in contexts],
+            gap_ids[-20:],
+        )
+        for context in contexts:
+            with self.subTest(gap=context["snapshot_event"]["update_id"]):
+                self.assertLessEqual(len(context["previous_events"]), 5)
+                self.assertEqual(len(context["following_events"]), 5)
+                for event in (
+                    context["previous_events"]
+                    + [context["snapshot_event"]]
+                    + context["following_events"]
+                ):
+                    self.assertTrue({
+                        "type", "ts", "cts", "update_id", "sequence",
+                        "update_id_delta", "sequence_delta", "cts_delta_ms",
+                        "bid_update_count", "ask_update_count",
+                    }.issuperset(event))
+                    self.assertFalse({
+                        "b", "a", "bids", "asks", "price", "size",
+                    }.intersection(event))
+
 if __name__ == "__main__":
     unittest.main()
