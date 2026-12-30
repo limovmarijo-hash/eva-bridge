@@ -243,6 +243,30 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         ):
             self.assertNotIn(token, self.source)
 
+    def test_parent_ancestry_marks_provider_errors_and_depth_truncation_incomplete(self):
+        start = self.source.index("function Get-EvaExistingChatControlAncestry")
+        end = self.source.index("\n}\n", start) + len("\n}\n")
+        helper = self.source[start:end]
+
+        # A partial or truncated path must never be reported as complete.
+        self.assertIn("$complete = $true", helper)
+        self.assertEqual(helper.count("$complete = $false"), 3)
+        self.assertIn("$Walker.GetParent($Element)", helper)
+        self.assertIn("$Walker.GetParent($parent)", helper)
+        self.assertIn("while ($complete -and $null -ne $parent -and $depth -lt $MaximumDepth)", helper)
+        self.assertIn("if ($null -ne $parent -and $depth -ge $MaximumDepth)", helper)
+        self.assertIn("complete = [bool]$complete", helper)
+
+        for marker in (
+            "$editControls += [pscustomobject]@{",
+            "$documents += [pscustomobject]@{",
+        ):
+            block_start = self.source.index(marker)
+            block_end = self.source.index("\n                }", block_start)
+            block = self.source[block_start:block_end]
+            self.assertEqual(block.count("parent_path = @($ancestry.path)"), 1)
+            self.assertEqual(block.count("parent_path_complete = [bool]$ancestry.complete"), 1)
+
     def test_control_inventory_exposes_only_bounded_provenance_fields(self):
         for field in (
             "control_type", "automation_id", "class_name", "framework_id",
