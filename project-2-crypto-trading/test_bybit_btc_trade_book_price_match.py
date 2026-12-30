@@ -59,9 +59,9 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
 
     def test_trade_between_last_delta_and_replacement_snapshot_is_excluded(self):
         trades = io.StringIO(
-            "timestamp,symbol,side,size,price,trdMatchID\\n"
-            "1.150,BTCUSDT,Buy,0.1,102,id-uncertain\\n"
-            "1.250,BTCUSDT,Buy,0.1,102,id-after-snapshot\\n"
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.150,BTCUSDT,Buy,0.1,102,id-uncertain\n"
+            "1.250,BTCUSDT,Buy,0.1,102,id-after-snapshot\n"
         )
         report = match_trade_book_streams(trades, self._book_lines(), depth=1)
         self.assertEqual(report["trade"]["trades_before_snapshot_replacement"], 1)
