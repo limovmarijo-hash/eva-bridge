@@ -832,5 +832,32 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
 
 
 
+    def test_serialized_foreground_status_fields_share_final_identity_predicate_under_lf_and_crlf(self):
+        # The two public status fields describe the same final foreground
+        # identity decision. They must not diverge in the emitted JSON object.
+        sources = {
+            "LF": self.source.replace("\r\n", "\n"),
+            "CRLF": self.source.replace("\r\n", "\n").replace("\n", "\r\n"),
+        }
+        for line_ending, source in sources.items():
+            with self.subTest(line_ending=line_ending):
+                output_start = source.rindex("[pscustomobject]@{")
+                output_end = source.index("} | ConvertTo-Json -Depth 6", output_start)
+                output = source[output_start:output_end]
+                for field in (
+                    "foreground_window_still_active",
+                    "foreground_window_identity_stable",
+                ):
+                    pattern = (
+                        r"(?m)^[ \t]*" + re.escape(field)
+                        + r"[ \t]*=[ \t]*\$foregroundIdentityStable[ \t\r]*$"
+                    )
+                    self.assertEqual(len(re.findall(pattern, output)), 1)
+                self.assertLess(
+                    source.index("if (-not $foregroundIdentityStable)"),
+                    output_start,
+                )
+
+
 if __name__ == "__main__":
     unittest.main()
