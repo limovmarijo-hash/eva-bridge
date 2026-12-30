@@ -124,6 +124,23 @@ class BalancedAssignmentExpressionTests(unittest.TestCase):
         )
 
 
+    def test_here_string_opening_delimiter_allows_trailing_whitespace(self):
+        valid_sources = (
+            '$predicate = ($label -eq @"   \\nbody\\n"@)',
+            "$predicate = ($label -eq @' \\t\\nbody\\n'@)",
+        )
+        expected_expressions = (
+            '$label -eq @"   \\nbody\\n"@',
+            "$label -eq @' \\t\\nbody\\n'@",
+        )
+        for source, expected in zip(valid_sources, expected_expressions):
+            with self.subTest(source=source):
+                self.assertEqual(
+                    _extract_assignment_expression(source, "$predicate ="),
+                    expected,
+                )
+
+
     def test_here_string_opening_delimiter_rejects_trailing_source_text(self):
         malformed_sources = (
             '$predicate = ($label -eq @"unexpected text\nbody\n"@)',
