@@ -1106,26 +1106,26 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
 
     def test_ancestry_property_read_failure_marks_partial_path_incomplete(self):
         helper_start = self.source.index("function Get-EvaExistingChatControlAncestry")
-        helper_end = self.source.index("\n}\n", helper_start) + len("\n}\n")
+        helper_end = self.source.index("\\n}\\n", helper_start) + len("\\n}\\n")
         helper = self.source[helper_start:helper_end]
 
-        # Reading the current parent and every structural property is inside
-        # the same guarded region; any provider/property failure must clear
-        # completeness rather than certify a partial ancestry path.
-        guarded = re.search(
-            r"try\s*\{\s*\$currentParent = \$parent\.Current(?P<body>.*?)"
-            r"\\n\s*\\}\s*catch\s*\{\s*\$complete = \$false",
-            helper,
-            re.DOTALL,
-        )
-        self.assertIsNotNone(guarded)
-        for property_name in (
-            "ControlType", "ProcessId", "AutomationId",
-            "ClassName", "FrameworkId", "NativeWindowHandle",
+        # A provider/property failure during a parent read must leave the
+        # partial path explicitly incomplete.
+        loop_start = helper.index("while (")
+        guard_start = helper.index("try {", loop_start)
+        guard_end = helper.index("} catch {", guard_start)
+        guarded = helper[guard_start:guard_end]
+        for expression in (
+            "$currentParent = $parent.Current",
+            "$currentParent.ControlType", "$currentParent.ProcessId",
+            "$currentParent.AutomationId", "$currentParent.ClassName",
+            "$currentParent.FrameworkId", "$currentParent.NativeWindowHandle",
+            "$Walker.GetParent($parent)",
         ):
-            with self.subTest(property_name=property_name):
-                self.assertIn(f"$currentParent.{property_name}", guarded.group("body"))
-        self.assertIn("$Walker.GetParent($parent)", guarded.group("body"))
+            with self.subTest(expression=expression):
+                self.assertIn(expression, guarded)
+        catch_end = helper.index("}", guard_end + len("} catch {"))
+        self.assertIn("$complete = $false", helper[guard_end:catch_end])
         self.assertIn("path = @($path)", helper)
         self.assertIn("complete = [bool]$complete", helper)
 
