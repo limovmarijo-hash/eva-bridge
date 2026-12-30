@@ -1884,9 +1884,10 @@ class WindowsDirectoryCloseFalseAfterPublicationTests(unittest.TestCase):
                 with patch("response_temp_file.ctypes.WinDLL", side_effect=load_library):
                     with self.assertRaisesRegex(
                         OSError, "response directory handle close failed after publication"
-                    ):
+                    ) as raised:
                         temporary.publish(target)
 
+                self.assertEqual(raised.exception.errno, 6)
                 self.assertEqual(len(close_calls), 1)
                 self.assertTrue(temporary.published)
                 self.assertTrue(temp_path.is_file())
