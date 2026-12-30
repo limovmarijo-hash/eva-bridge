@@ -1234,11 +1234,11 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         )
         self.assertEqual(
             [event["update_id"] for event in contexts[1]["previous_events"]],
-            [4, 5],
+            [1, 4, 5],
         )
         self.assertEqual(
             [event["update_id"] for event in contexts[2]["previous_events"]],
-            [8, 9],
+            [1, 4, 5, 8, 9],
         )
         for context in contexts:
             window_ids = (
