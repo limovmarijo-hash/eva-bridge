@@ -544,5 +544,44 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(report["book"]["snapshot_comparisons"][-1]["ask"]["size_mismatch_count"], 0)
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
+
+    def test_foreign_or_missing_symbol_event_cannot_contaminate_intermediate_trade_observation(self):
+        for invalid_symbol in ("ETHUSDT", None):
+            with self.subTest(invalid_symbol=invalid_symbol):
+                messages = [
+                    book_message("snapshot", 1000, 1000, 1, 10,
+                                 [["100", "1"]], [["101", "1"]]),
+                    book_message("delta", 1100, 1100, 2, 11,
+                                 [["100", "1"]], [["99", "50"]]),
+                    book_message("delta", 1200, 1200, 2, 12,
+                                 [["100", "1.5"]], [["101", "1"]]),
+                    book_message("snapshot", 1300, 1300, 3, 13,
+                                 [["100", "1.5"]], [["101", "1"]]),
+                ]
+                if invalid_symbol is None:
+                    del messages[1]["data"]["s"]
+                else:
+                    messages[1]["data"]["s"] = invalid_symbol
+
+                # This trade occurs after the invalid 1.100s delta but before
+                # the next valid BTCUSDT event. Applying the invalid ask at 99
+                # would falsely count the trade price as present/in the book.
+                trades = io.StringIO(
+                    "timestamp,symbol,side,size,price,trdMatchID\\n"
+                    "1.150,BTCUSDT,Buy,0.1,99,id-intermediate-isolation\\n"
+                )
+                report = match_trade_book_streams(
+                    trades, [json.dumps(item) for item in messages], depth=1
+                )
+
+                self.assertEqual(report["trade"]["trades_with_preceding_book"], 1)
+                buy = report["trade"]["by_side"]["Buy"]
+                self.assertEqual(buy["price_in_opposite_book"], 0)
+                self.assertEqual(buy["price_at_best_opposite"], 0)
+                self.assertEqual(buy["price_at_or_beyond_best_opposite"], 0)
+                self.assertEqual(report["book"]["delta_count"], 1)
+                self.assertTrue(report["book"]["final_snapshot_matches"])
+                self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
 if __name__ == "__main__":
     unittest.main()
