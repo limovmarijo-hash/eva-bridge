@@ -19,6 +19,7 @@ on:
       - "research/project4-inbox-leaf-final-identity-cycle85-2026-12-29"
       - "research/project4-utf16-surrogate-paths-cycle100-2026-12-29"
       - "research/project4-canonical-chatgpt-origin-cycle149-2026-12-30"
+      - "research/project4-runtime-test-canonical-origin-cycle150-2026-12-30"
     paths:
       - "project-4-eva-independence/**"
       - "Start-Eva-HandoffActivation.ps1"
@@ -86,7 +87,9 @@ jobs:
             "Install-EVA-GPT-Activation-Consumer.ps1",
             "Install-EVA-GPT-Handoff-Hotfix.ps1",
             "project-4-eva-independence/Install-EVA-Local-Bridge-Staging.ps1",
-            "project-4-eva-independence/Inspect-EvaExistingChatSession.ps1"
+            "project-4-eva-independence/Inspect-EvaExistingChatSession.ps1",
+            "project-4-eva-independence/Eva-ChatRouteClassifier.ps1",
+            "project-4-eva-independence/tests/Test-EvaChatRouteClassifier.ps1"
           )
           foreach ($script in $scripts) {
             $tokens = $null
@@ -101,15 +104,18 @@ jobs:
               exit 1
             }
           }
-          Write-Host "PowerShell syntax passed"
-      - name: Parse handoff scripts with Windows PowerShell 5.1
+          & "project-4-eva-independence/tests/Test-EvaChatRouteClassifier.ps1"
+          Write-Host "PowerShell 7 syntax and route behavior passed"
+      - name: Parse and execute with Windows PowerShell 5.1
         shell: powershell
         run: |
           $scripts = @(
             "Start-Eva-HandoffActivation.ps1",
             "Install-EVA-GPT-Activation-Consumer.ps1",
             "Install-EVA-GPT-Handoff-Hotfix.ps1",
-            "project-4-eva-independence/Inspect-EvaExistingChatSession.ps1"
+            "project-4-eva-independence/Inspect-EvaExistingChatSession.ps1",
+            "project-4-eva-independence/Eva-ChatRouteClassifier.ps1",
+            "project-4-eva-independence/tests/Test-EvaChatRouteClassifier.ps1"
           )
           foreach ($script in $scripts) {
             $tokens = $null
@@ -124,4 +130,5 @@ jobs:
               exit 1
             }
           }
-          Write-Host "Windows PowerShell 5.1 syntax passed"
+          & "project-4-eva-independence/tests/Test-EvaChatRouteClassifier.ps1"
+          Write-Host "Windows PowerShell 5.1 syntax and route behavior passed"

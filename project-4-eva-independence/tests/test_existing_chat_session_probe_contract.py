@@ -1,19 +1,23 @@
 """Static safety contract for the read-only existing-session UIA probe.
 
-These checks guard source-level boundaries; they do not claim live UIA execution.
+These checks guard source-level boundaries; runtime URI behavior is covered by
+Test-EvaChatRouteClassifier.ps1 under Windows PowerShell 5.1 and PowerShell 7.
 """
 from pathlib import Path
 import re
 import unittest
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / "Inspect-EvaExistingChatSession.ps1"
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "Inspect-EvaExistingChatSession.ps1"
+HELPER = ROOT / "Eva-ChatRouteClassifier.ps1"
 
 
 class ExistingChatSessionProbeContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.source = SCRIPT.read_text(encoding="utf-8")
+        cls.helper = HELPER.read_text(encoding="utf-8")
 
     def test_inventory_has_a_global_node_budget_and_bounded_output(self):
         self.assertIn("$enumerationNodeLimit = 2000", self.source)
@@ -90,48 +94,35 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         self.assertIn("raw_url_emitted = $false", self.source)
         self.assertIn("message_sent = $false", self.source)
         self.assertIn("focused_control_changed = $false", self.source)
-
+        self.assertIn('Get-EvaChatRouteClassification -Uri $activeUri', self.source)
 
     def test_thread_identifier_is_candidate_only_not_an_authorization(self):
-        self.assertIn('thread_id_candidate = $threadId', self.source)
-        self.assertIn('existing_conversation_candidate', self.source)
+        self.assertIn("thread_id_candidate = $threadId", self.source)
+        self.assertIn("existing_conversation_candidate", self.helper)
         for token in (
-            "expected_thread_id",
-            "trusted_thread_id",
-            "thread_id_verified",
-            "send_authorized",
-            "authorization_token",
+            "expected_thread_id", "trusted_thread_id", "thread_id_verified",
+            "send_authorized", "authorization_token",
         ):
             self.assertNotIn(token, self.source)
-
-
+            self.assertNotIn(token, self.helper)
 
     def test_candidate_requires_canonical_https_origin(self):
         guard = (
-            "                if (-not $activeUri.IsDefaultPort -or\n"
-            "                    -not [string]::IsNullOrEmpty($activeUri.UserInfo)) {\n"
-            '                    $routeClass = "noncanonical_https_origin"\n'
+            '    } elseif (-not $Uri.IsDefaultPort -or\n'
+            '        -not [string]::IsNullOrEmpty($Uri.UserInfo)) {\n'
+            '        $routeClass = "noncanonical_https_origin"\n'
         )
-        self.assertIn(guard, self.source)
+        self.assertIn(guard, self.helper)
         self.assertLess(
-            self.source.index(guard),
-            self.source.index("$conversationHost = $activeUri.Host.ToLowerInvariant()"),
+            self.helper.index(guard),
+            self.helper.index('$conversationHost = $Uri.Host.ToLowerInvariant()'),
         )
-        self.assertIn("$activeUri.IsDefaultPort", self.source)
-        self.assertIn("$activeUri.UserInfo", self.source)
 
     def test_only_exact_chatgpt_hosts_and_conversation_routes_are_candidates(self):
-        self.assertIn("$activeUri.Host.ToLowerInvariant()", self.source)
-        self.assertIn(
-            'if ($conversationHost -in @("chatgpt.com", "chat.openai.com"))',
-            self.source,
-        )
-        self.assertIn(
-            '$activeUri.AbsolutePath -match "^/c/([A-Za-z0-9-]{8,128})/?$"',
-            self.source,
-        )
-        self.assertIn('$routeClass = "existing_conversation_candidate"', self.source)
-        self.assertIn('$routeClass = "other_chatgpt_route"', self.source)
+        self.assertIn('$conversationHost -in @("chatgpt.com", "chat.openai.com")', self.helper)
+        self.assertIn('$Uri.AbsolutePath -match "^/c/([A-Za-z0-9-]{8,128})/?$"', self.helper)
+        self.assertIn('RouteClass = $routeClass', self.helper)
+        self.assertIn('ThreadIdCandidate = $threadIdCandidate', self.helper)
 
 
 if __name__ == "__main__":
