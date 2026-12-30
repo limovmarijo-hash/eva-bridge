@@ -468,6 +468,28 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
 
 
 
+    def test_serialized_thread_candidate_requires_canonical_route_and_host(self):
+        guard = """$conversationCandidateValid = (
+    $routeClass -ceq "existing_conversation_candidate" -and
+    $conversationHost -in @("chatgpt.com", "chat.openai.com") -and
+    $threadId -match "^[A-Za-z0-9-]{8,128}$"
+)
+if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCandidateValid) {
+    $routeClass = "conversation_candidate_invariant_failed"
+    $conversationHost = $null
+    $threadId = $null
+} elseif (-not $conversationCandidateValid) {
+    $threadId = $null
+}"""
+        self.assertIn(guard, self.source)
+        self.assertLess(
+            self.source.index(guard),
+            self.source.index('[pscustomobject]@{\n    schema_version = 3'),
+        )
+        self.assertIn("thread_id_candidate_is_trusted = $false", self.source)
+        self.assertIn("thread_identity_verified = $false", self.source)
+        self.assertIn("send_authorized = $false", self.source)
+
 
 if __name__ == "__main__":
     unittest.main()
