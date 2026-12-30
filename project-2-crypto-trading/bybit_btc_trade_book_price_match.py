@@ -471,6 +471,7 @@ def match_trade_book_streams(
         and book_metrics["cts_regressions"] == 0
         and book_metrics["update_id_regressions"] == 0
         and book_metrics["update_id_gap_events"] == 0
+        and book_metrics["snapshot_update_id_gap_events"] == 0
         and book_metrics["sequence_regressions"] == 0
         and book_metrics["deletion_misses"] == 0
         and book_metrics["snapshot_count"] >= 2
