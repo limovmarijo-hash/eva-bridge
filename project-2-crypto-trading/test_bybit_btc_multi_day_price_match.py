@@ -1,0 +1,101 @@
+"""Offline tests for multi-day BTC trade/book price-presence diagnostics."""
+import datetime as dt
+import unittest
+
+from bybit_btc_multi_day_price_match import (
+    aggregate_price_match_days,
+    assess_day,
+)
+from bybit_btc_multi_day_archive_audit import build_date_range
+
+
+def sample_audit():
+    return {
+        "trade_checks_passed": True,
+        "book_checks_passed": True,
+        "trade": {
+            "first_timestamp": "1797552000.1000",
+            "last_timestamp": "1797638399.9000",
+            "row_count": 100,
+            "invalid_rows": 0,
+            "trades_before_first_book": 2,
+            "trades_with_preceding_book": 98,
+            "gzip_crc_checked": True,
+            "trade_stream_fully_consumed": True,
+            "rpi_value_counts": {"0": 100},
+            "by_side": {
+                "Buy": {"trades": 50, "price_in_opposite_book": 20,
+                        "price_at_best_opposite": 10, "price_at_or_beyond_best_opposite": 30,
+                        "no_opposite_book": 0},
+                "Sell": {"trades": 48, "price_in_opposite_book": 24,
+                         "price_at_best_opposite": 12, "price_at_or_beyond_best_opposite": 36,
+                         "no_opposite_book": 0},
+            },
+        },
+        "book": {
+            "first_ts": 1797552001283,
+            "last_ts": 1797638401285,
+            "first_cts": 1797552001181,
+            "last_cts": 1797638401181,
+            "message_count": 30,
+            "snapshot_count": 2,
+            "delta_count": 28,
+            "book_stream_fully_consumed": True,
+            "zip_crc_checked": True,
+            "all_snapshot_comparisons_match": True,
+            "final_snapshot_matches": True,
+        },
+    }
+
+
+class MultiDayPriceMatchTests(unittest.TestCase):
+    def test_builds_consecutive_dates(self):
+        self.assertEqual(
+            [day.isoformat() for day in build_date_range("2026-12-30", 3)],
+            ["2026-12-30", "2026-12-31", "2027-01-01"],
+        )
+
+    def test_daily_gate_requires_crc_snapshot_and_utc_bounds(self):
+        day = dt.date(2026, 12, 18)
+        audit = sample_audit()
+        self.assertTrue(assess_day(audit, day)["passed"])
+        audit["book"]["final_snapshot_matches"] = False
+        self.assertFalse(assess_day(audit, day)["passed"])
+
+    def test_daily_gate_rejects_missing_gzip_or_zip_crc(self):
+        day = dt.date(2026, 12, 18)
+        audit = sample_audit()
+        audit["trade"]["gzip_crc_checked"] = False
+        self.assertFalse(assess_day(audit, day)["passed"])
+        audit = sample_audit()
+        audit["book"]["zip_crc_checked"] = False
+        self.assertFalse(assess_day(audit, day)["passed"])
+
+    def test_aggregate_uses_weighted_trade_denominators(self):
+        first = {"audit": sample_audit()}
+        second_audit = sample_audit()
+        second_audit["trade"]["by_side"]["Buy"]["trades"] = 150
+        second_audit["trade"]["by_side"]["Buy"]["price_in_opposite_book"] = 30
+        second_audit["trade"]["by_side"]["Buy"]["price_at_best_opposite"] = 15
+        second_audit["trade"]["by_side"]["Buy"]["price_at_or_beyond_best_opposite"] = 90
+        second = {"audit": second_audit}
+        result = aggregate_price_match_days([first, second])
+        buy = result["by_side"]["Buy"]
+        self.assertEqual(buy["trades"], 200)
+        self.assertEqual(buy["price_in_opposite_book"], 50)
+        self.assertEqual(buy["price_in_opposite_book_pct"], 25.0)
+        self.assertEqual(buy["price_at_best_opposite_pct"], 12.5)
+        self.assertEqual(buy["price_at_or_beyond_best_opposite_pct"], 60.0)
+        self.assertEqual(result["trade_rows"], 200)
+        self.assertEqual(result["orderbook_messages"], 60)
+        self.assertEqual(result["trades_before_first_book"], 4)
+        self.assertEqual(result["rpi_value_counts"], {"0": 200})
+
+    def test_empty_reports_fail_closed(self):
+        result = aggregate_price_match_days([])
+        self.assertEqual(result["trade_rows"], 0)
+        self.assertIsNone(result["by_side"]["Buy"]["price_in_opposite_book_pct"])
+
+
+if __name__ == "__main__":
+    unittest.main()
