@@ -28,6 +28,11 @@ def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
+def _reject_nonstandard_json_constant(value: str) -> None:
+    """Reject JavaScript-style NaN and Infinity tokens, which are not JSON."""
+    raise ValueError("nonstandard_json_constant")
+
+
 def _required_json_integer(value: Any) -> int:
     # bool is an int subclass; exchange sequence/time fields must be JSON integers.
     if type(value) is not int:
@@ -136,7 +141,11 @@ def replay_orderbook_lines(lines, symbol: str = SYMBOL, depth: int = 200) -> dic
         if not raw_line.strip():
             continue
         try:
-            message = json.loads(raw_line, object_pairs_hook=_reject_duplicate_json_keys)
+            message = json.loads(
+                raw_line,
+                object_pairs_hook=_reject_duplicate_json_keys,
+                parse_constant=_reject_nonstandard_json_constant,
+            )
         except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
             parse_errors += 1
             continue
