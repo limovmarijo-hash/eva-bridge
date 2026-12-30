@@ -339,6 +339,34 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         self.assertIn("$activeUri = [Uri]$valuePattern.Current.Value", block[second_success_at:])
 
 
+    def test_second_foreground_gate_validates_complete_process_instance_before_pattern(self):
+        # Pin the complete identity tuple and evaluation order, not merely token presence.
+        start = self.source.index("                $prePatternForegroundStable = $false")
+        acquire = self.source.index(
+            "$valuePattern = [System.Windows.Automation.ValuePattern]", start
+        )
+        gate = self.source[start:acquire]
+        ordered_checks = (
+            "$prePatternHwnd = [EvaExistingChatSessionProbeNative]::GetForegroundWindow()",
+            "if ($prePatternHwnd -eq $hwnd -and $null -ne $processStartTimeUtc)",
+            "[EvaExistingChatSessionProbeNative]::GetWindowThreadProcessId(",
+            "if ($prePatternOwnerPid -eq $ownerPid)",
+            "$prePatternProcess = Get-Process -Id $prePatternOwnerPid -ErrorAction Stop",
+            '$prePatternStartTimeUtc = $prePatternProcess.StartTime.ToUniversalTime().ToString("o")',
+            "$prePatternForegroundStable = (",
+            "$prePatternProcess.ProcessName -ieq $process.ProcessName",
+            "$prePatternStartTimeUtc -ceq $processStartTimeUtc",
+        )
+        positions = [gate.index(token) for token in ordered_checks]
+        self.assertEqual(positions, sorted(positions))
+        self.assertRegex(gate, r"} catch \{\s+\$prePatternForegroundStable = \$false\s+\}")
+        self.assertIn("if (-not $prePatternForegroundStable) {", self.source)
+        self.assertIn(
+            '$routeClass = "foreground_window_changed_before_value_pattern"',
+            self.source,
+        )
+
+
 
 
 if __name__ == "__main__":
