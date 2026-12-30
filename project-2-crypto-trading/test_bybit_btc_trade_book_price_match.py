@@ -205,7 +205,7 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(report["book"]["snapshot_update_ids_skipped"], 2)
         self.assertTrue(report["book"]["snapshot_comparisons"][0]["matches"])
         self.assertTrue(report["book"]["final_snapshot_matches"])
-        self.assertFalse(report["book"]["book_checks_passed"])
+        self.assertFalse(report["book_checks_passed"])
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
 
