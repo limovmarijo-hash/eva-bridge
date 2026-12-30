@@ -65,6 +65,9 @@ def _next_book_event(lines, metrics: dict[str, Any]):
                 metrics["missing_fields"] += 1
             else:
                 metrics["symbol_mismatches"] += 1
+            # Never apply another symbol's or an unidentified book event to
+            # the BTCUSDT replay state.
+            continue
         try:
             ts = _required_json_integer(message["ts"])
             cts = _required_json_integer(message["cts"])
