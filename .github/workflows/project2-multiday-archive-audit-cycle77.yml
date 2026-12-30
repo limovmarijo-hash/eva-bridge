@@ -1,0 +1,65 @@
+name: Project 2 Bybit BTC multi-day archive and clock audit
+
+on:
+  pull_request:
+    paths:
+      - project-2-crypto-trading/bybit_btc_multi_day_archive_audit.py
+      - project-2-crypto-trading/test_bybit_btc_multi_day_archive_audit.py
+      - .github/workflows/project2-multiday-archive-audit-cycle77.yml
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile multi-day audit and tests
+        run: python -m py_compile project-2-crypto-trading/bybit_btc_multi_day_archive_audit.py project-2-crypto-trading/test_bybit_btc_multi_day_archive_audit.py
+      - name: Run offline multi-day audit tests
+        working-directory: project-2-crypto-trading
+        run: python -m unittest -v test_bybit_btc_multi_day_archive_audit
+
+  windows-tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run offline multi-day audit tests on Windows
+        working-directory: project-2-crypto-trading
+        run: python -m unittest -v test_bybit_btc_multi_day_archive_audit
+
+  multi-day-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Audit three consecutive public BTCUSDT archive days
+        run: |
+          python project-2-crypto-trading/bybit_btc_multi_day_archive_audit.py \
+            --start-date 2026-12-18 --days 3 --timeout 180 \
+            --output bybit-btc-multiday-audit.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bybit-btc-multiday-archive-audit-cycle77
+          path: bybit-btc-multiday-audit.json
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Require all daily audits and cross-day chronology
+        if: always()
+        run: |
+          python -c "import json,sys; d=json.load(open('bybit-btc-multiday-audit.json',encoding='utf-8')); print(d.get('overall_status')); sys.exit(0 if d.get('overall_status') == 'MULTI_DAY_ARCHIVE_CLOCK_AUDIT_OK' else 1)"
