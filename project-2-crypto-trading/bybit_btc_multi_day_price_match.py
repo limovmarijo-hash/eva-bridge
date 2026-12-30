@@ -13,12 +13,13 @@ import math
 import tempfile
 import zipfile
 from collections import Counter
-from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 from bybit_btc_daily_archive_audit import SYMBOL, download_archive
-from bybit_btc_multi_day_archive_audit import _trade_ms, _within_utc_day, build_date_range
+from bybit_btc_multi_day_archive_audit import (
+    _trade_ms, _within_utc_day, assess_cross_day_ordering, build_date_range,
+)
 from bybit_btc_trade_book_price_match import match_trade_book_streams
 
 
@@ -181,9 +182,29 @@ def run_multi_day_price_match(
     report["all_daily_checks_passed"] = all(
         item.get("checks", {}).get("passed") is True for item in report["days"]
     )
+    chronology_inputs = []
+    for item in report["days"]:
+        audit = item.get("audit", {})
+        trade = audit.get("trade", {})
+        book = audit.get("book", {})
+        chronology_inputs.append({
+            "trades_audit": {
+                "first_timestamp": trade.get("first_timestamp"),
+                "last_timestamp": trade.get("last_timestamp"),
+            },
+            "orderbook_audit": {
+                "first_timestamp": book.get("first_ts"),
+                "last_timestamp": book.get("last_ts"),
+                "first_cts": book.get("first_cts"),
+                "last_cts": book.get("last_cts"),
+            },
+        })
+    report["cross_day_chronology"] = assess_cross_day_ordering(chronology_inputs)
     report["overall_status"] = (
         "MULTI_DAY_TRADE_BOOK_MATCH_AUDIT_OK"
-        if report["all_daily_checks_passed"] and len(report["days"]) == len(dates)
+        if report["all_daily_checks_passed"]
+        and report["cross_day_chronology"]["passed"]
+        and len(report["days"]) == len(dates)
         else "REVIEW_REQUIRED"
     )
     return report
