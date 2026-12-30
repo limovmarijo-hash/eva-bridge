@@ -318,6 +318,8 @@ class BybitBtcArchiveAuditTests(unittest.TestCase):
             r'"data":{"s":"BTCUSDT","\u0073":"ETHUSDT","b":[],"a":[],"u":90,"seq":900}}',
         ]
 
+        # The escaped spelling is valid JSON and decodes to the same key "s".
+        self.assertEqual(json.loads(duplicate_lines[2])["data"]["s"], "ETHUSDT")
         report = audit_orderbook_lines(
             [json.dumps(first), *duplicate_lines, json.dumps(last)],
             collect_clocks=True,
