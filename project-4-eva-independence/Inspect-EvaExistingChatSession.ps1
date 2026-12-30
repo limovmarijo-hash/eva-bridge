@@ -109,12 +109,13 @@ if ($process.ProcessName -ieq "chrome") {
                 }
             }
         } catch {
-            # A stale UIA element is skipped; enumeration remains read-only.
+            $enumerationTruncated = $true
         }
 
         try {
             $child = $walker.GetFirstChild($element)
         } catch {
+            $enumerationTruncated = $true
             $child = $null
         }
         while ($null -ne $child) {
