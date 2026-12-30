@@ -145,6 +145,16 @@ def aggregate_price_match_days(day_reports: list[dict[str, Any]]) -> dict[str, A
     return result
 
 
+def aggregate_daily_price_match_days(day_reports: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Retain independently weighted per-day diagnostics beside the pooled totals."""
+    return [
+        {
+            "date_utc": item.get("date_utc"),
+            "aggregates": aggregate_price_match_days([item]),
+        }
+        for item in day_reports
+    ]
+
 def run_multi_day_price_match(
     start_date: str, days: int = 3, timeout: float = 180.0
 ) -> dict[str, Any]:
@@ -210,6 +220,7 @@ def run_multi_day_price_match(
             report["days"].append(item)
 
     report["aggregates"] = aggregate_price_match_days(report["days"])
+    report["daily_aggregates"] = aggregate_daily_price_match_days(report["days"])
     report["all_daily_checks_passed"] = all(
         item.get("checks", {}).get("passed") is True for item in report["days"]
     )
