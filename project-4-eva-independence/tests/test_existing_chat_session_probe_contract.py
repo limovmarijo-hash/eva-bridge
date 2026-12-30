@@ -1106,7 +1106,7 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
 
     def test_ancestry_property_read_failure_marks_partial_path_incomplete(self):
         helper_start = self.source.index("function Get-EvaExistingChatControlAncestry")
-        helper_end = self.source.index("\\n}\\n", helper_start) + len("\\n}\\n")
+        helper_end = self.source.index("\n}\n", helper_start) + len("\n}\n")
         helper = self.source[helper_start:helper_end]
 
         # A provider/property failure during a parent read must leave the
