@@ -47,15 +47,14 @@ $documents = @()
 $conversationHost = $null
 $routeClass = "not_chrome"
 $threadId = $null
+$enumerationNodeLimit = 2000
+$enumerationNodesVisited = 0
+$enumerationTruncated = $false
 
 if ($process.ProcessName -ieq "chrome") {
     $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
     $pending = New-Object System.Collections.Stack
     $pending.Push($root)
-    $enumerationNodeLimit = 2000
-    $enumerationNodesVisited = 0
-    $enumerationTruncated = $false
-
     while ($pending.Count -gt 0 -and $enumerationNodesVisited -lt $enumerationNodeLimit) {
         $element = $pending.Pop()
         $enumerationNodesVisited++
