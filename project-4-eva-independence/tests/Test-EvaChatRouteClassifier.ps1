@@ -93,6 +93,18 @@ $cases = @(
         ThreadId = "abcdefgh-1234"
     },
     @{
+        Name = "encoded dot-segment normalization"
+        Url = "https://chatgpt.com/c/abcdefgh-1234/%2e%2e/settings"
+        RouteClass = "noncanonical_chatgpt_path"
+        ThreadId = $null
+    },
+    @{
+        Name = "backslash authority-path normalization"
+        Url = "https://chatgpt.com\c\abcdefgh-1234"
+        RouteClass = "noncanonical_chatgpt_path"
+        ThreadId = $null
+    },
+    @{
         Name = "plain HTTP"
         Url = "http://chatgpt.com/c/abcdefgh-1234"
         RouteClass = "non_https_or_relative"
