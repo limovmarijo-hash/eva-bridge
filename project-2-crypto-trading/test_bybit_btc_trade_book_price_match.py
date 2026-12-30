@@ -1303,5 +1303,48 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         )
         self.assertEqual(len(context["following_events"]), 2)
 
+
+    def test_snapshot_gap_context_preserves_partial_following_windows_of_zero_through_four_events(self):
+        # Exercise every incomplete tail length, including a snapshot that is
+        # the final stream event. Observed events are retained exactly; no
+        # missing future events may be synthesized to fill a five-event window.
+        for following_count in range(5):
+            with self.subTest(following_count=following_count):
+                messages = [
+                    book_message("snapshot", 1000, 1000, 1, 10,
+                                 [["100", "1"]], [["101", "1"]]),
+                    book_message("delta", 1100, 1100, 2, 11, [], []),
+                    book_message("snapshot", 1200, 1200, 5, 14,
+                                 [["100", "1"]], [["101", "1"]]),
+                ]
+                for index in range(following_count):
+                    update_id = 6 + index
+                    timestamp = 1300 + index * 100
+                    messages.append(
+                        book_message("delta", timestamp, timestamp,
+                                     update_id, 15 + index, [], [])
+                    )
+
+                report = match_trade_book_streams(
+                    io.StringIO("timestamp,symbol,side,size,price,trdMatchID\n"),
+                    [json.dumps(item) for item in messages],
+                    depth=1,
+                )
+                contexts = report["book"]["snapshot_update_id_gap_contexts"]
+                self.assertEqual(report["book"]["snapshot_update_id_gap_events"], 1)
+                self.assertEqual(report["book"]["snapshot_update_ids_skipped"], 2)
+                self.assertEqual(len(contexts), 1)
+                context = contexts[0]
+                self.assertEqual(context["snapshot_event"]["update_id"], 5)
+                self.assertEqual(
+                    [event["update_id"] for event in context["previous_events"]],
+                    [1, 2],
+                )
+                self.assertEqual(
+                    [event["update_id"] for event in context["following_events"]],
+                    list(range(6, 6 + following_count)),
+                )
+                self.assertEqual(len(context["following_events"]), following_count)
+
 if __name__ == "__main__":
     unittest.main()
