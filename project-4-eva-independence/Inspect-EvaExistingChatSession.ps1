@@ -49,16 +49,97 @@ $routeClass = "not_chrome"
 $threadId = $null
 
 if ($process.ProcessName -ieq "chrome") {
-    $omniboxCondition = [System.Windows.Automation.PropertyCondition]::new(
-        [System.Windows.Automation.AutomationElement]::AutomationIdProperty,
-        "omnibox"
-    )
-    $omniboxes = $root.FindAll(
-        [System.Windows.Automation.TreeScope]::Descendants,
-        $omniboxCondition
-    )
+    $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+    $pending = New-Object System.Collections.Stack
+    $pending.Push($root)
+    $enumerationNodeLimit = 2000
+    $enumerationNodesVisited = 0
+    $enumerationTruncated = $false
 
-    if ($omniboxes.Count -eq 1) {
+    while ($pending.Count -gt 0 -and $enumerationNodesVisited -lt $enumerationNodeLimit) {
+        $element = $pending.Pop()
+        $enumerationNodesVisited++
+
+        try {
+            $current = $element.Current
+            $controlType = $current.ControlType
+            $automationId = [string]$current.AutomationId
+
+            if ($automationId -eq "omnibox") {
+                $omniboxes += $element
+            }
+
+            if ($controlType -eq [System.Windows.Automation.ControlType]::Edit -and
+                $automationId -ne "omnibox" -and $editControls.Count -lt 40) {
+                $runtimeId = @()
+                try {
+                    $runtimeId = @($element.GetRuntimeId() | ForEach-Object { [int]$_ })
+                } catch {
+                    $runtimeId = @()
+                }
+                $editControls += [pscustomobject]@{
+                    control_type = "Edit"
+                    automation_id = $automationId
+                    class_name = [string]$current.ClassName
+                    framework_id = [string]$current.FrameworkId
+                    native_window_handle = [int]$current.NativeWindowHandle
+                    runtime_id = @($runtimeId)
+                    enabled = [bool]$current.IsEnabled
+                    has_keyboard_focus = [bool]$current.HasKeyboardFocus
+                    keyboard_focusable = [bool]$current.IsKeyboardFocusable
+                    offscreen = [bool]$current.IsOffscreen
+                }
+            } elseif ($controlType -eq [System.Windows.Automation.ControlType]::Document -and
+                $documents.Count -lt 20) {
+                $runtimeId = @()
+                try {
+                    $runtimeId = @($element.GetRuntimeId() | ForEach-Object { [int]$_ })
+                } catch {
+                    $runtimeId = @()
+                }
+                $documents += [pscustomobject]@{
+                    control_type = "Document"
+                    automation_id = $automationId
+                    class_name = [string]$current.ClassName
+                    framework_id = [string]$current.FrameworkId
+                    native_window_handle = [int]$current.NativeWindowHandle
+                    runtime_id = @($runtimeId)
+                    enabled = [bool]$current.IsEnabled
+                    has_keyboard_focus = [bool]$current.HasKeyboardFocus
+                    offscreen = [bool]$current.IsOffscreen
+                }
+            }
+        } catch {
+            # A stale UIA element is skipped; enumeration remains read-only.
+        }
+
+        try {
+            $child = $walker.GetFirstChild($element)
+        } catch {
+            $child = $null
+        }
+        while ($null -ne $child) {
+            if ($pending.Count -ge $enumerationNodeLimit) {
+                $enumerationTruncated = $true
+                break
+            }
+            $pending.Push($child)
+            try {
+                $child = $walker.GetNextSibling($child)
+            } catch {
+                $child = $null
+            }
+        }
+        if ($enumerationTruncated) { break }
+    }
+
+    if ($pending.Count -gt 0 -or $enumerationNodesVisited -ge $enumerationNodeLimit) {
+        $enumerationTruncated = $true
+    }
+
+    if ($enumerationTruncated) {
+        $routeClass = "uia_enumeration_truncated"
+    } elseif ($omniboxes.Count -eq 1) {
         try {
             $valuePattern = [System.Windows.Automation.ValuePattern]$omniboxes[0].GetCurrentPattern(
                 [System.Windows.Automation.ValuePattern]::Pattern
@@ -89,69 +170,6 @@ if ($process.ProcessName -ieq "chrome") {
     } else {
         $routeClass = "ambiguous_omnibox"
     }
-
-    $editCondition = [System.Windows.Automation.PropertyCondition]::new(
-        [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
-        [System.Windows.Automation.ControlType]::Edit
-    )
-    $allEdits = $root.FindAll(
-        [System.Windows.Automation.TreeScope]::Descendants,
-        $editCondition
-    )
-    $editLimit = [Math]::Min($allEdits.Count, 40)
-    for ($i = 0; $i -lt $editLimit; $i++) {
-        $element = $allEdits[$i]
-        $automationId = [string]$element.Current.AutomationId
-        if ($automationId -eq "omnibox") { continue }
-        $runtimeId = @()
-        try {
-            $runtimeId = @($element.GetRuntimeId() | ForEach-Object { [int]$_ })
-        } catch {
-            $runtimeId = @()
-        }
-        $editControls += [pscustomobject]@{
-            control_type = "Edit"
-            automation_id = $automationId
-            class_name = [string]$element.Current.ClassName
-            framework_id = [string]$element.Current.FrameworkId
-            native_window_handle = [int]$element.Current.NativeWindowHandle
-            runtime_id = @($runtimeId)
-            enabled = [bool]$element.Current.IsEnabled
-            has_keyboard_focus = [bool]$element.Current.HasKeyboardFocus
-            keyboard_focusable = [bool]$element.Current.IsKeyboardFocusable
-            offscreen = [bool]$element.Current.IsOffscreen
-        }
-    }
-
-    $documentCondition = [System.Windows.Automation.PropertyCondition]::new(
-        [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
-        [System.Windows.Automation.ControlType]::Document
-    )
-    $allDocuments = $root.FindAll(
-        [System.Windows.Automation.TreeScope]::Descendants,
-        $documentCondition
-    )
-    $documentLimit = [Math]::Min($allDocuments.Count, 20)
-    for ($i = 0; $i -lt $documentLimit; $i++) {
-        $element = $allDocuments[$i]
-        $runtimeId = @()
-        try {
-            $runtimeId = @($element.GetRuntimeId() | ForEach-Object { [int]$_ })
-        } catch {
-            $runtimeId = @()
-        }
-        $documents += [pscustomobject]@{
-            control_type = "Document"
-            automation_id = [string]$element.Current.AutomationId
-            class_name = [string]$element.Current.ClassName
-            framework_id = [string]$element.Current.FrameworkId
-            native_window_handle = [int]$element.Current.NativeWindowHandle
-            runtime_id = @($runtimeId)
-            enabled = [bool]$element.Current.IsEnabled
-            has_keyboard_focus = [bool]$element.Current.HasKeyboardFocus
-            offscreen = [bool]$element.Current.IsOffscreen
-        }
-    }
 }
 
 [pscustomobject]@{
@@ -162,6 +180,9 @@ if ($process.ProcessName -ieq "chrome") {
     process_name = $process.ProcessName
     foreground_is_chrome = ($process.ProcessName -ieq "chrome")
     omnibox_count = $omniboxes.Count
+    enumeration_node_limit = $enumerationNodeLimit
+    enumeration_nodes_visited = $enumerationNodesVisited
+    enumeration_truncated = $enumerationTruncated
     conversation_host = $conversationHost
     route_classification = $routeClass
     thread_id_candidate = $threadId
