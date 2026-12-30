@@ -173,6 +173,23 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         )
         self.assertIn("send_authorized = $false", self.source)
 
+    def test_foreground_identity_is_revalidated_before_omnibox_value_read(self):
+        # A stale UIA element must not be queried after the foreground changes.
+        guard = '$preReadForegroundStable = $false'
+        route_read = '$valuePattern.Current.Value'
+        self.assertIn('GetForegroundWindow()', self.source)
+        self.assertIn('$preReadHwnd -eq $hwnd', self.source)
+        self.assertIn('$preReadOwnerPid -eq $ownerPid', self.source)
+        self.assertIn('$preReadProcess.ProcessName -ieq $process.ProcessName', self.source)
+        self.assertIn('$preReadStartTimeUtc -ceq $processStartTimeUtc', self.source)
+        self.assertIn('$routeClass = "foreground_window_changed_before_route_read"', self.source)
+        self.assertLess(self.source.index(guard), self.source.index(route_read))
+        self.assertLess(
+            self.source.index('$routeClass = "foreground_window_changed_before_route_read"'),
+            self.source.index(route_read),
+        )
+        self.assertIn('if (-not $preReadForegroundStable) {', self.source)
+
     def test_foreign_omnibox_sets_mismatch_flag_in_the_owner_gate(self):
         # Every foreign omnibox must poison the inventory, even beside a local one.
         expected_owner_gate = (

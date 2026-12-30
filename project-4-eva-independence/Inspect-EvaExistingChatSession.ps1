@@ -166,17 +166,44 @@ if ($process.ProcessName -ieq "chrome") {
         # A foreign-process omnibox makes the inventory ambiguous; fail closed.
         $routeClass = "omnibox_owner_mismatch"
     } elseif ($omniboxes.Count -eq 1) {
+        # The foreground may change after UIA enumeration. Revalidate its
+        # process instance before reading even the diagnostic omnibox value.
+        $preReadForegroundStable = $false
         try {
-            $valuePattern = [System.Windows.Automation.ValuePattern]$omniboxes[0].GetCurrentPattern(
-                [System.Windows.Automation.ValuePattern]::Pattern
-            )
-            $activeUri = [Uri]$valuePattern.Current.Value
-            $route = Get-EvaChatRouteClassification -Uri $activeUri
-            $conversationHost = $route.ConversationHost
-            $routeClass = $route.RouteClass
-            $threadId = $route.ThreadIdCandidate
+            $preReadHwnd = [EvaExistingChatSessionProbeNative]::GetForegroundWindow()
+            if ($preReadHwnd -eq $hwnd -and $null -ne $processStartTimeUtc) {
+                [uint32]$preReadOwnerPid = 0
+                [void][EvaExistingChatSessionProbeNative]::GetWindowThreadProcessId(
+                    $preReadHwnd, [ref]$preReadOwnerPid
+                )
+                if ($preReadOwnerPid -eq $ownerPid) {
+                    $preReadProcess = Get-Process -Id $preReadOwnerPid -ErrorAction Stop
+                    $preReadStartTimeUtc = $preReadProcess.StartTime.ToUniversalTime().ToString("o")
+                    $preReadForegroundStable = (
+                        $preReadProcess.ProcessName -ieq $process.ProcessName -and
+                        $preReadStartTimeUtc -ceq $processStartTimeUtc
+                    )
+                }
+            }
         } catch {
-            $routeClass = "omnibox_value_unavailable"
+            $preReadForegroundStable = $false
+        }
+
+        if (-not $preReadForegroundStable) {
+            $routeClass = "foreground_window_changed_before_route_read"
+        } else {
+            try {
+                $valuePattern = [System.Windows.Automation.ValuePattern]$omniboxes[0].GetCurrentPattern(
+                    [System.Windows.Automation.ValuePattern]::Pattern
+                )
+                $activeUri = [Uri]$valuePattern.Current.Value
+                $route = Get-EvaChatRouteClassification -Uri $activeUri
+                $conversationHost = $route.ConversationHost
+                $routeClass = $route.RouteClass
+                $threadId = $route.ThreadIdCandidate
+            } catch {
+                $routeClass = "omnibox_value_unavailable"
+            }
         }
     } elseif ($omniboxes.Count -eq 0) {
         $routeClass = "omnibox_not_exposed"
