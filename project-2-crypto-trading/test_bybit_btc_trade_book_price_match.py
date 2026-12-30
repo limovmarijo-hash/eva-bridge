@@ -433,9 +433,9 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         import gzip
 
         payload = (
-            b"timestamp,symbol,side,size,price,trdMatchID\\n"
-            b'1.050,BTCUSDT,"Buy"x,0.1,101,id-1\\n'
-            b"2.050,BTCUSDT,Buy,0.1,101,id-2\\n"
+            b"timestamp,symbol,side,size,price,trdMatchID\n"
+            b'1.050,BTCUSDT,"Buy"x,0.1,101,id-1\n'
+            b"2.050,BTCUSDT,Buy,0.1,101,id-2\n"
         )
         compressed = bytearray(gzip.compress(payload))
         compressed[-8] ^= 0x01  # The unread trailer CRC is deliberately corrupt.
