@@ -50,6 +50,7 @@ if ($null -eq $root) {
 
 $omniboxes = @()
 $omniboxOwnerMismatch = $false
+$omniboxControlTypeMismatch = $false
 $editControls = @()
 $documents = @()
 $conversationHost = $null
@@ -75,10 +76,14 @@ if ($process.ProcessName -ieq "chrome") {
             $automationId = [string]$current.AutomationId
 
             if ($automationId -eq "omnibox") {
-                # UIA trees can expose provider-owned elements from another process.
-                # Never read a route candidate unless the element belongs to the
-                # foreground process whose identity was captured above.
-                if ([int]$current.ProcessId -eq [int]$ownerPid) {
+                # The Chrome address bar is an Edit control. An element with the
+                # same automation ID but a different control type is not a route source.
+                if ($controlType -ne [System.Windows.Automation.ControlType]::Edit) {
+                    $omniboxControlTypeMismatch = $true
+                } elseif ([int]$current.ProcessId -eq [int]$ownerPid) {
+                    # UIA trees can expose provider-owned elements from another process.
+                    # Never read a route candidate unless the element belongs to the
+                    # foreground process whose identity was captured above.
                     $omniboxes += $element
                 } else {
                     $omniboxOwnerMismatch = $true
@@ -162,6 +167,8 @@ if ($process.ProcessName -ieq "chrome") {
 
     if ($enumerationTruncated) {
         $routeClass = "uia_enumeration_truncated"
+    } elseif ($omniboxControlTypeMismatch) {
+        $routeClass = "omnibox_control_type_mismatch"
     } elseif ($omniboxOwnerMismatch) {
         # A foreign-process omnibox makes the inventory ambiguous; fail closed.
         $routeClass = "omnibox_owner_mismatch"
@@ -200,7 +207,8 @@ if ($process.ProcessName -ieq "chrome") {
                 $preReadOmniboxCurrent = $omniboxes[0].Current
                 $preReadOmniboxOwnerStable = (
                     [int]$preReadOmniboxCurrent.ProcessId -eq [int]$ownerPid -and
-                    [string]$preReadOmniboxCurrent.AutomationId -ceq "omnibox"
+                    [string]$preReadOmniboxCurrent.AutomationId -ceq "omnibox" -and
+                    $preReadOmniboxCurrent.ControlType -eq [System.Windows.Automation.ControlType]::Edit
                 )
             } catch {
                 $preReadOmniboxOwnerStable = $false
@@ -249,7 +257,8 @@ if ($process.ProcessName -ieq "chrome") {
                             $postPatternOmniboxCurrent = $omniboxes[0].Current
                             $postPatternOmniboxOwnerStable = (
                                 [int]$postPatternOmniboxCurrent.ProcessId -eq [int]$ownerPid -and
-                                [string]$postPatternOmniboxCurrent.AutomationId -ceq "omnibox"
+                                [string]$postPatternOmniboxCurrent.AutomationId -ceq "omnibox" -and
+                                $postPatternOmniboxCurrent.ControlType -eq [System.Windows.Automation.ControlType]::Edit
                             )
                         } catch {
                             $postPatternOmniboxOwnerStable = $false

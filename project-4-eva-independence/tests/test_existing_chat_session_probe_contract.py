@@ -218,15 +218,20 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
 
     def test_foreign_omnibox_sets_mismatch_flag_in_the_owner_gate(self):
         # Every foreign omnibox must poison the inventory, even beside a local one.
-        expected_owner_gate = (
-            "                if ([int]$current.ProcessId -eq [int]$ownerPid) {\n"
-            "                    $omniboxes += $element\n"
-            "                } else {\n"
-            "                    $omniboxOwnerMismatch = $true\n"
-            "                }\n"
+        start = self.source.index('if ($automationId -eq "omnibox") {')
+        end = self.source.index("\n            }", start)
+        owner_gate = self.source[start:end]
+        self.assertIn(
+            "if ($controlType -ne [System.Windows.Automation.ControlType]::Edit)",
+            owner_gate,
         )
-        self.assertIn(expected_owner_gate, self.source)
-
+        self.assertIn("$omniboxControlTypeMismatch = $true", owner_gate)
+        self.assertIn(
+            "elseif ([int]$current.ProcessId -eq [int]$ownerPid)",
+            owner_gate,
+        )
+        self.assertIn("$omniboxes += $element", owner_gate)
+        self.assertIn("$omniboxOwnerMismatch = $true", owner_gate)
     def test_foreign_omnibox_mismatch_takes_precedence_over_a_single_local_candidate(self):
         # A mixed-owner UIA inventory is ambiguous even if one local candidate exists.
         mismatch_branch = '    } elseif ($omniboxOwnerMismatch) {'
@@ -284,7 +289,8 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
             '                $preReadOmniboxCurrent = $omniboxes[0].Current\n'
             '                $preReadOmniboxOwnerStable = (\n'
             '                    [int]$preReadOmniboxCurrent.ProcessId -eq [int]$ownerPid -and\n'
-            '                    [string]$preReadOmniboxCurrent.AutomationId -ceq "omnibox"\n'
+            '                    [string]$preReadOmniboxCurrent.AutomationId -ceq "omnibox" -and\n'
+            '                    $preReadOmniboxCurrent.ControlType -eq [System.Windows.Automation.ControlType]::Edit\n'
             '                )\n'
             '            } catch {\n'
             '                $preReadOmniboxOwnerStable = $false\n'
@@ -583,6 +589,44 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         self.assertLess(
             self.helper.index('$originalPathMatch.Groups["path"].Value'),
             comparison,
+        )
+
+
+    def test_omnibox_candidate_requires_edit_control_type(self):
+        # AutomationId alone must not promote a non-Edit provider element to a route source.
+        candidate = self.source.index('if ($automationId -eq "omnibox") {')
+        mismatch = self.source.index(
+            'if ($controlType -ne [System.Windows.Automation.ControlType]::Edit)',
+            candidate,
+        )
+        accepted = self.source.index('$omniboxes += $element', candidate)
+        self.assertLess(candidate, mismatch)
+        self.assertLess(mismatch, accepted)
+        self.assertIn('$omniboxControlTypeMismatch = $true', self.source)
+        self.assertIn('$routeClass = "omnibox_control_type_mismatch"', self.source)
+        self.assertLess(
+            self.source.index('$routeClass = "omnibox_control_type_mismatch"'),
+            self.source.index('} elseif ($omniboxes.Count -eq 1) {'),
+        )
+
+    def test_retained_omnibox_rechecks_edit_control_type_before_value_read(self):
+        # The retained UIA element must remain the same kind of control at both
+        # validation boundaries, not merely keep its process and AutomationId.
+        for prefix, token in (
+            ("preRead", "$preReadOmniboxCurrent.ControlType"),
+            ("postPattern", "$postPatternOmniboxCurrent.ControlType"),
+        ):
+            self.assertIn(
+                token + " -eq [System.Windows.Automation.ControlType]::Edit",
+                self.source,
+            )
+        self.assertLess(
+            self.source.index("$preReadOmniboxCurrent.ControlType"),
+            self.source.index("$valuePattern.Current.Value"),
+        )
+        self.assertLess(
+            self.source.index("$postPatternOmniboxCurrent.ControlType"),
+            self.source.index("$valuePattern.Current.Value"),
         )
 
 
