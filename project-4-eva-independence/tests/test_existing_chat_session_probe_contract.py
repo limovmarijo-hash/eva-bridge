@@ -150,13 +150,11 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         output_end = self.source.index("} | ConvertTo-Json -Depth 6", output_start)
         output = self.source[output_start:output_end]
         self.assertEqual(
-            len(re.findall(
-                r"(?m)^[ \\t]*foreground_process_start_time_utc[ \\t]*=[ \\t]*\\$processStartTimeUtc[ \\t\\r]*$",
-                output,
-            )),
+            output.count("foreground_process_start_time_utc = $processStartTimeUtc"),
             1,
         )
         self.assertIn("$processStartTimeUtc = $process.StartTime.ToUniversalTime().ToString(\"o\")", self.source)
+
 
     def test_control_inventory_exposes_only_bounded_provenance_fields(self):
         for field in (
