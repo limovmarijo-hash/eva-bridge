@@ -423,6 +423,32 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
 
 
 
+    def test_value_read_is_nested_only_in_post_pattern_identity_success_branch(self):
+        # The post-acquisition owner and foreground checks must both succeed;
+        # token ordering alone must not permit a read from a failure branch.
+        start = self.source.index("$postPatternOmniboxOwnerStable = $false")
+        read_statement = "$activeUri = [Uri]$valuePattern.Current.Value"
+        read_at = self.source.index(read_statement, start)
+        block = self.source[start:read_at + len(read_statement)]
+
+        owner_gate = "$postPatternOmniboxOwnerStable = ("
+        foreground_gate = "$postPatternForegroundStable = ("
+        owner_failure = 'if (-not $postPatternOmniboxOwnerStable) {'
+        owner_classification = '$routeClass = "omnibox_owner_changed_before_value_read"'
+        foreground_failure = 'elseif (-not $postPatternForegroundStable) {'
+        foreground_classification = '$routeClass = "foreground_window_changed_before_value_read"'
+        success_else = block.index("} else {", block.index(foreground_failure))
+        self.assertLess(block.index(owner_gate), block.index(foreground_gate))
+        self.assertLess(block.index(owner_failure), block.index(foreground_failure))
+        self.assertLess(block.index(owner_classification), block.index(foreground_failure))
+        self.assertLess(block.index(foreground_classification), success_else)
+        self.assertGreater(block.index(read_statement), success_else)
+        self.assertNotIn(read_statement, block[:success_else])
+        self.assertIn("thread_identity_verified = $false", self.source)
+        self.assertIn("send_authorized = $false", self.source)
+
+
+
 
 if __name__ == "__main__":
     unittest.main()
