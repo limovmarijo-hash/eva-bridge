@@ -1,0 +1,17 @@
+# Project 2 — cycle 77: multi-day BTCUSDT archive and clock audit
+
+## Goal
+
+The existing archive audit covers one UTC day. A single-day pass cannot establish that trade and order-book streams remain correctly ordered and aligned across day boundaries.
+
+## Isolated addition
+
+- Add a separate runner for 2–7 consecutive UTC days, defaulting to three.
+- Reuse the existing streaming trade and order-book auditors; keep downloaded archives in a temporary directory only.
+- Preserve per-day SHA-256, byte counts, schema/integrity metrics, and TS/CTS trade-to-book alignment.
+- Require every day's audit to pass, every clock range to lie inside its intended UTC day, and trade/book TS/book CTS ranges to be strictly ordered across adjacent days.
+- Add offline unit tests and a dedicated exact-PR workflow with Python 3.10–3.14, Windows, and a three-day public archive run.
+
+## Scope and safeguards
+
+Historical/PAPER diagnostics only. No strategy changes, live trading, credentials, paid data, secrets, new dependencies, or local Lenovo changes. No raw archives are retained. The multi-day result is a data-quality gate, not evidence of strategy profitability.
