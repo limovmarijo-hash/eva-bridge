@@ -100,17 +100,25 @@ def assess_cross_day_ordering(day_reports: list[dict[str, Any]]) -> dict[str, An
             if type(first) is not int or type(last) is not int or first <= 0 or last < first:
                 checks[name] = False
                 continue
-            if name in previous and first <= previous[name]:
-                checks[name] = False
+            if name in previous:
+                # Trade files are disjoint by UTC day. Order-book archives
+                # intentionally repeat the exact boundary event in adjacent files.
+                regressed = (
+                    first <= previous[name]
+                    if name == "trade_timestamps"
+                    else first < previous[name]
+                )
+                if regressed:
+                    checks[name] = False
             previous[name] = last
     return {"checks": checks, "passed": all(checks.values())}
 
 
-def _within_utc_day(value_ms: Any, day: dt.date) -> bool:
-    if type(value_ms) is not int:
+def _within_utc_day(value_ms: Any, day: dt.date, boundary_grace_ms: int = 0) -> bool:
+    if type(value_ms) is not int or not 0 <= boundary_grace_ms <= 2_000:
         return False
     start = int(dt.datetime.combine(day, dt.time(), tzinfo=dt.timezone.utc).timestamp() * 1000)
-    return start <= value_ms < start + 86_400_000
+    return start <= value_ms < start + 86_400_000 + boundary_grace_ms
 
 
 def run_multi_day_audit(start_date: str, days: int = 3, timeout: float = 180.0) -> dict[str, Any]:
@@ -164,9 +172,9 @@ def run_multi_day_audit(start_date: str, days: int = 3, timeout: float = 180.0) 
                 _within_utc_day(trade_first, day)
                 and _within_utc_day(trade_last, day)
                 and _within_utc_day(book.get("first_timestamp"), day)
-                and _within_utc_day(book.get("last_timestamp"), day)
+                and _within_utc_day(book.get("last_timestamp"), day, boundary_grace_ms=2_000)
                 and _within_utc_day(book.get("first_cts"), day)
-                and _within_utc_day(book.get("last_cts"), day)
+                and _within_utc_day(book.get("last_cts"), day, boundary_grace_ms=2_000)
             )
             report["days"].append(item)
 
