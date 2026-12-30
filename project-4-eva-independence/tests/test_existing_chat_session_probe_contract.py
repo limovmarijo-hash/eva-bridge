@@ -359,7 +359,7 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         )
         positions = [gate.index(token) for token in ordered_checks]
         self.assertEqual(positions, sorted(positions))
-        self.assertIn("} catch {\\n                    $prePatternForegroundStable = $false\\n                }", gate)
+        self.assertRegex(gate, r"} catch \\{\\s+\\$prePatternForegroundStable = \\$false\\s+\\}")
         self.assertIn("if (-not $prePatternForegroundStable) {", self.source)
         self.assertIn(
             '$routeClass = "foreground_window_changed_before_value_pattern"',
