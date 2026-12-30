@@ -100,6 +100,7 @@ if ($process.ProcessName -ieq "chrome") {
                 }
                 $editControls += [pscustomobject]@{
                     control_type = "Edit"
+                    process_id = [int]$current.ProcessId
                     automation_id = $automationId
                     class_name = [string]$current.ClassName
                     framework_id = [string]$current.FrameworkId
@@ -120,6 +121,7 @@ if ($process.ProcessName -ieq "chrome") {
                 }
                 $documents += [pscustomobject]@{
                     control_type = "Document"
+                    process_id = [int]$current.ProcessId
                     automation_id = $automationId
                     class_name = [string]$current.ClassName
                     framework_id = [string]$current.FrameworkId
@@ -369,6 +371,7 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
     foreground_window_identity_stable = $foregroundIdentityStable
     process_id = $ownerPid
     process_name = $process.ProcessName
+    foreground_process_start_time_utc = $processStartTimeUtc
     foreground_is_chrome = ($process.ProcessName -ieq "chrome")
     omnibox_count = $omniboxes.Count
     enumeration_node_limit = $enumerationNodeLimit
