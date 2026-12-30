@@ -152,6 +152,36 @@ class MultiDayPriceMatchTests(unittest.TestCase):
         self.assertEqual(buy["freshness"]["50"]["trades"], 2)
         self.assertEqual(buy["freshness"]["50"]["price_in_opposite_book_pct"], 50.0)
 
+    def test_daily_aggregates_preserve_each_day_without_pooling(self):
+        first = sample_audit()
+        second = sample_audit()
+        first["trade"]["by_side"]["Buy"].update({
+            "trades": 10, "quote_age_ms_sum": 20, "quote_age_ms_max": 4,
+            "freshness": {"10": {"trades": 8, "price_in_opposite_book": 4,
+                                 "price_at_best_opposite": 2,
+                                 "price_at_or_beyond_best_opposite": 6}},
+        })
+        second["trade"]["by_side"]["Buy"].update({
+            "trades": 20, "quote_age_ms_sum": 100, "quote_age_ms_max": 9,
+            "freshness": {"10": {"trades": 5, "price_in_opposite_book": 1,
+                                 "price_at_best_opposite": 1,
+                                 "price_at_or_beyond_best_opposite": 2}},
+        })
+        daily = aggregate_daily_price_match_days([
+            {"date_utc": "2026-12-18", "audit": first},
+            {"date_utc": "2026-12-19", "audit": second},
+        ])
+        self.assertEqual([item["date_utc"] for item in daily],
+                         ["2026-12-18", "2026-12-19"])
+        first_buy = daily[0]["aggregates"]["by_side"]["Buy"]
+        second_buy = daily[1]["aggregates"]["by_side"]["Buy"]
+        self.assertEqual(first_buy["trades"], 10)
+        self.assertEqual(second_buy["trades"], 20)
+        self.assertEqual(first_buy["quote_age_ms_avg"], 2.0)
+        self.assertEqual(second_buy["quote_age_ms_avg"], 5.0)
+        self.assertEqual(first_buy["freshness"]["10"]["price_in_opposite_book_pct"], 50.0)
+        self.assertEqual(second_buy["freshness"]["10"]["price_in_opposite_book_pct"], 20.0)
+
     def test_empty_reports_fail_closed(self):
         result = aggregate_price_match_days([])
         self.assertEqual(result["trade_rows"], 0)
