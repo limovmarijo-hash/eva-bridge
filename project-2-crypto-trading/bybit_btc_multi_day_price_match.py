@@ -69,6 +69,8 @@ def aggregate_price_match_days(day_reports: list[dict[str, Any]]) -> dict[str, A
         "orderbook_messages": 0,
         "snapshot_count": 0,
         "delta_count": 0,
+        "snapshot_update_id_gap_events": 0,
+        "snapshot_update_ids_skipped": 0,
         "rpi_value_counts": Counter(),
         "by_side": {
             side: {
@@ -98,6 +100,8 @@ def aggregate_price_match_days(day_reports: list[dict[str, Any]]) -> dict[str, A
         result["orderbook_messages"] += book.get("message_count", 0)
         result["snapshot_count"] += book.get("snapshot_count", 0)
         result["delta_count"] += book.get("delta_count", 0)
+        result["snapshot_update_id_gap_events"] += book.get("snapshot_update_id_gap_events", 0)
+        result["snapshot_update_ids_skipped"] += book.get("snapshot_update_ids_skipped", 0)
         result["rpi_value_counts"].update(trade.get("rpi_value_counts", {}))
         for side in ("Buy", "Sell"):
             source = trade.get("by_side", {}).get(side, {})
