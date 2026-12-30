@@ -173,6 +173,17 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         )
         self.assertIn("send_authorized = $false", self.source)
 
+    def test_foreign_omnibox_sets_mismatch_flag_in_the_owner_gate(self):
+        # Every foreign omnibox must poison the inventory, even beside a local one.
+        expected_owner_gate = (
+            "                if ([int]$current.ProcessId -eq [int]$ownerPid) {\\n"
+            "                    $omniboxes += $element\\n"
+            "                } else {\\n"
+            "                    $omniboxOwnerMismatch = $true\\n"
+            "                }\\n"
+        )
+        self.assertIn(expected_owner_gate, self.source)
+
     def test_foreign_omnibox_mismatch_takes_precedence_over_a_single_local_candidate(self):
         # A mixed-owner UIA inventory is ambiguous even if one local candidate exists.
         mismatch_branch = '    } elseif ($omniboxOwnerMismatch) {'
