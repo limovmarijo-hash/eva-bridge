@@ -33,6 +33,20 @@ class BalancedAssignmentExpressionTests(unittest.TestCase):
             '($left -eq "one(two)") -and ($right -eq 3)',
         )
 
+    def test_backtick_escaped_double_quotes_do_not_end_quoted_string(self):
+        source = '$predicate = ($label -eq "literal `" (parentheses) `"")'
+        self.assertEqual(
+            _extract_assignment_expression(source, "$predicate ="),
+            '$label -eq "literal `" (parentheses) `"',
+        )
+
+    def test_doubled_single_quotes_do_not_end_quoted_string(self):
+        source = "$predicate = ($label -eq 'literal ''(parentheses)''')"
+        self.assertEqual(
+            _extract_assignment_expression(source, "$predicate ="),
+            "$label -eq 'literal ''(parentheses)'''",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
