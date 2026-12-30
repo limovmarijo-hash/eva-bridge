@@ -453,8 +453,8 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
 
     def test_book_event_time_metrics_report_first_and_last_consumed_events(self):
         trades = io.StringIO(
-            "timestamp,symbol,side,size,price,trdMatchID\\n"
-            "1.250,BTCUSDT,Buy,0.1,102,id-time-metrics\\n"
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.250,BTCUSDT,Buy,0.1,102,id-time-metrics\n"
         )
         report = match_trade_book_streams(trades, self._book_lines(), depth=1)
 
