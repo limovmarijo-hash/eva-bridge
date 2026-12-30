@@ -154,6 +154,32 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
             self.helper.index('$conversationHost = $Uri.Host.ToLowerInvariant()'),
         )
 
+    def test_conversation_candidate_requires_untampered_canonical_original_path(self):
+        # System.Uri can normalize escaped unreserved characters and dot segments.
+        # Pin the raw-path comparison so normalization cannot create a candidate.
+        self.assertIn("$Uri.OriginalString", self.helper)
+        self.assertIn('$originalPath.Contains("%")', self.helper)
+        self.assertIn("[System.StringComparison]::Ordinal", self.helper)
+        self.assertIn('$routeClass = "noncanonical_chatgpt_path"', self.helper)
+
+        raw_path_check = self.helper.index("if (-not $originalPathMatch.Success")
+        candidate_check = self.helper.index(
+            '$Uri.AbsolutePath -match "^/c/([A-Za-z0-9-]{8,128})/?$"'
+        )
+        guard = self.helper[raw_path_check:candidate_check]
+        self.assertIn('$originalPath.Contains("%")', guard)
+        self.assertIn("-not [string]::Equals(", guard)
+        self.assertIn("$originalPath,", guard)
+        self.assertIn("$Uri.AbsolutePath,", guard)
+        self.assertIn("[System.StringComparison]::Ordinal", guard)
+        self.assertLess(
+            self.helper.index("$originalPathMatch = [regex]::Match("),
+            raw_path_check,
+        )
+        self.assertLess(raw_path_check, candidate_check)
+        self.assertIn('} elseif ($Uri.AbsolutePath -match', self.helper[candidate_check - 20:candidate_check + 30])
+
+
     def test_only_exact_chatgpt_hosts_and_conversation_routes_are_candidates(self):
         self.assertIn('$conversationHost -in @("chatgpt.com", "chat.openai.com")', self.helper)
         self.assertIn('$Uri.AbsolutePath -match "^/c/([A-Za-z0-9-]{8,128})/?$"', self.helper)
