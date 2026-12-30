@@ -1,4 +1,5 @@
 name: Project 2 Bybit BTC trade-book clock alignment
+# Cycle 77 extends the existing workflow with multi-day archive validation.
 
 on:
   push:
