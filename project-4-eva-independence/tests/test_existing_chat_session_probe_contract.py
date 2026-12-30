@@ -541,6 +541,25 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         self.assertIn('thread_identity_verified = $false', self.source)
         self.assertIn('send_authorized = $false', self.source)
 
+    def test_original_path_extraction_is_anchored_and_excludes_query_fragment(self):
+        # The raw-path guard must extract only the path from an absolute HTTPS
+        # URI; query and fragment text must not be mistaken for path material.
+        self.assertIn(
+            "'^https://[^/?#]*(?<path>/[^?#]*)?(?:[?#]|$)'",
+            self.helper,
+        )
+        self.assertIn("[System.Text.RegularExpressions.RegexOptions]::IgnoreCase", self.helper)
+        self.assertIn('$originalPathMatch.Groups["path"].Value', self.helper)
+        self.assertIn('if ([string]::IsNullOrEmpty($originalPath))', self.helper)
+        self.assertIn('$originalPath = "/"', self.helper)
+        extraction = self.helper.index("$originalPathMatch = [regex]::Match(")
+        comparison = self.helper.index("if (-not $originalPathMatch.Success")
+        self.assertLess(extraction, comparison)
+        self.assertLess(
+            self.helper.index('$originalPathMatch.Groups["path"].Value'),
+            comparison,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
