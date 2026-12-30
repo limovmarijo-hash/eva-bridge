@@ -49,8 +49,21 @@ class MultiDayArchiveAuditTests(unittest.TestCase):
                                  "first_cts": 1798848000000, "last_cts": 1798934399000}},
         ]
         self.assertTrue(assess_cross_day_ordering(days)["passed"])
-        days[1]["orderbook_audit"]["first_timestamp"] -= 1000
+        # The public order-book archives repeat one exact event at the UTC boundary.
+        self.assertTrue(assess_cross_day_ordering(days)["passed"])
+        days[1]["orderbook_audit"]["first_timestamp"] -= 1001
         self.assertFalse(assess_cross_day_ordering(days)["passed"])
+
+    def test_book_boundary_grace_is_limited_to_two_seconds(self):
+        import datetime as dt
+        from bybit_btc_multi_day_archive_audit import _within_utc_day
+
+        day = dt.date(2026, 12, 18)
+        start_ms = int(dt.datetime(2026, 12, 18, tzinfo=dt.timezone.utc).timestamp() * 1000)
+        end_ms = start_ms + 86_400_000
+        self.assertTrue(_within_utc_day(end_ms + 1_999, day, boundary_grace_ms=2_000))
+        self.assertFalse(_within_utc_day(end_ms + 2_000, day, boundary_grace_ms=2_000))
+        self.assertFalse(_within_utc_day(True, day, boundary_grace_ms=2_000))
 
     def test_cross_day_ordering_rejects_boolean_clock_values(self):
         day = {
