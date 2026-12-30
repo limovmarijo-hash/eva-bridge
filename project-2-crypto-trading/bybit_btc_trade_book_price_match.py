@@ -127,6 +127,16 @@ def _apply_book_event(event, state: dict[str, Any], metrics: dict[str, Any], dep
     elif state["previous_u"] is not None and event["type"] == "delta" and update_id > state["previous_u"] + 1:
         metrics["update_id_gap_events"] += 1
         metrics["update_ids_skipped"] += update_id - state["previous_u"] - 1
+    elif (
+        state["previous_u"] is not None
+        and event["type"] == "snapshot"
+        and not is_reset_snapshot
+        and update_id > state["previous_u"] + 1
+    ):
+        # A non-reset snapshot can jump over update IDs after a stream interruption.
+        # Record this separately from delta gaps; keep snapshot comparisons fail-closed.
+        metrics["snapshot_update_id_gap_events"] += 1
+        metrics["snapshot_update_ids_skipped"] += update_id - state["previous_u"] - 1
     if state["previous_seq"] is not None and sequence < state["previous_seq"]:
         metrics["sequence_regressions"] += 1
     previous_event = {
@@ -253,6 +263,8 @@ def match_trade_book_streams(
         "update_id_regressions": 0,
         "update_id_gap_events": 0,
         "update_ids_skipped": 0,
+        "snapshot_update_id_gap_events": 0,
+        "snapshot_update_ids_skipped": 0,
         "sequence_regressions": 0,
         "reset_snapshots": 0,
         "snapshot_count": 0,
