@@ -45,13 +45,12 @@ class MultiDayArchiveAuditTests(unittest.TestCase):
              "orderbook_audit": {"first_timestamp": 1798761600000, "last_timestamp": 1798847999000,
                                  "first_cts": 1798761600000, "last_cts": 1798847999000}},
             {"trades_audit": {"first_timestamp": "1798848000", "last_timestamp": "1798934399"},
-             "orderbook_audit": {"first_timestamp": 1798848000000, "last_timestamp": 1798934399000,
-                                 "first_cts": 1798848000000, "last_cts": 1798934399000}},
+             "orderbook_audit": {"first_timestamp": 1798847999000, "last_timestamp": 1798934399000,
+                                 "first_cts": 1798847999000, "last_cts": 1798934399000}},
         ]
-        self.assertTrue(assess_cross_day_ordering(days)["passed"])
         # The public order-book archives repeat one exact event at the UTC boundary.
         self.assertTrue(assess_cross_day_ordering(days)["passed"])
-        days[1]["orderbook_audit"]["first_timestamp"] -= 1001
+        days[1]["orderbook_audit"]["first_timestamp"] -= 1
         self.assertFalse(assess_cross_day_ordering(days)["passed"])
 
     def test_book_boundary_grace_is_limited_to_two_seconds(self):
