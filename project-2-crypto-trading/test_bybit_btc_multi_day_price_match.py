@@ -3,6 +3,7 @@ import datetime as dt
 import unittest
 
 from bybit_btc_multi_day_price_match import (
+    aggregate_daily_price_match_days,
     aggregate_price_match_days,
     assess_day,
 )
