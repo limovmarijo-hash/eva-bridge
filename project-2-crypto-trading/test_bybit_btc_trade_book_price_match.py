@@ -481,8 +481,8 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
 
     def test_quote_age_uses_latest_applied_cts_and_freshness_windows(self):
         trades = io.StringIO(
-            "timestamp,symbol,side,size,price,trdMatchID\\n"
-            "1.150,BTCUSDT,Buy,0.1,102,id-quote-age\\n"
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.150,BTCUSDT,Buy,0.1,102,id-quote-age\n"
         )
         report = match_trade_book_streams(trades, self._book_lines(), depth=1)
         buy = report["trade"]["by_side"]["Buy"]
