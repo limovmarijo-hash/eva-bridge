@@ -45,6 +45,10 @@ def assess_day(audit: dict[str, Any], day: dt.date) -> dict[str, Any]:
     snapshot_ids_skipped = book.get("snapshot_update_ids_skipped", 0)
     snapshot_gap_events_valid = type(snapshot_gap_events) is int and snapshot_gap_events >= 0
     snapshot_ids_skipped_valid = type(snapshot_ids_skipped) is int and snapshot_ids_skipped >= 0
+    uncertain_snapshot_trades = trade.get("trades_before_snapshot_replacement")
+    uncertain_snapshot_trades_valid = (
+        type(uncertain_snapshot_trades) is int and uncertain_snapshot_trades >= 0
+    )
     snapshot_gap_ids_consistent = snapshot_gap_events != 0 or snapshot_ids_skipped == 0
     book_integrity = (
         audit.get("book_checks_passed") is True
@@ -56,6 +60,8 @@ def assess_day(audit: dict[str, Any], day: dt.date) -> dict[str, Any]:
         and snapshot_ids_skipped_valid
         and snapshot_gap_events == 0
         and snapshot_gap_ids_consistent
+        and uncertain_snapshot_trades_valid
+        and uncertain_snapshot_trades == 0
     )
     evidence_fields = (
         ("audit.trade_checks_passed", audit, "trade_checks_passed"),
@@ -77,6 +83,8 @@ def assess_day(audit: dict[str, Any], day: dt.date) -> dict[str, Any]:
         or (snapshot_gap_events_valid and snapshot_gap_events == 0 and snapshot_ids_skipped != 0)
     ):
         failed_evidence_fields.append("book.snapshot_update_ids_skipped")
+    if not uncertain_snapshot_trades_valid or uncertain_snapshot_trades != 0:
+        failed_evidence_fields.append("trade.trades_before_snapshot_replacement")
     return {
         "trade_integrity_passed": bool(trade_integrity),
         "book_integrity_passed": bool(book_integrity),
