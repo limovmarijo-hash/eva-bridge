@@ -54,6 +54,8 @@ def _extract_assignment_expression(source: str, assignment: str) -> str:
             opening_newline = source.find("\n", index + 2)
             if opening_newline < 0:
                 raise AssertionError(f"Unclosed here-string for {assignment}")
+            if source[index + 2:opening_newline].strip():
+                raise AssertionError(f"Invalid here-string opener for {assignment}")
             terminator = "\n" + marker + "@"
             closing = source.find(terminator, opening_newline + 1)
             if closing < 0:
