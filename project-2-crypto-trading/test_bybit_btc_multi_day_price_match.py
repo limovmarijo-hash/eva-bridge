@@ -118,6 +118,40 @@ class MultiDayPriceMatchTests(unittest.TestCase):
         reports[1]["orderbook_audit"]["first_cts"] -= 1
         self.assertFalse(assess_cross_day_ordering(reports)["passed"])
 
+    def test_aggregate_preserves_weighted_quote_age_and_freshness_windows(self):
+        audit = sample_audit()
+        for side in ("Buy", "Sell"):
+            audit["trade"]["by_side"][side].update({
+                "quote_age_ms_sum": 150,
+                "quote_age_ms_max": 100,
+                "freshness": {
+                    "10": {"trades": 1, "price_in_opposite_book": 1,
+                           "price_at_best_opposite": 0,
+                           "price_at_or_beyond_best_opposite": 1},
+                    "50": {"trades": 2, "price_in_opposite_book": 1,
+                           "price_at_best_opposite": 1,
+                           "price_at_or_beyond_best_opposite": 1},
+                    "100": {"trades": 3, "price_in_opposite_book": 2,
+                            "price_at_best_opposite": 1,
+                            "price_at_or_beyond_best_opposite": 2},
+                    "250": {"trades": 3, "price_in_opposite_book": 2,
+                            "price_at_best_opposite": 1,
+                            "price_at_or_beyond_best_opposite": 2},
+                    "500": {"trades": 3, "price_in_opposite_book": 2,
+                            "price_at_best_opposite": 1,
+                            "price_at_or_beyond_best_opposite": 2},
+                    "1000": {"trades": 3, "price_in_opposite_book": 2,
+                             "price_at_best_opposite": 1,
+                             "price_at_or_beyond_best_opposite": 2},
+                },
+            })
+        result = aggregate_price_match_days([{"audit": audit}])
+        buy = result["by_side"]["Buy"]
+        self.assertEqual(buy["quote_age_ms_avg"], 3.0)
+        self.assertEqual(buy["quote_age_ms_max"], 100)
+        self.assertEqual(buy["freshness"]["50"]["trades"], 2)
+        self.assertEqual(buy["freshness"]["50"]["price_in_opposite_book_pct"], 50.0)
+
     def test_empty_reports_fail_closed(self):
         result = aggregate_price_match_days([])
         self.assertEqual(result["trade_rows"], 0)
