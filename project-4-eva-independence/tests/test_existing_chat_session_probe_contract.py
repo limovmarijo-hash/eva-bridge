@@ -106,6 +106,20 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
 
 
 
+    def test_candidate_requires_canonical_https_origin(self):
+        guard = (
+            "                if (-not $activeUri.IsDefaultPort -or\n"
+            "                    -not [string]::IsNullOrEmpty($activeUri.UserInfo)) {\n"
+            '                    $routeClass = "noncanonical_https_origin"\n'
+        )
+        self.assertIn(guard, self.source)
+        self.assertLess(
+            self.source.index(guard),
+            self.source.index("$conversationHost = $activeUri.Host.ToLowerInvariant()"),
+        )
+        self.assertIn("$activeUri.IsDefaultPort", self.source)
+        self.assertIn("$activeUri.UserInfo", self.source)
+
     def test_only_exact_chatgpt_hosts_and_conversation_routes_are_candidates(self):
         self.assertIn("$activeUri.Host.ToLowerInvariant()", self.source)
         self.assertIn(

@@ -154,18 +154,25 @@ if ($process.ProcessName -ieq "chrome") {
             )
             $activeUri = [Uri]$valuePattern.Current.Value
             if ($activeUri.IsAbsoluteUri -and $activeUri.Scheme -eq "https") {
-                $conversationHost = $activeUri.Host.ToLowerInvariant()
-                if ($conversationHost -in @("chatgpt.com", "chat.openai.com")) {
-                    if ($activeUri.AbsolutePath -match "^/c/([A-Za-z0-9-]{8,128})/?$") {
-                        $threadId = $Matches[1]
-                        $routeClass = "existing_conversation_candidate"
-                    } elseif ($activeUri.AbsolutePath -eq "/") {
-                        $routeClass = "chatgpt_home_or_new_chat"
-                    } else {
-                        $routeClass = "other_chatgpt_route"
-                    }
+                # A matching hostname alone is insufficient if the URI uses
+                # a non-default port or embeds user-info credentials.
+                if (-not $activeUri.IsDefaultPort -or
+                    -not [string]::IsNullOrEmpty($activeUri.UserInfo)) {
+                    $routeClass = "noncanonical_https_origin"
                 } else {
-                    $routeClass = "non_chatgpt_https"
+                    $conversationHost = $activeUri.Host.ToLowerInvariant()
+                    if ($conversationHost -in @("chatgpt.com", "chat.openai.com")) {
+                        if ($activeUri.AbsolutePath -match "^/c/([A-Za-z0-9-]{8,128})/?$") {
+                            $threadId = $Matches[1]
+                            $routeClass = "existing_conversation_candidate"
+                        } elseif ($activeUri.AbsolutePath -eq "/") {
+                            $routeClass = "chatgpt_home_or_new_chat"
+                        } else {
+                            $routeClass = "other_chatgpt_route"
+                        }
+                    } else {
+                        $routeClass = "non_chatgpt_https"
+                    }
                 }
             } else {
                 $routeClass = "non_https_or_relative"
