@@ -453,13 +453,13 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
 
     def test_unapplied_delta_does_not_set_book_event_time_metrics(self):
         messages = [
-            book_message("delta", 900, 900, 2, 9,
+            book_message("delta", 1100, 1100, 2, 9,
                          [["100", "1"]], [["101", "1"]]),
             book_message("snapshot", 1000, 1000, 1, 10,
                          [["100", "1"]], [["101", "1"]]),
-            book_message("delta", 1100, 1100, 2, 11,
+            book_message("delta", 1200, 1200, 2, 11,
                          [["100", "1.5"]], [["101", "1"]]),
-            book_message("snapshot", 1200, 1200, 3, 12,
+            book_message("snapshot", 1300, 1300, 3, 12,
                          [["100", "1.5"]], [["101", "1"]]),
         ]
         trades = io.StringIO(
@@ -472,10 +472,12 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
 
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
         self.assertEqual(report["book"]["parse_errors"], 1)
+        self.assertEqual(report["book"]["timestamp_regressions"], 0)
+        self.assertEqual(report["book"]["cts_regressions"], 0)
         self.assertEqual(report["book"]["first_ts"], 1000)
         self.assertEqual(report["book"]["first_cts"], 1000)
-        self.assertEqual(report["book"]["last_ts"], 1200)
-        self.assertEqual(report["book"]["last_cts"], 1200)
+        self.assertEqual(report["book"]["last_ts"], 1300)
+        self.assertEqual(report["book"]["last_cts"], 1300)
 
     def test_book_event_time_metrics_report_first_and_last_consumed_events(self):
         trades = io.StringIO(
