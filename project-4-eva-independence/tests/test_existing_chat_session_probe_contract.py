@@ -171,7 +171,7 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
     def test_foreground_identity_assignment_is_extractable_from_crlf_script(self):
         assignment = "$foregroundIdentityStable = ("
         lf_expression = _extract_assignment_expression(self.source, assignment)
-        crlf_source = self.source.replace("\\r\\n", "\\n").replace("\\n", "\\r\\n")
+        crlf_source = self.source.replace("\r\n", "\n").replace("\n", "\r\n")
         crlf_expression = _extract_assignment_expression(crlf_source, assignment)
 
         self.assertEqual(crlf_expression, lf_expression)
