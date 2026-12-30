@@ -449,6 +449,25 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
 
 
 
+    def test_route_classification_exception_clears_partial_conversation_candidate(self):
+        # URI parsing/classification may fail after one candidate field was assigned.
+        # The catch must clear both fields before the serialized result is built.
+        failure_branch = """                    } catch {
+                        # A failed URI read/classification must never leave a partial candidate.
+                        $routeClass = "omnibox_value_unavailable"
+                        $conversationHost = $null
+                        $threadId = $null
+                    }"""
+        self.assertIn(failure_branch, self.source)
+        self.assertLess(
+            self.source.index(failure_branch),
+            self.source.index('[pscustomobject]@{\n    schema_version = 3'),
+        )
+        self.assertIn("thread_identity_verified = $false", self.source)
+        self.assertIn("send_authorized = $false", self.source)
+
+
+
 
 if __name__ == "__main__":
     unittest.main()
