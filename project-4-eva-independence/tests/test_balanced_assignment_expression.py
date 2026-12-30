@@ -126,8 +126,8 @@ class BalancedAssignmentExpressionTests(unittest.TestCase):
 
     def test_here_string_opening_delimiter_rejects_trailing_source_text(self):
         malformed_sources = (
-            '$predicate = ($label -eq @"unexpected text\\nbody\\n"@)',
-            "$predicate = ($label -eq @'unexpected text\\nbody\\n'@)",
+            '$predicate = ($label -eq @"unexpected text\nbody\n"@)',
+            "$predicate = ($label -eq @'unexpected text\nbody\n'@)",
         )
         for source in malformed_sources:
             with self.subTest(source=source):
