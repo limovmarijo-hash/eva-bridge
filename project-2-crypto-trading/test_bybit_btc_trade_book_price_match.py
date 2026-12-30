@@ -414,7 +414,7 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
             archive.writestr("book.jsonl", payload)
 
         corrupted = bytearray(archive_buffer.getvalue())
-        central_directory = corrupted.find(b"PK\x01\\x02")
+        central_directory = corrupted.find(b"PK\x01\x02")
         self.assertGreaterEqual(central_directory, 0)
         # Central-directory CRC32 is at offset 16; leave compressed bytes intact.
         corrupted[central_directory + 16] ^= 0x01
