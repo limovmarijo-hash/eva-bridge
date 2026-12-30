@@ -103,5 +103,13 @@ class BalancedAssignmentExpressionTests(unittest.TestCase):
                     _extract_assignment_expression(source, "$predicate =")
 
 
+    def test_escaped_quote_cannot_hide_missing_outer_close(self):
+        # The backtick escapes the only double quote; the final ')' is still
+        # inside the unterminated literal and cannot close the assignment.
+        source = '$predicate = ($label -eq "unterminated`")'
+        with self.assertRaises(AssertionError):
+            _extract_assignment_expression(source, "$predicate =")
+
+
 if __name__ == "__main__":
     unittest.main()
