@@ -86,6 +86,8 @@ def _next_book_event(lines, metrics: dict[str, Any]):
             "b": bids,
             "a": asks,
         }
+    metrics["book_stream_fully_consumed"] = True
+    metrics["zip_crc_checked"] = True
     return None
 
 
@@ -200,6 +202,8 @@ def match_trade_book_streams(
         "last_ts": None,
         "first_cts": None,
         "last_cts": None,
+        "book_stream_fully_consumed": False,
+        "zip_crc_checked": False,
     }
     state = {
         "bids": {}, "asks": {}, "initialized": False,
@@ -232,6 +236,8 @@ def match_trade_book_streams(
         "invalid_rows": 0,
         "csv_parse_errors": int(header_parse_error),
         "header_parse_errors": int(header_parse_error),
+        "trade_stream_fully_consumed": False,
+        "gzip_crc_checked": False,
         "symbol_mismatches": 0,
         "timestamp_regressions": 0,
         "trades_before_first_book": 0,
@@ -317,6 +323,11 @@ def match_trade_book_streams(
         ):
             side_report["price_at_or_beyond_best_opposite"] += 1
 
+    # The gzip CRC is checked only when the text reader reaches actual EOF.
+    # A caught csv.Error terminates the DictReader early, so do not claim CRC validation.
+    trade_metrics["trade_stream_fully_consumed"] = trade_metrics["csv_parse_errors"] == 0
+    trade_metrics["gzip_crc_checked"] = trade_metrics["trade_stream_fully_consumed"]
+
     # Consume the rest of the book stream, including the end-of-day full snapshot.
     while next_event is not None:
         _apply_book_event(next_event, state, book_metrics, depth)
@@ -334,14 +345,11 @@ def match_trade_book_streams(
         bool(book_metrics["snapshot_comparisons"])
         and all(item["matches"] for item in book_metrics["snapshot_comparisons"])
     )
-    book_metrics["zip_crc_checked"] = True
-    trade_metrics["gzip_crc_checked"] = True
     book_metrics["all_snapshot_comparisons_match"] = all_snapshot_comparisons_match
     book_metrics["final_snapshot_matches"] = (
         bool(book_metrics["snapshot_comparisons"])
         and book_metrics["snapshot_comparisons"][-1]["matches"]
     )
-    book_metrics["zip_crc_checked"] = True
     trade_ok = (
         trade_metrics["schema_ok"]
         and trade_metrics["row_count"] > 0
@@ -410,7 +418,8 @@ def run_audit(timeout: float = 180.0) -> dict[str, Any]:
                                 trade_stream, book_stream, depth=200
                             )
             report["orderbook_member"] = members[0].filename
-            report["gzip_crc_checked"] = True
+            report["gzip_crc_checked"] = report["audit"]["trade"].get("gzip_crc_checked") is True
+            report["zip_crc_checked"] = report["audit"]["book"].get("zip_crc_checked") is True
         except Exception as exc:
             report["error"] = f"{type(exc).__name__}:{exc}"
     if "audit" in report:
