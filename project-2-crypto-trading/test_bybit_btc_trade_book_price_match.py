@@ -76,6 +76,23 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(boundary["snapshot_event"]["cts"], 1200)
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
+    def test_snapshot_replacement_uncertain_interval_is_open_at_both_cts_boundaries(self):
+        # A trade at the last applied event's cts belongs to that known book;
+        # a trade at the replacement snapshot's cts uses the replacement book.
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.100,BTCUSDT,Buy,0.1,102,id-at-previous-event-cts\n"
+            "1.200,BTCUSDT,Buy,0.1,102,id-at-replacement-snapshot-cts\n"
+        )
+        report = match_trade_book_streams(trades, self._book_lines(), depth=1)
+
+        self.assertEqual(report["trade"]["trades_before_snapshot_replacement"], 0)
+        self.assertEqual(report["trade"]["trades_with_preceding_book"], 2)
+        self.assertEqual(report["trade"]["by_side"]["Buy"]["trades"], 2)
+        self.assertEqual(report["trade"]["by_side"]["Buy"]["quote_age_ms_sum"], 0)
+        self.assertEqual(report["book"]["snapshot_replacement_count"], 1)
+        self.assertEqual(report["overall_status"], "TRADE_BOOK_MATCH_AUDIT_OK")
+
     def test_counts_trades_before_first_snapshot_without_fabricating_book_state(self):
         trades = io.StringIO(
             "timestamp,symbol,side,size,price,trdMatchID\n"
