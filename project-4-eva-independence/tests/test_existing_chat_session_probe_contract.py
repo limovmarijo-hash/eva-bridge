@@ -221,6 +221,35 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         )
 
 
+    def test_control_ancestry_is_never_promoted_to_foreground_identity(self):
+        # Structural parent metadata can help a later human inspection, but it
+        # cannot establish the ChatGPT conversation or authorize a send.
+        expression = _extract_assignment_expression(
+            self.source, "$foregroundIdentityStable = ("
+        )
+        for ancestry_token in (
+            "$ancestry", "parent_path", "parent_path_complete",
+            "$currentParent", "$Walker",
+        ):
+            with self.subTest(token=ancestry_token):
+                self.assertNotIn(ancestry_token, expression)
+
+        self.assertIn("$finalProcess.ProcessName -ieq $process.ProcessName", expression)
+        self.assertIn("$finalStartTimeUtc -ceq $processStartTimeUtc", expression)
+        output_start = self.source.rindex("[pscustomobject]@{")
+        output_end = self.source.index("} | ConvertTo-Json -Depth 6", output_start)
+        output = self.source[output_start:output_end]
+        for field in (
+            "thread_id_candidate_is_trusted = $false",
+            "thread_identity_verified = $false",
+            "send_authorized = $false",
+            "message_sent = $false",
+            "read_only = $true",
+        ):
+            with self.subTest(field=field):
+                self.assertEqual(output.count(field), 1)
+
+
     def test_control_inventory_records_bounded_parent_structure_without_content(self):
         # A short ancestor path helps identify the composer structurally while
         # keeping the probe read-only and excluding page/composer text.
