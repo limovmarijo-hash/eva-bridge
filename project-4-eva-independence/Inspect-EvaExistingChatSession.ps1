@@ -288,7 +288,10 @@ if ($process.ProcessName -ieq "chrome") {
                             $threadId = $route.ThreadIdCandidate
                         }
                     } catch {
+                        # A failed URI read/classification must never leave a partial candidate.
                         $routeClass = "omnibox_value_unavailable"
+                        $conversationHost = $null
+                        $threadId = $null
                     }
                 }
             }
