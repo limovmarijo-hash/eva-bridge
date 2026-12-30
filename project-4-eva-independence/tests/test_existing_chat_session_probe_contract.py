@@ -37,14 +37,17 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         self.assertGreaterEqual(self.source.count("$enumerationTruncated = $true"), 4)
 
     def test_sibling_navigation_provider_errors_fail_closed(self):
-        sibling_error_path = re.compile(
-            r"try\\s*\\{\\s*\\$child\\s*=\\s*\\$walker\\.GetNextSibling\\(\\$child\\)"
-            r"\\s*\\}\\s*catch\\s*\\{\\s*\\$enumerationTruncated\\s*=\\s*\\$true"
-            r"\\s*\\$child\\s*=\\s*\\$null\\s*\\}",
-            re.MULTILINE,
+        expected_catch_path = (
+            "            try {\n"
+            "                $child = $walker.GetNextSibling($child)\n"
+            "            } catch {\n"
+            "                # An incomplete sibling chain is not a complete inventory.\n"
+            "                # Fail closed so no conversation candidate can be emitted.\n"
+            "                $enumerationTruncated = $true\n"
+            "                $child = $null\n"
+            "            }"
         )
-        self.assertRegex(self.source, sibling_error_path)
-
+        self.assertIn(expected_catch_path, self.source)
 
     def test_control_inventory_exposes_only_bounded_provenance_fields(self):
         for field in (
