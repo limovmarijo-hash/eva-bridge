@@ -323,7 +323,8 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         acquisition = '$valuePattern = [System.Windows.Automation.ValuePattern]'
         owner_start = self.source.index(owner_failure)
         acquisition_at = self.source.index(acquisition, owner_start)
-        read_end = self.source.index("$activeUri = [Uri]$valuePattern.Current.Value", acquisition_at)
+        read_statement = "$activeUri = [Uri]$valuePattern.Current.Value"
+        read_end = self.source.index(read_statement, acquisition_at) + len(read_statement)
         block = self.source[owner_start:read_end]
         self.assertIn('$routeClass = "omnibox_owner_changed_before_route_read"', block)
         self.assertIn('$prePatternForegroundStable = $false', block)
