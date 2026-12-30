@@ -192,17 +192,35 @@ if ($process.ProcessName -ieq "chrome") {
         if (-not $preReadForegroundStable) {
             $routeClass = "foreground_window_changed_before_route_read"
         } else {
+            # Recheck the retained UIA element itself immediately before obtaining
+            # ValuePattern. A provider can invalidate or re-parent an element after
+            # the inventory pass; never read it unless its owner and identity persist.
+            $preReadOmniboxOwnerStable = $false
             try {
-                $valuePattern = [System.Windows.Automation.ValuePattern]$omniboxes[0].GetCurrentPattern(
-                    [System.Windows.Automation.ValuePattern]::Pattern
+                $preReadOmniboxCurrent = $omniboxes[0].Current
+                $preReadOmniboxOwnerStable = (
+                    [int]$preReadOmniboxCurrent.ProcessId -eq [int]$ownerPid -and
+                    [string]$preReadOmniboxCurrent.AutomationId -ceq "omnibox"
                 )
-                $activeUri = [Uri]$valuePattern.Current.Value
-                $route = Get-EvaChatRouteClassification -Uri $activeUri
-                $conversationHost = $route.ConversationHost
-                $routeClass = $route.RouteClass
-                $threadId = $route.ThreadIdCandidate
             } catch {
-                $routeClass = "omnibox_value_unavailable"
+                $preReadOmniboxOwnerStable = $false
+            }
+
+            if (-not $preReadOmniboxOwnerStable) {
+                $routeClass = "omnibox_owner_changed_before_route_read"
+            } else {
+                try {
+                    $valuePattern = [System.Windows.Automation.ValuePattern]$omniboxes[0].GetCurrentPattern(
+                        [System.Windows.Automation.ValuePattern]::Pattern
+                    )
+                    $activeUri = [Uri]$valuePattern.Current.Value
+                    $route = Get-EvaChatRouteClassification -Uri $activeUri
+                    $conversationHost = $route.ConversationHost
+                    $routeClass = $route.RouteClass
+                    $threadId = $route.ThreadIdCandidate
+                } catch {
+                    $routeClass = "omnibox_value_unavailable"
+                }
             }
         }
     } elseif ($omniboxes.Count -eq 0) {
