@@ -180,6 +180,35 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
 
+
+    def test_matching_non_reset_snapshot_after_update_id_gap_still_requires_review(self):
+        messages = [
+            book_message("snapshot", 1000, 1000, 1, 10,
+                         [["100", "1"]], [["101", "1"]]),
+            book_message("delta", 1100, 1100, 2, 11,
+                         [["100", "2"]], [["101", "0"], ["102", "2"]]),
+            # Even a matching checkpoint cannot prove the missing intermediate
+            # states were available to trade matching during the gap.
+            book_message("snapshot", 1200, 1200, 5, 12,
+                         [["100", "2"]], [["102", "2"]]),
+            book_message("snapshot", 1300, 1300, 6, 13,
+                         [["100", "2"]], [["102", "2"]]),
+        ]
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\\n"
+            "1.150,BTCUSDT,Buy,0.1,102,id-matching-snapshot-gap\\n"
+        )
+        report = match_trade_book_streams(
+            trades, [json.dumps(item) for item in messages], depth=1
+        )
+        self.assertEqual(report["book"]["snapshot_update_id_gap_events"], 1)
+        self.assertEqual(report["book"]["snapshot_update_ids_skipped"], 2)
+        self.assertTrue(report["book"]["snapshot_comparisons"][0]["matches"])
+        self.assertTrue(report["book"]["final_snapshot_matches"])
+        self.assertFalse(report["book"]["book_checks_passed"])
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
+
     def test_final_snapshot_mismatch_is_review_required(self):
         trades = io.StringIO(
             "timestamp,symbol,side,size,price,trdMatchID\n"
