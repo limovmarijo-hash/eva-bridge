@@ -387,6 +387,41 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         self.assertNotRegex(expression, r"\s-or\s")
 
 
+    def test_value_read_revalidates_omnibox_owner_and_foreground_after_pattern_acquisition(self):
+        # GetCurrentPattern may block in a UIA provider. Revalidate the retained
+        # element and foreground process instance after acquisition, before Value.
+        acquisition = "$valuePattern = [System.Windows.Automation.ValuePattern]"
+        owner_gate = "$postPatternOmniboxOwnerStable = ("
+        foreground_gate = "$postPatternForegroundStable = ("
+        owner_failure = 'if (-not $postPatternOmniboxOwnerStable) {'
+        foreground_failure = 'elseif (-not $postPatternForegroundStable) {'
+        value_read = "$activeUri = [Uri]$valuePattern.Current.Value"
+        positions = [
+            self.source.index(acquisition),
+            self.source.index(owner_gate),
+            self.source.index(foreground_gate),
+            self.source.index(owner_failure),
+            self.source.index(foreground_failure),
+            self.source.index(value_read),
+        ]
+        self.assertEqual(positions, sorted(positions))
+        for token in (
+            "$postPatternOmniboxCurrent = $omniboxes[0].Current",
+            "[int]$postPatternOmniboxCurrent.ProcessId -eq [int]$ownerPid",
+            '[string]$postPatternOmniboxCurrent.AutomationId -ceq "omnibox"',
+            "GetForegroundWindow()",
+            "$postPatternHwnd -eq $hwnd",
+            "$postPatternOwnerPid -eq $ownerPid",
+            "$postPatternProcess.ProcessName -ieq $process.ProcessName",
+            "$postPatternStartTimeUtc -ceq $processStartTimeUtc",
+            '$routeClass = "omnibox_owner_changed_before_value_read"',
+            '$routeClass = "foreground_window_changed_before_value_read"',
+        ):
+            self.assertIn(token, self.source)
+        self.assertIn("thread_identity_verified = $false", self.source)
+        self.assertIn("send_authorized = $false", self.source)
+
+
 
 
 if __name__ == "__main__":
