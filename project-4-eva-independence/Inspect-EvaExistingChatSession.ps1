@@ -334,6 +334,22 @@ if (-not $foregroundIdentityStable) {
     $threadId = $null
 }
 
+# Enforce one serialization invariant even if an earlier branch regresses:
+# only a canonical ChatGPT route with a syntactically valid candidate may
+# retain a thread ID. URL-derived candidates remain untrusted metadata.
+$conversationCandidateValid = (
+    $routeClass -ceq "existing_conversation_candidate" -and
+    $conversationHost -in @("chatgpt.com", "chat.openai.com") -and
+    $threadId -match "^[A-Za-z0-9-]{8,128}$"
+)
+if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCandidateValid) {
+    $routeClass = "conversation_candidate_invariant_failed"
+    $conversationHost = $null
+    $threadId = $null
+} elseif (-not $conversationCandidateValid) {
+    $threadId = $null
+}
+
 [pscustomobject]@{
     schema_version = 3
     observed_at_utc = [DateTime]::UtcNow.ToString("o")
