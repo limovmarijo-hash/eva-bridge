@@ -134,6 +134,30 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         )
         self.assertIn(expected_catch_path, self.source)
 
+    def test_document_and_edit_control_inventory_include_owning_process_id(self):
+        # UIA may expose Chrome renderer-owned controls beneath the browser
+        # window. Preserve each element's PID instead of assuming every child
+        # belongs to the top-level Chrome process.
+        for control_type in ("Edit", "Document"):
+            with self.subTest(control_type=control_type):
+                block_start = self.source.index(f'control_type = "{control_type}"')
+                block_end = self.source.index("}", block_start)
+                block = self.source[block_start:block_end]
+                self.assertIn("process_id = [int]$current.ProcessId", block)
+
+    def test_foreground_process_instance_start_time_is_serialized_once(self):
+        output_start = self.source.rindex("[pscustomobject]@{")
+        output_end = self.source.index("} | ConvertTo-Json -Depth 6", output_start)
+        output = self.source[output_start:output_end]
+        self.assertEqual(
+            len(re.findall(
+                r"(?m)^[ \\t]*foreground_process_start_time_utc[ \\t]*=[ \\t]*\\$processStartTimeUtc[ \\t\\r]*$",
+                output,
+            )),
+            1,
+        )
+        self.assertIn("$processStartTimeUtc = $process.StartTime.ToUniversalTime().ToString(\"o\")", self.source)
+
     def test_control_inventory_exposes_only_bounded_provenance_fields(self):
         for field in (
             "control_type", "automation_id", "class_name", "framework_id",
