@@ -567,8 +567,8 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
                 # the next valid BTCUSDT event. Applying the invalid ask at 99
                 # would falsely count the trade price as present/in the book.
                 trades = io.StringIO(
-                    "timestamp,symbol,side,size,price,trdMatchID\\n"
-                    "1.150,BTCUSDT,Buy,0.1,99,id-intermediate-isolation\\n"
+                    "timestamp,symbol,side,size,price,trdMatchID\n"
+                    "1.150,BTCUSDT,Buy,0.1,99,id-intermediate-isolation\n"
                 )
                 report = match_trade_book_streams(
                     trades, [json.dumps(item) for item in messages], depth=1
