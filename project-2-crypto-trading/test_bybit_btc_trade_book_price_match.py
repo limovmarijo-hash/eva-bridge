@@ -451,6 +451,32 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertFalse(report["trade"]["gzip_crc_checked"])
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
+    def test_unapplied_delta_does_not_set_book_event_time_metrics(self):
+        messages = [
+            book_message("delta", 900, 900, 2, 9,
+                         [["100", "1"]], [["101", "1"]]),
+            book_message("snapshot", 1000, 1000, 1, 10,
+                         [["100", "1"]], [["101", "1"]]),
+            book_message("delta", 1100, 1100, 2, 11,
+                         [["100", "1.5"]], [["101", "1"]]),
+            book_message("snapshot", 1200, 1200, 3, 12,
+                         [["100", "1.5"]], [["101", "1"]]),
+        ]
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\\n"
+            "1.250,BTCUSDT,Buy,0.1,101,id-unapplied-delta\\n"
+        )
+        report = match_trade_book_streams(
+            trades, [json.dumps(item) for item in messages], depth=1
+        )
+
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+        self.assertEqual(report["book"]["parse_errors"], 1)
+        self.assertEqual(report["book"]["first_ts"], 1000)
+        self.assertEqual(report["book"]["first_cts"], 1000)
+        self.assertEqual(report["book"]["last_ts"], 1200)
+        self.assertEqual(report["book"]["last_cts"], 1200)
+
     def test_book_event_time_metrics_report_first_and_last_consumed_events(self):
         trades = io.StringIO(
             "timestamp,symbol,side,size,price,trdMatchID\n"
