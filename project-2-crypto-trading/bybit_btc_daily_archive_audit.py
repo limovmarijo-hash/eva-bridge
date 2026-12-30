@@ -30,6 +30,13 @@ BOOK_URL = (
 )
 
 
+def _required_json_integer(value: Any) -> int:
+    # bool is an int subclass; JSON schema fields here must be actual integers.
+    if type(value) is not int:
+        raise ValueError("book_event_integer_field_required")
+    return value
+
+
 def _decimal(value: Any) -> Decimal:
     if not isinstance(value, str) or not value.strip():
         raise ValueError("numeric_field_missing")
@@ -265,77 +272,59 @@ def audit_orderbook_lines(
             # from BTC timestamps, sequence checks, depth metrics, and clocks.
             continue
 
-        timestamp = message.get("ts", data.get("ts"))
+        # Validate the entire event before publishing any BTC-specific metric.
+        # Partial TS/CTS arrays would no longer describe the same event sequence.
         try:
-            timestamp = int(timestamp)
+            timestamp = _required_json_integer(message.get("ts", data.get("ts")))
+            cts = _required_json_integer(message.get("cts"))
+            update_id = _required_json_integer(data.get("u"))
+            sequence = _required_json_integer(data.get("seq"))
+            bids = data.get("b")
+            asks = data.get("a")
+            if not isinstance(bids, list) or not isinstance(asks, list):
+                raise ValueError("book_event_sides_must_be_lists")
         except (TypeError, ValueError):
-            timestamp = None
             missing_fields += 1
-        if timestamp is not None:
-            if previous_timestamp is not None and timestamp < previous_timestamp:
-                timestamp_regressions += 1
-            if first_timestamp is None:
-                first_timestamp = timestamp
-            last_timestamp = timestamp
-            previous_timestamp = timestamp
-            if collect_clocks:
-                ts_values.append(timestamp)
+            continue
 
-        cts = message.get("cts")
-        try:
-            cts = int(cts)
-        except (TypeError, ValueError):
-            cts = None
-            missing_fields += 1
-        if cts is not None:
-            if previous_cts is not None and cts < previous_cts:
-                cts_regressions += 1
-            if first_cts is None:
-                first_cts = cts
-            last_cts = cts
-            previous_cts = cts
-            if collect_clocks:
-                cts_values.append(cts)
+        if previous_timestamp is not None and timestamp < previous_timestamp:
+            timestamp_regressions += 1
+        if first_timestamp is None:
+            first_timestamp = timestamp
+        last_timestamp = timestamp
+        previous_timestamp = timestamp
+        if collect_clocks:
+            ts_values.append(timestamp)
 
-        update_id = data.get("u")
-        try:
-            update_id = int(update_id)
-        except (TypeError, ValueError):
-            update_id = None
-            missing_fields += 1
-        if update_id is not None:
-            if previous_update_id is not None and update_id < previous_update_id:
-                if message_type == "snapshot" and update_id == 1:
-                    reset_snapshots += 1
-                else:
-                    update_id_regressions += 1
-            previous_update_id = update_id
+        if previous_cts is not None and cts < previous_cts:
+            cts_regressions += 1
+        if first_cts is None:
+            first_cts = cts
+        last_cts = cts
+        previous_cts = cts
+        if collect_clocks:
+            cts_values.append(cts)
 
-        sequence = data.get("seq")
-        try:
-            sequence = int(sequence)
-        except (TypeError, ValueError):
-            sequence = None
-            missing_fields += 1
-        if sequence is not None:
-            if previous_sequence is not None and sequence < previous_sequence:
-                sequence_regressions += 1
-            previous_sequence = sequence
+        if previous_update_id is not None and update_id < previous_update_id:
+            if message_type == "snapshot" and update_id == 1:
+                reset_snapshots += 1
+            else:
+                update_id_regressions += 1
+        previous_update_id = update_id
 
-        bids = data.get("b")
-        asks = data.get("a")
-        if not isinstance(bids, list) or not isinstance(asks, list):
-            missing_fields += 1
+        if previous_sequence is not None and sequence < previous_sequence:
+            sequence_regressions += 1
+        previous_sequence = sequence
+
+        max_bid_entries = max(max_bid_entries, len(bids))
+        max_ask_entries = max(max_ask_entries, len(asks))
+        if message_type == "snapshot":
+            max_snapshot_bid_entries = max(max_snapshot_bid_entries, len(bids))
+            max_snapshot_ask_entries = max(max_snapshot_ask_entries, len(asks))
+            snapshot_depths.append({"bid_entries": len(bids), "ask_entries": len(asks)})
         else:
-            max_bid_entries = max(max_bid_entries, len(bids))
-            max_ask_entries = max(max_ask_entries, len(asks))
-            if message_type == "snapshot":
-                max_snapshot_bid_entries = max(max_snapshot_bid_entries, len(bids))
-                max_snapshot_ask_entries = max(max_snapshot_ask_entries, len(asks))
-                snapshot_depths.append({"bid_entries": len(bids), "ask_entries": len(asks)})
-            elif message_type == "delta":
-                max_delta_bid_entries = max(max_delta_bid_entries, len(bids))
-                max_delta_ask_entries = max(max_delta_ask_entries, len(asks))
+            max_delta_bid_entries = max(max_delta_bid_entries, len(bids))
+            max_delta_ask_entries = max(max_delta_ask_entries, len(asks))
 
     report = {
         "message_count": message_count,
