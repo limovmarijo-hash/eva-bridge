@@ -1211,10 +1211,6 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         self.assertIn("complete = [bool]$complete", helper[return_start:])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_ancestry_depth_limit_is_validated_and_has_a_bounded_default(self):
         helper_start = self.source.index("function Get-EvaExistingChatControlAncestry")
         helper_end = self.source.index("\\n}\\n", helper_start) + len("\\n}\\n")
@@ -1241,3 +1237,7 @@ if __name__ == "__main__":
         self.assertIn("$complete = $false", helper[truncation:return_start])
         self.assertLess(truncation, return_start)
         self.assertIn("complete = [bool]$complete", helper[return_start:])
+
+
+if __name__ == "__main__":
+    unittest.main()
