@@ -254,5 +254,26 @@ class MultiDayPriceMatchTests(unittest.TestCase):
         self.assertIsNone(result["by_side"]["Buy"]["price_in_opposite_book_pct"])
 
 
+    def test_daily_gate_requires_literal_boolean_integrity_evidence(self):
+        day = dt.date(2026, 12, 17)
+        evidence_fields = (
+            ("audit", "trade_checks_passed"),
+            ("trade", "trade_stream_fully_consumed"),
+            ("trade", "gzip_crc_checked"),
+            ("audit", "book_checks_passed"),
+            ("book", "book_stream_fully_consumed"),
+            ("book", "zip_crc_checked"),
+            ("book", "all_snapshot_comparisons_match"),
+            ("book", "final_snapshot_matches"),
+        )
+        for section, field in evidence_fields:
+            for truthy_value in (1, "true"):
+                with self.subTest(section=section, field=field, value=truthy_value):
+                    audit = sample_audit()
+                    target = audit if section == "audit" else audit[section]
+                    target[field] = truthy_value
+                    self.assertFalse(assess_day(audit, day)["passed"])
+
+
 if __name__ == "__main__":
     unittest.main()
