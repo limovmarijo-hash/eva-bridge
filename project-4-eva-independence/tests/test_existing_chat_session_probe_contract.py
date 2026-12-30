@@ -1132,7 +1132,7 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
 
     def test_root_parent_provider_failure_marks_ancestry_incomplete(self):
         helper_start = self.source.index("function Get-EvaExistingChatControlAncestry")
-        helper_end = self.source.index("\n}\n", helper_start) + len("\\n}\\n")
+        helper_end = self.source.index("\n}\n", helper_start) + len("\n}\n")
         helper = self.source[helper_start:helper_end]
 
         initial_read = helper.index("$parent = $Walker.GetParent($Element)")
@@ -1142,7 +1142,12 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         initial_catch_end = helper.index("}", initial_guard_end + len("} catch {"))
         initial_catch = helper[initial_guard_end:initial_catch_end]
 
+        # The very first provider call must be inside this exact guarded region;
+        # an unrelated earlier try/catch must not satisfy the regression.
         self.assertGreaterEqual(initial_guard_start, 0)
+        self.assertLess(initial_guard_start, initial_read)
+        self.assertLess(initial_read, initial_guard_end)
+        self.assertIn("$parent = $Walker.GetParent($Element)", initial_guard)
         self.assertIn("$complete = $false", initial_catch)
         self.assertLess(initial_read, helper.index("while ("))
         self.assertIn("$path = @()", helper)
