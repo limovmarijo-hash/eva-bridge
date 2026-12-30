@@ -507,8 +507,8 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         ]
         messages[1]["data"]["s"] = "ETHUSDT"
         trades = io.StringIO(
-            "timestamp,symbol,side,size,price,trdMatchID\\n"
-            "1.250,BTCUSDT,Buy,0.1,101,id-symbol-isolation\\n"
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.250,BTCUSDT,Buy,0.1,101,id-symbol-isolation\n"
         )
         report = match_trade_book_streams(
             trades, [json.dumps(item) for item in messages], depth=1
@@ -532,8 +532,8 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         ]
         del messages[1]["data"]["s"]
         trades = io.StringIO(
-            "timestamp,symbol,side,size,price,trdMatchID\\n"
-            "1.250,BTCUSDT,Buy,0.1,101,id-missing-symbol\\n"
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.250,BTCUSDT,Buy,0.1,101,id-missing-symbol\n"
         )
         report = match_trade_book_streams(
             trades, [json.dumps(item) for item in messages], depth=1
