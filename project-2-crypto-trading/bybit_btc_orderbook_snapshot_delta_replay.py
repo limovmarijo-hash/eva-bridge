@@ -18,6 +18,13 @@ from typing import Any
 from bybit_btc_daily_archive_audit import BOOK_URL, DATE, SYMBOL, download_archive
 
 
+def _required_json_integer(value: Any) -> int:
+    # bool is an int subclass; exchange sequence/time fields must be JSON integers.
+    if type(value) is not int:
+        raise ValueError("book_event_integer_field_required")
+    return value
+
+
 def _parse_side(rows: Any) -> dict[Decimal, Decimal]:
     if not isinstance(rows, list):
         raise ValueError("book_side_not_list")
@@ -136,20 +143,28 @@ def replay_orderbook_lines(lines, symbol: str = SYMBOL, depth: int = 200) -> dic
         if not isinstance(data, dict):
             missing_fields += 1
             continue
-        if data.get("s") != symbol:
-            if data.get("s") is None:
-                missing_fields += 1
-            else:
-                symbol_mismatches += 1
+        message_symbol = data.get("s")
+        if message_symbol is None:
+            missing_fields += 1
+            continue
+        if message_symbol != symbol:
+            symbol_mismatches += 1
+            continue
         try:
-            ts = int(message["ts"])
-            cts = int(message["cts"])
-            update_id = int(data["u"])
-            sequence = int(data["seq"])
+            ts = _required_json_integer(message["ts"])
+            cts = _required_json_integer(message["cts"])
+            update_id = _required_json_integer(data["u"])
+            sequence = _required_json_integer(data["seq"])
             message_bids = _parse_side(data["b"])
             message_asks = _parse_side(data["a"])
         except (KeyError, TypeError, ValueError, InvalidOperation):
             missing_fields += 1
+            continue
+
+        # A delta without a starting snapshot is not an applied book event.
+        # Reject it before changing any clock, sequence, or update-ID state.
+        if message_type == "delta" and not initialized:
+            parse_errors += 1
             continue
 
         if previous_ts is not None and ts < previous_ts:
@@ -191,9 +206,6 @@ def replay_orderbook_lines(lines, symbol: str = SYMBOL, depth: int = 200) -> dic
             initialized = True
         else:
             delta_count += 1
-            if not initialized:
-                parse_errors += 1
-                continue
             delta_price_updates += len(data["b"]) + len(data["a"])
             for pair in data["b"]:
                 price = Decimal(str(pair[0]))
