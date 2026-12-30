@@ -92,6 +92,10 @@ class BalancedAssignmentExpressionTests(unittest.TestCase):
             "$predicate = ($left -eq 1 <# outer ) <# nested ) #> still comment",
             # Parentheses inside an unterminated quoted literal are not delimiters.
             '$predicate = ($left -eq "unterminated )',
+            # An unterminated single-quoted literal cannot be closed by its own text.
+            "$predicate = ($label -eq 'unterminated )",
+            # A dangling PowerShell escape cannot consume a nonexistent closing delimiter.
+            "$predicate = ($left -eq 1`",
         )
         for source in malformed_sources:
             with self.subTest(source=source):
