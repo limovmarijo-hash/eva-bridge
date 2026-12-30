@@ -1,0 +1,30 @@
+name: Project 2 multi-day price-match regression tests
+
+on:
+  pull_request:
+    paths:
+      - "project-2-crypto-trading/bybit_btc_multi_day_price_match.py"
+      - "project-2-crypto-trading/test_bybit_btc_multi_day_price_match.py"
+      - ".github/workflows/project2-multiday-price-match-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  multi-day-price-match-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile aggregation source and regression tests
+        working-directory: project-2-crypto-trading
+        run: python -m py_compile bybit_btc_multi_day_price_match.py test_bybit_btc_multi_day_price_match.py
+      - name: Run multi-day price-match regression tests
+        working-directory: project-2-crypto-trading
+        run: python -m unittest -v test_bybit_btc_multi_day_price_match
