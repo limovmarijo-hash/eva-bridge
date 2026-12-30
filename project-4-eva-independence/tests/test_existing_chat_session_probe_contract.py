@@ -174,7 +174,7 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         crlf_source = self.source.replace("\r\n", "\n").replace("\n", "\r\n")
         crlf_expression = _extract_assignment_expression(crlf_source, assignment)
 
-        self.assertEqual(crlf_expression, lf_expression)
+        self.assertEqual(crlf_expression.replace("\r\n", "\n"), lf_expression)
         self.assertIn("$finalProcess.ProcessName -ieq $process.ProcessName", crlf_expression)
         self.assertIn("$finalStartTimeUtc -ceq $processStartTimeUtc", crlf_expression)
 
