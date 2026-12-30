@@ -630,5 +630,39 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         )
 
 
+    def test_retained_omnibox_identity_predicates_conjoin_all_three_properties(self):
+        # Both retained-element gates must conjunctively bind owner, AutomationId,
+        # and Edit control type in the same predicate; token presence elsewhere
+        # must not satisfy this contract.
+        for prefix in ("preRead", "postPattern"):
+            with self.subTest(gate=prefix):
+                start = self.source.index(f"${prefix}OmniboxOwnerStable = (")
+                predicate = re.search(
+                    rf"\${prefix}OmniboxOwnerStable = \((.*?)\)",
+                    self.source[start:],
+                    re.DOTALL,
+                )
+                self.assertIsNotNone(predicate)
+                expression = predicate.group(1)
+                expected = (
+                    rf"\[int\]\${prefix}OmniboxCurrent\.ProcessId\s+-eq\s+\[int\]\$ownerPid"
+                    rf"\s+-and\s+\[string\]\${prefix}OmniboxCurrent\.AutomationId"
+                    rf"\s+-ceq\s+\"omnibox\"\s+-and\s+"
+                    rf"\${prefix}OmniboxCurrent\.ControlType\s+-eq\s+"
+                    r"\[System\.Windows\.Automation\.ControlType\]::Edit"
+                )
+                self.assertRegex(expression, expected)
+                self.assertNotRegex(expression, r"\s-or\s")
+
+        pre_pattern = self.source.index("$preReadOmniboxOwnerStable = (")
+        pattern_acquisition = self.source.index(
+            "$valuePattern = [System.Windows.Automation.ValuePattern]", pre_pattern
+        )
+        post_pattern = self.source.index("$postPatternOmniboxOwnerStable = (")
+        value_read = self.source.index("$activeUri = [Uri]$valuePattern.Current.Value", post_pattern)
+        self.assertLess(pre_pattern, pattern_acquisition)
+        self.assertLess(post_pattern, value_read)
+
+
 if __name__ == "__main__":
     unittest.main()
