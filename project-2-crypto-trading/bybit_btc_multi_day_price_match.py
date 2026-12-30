@@ -48,10 +48,24 @@ def assess_day(audit: dict[str, Any], day: dt.date) -> dict[str, Any]:
         and book.get("all_snapshot_comparisons_match") is True
         and book.get("final_snapshot_matches") is True
     )
+    evidence_fields = (
+        ("audit.trade_checks_passed", audit, "trade_checks_passed"),
+        ("trade.trade_stream_fully_consumed", trade, "trade_stream_fully_consumed"),
+        ("trade.gzip_crc_checked", trade, "gzip_crc_checked"),
+        ("audit.book_checks_passed", audit, "book_checks_passed"),
+        ("book.book_stream_fully_consumed", book, "book_stream_fully_consumed"),
+        ("book.zip_crc_checked", book, "zip_crc_checked"),
+        ("book.all_snapshot_comparisons_match", book, "all_snapshot_comparisons_match"),
+        ("book.final_snapshot_matches", book, "final_snapshot_matches"),
+    )
+    failed_evidence_fields = [
+        path for path, section, field in evidence_fields if section.get(field) is not True
+    ]
     return {
         "trade_integrity_passed": bool(trade_integrity),
         "book_integrity_passed": bool(book_integrity),
         "utc_day_bounds_passed": bool(trade_bounds and book_bounds),
+        "failed_evidence_fields": failed_evidence_fields,
         "passed": bool(trade_integrity and book_integrity and trade_bounds and book_bounds),
     }
 

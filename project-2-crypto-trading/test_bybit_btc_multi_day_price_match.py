@@ -118,6 +118,21 @@ class MultiDayPriceMatchTests(unittest.TestCase):
         audit["book"]["final_snapshot_matches"] = True
         self.assertFalse(assess_day(audit, day)["passed"])
 
+    def test_daily_gate_reports_exact_intermediate_snapshot_evidence_failure(self):
+        day = dt.date(2026, 12, 17)
+        audit = sample_audit()
+        audit["book"]["all_snapshot_comparisons_match"] = False
+        audit["book"]["final_snapshot_matches"] = True
+
+        result = assess_day(audit, day)
+
+        self.assertFalse(result["passed"])
+        self.assertIs(result["book_integrity_passed"], False)
+        self.assertEqual(
+            result["failed_evidence_fields"],
+            ["book.all_snapshot_comparisons_match"],
+        )
+
     def test_daily_gate_rejects_missing_snapshot_comparison_evidence(self):
         day = dt.date(2026, 12, 17)
         missing_all_comparisons = sample_audit()
