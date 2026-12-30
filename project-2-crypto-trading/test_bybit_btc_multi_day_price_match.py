@@ -183,6 +183,26 @@ class MultiDayPriceMatchTests(unittest.TestCase):
         audit["book"]["final_snapshot_matches"] = True
         self.assertFalse(assess_day(audit, day)["passed"])
 
+    def test_daily_gate_rejects_snapshot_update_id_gap_even_if_upstream_gate_passes(self):
+        day = dt.date(2026, 12, 17)
+        audit = sample_audit()
+        # Defense in depth: the multi-day gate must not trust a stale or
+        # incorrectly permissive upstream summary when raw gap evidence exists.
+        audit["book"]["snapshot_update_id_gap_events"] = 1
+        audit["book"]["snapshot_update_ids_skipped"] = 38
+        audit["book"]["all_snapshot_comparisons_match"] = True
+        audit["book"]["final_snapshot_matches"] = True
+        audit["book_checks_passed"] = True
+
+        result = assess_day(audit, day)
+
+        self.assertFalse(result["passed"])
+        self.assertIs(result["book_integrity_passed"], False)
+        self.assertEqual(
+            result["failed_evidence_fields"],
+            ["book.snapshot_update_id_gap_events"],
+        )
+
     def test_daily_gate_reports_exact_intermediate_snapshot_evidence_failure(self):
         day = dt.date(2026, 12, 17)
         audit = sample_audit()
