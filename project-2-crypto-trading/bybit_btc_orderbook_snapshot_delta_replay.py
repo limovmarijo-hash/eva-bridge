@@ -18,6 +18,16 @@ from typing import Any
 from bybit_btc_daily_archive_audit import BOOK_URL, DATE, SYMBOL, download_archive
 
 
+def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Reject ambiguous JSON objects at every nesting depth."""
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate_json_key")
+        result[key] = value
+    return result
+
+
 def _required_json_integer(value: Any) -> int:
     # bool is an int subclass; exchange sequence/time fields must be JSON integers.
     if type(value) is not int:
@@ -126,8 +136,8 @@ def replay_orderbook_lines(lines, symbol: str = SYMBOL, depth: int = 200) -> dic
         if not raw_line.strip():
             continue
         try:
-            message = json.loads(raw_line)
-        except (json.JSONDecodeError, UnicodeDecodeError):
+            message = json.loads(raw_line, object_pairs_hook=_reject_duplicate_json_keys)
+        except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
             parse_errors += 1
             continue
         if not isinstance(message, dict):
