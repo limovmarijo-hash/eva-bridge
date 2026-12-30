@@ -595,6 +595,8 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(report["trade"]["row_count"], 2)
         self.assertEqual(report["trade"]["symbol_mismatches"], 1)
         self.assertEqual(report["trade"]["trades_with_preceding_book"], 1)
+        self.assertEqual(report["trade"]["first_timestamp"], "1.150")
+        self.assertEqual(report["trade"]["last_timestamp"], "1.150")
         self.assertEqual(report["trade"]["timestamp_regressions"], 0)
         buy = report["trade"]["by_side"]["Buy"]
         self.assertEqual(buy["trades"], 1)
