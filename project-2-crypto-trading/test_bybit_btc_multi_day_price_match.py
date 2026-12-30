@@ -68,6 +68,18 @@ class MultiDayPriceMatchTests(unittest.TestCase):
         self.assertEqual(daily[1]["aggregates"]["snapshot_update_id_gap_events"], 2)
         self.assertEqual(daily[1]["aggregates"]["snapshot_update_ids_skipped"], 7)
 
+    def test_legacy_audits_without_snapshot_gap_fields_default_to_zero(self):
+        # Older day-audit artifacts predate the snapshot-gap counters.
+        # Aggregation must remain backward compatible and must not invent gaps.
+        legacy = {"date_utc": "2026-12-16", "audit": sample_audit()}
+        pooled = aggregate_price_match_days([legacy])
+        daily = aggregate_daily_price_match_days([legacy])
+
+        self.assertEqual(pooled["snapshot_update_id_gap_events"], 0)
+        self.assertEqual(pooled["snapshot_update_ids_skipped"], 0)
+        self.assertEqual(daily[0]["aggregates"]["snapshot_update_id_gap_events"], 0)
+        self.assertEqual(daily[0]["aggregates"]["snapshot_update_ids_skipped"], 0)
+
     def test_builds_consecutive_dates(self):
         self.assertEqual(
             [day.isoformat() for day in build_date_range("2026-12-30", 3)],
