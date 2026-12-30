@@ -586,9 +586,9 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
 
     def test_foreign_trade_symbol_cannot_contaminate_btc_trade_observations(self):
         trades = io.StringIO(
-            "timestamp,symbol,side,size,price,trdMatchID\\n"
-            "1.080,ETHUSDT,Buy,0.1,101,foreign-1\\n"
-            "1.150,BTCUSDT,Buy,0.1,102,btc-1\\n"
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.080,ETHUSDT,Buy,0.1,101,foreign-1\n"
+            "1.150,BTCUSDT,Buy,0.1,102,btc-1\n"
         )
         report = match_trade_book_streams(trades, self._book_lines(), depth=1)
 
