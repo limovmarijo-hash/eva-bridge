@@ -859,5 +859,42 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
                 )
 
 
+    def test_foreground_mismatch_candidate_clear_is_reflected_once_in_serialized_output_under_lf_and_crlf(self):
+        # The fail-closed branch must clear both candidate components before
+        # the final JSON object, and that object must serialize only those
+        # cleared variables (not stale pre-validation values).
+        sources = {
+            "LF": self.source.replace("\r\n", "\n"),
+            "CRLF": self.source.replace("\r\n", "\n").replace("\n", "\r\n"),
+        }
+        for line_ending, source in sources.items():
+            with self.subTest(line_ending=line_ending):
+                normalized = source.replace("\r\n", "\n")
+                fail_closed = (
+                    'if (-not $foregroundIdentityStable) {\n'
+                    '    # Never associate a route candidate with a window that changed during inspection.\n'
+                    '    $routeClass = "foreground_window_changed_during_probe"\n'
+                    '    $conversationHost = $null\n'
+                    '    $threadId = $null\n'
+                    '}'
+                )
+                self.assertEqual(normalized.count(fail_closed), 1)
+                output_start = normalized.rindex("[pscustomobject]@{")
+                output_end = normalized.index("} | ConvertTo-Json -Depth 6", output_start)
+                output = normalized[output_start:output_end]
+                self.assertLess(normalized.index(fail_closed), output_start)
+                for field, variable in (
+                    ("conversation_host", "$conversationHost"),
+                    ("thread_id_candidate", "$threadId"),
+                ):
+                    pattern = (
+                        r"(?m)^[ \t]*" + re.escape(field)
+                        + r"[ \t]*=[ \t]*" + re.escape(variable) + r"[ \t\r]*$"
+                    )
+                    self.assertEqual(len(re.findall(pattern, output)), 1)
+                self.assertIn('thread_identity_verified = $false', output)
+                self.assertIn('send_authorized = $false', output)
+
+
 if __name__ == "__main__":
     unittest.main()
