@@ -169,8 +169,8 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
                          [["99", "1"]], [["103", "1"]]),
         ]
         trades = io.StringIO(
-            "timestamp,symbol,side,size,price,trdMatchID\\n"
-            "1.100,BTCUSDT,Buy,0.1,103,id-shared-cts-replacement-snapshot\\n"
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.100,BTCUSDT,Buy,0.1,103,id-shared-cts-replacement-snapshot\n"
         )
         report = match_trade_book_streams(
             trades, [json.dumps(item) for item in messages], depth=1
