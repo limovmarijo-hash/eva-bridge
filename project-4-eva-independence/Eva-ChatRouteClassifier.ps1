@@ -34,6 +34,7 @@ function Get-EvaChatRouteClassification {
             }
 
             if (-not $originalPathMatch.Success -or
+                $originalPath.Contains("%") -or
                 -not [string]::Equals(
                     $originalPath,
                     $Uri.AbsolutePath,
