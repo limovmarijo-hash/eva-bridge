@@ -1080,10 +1080,6 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_snapshot_gap_context_retention_is_bounded_and_metadata_only(self):
         # More gaps than the report cap must retain only the newest twenty
         # contexts, each with at most five events on either side.
@@ -1113,7 +1109,7 @@ if __name__ == "__main__":
                 ))
 
         report = match_trade_book_streams(
-            io.StringIO("timestamp,symbol,side,size,price,trdMatchID\\n"),
+            io.StringIO("timestamp,symbol,side,size,price,trdMatchID\n"),
             [json.dumps(item) for item in messages],
             depth=1,
         )
@@ -1143,3 +1139,6 @@ if __name__ == "__main__":
                     self.assertFalse({
                         "b", "a", "bids", "asks", "price", "size",
                     }.intersection(event))
+
+if __name__ == "__main__":
+    unittest.main()
