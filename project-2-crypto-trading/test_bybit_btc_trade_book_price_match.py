@@ -126,6 +126,37 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
 
+    def test_sell_trade_at_replacement_snapshot_cts_uses_replacement_bid_not_previous_bid(self):
+        # Mirror the buy-side boundary with a distinct replacement bid so
+        # Sell attribution must use the authoritative replacement snapshot.
+        messages = [
+            book_message("snapshot", 1000, 1000, 1, 10,
+                         [["100", "1"]], [["101", "1"]]),
+            book_message("delta", 1100, 1100, 2, 11,
+                         [], [["101", "0"], ["102", "1"]]),
+            book_message("snapshot", 1200, 1200, 3, 12,
+                         [["99", "1"]], [["102", "1"]]),
+        ]
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.100,BTCUSDT,Sell,0.1,100,id-previous-bid\n"
+            "1.200,BTCUSDT,Sell,0.1,99,id-replacement-bid\n"
+        )
+        report = match_trade_book_streams(
+            trades, [json.dumps(item) for item in messages], depth=1
+        )
+
+        sell = report["trade"]["by_side"]["Sell"]
+        self.assertEqual(report["trade"]["trades_before_snapshot_replacement"], 0)
+        self.assertEqual(report["trade"]["trades_with_preceding_book"], 2)
+        self.assertEqual(sell["trades"], 2)
+        self.assertEqual(sell["price_in_opposite_book"], 2)
+        self.assertEqual(sell["price_at_best_opposite"], 2)
+        self.assertEqual(sell["quote_age_ms_sum"], 0)
+        self.assertFalse(report["book"]["snapshot_comparisons"][-1]["matches"])
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
+
     def test_counts_trades_before_first_snapshot_without_fabricating_book_state(self):
         trades = io.StringIO(
             "timestamp,symbol,side,size,price,trdMatchID\n"
