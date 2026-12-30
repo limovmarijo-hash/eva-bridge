@@ -129,6 +129,14 @@ def _apply_book_event(event, state: dict[str, Any], metrics: dict[str, Any], dep
         metrics["update_ids_skipped"] += update_id - state["previous_u"] - 1
     if state["previous_seq"] is not None and sequence < state["previous_seq"]:
         metrics["sequence_regressions"] += 1
+    previous_event = {
+        "type": state["previous_type"],
+        "ts": state["previous_ts"],
+        "cts": state["previous_cts"],
+        "update_id": state["previous_u"],
+        "sequence": state["previous_seq"],
+    }
+    state["previous_type"] = event["type"]
     state["previous_ts"], state["previous_cts"] = ts, cts
     state["previous_u"], state["previous_seq"] = update_id, sequence
     if state["first_ts"] is None:
@@ -151,14 +159,28 @@ def _apply_book_event(event, state: dict[str, Any], metrics: dict[str, Any], dep
                 # snapshot as the baseline. Non-reset snapshots remain strict.
                 metrics["snapshot_comparison_skips"].append({
                     "reason": "update_id_reset_boundary",
-                    "update_id": update_id,
-                    "ts": ts,
-                    "cts": cts,
+                    "snapshot_event": {
+                        "type": event["type"],
+                        "ts": ts,
+                        "cts": cts,
+                        "update_id": update_id,
+                        "sequence": sequence,
+                    },
+                    "previous_event": previous_event,
                 })
             else:
-                metrics["snapshot_comparisons"].append(
-                    compare_snapshot(state["bids"], state["asks"], message_bids, message_asks, depth)
+                comparison = compare_snapshot(
+                    state["bids"], state["asks"], message_bids, message_asks, depth
                 )
+                comparison["snapshot_event"] = {
+                    "type": event["type"],
+                    "ts": ts,
+                    "cts": cts,
+                    "update_id": update_id,
+                    "sequence": sequence,
+                }
+                comparison["previous_event"] = previous_event
+                metrics["snapshot_comparisons"].append(comparison)
         state["bids"], state["asks"] = message_bids, message_asks
         state["initialized"] = True
     else:
@@ -252,7 +274,7 @@ def match_trade_book_streams(
     }
     state = {
         "bids": {}, "asks": {}, "initialized": False,
-        "previous_ts": None, "previous_cts": None,
+        "previous_type": None, "previous_ts": None, "previous_cts": None,
         "previous_u": None, "previous_seq": None,
         "first_ts": None, "last_ts": None,
         "first_cts": None, "last_cts": None,
