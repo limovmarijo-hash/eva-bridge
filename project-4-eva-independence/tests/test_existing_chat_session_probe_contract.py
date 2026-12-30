@@ -1192,11 +1192,11 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
 
     def test_ancestry_depth_cap_marks_remaining_parent_incomplete_before_return(self):
         helper_start = self.source.index("function Get-EvaExistingChatControlAncestry")
-        helper_end = self.source.index("\\n}\\n", helper_start) + len("\\n}\\n")
+        helper_end = self.source.index("\n}\n", helper_start) + len("\n}\n")
         helper = self.source[helper_start:helper_end]
 
         loop_start = helper.index("while (")
-        loop_end = helper.index("\\n    if ($null -ne $parent", loop_start)
+        loop_end = helper.index("\n    if ($null -ne $parent", loop_start)
         loop = helper[loop_start:loop_end]
         condition_end = loop.index(")")
         condition = loop[len("while ("):condition_end]
