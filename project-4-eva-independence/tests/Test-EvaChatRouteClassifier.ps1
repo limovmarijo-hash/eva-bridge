@@ -120,6 +120,18 @@ $cases = @(
         ThreadId = $null
     },
     @{
+        Name = "uppercase ASCII conversation identifier"
+        Url = "https://chatgpt.com/c/ABCDEFGH-1234"
+        RouteClass = "existing_conversation_candidate"
+        ThreadId = "ABCDEFGH-1234"
+    },
+    @{
+        Name = "underscore is outside identifier character set"
+        Url = "https://chatgpt.com/c/abcdefg_1234"
+        RouteClass = "other_chatgpt_route"
+        ThreadId = $null
+    },
+    @{
         Name = "dot-segment path normalization"
         Url = "https://chatgpt.com/c/abcdefgh-1234/../settings"
         RouteClass = "noncanonical_chatgpt_path"
