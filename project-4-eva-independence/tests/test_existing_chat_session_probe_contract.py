@@ -173,6 +173,21 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         )
         self.assertIn("send_authorized = $false", self.source)
 
+    def test_foreign_omnibox_mismatch_takes_precedence_over_a_single_local_candidate(self):
+        # A mixed-owner UIA inventory is ambiguous even if one local candidate exists.
+        mismatch_branch = '    } elseif ($omniboxOwnerMismatch) {'
+        single_candidate_branch = '    } elseif ($omniboxes.Count -eq 1) {'
+        self.assertIn(mismatch_branch, self.source)
+        self.assertIn(single_candidate_branch, self.source)
+        self.assertLess(
+            self.source.index(mismatch_branch),
+            self.source.index(single_candidate_branch),
+        )
+        self.assertIn('$routeClass = "omnibox_owner_mismatch"', self.source)
+        self.assertIn('$threadId = $null', self.source)
+        self.assertIn('thread_identity_verified = $false', self.source)
+        self.assertIn('send_authorized = $false', self.source)
+
     def test_foreground_identity_requires_same_hwnd_owner_pid_and_process_instance(self):
         # HWND equality alone is insufficient if the owning process changes.
         self.assertIn("$finalHwnd -eq $hwnd", self.source)
