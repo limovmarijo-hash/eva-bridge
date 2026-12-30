@@ -69,6 +69,39 @@ class BybitBtcArchiveAuditTests(unittest.TestCase):
         self.assertEqual(report["clock_alignment"]["ts"]["p50_preceding_message_age_ms"], 50)
         self.assertEqual(report["clock_alignment"]["cts"]["p50_preceding_message_age_ms"], 60)
 
+    def test_foreign_or_unidentified_trades_do_not_contaminate_btc_clocks(self):
+        for foreign_symbol in ("ETHUSDT", ""):
+            with self.subTest(foreign_symbol=foreign_symbol):
+                source = io.StringIO(
+                    "timestamp,symbol,side,size,price,trdMatchID,RPI\\n"
+                    "1.050,BTCUSDT,Buy,0.01,90000.0,id-btc-1,true\\n"
+                    f"9.999,{foreign_symbol},Sell,0.02,90001.0,id-foreign,false\\n"
+                    "1.150,BTCUSDT,Sell,0.03,89999.0,id-btc-2,false\\n"
+                )
+                report = audit_trade_stream(
+                    source,
+                    book_ts_values=array("Q", [1000, 1100, 9000]),
+                    book_cts_values=array("Q", [990, 1090, 8990]),
+                )
+
+                self.assertEqual(report["row_count"], 3)
+                self.assertEqual(report["invalid_rows"], 0)
+                self.assertEqual(report["symbol_mismatches"], 1)
+                self.assertEqual(report["timestamp_regressions"], 0)
+                self.assertEqual(report["first_timestamp"], "1.050")
+                self.assertEqual(report["last_timestamp"], "1.150")
+                self.assertEqual(report["taker_side_counts"], {"Buy": 1, "Sell": 1})
+                self.assertEqual(report["rpi_value_counts"], {"true": 1, "false": 1})
+                self.assertEqual(report["clock_alignment"]["ts"]["matched_trades"], 2)
+                self.assertEqual(report["clock_alignment"]["cts"]["matched_trades"], 2)
+                self.assertEqual(
+                    report["clock_alignment"]["ts"]["p50_preceding_message_age_ms"], 50
+                )
+                self.assertEqual(
+                    report["clock_alignment"]["cts"]["p50_preceding_message_age_ms"], 60
+                )
+                self.assertTrue(report["clock_alignment_valid"])
+
     def test_trade_archive_streams_to_eof_and_checks_gzip_crc(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "trades.csv.gz"
