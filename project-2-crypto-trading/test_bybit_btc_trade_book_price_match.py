@@ -479,6 +479,41 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(report["book"]["last_ts"], 1300)
         self.assertEqual(report["book"]["last_cts"], 1300)
 
+    def test_freshness_windows_are_inclusive_and_nested_at_every_boundary(self):
+        # Exercise the exact inclusive boundary for every configured window.
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.010,BTCUSDT,Buy,0.1,102,id-age-10\n"
+            "1.050,BTCUSDT,Buy,0.1,102,id-age-50\n"
+            "1.100,BTCUSDT,Buy,0.1,102,id-age-zero\n"
+            "1.200,BTCUSDT,Buy,0.1,102,id-age-zero-2\n"
+            "1.210,BTCUSDT,Buy,0.1,102,id-age-10-2\n"
+            "1.250,BTCUSDT,Buy,0.1,102,id-age-50-2\n"
+            "1.300,BTCUSDT,Buy,0.1,102,id-age-100\n"
+            "1.450,BTCUSDT,Buy,0.1,102,id-age-250\n"
+            "1.700,BTCUSDT,Buy,0.1,102,id-age-500\n"
+            "2.200,BTCUSDT,Buy,0.1,102,id-age-1000\n"
+        )
+        report = match_trade_book_streams(trades, self._book_lines(), depth=1)
+        freshness = report["trade"]["by_side"]["Buy"]["freshness"]
+
+        expected_trade_counts = {
+            "10": 4,
+            "50": 6,
+            "100": 7,
+            "250": 8,
+            "500": 9,
+            "1000": 10,
+        }
+        self.assertEqual(
+            {window: counts["trades"] for window, counts in freshness.items()},
+            expected_trade_counts,
+        )
+        counts = [freshness[str(window)]["trades"]
+                  for window in (10, 50, 100, 250, 500, 1000)]
+        self.assertEqual(counts, sorted(counts))
+        self.assertEqual(report["trade"]["by_side"]["Buy"]["quote_age_ms_max"], 1000)
+
     def test_quote_age_uses_latest_applied_cts_and_freshness_windows(self):
         trades = io.StringIO(
             "timestamp,symbol,side,size,price,trdMatchID\n"
