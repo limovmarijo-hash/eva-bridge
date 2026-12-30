@@ -205,19 +205,46 @@ class MultiDayPriceMatchTests(unittest.TestCase):
 
     def test_daily_gate_rejects_invalid_snapshot_gap_counter_types(self):
         day = dt.date(2026, 12, 17)
-        for invalid_value in (False, True, 0.0, "0", -1, None):
-            with self.subTest(snapshot_update_id_gap_events=invalid_value):
-                audit = sample_audit()
-                audit["book"]["snapshot_update_id_gap_events"] = invalid_value
+        invalid_values = (False, True, 0.0, "0", -1, None)
+        for field in ("snapshot_update_id_gap_events", "snapshot_update_ids_skipped"):
+            for invalid_value in invalid_values:
+                with self.subTest(field=field, value=invalid_value):
+                    audit = sample_audit()
+                    audit["book"][field] = invalid_value
 
-                result = assess_day(audit, day)
+                    result = assess_day(audit, day)
 
-                self.assertFalse(result["passed"])
-                self.assertIs(result["book_integrity_passed"], False)
-                self.assertEqual(
-                    result["failed_evidence_fields"],
-                    ["book.snapshot_update_id_gap_events"],
-                )
+                    self.assertFalse(result["passed"])
+                    self.assertIs(result["book_integrity_passed"], False)
+                    self.assertEqual(
+                        result["failed_evidence_fields"],
+                        [f"book.{field}"],
+                    )
+
+    def test_daily_gate_rejects_skipped_ids_without_a_gap_event(self):
+        day = dt.date(2026, 12, 17)
+        audit = sample_audit()
+        audit["book"]["snapshot_update_ids_skipped"] = 38
+
+        result = assess_day(audit, day)
+
+        self.assertFalse(result["passed"])
+        self.assertIs(result["book_integrity_passed"], False)
+        self.assertEqual(
+            result["failed_evidence_fields"],
+            ["book.snapshot_update_ids_skipped"],
+        )
+
+    def test_aggregate_reports_invalid_snapshot_gap_counter_types_without_crashing(self):
+        audit = sample_audit()
+        audit["book"]["snapshot_update_id_gap_events"] = False
+        audit["book"]["snapshot_update_ids_skipped"] = "38"
+
+        result = aggregate_price_match_days([{"audit": audit}])
+
+        self.assertEqual(result["snapshot_update_id_gap_events"], 0)
+        self.assertEqual(result["snapshot_update_ids_skipped"], 0)
+        self.assertEqual(result["invalid_snapshot_gap_counter_values"], 2)
 
     def test_daily_gate_reports_exact_intermediate_snapshot_evidence_failure(self):
         day = dt.date(2026, 12, 17)
