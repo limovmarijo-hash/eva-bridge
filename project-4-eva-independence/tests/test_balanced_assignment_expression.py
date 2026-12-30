@@ -179,12 +179,12 @@ class BalancedAssignmentExpressionTests(unittest.TestCase):
 
     def test_here_string_openers_and_terminators_support_crlf(self):
         valid_sources = (
-            '$predicate = ($label -eq @" \t\\r\\nbody with ) and # markers\\r\\n"@)\\r\\n$next = ($x -eq 1)',
-            "$predicate = ($label -eq @'  \\r\\nbody with ) and # markers\\r\\n'@)\\r\\n$next = ($x -eq 1)",
+            '$predicate = ($label -eq @" \t\r\nbody with ) and # markers\r\n"@)\r\n$next = ($x -eq 1)',
+            "$predicate = ($label -eq @'  \r\nbody with ) and # markers\r\n'@)\r\n$next = ($x -eq 1)",
         )
         expected_expressions = (
-            '$label -eq @" \\t\\r\\nbody with ) and # markers\\r\\n"@',
-            "$label -eq @'  \\r\\nbody with ) and # markers\\r\\n'@",
+            '$label -eq @" \t\r\nbody with ) and # markers\r\n"@',
+            "$label -eq @'  \r\nbody with ) and # markers\r\n'@",
         )
         for source, expected in zip(valid_sources, expected_expressions):
             with self.subTest(source=source):
@@ -194,8 +194,8 @@ class BalancedAssignmentExpressionTests(unittest.TestCase):
                 )
 
         malformed_sources = (
-            '$predicate = ($label -eq @"unexpected text\\r\\nbody\\r\\n"@)',
-            "$predicate = ($label -eq @'unexpected text\\r\\nbody\\r\\n'@)",
+            '$predicate = ($label -eq @"unexpected text\r\nbody\r\n"@)',
+            "$predicate = ($label -eq @'unexpected text\r\nbody\r\n'@)",
         )
         for source in malformed_sources:
             with self.subTest(source=source):
