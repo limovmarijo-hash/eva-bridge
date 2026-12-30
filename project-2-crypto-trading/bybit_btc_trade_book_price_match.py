@@ -110,11 +110,6 @@ def _apply_book_event(event, state: dict[str, Any], metrics: dict[str, Any], dep
         metrics["update_ids_skipped"] += update_id - state["previous_u"] - 1
     if state["previous_seq"] is not None and sequence < state["previous_seq"]:
         metrics["sequence_regressions"] += 1
-    if metrics["first_ts"] is None:
-        metrics["first_ts"] = ts
-        metrics["first_cts"] = cts
-    metrics["last_ts"] = ts
-    metrics["last_cts"] = cts
     state["previous_ts"], state["previous_cts"] = ts, cts
     state["previous_u"], state["previous_seq"] = update_id, sequence
     if state["first_ts"] is None:
@@ -160,6 +155,12 @@ def _apply_book_event(event, state: dict[str, Any], metrics: dict[str, Any], dep
                     metrics["deletion_misses"] += 1
             else:
                 state["asks"][price] = size
+    # Publish timestamps only after the event has actually been applied.
+    if metrics["first_ts"] is None:
+        metrics["first_ts"] = ts
+        metrics["first_cts"] = cts
+    metrics["last_ts"] = ts
+    metrics["last_cts"] = cts
     metrics["max_book_bid_levels"] = max(metrics["max_book_bid_levels"], len(state["bids"]))
     metrics["max_book_ask_levels"] = max(metrics["max_book_ask_levels"], len(state["asks"]))
 
