@@ -221,6 +221,28 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         )
 
 
+    def test_control_inventory_records_bounded_parent_structure_without_content(self):
+        # A short ancestor path helps identify the composer structurally while
+        # keeping the probe read-only and excluding page/composer text.
+        self.assertIn("function Get-EvaExistingChatControlAncestry", self.source)
+        self.assertIn("[System.Windows.Automation.TreeWalker]$Walker", self.source)
+        self.assertIn("[ValidateRange(1, 8)]", self.source)
+        self.assertIn("[int]$MaximumDepth = 6", self.source)
+        self.assertIn("$depth -lt $MaximumDepth", self.source)
+        self.assertIn("$Walker.GetParent($Element)", self.source)
+        self.assertIn("$Walker.GetParent($parent)", self.source)
+        self.assertIn("control_type = [string]$currentParent.ControlType.ProgrammaticName", self.source)
+        self.assertIn("parent_path = @($ancestry.path)", self.source)
+        self.assertIn("parent_path_complete = [bool]$ancestry.complete", self.source)
+        self.assertEqual(self.source.count("$ancestry = Get-EvaExistingChatControlAncestry"), 2)
+        for token in (
+            "$currentParent.Name", "$currentParent.Value",
+            "$parent.Current.Name", "$parent.Current.Value",
+            "TextPattern", "AutomationElement]::NameProperty",
+            "AutomationElement]::ValueProperty", "SendKeys", ".SetFocus()",
+        ):
+            self.assertNotIn(token, self.source)
+
     def test_control_inventory_exposes_only_bounded_provenance_fields(self):
         for field in (
             "control_type", "automation_id", "class_name", "framework_id",

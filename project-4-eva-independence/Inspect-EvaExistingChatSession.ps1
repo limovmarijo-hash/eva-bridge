@@ -48,6 +48,53 @@ if ($null -eq $root) {
     throw "UI Automation could not bind to the foreground window."
 }
 
+function Get-EvaExistingChatControlAncestry {
+    param(
+        [Parameter(Mandatory = $true)]
+        [System.Windows.Automation.AutomationElement]$Element,
+        [Parameter(Mandatory = $true)]
+        [System.Windows.Automation.TreeWalker]$Walker,
+        [ValidateRange(1, 8)]
+        [int]$MaximumDepth = 6
+    )
+
+    $path = @()
+    $complete = $true
+    $parent = $null
+    try {
+        $parent = $Walker.GetParent($Element)
+    } catch {
+        $complete = $false
+    }
+
+    $depth = 0
+    while ($complete -and $null -ne $parent -and $depth -lt $MaximumDepth) {
+        try {
+            $currentParent = $parent.Current
+            $path += [pscustomobject]@{
+                control_type = [string]$currentParent.ControlType.ProgrammaticName
+                process_id = [int]$currentParent.ProcessId
+                automation_id = [string]$currentParent.AutomationId
+                class_name = [string]$currentParent.ClassName
+                framework_id = [string]$currentParent.FrameworkId
+                native_window_handle = [int]$currentParent.NativeWindowHandle
+            }
+            $parent = $Walker.GetParent($parent)
+        } catch {
+            $complete = $false
+        }
+        $depth++
+    }
+    if ($null -ne $parent -and $depth -ge $MaximumDepth) {
+        $complete = $false
+    }
+
+    return [pscustomobject]@{
+        path = @($path)
+        complete = [bool]$complete
+    }
+}
+
 $omniboxes = @()
 $omniboxOwnerMismatch = $false
 $omniboxControlTypeMismatch = $false
@@ -98,9 +145,12 @@ if ($process.ProcessName -ieq "chrome") {
                 } catch {
                     $runtimeId = @()
                 }
+                $ancestry = Get-EvaExistingChatControlAncestry -Element $element -Walker $walker -MaximumDepth 6
                 $editControls += [pscustomobject]@{
                     control_type = "Edit"
                     process_id = [int]$current.ProcessId
+                    parent_path = @($ancestry.path)
+                    parent_path_complete = [bool]$ancestry.complete
                     automation_id = $automationId
                     class_name = [string]$current.ClassName
                     framework_id = [string]$current.FrameworkId
@@ -119,9 +169,12 @@ if ($process.ProcessName -ieq "chrome") {
                 } catch {
                     $runtimeId = @()
                 }
+                $ancestry = Get-EvaExistingChatControlAncestry -Element $element -Walker $walker -MaximumDepth 6
                 $documents += [pscustomobject]@{
                     control_type = "Document"
                     process_id = [int]$current.ProcessId
+                    parent_path = @($ancestry.path)
+                    parent_path_complete = [bool]$ancestry.complete
                     automation_id = $automationId
                     class_name = [string]$current.ClassName
                     framework_id = [string]$current.FrameworkId
