@@ -1119,8 +1119,8 @@ if __name__ == "__main__":
         )
         contexts = report["book"]["snapshot_update_id_gap_contexts"]
 
-        self.assertEqual(report["book"]["snapshot_update_id_gap_events"], 0)
-        self.assertEqual(report["book"]["snapshot_update_id_gap_events"], 0)
+        self.assertEqual(report["book"]["snapshot_update_id_gap_events"], 22)
+        self.assertEqual(report["book"]["snapshot_update_ids_skipped"], 44)
         self.assertEqual(len(contexts), 20)
         self.assertEqual(
             [context["snapshot_event"]["update_id"] for context in contexts],
