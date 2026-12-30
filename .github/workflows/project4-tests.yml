@@ -84,7 +84,8 @@ jobs:
             "Start-Eva-HandoffActivation.ps1",
             "Install-EVA-GPT-Activation-Consumer.ps1",
             "Install-EVA-GPT-Handoff-Hotfix.ps1",
-            "project-4-eva-independence/Install-EVA-Local-Bridge-Staging.ps1"
+            "project-4-eva-independence/Install-EVA-Local-Bridge-Staging.ps1",
+            "project-4-eva-independence/Inspect-EvaExistingChatSession.ps1"
           )
           foreach ($script in $scripts) {
             $tokens = $null
@@ -106,7 +107,8 @@ jobs:
           $scripts = @(
             "Start-Eva-HandoffActivation.ps1",
             "Install-EVA-GPT-Activation-Consumer.ps1",
-            "Install-EVA-GPT-Handoff-Hotfix.ps1"
+            "Install-EVA-GPT-Handoff-Hotfix.ps1",
+            "project-4-eva-independence/Inspect-EvaExistingChatSession.ps1"
           )
           foreach ($script in $scripts) {
             $tokens = $null
