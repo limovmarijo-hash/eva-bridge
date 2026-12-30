@@ -234,5 +234,32 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         self.assertIn("send_authorized = $false", self.source)
 
 
+    def test_omnibox_value_read_is_nested_only_under_confirmed_pre_read_identity(self):
+        # The stale-foreground path must not reach ValuePattern.Current.Value.
+        gate = (
+            '        if (-not $preReadForegroundStable) {\n'
+            '            $routeClass = "foreground_window_changed_before_route_read"\n'
+            '        } else {\n'
+            '            try {\n'
+            '                $valuePattern = [System.Windows.Automation.ValuePattern]$omniboxes[0].GetCurrentPattern(\n'
+            '                    [System.Windows.Automation.ValuePattern]::Pattern\n'
+            '                )\n'
+            '                $activeUri = [Uri]$valuePattern.Current.Value\n'
+            '                $route = Get-EvaChatRouteClassification -Uri $activeUri\n'
+            '                $conversationHost = $route.ConversationHost\n'
+            '                $routeClass = $route.RouteClass\n'
+            '                $threadId = $route.ThreadIdCandidate\n'
+            '            } catch {\n'
+            '                $routeClass = "omnibox_value_unavailable"\n'
+            '            }\n'
+            '        }'
+        )
+        self.assertIn(gate, self.source)
+        self.assertLess(
+            self.source.index('if (-not $preReadForegroundStable) {'),
+            self.source.index('$valuePattern.Current.Value'),
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
