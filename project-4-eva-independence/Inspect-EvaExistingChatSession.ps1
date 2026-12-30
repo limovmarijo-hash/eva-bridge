@@ -127,6 +127,9 @@ if ($process.ProcessName -ieq "chrome") {
             try {
                 $child = $walker.GetNextSibling($child)
             } catch {
+                # An incomplete sibling chain is not a complete inventory.
+                # Fail closed so no conversation candidate can be emitted.
+                $enumerationTruncated = $true
                 $child = $null
             }
         }

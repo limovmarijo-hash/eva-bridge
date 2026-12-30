@@ -36,6 +36,19 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
     def test_tree_walker_provider_errors_fail_closed(self):
         self.assertGreaterEqual(self.source.count("$enumerationTruncated = $true"), 4)
 
+    def test_sibling_navigation_provider_errors_fail_closed(self):
+        expected_catch_path = (
+            "            try {\n"
+            "                $child = $walker.GetNextSibling($child)\n"
+            "            } catch {\n"
+            "                # An incomplete sibling chain is not a complete inventory.\n"
+            "                # Fail closed so no conversation candidate can be emitted.\n"
+            "                $enumerationTruncated = $true\n"
+            "                $child = $null\n"
+            "            }"
+        )
+        self.assertIn(expected_catch_path, self.source)
+
     def test_control_inventory_exposes_only_bounded_provenance_fields(self):
         for field in (
             "control_type", "automation_id", "class_name", "framework_id",
