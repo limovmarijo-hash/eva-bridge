@@ -44,6 +44,7 @@ def _parse_side(rows: Any) -> dict[Decimal, Decimal]:
     if not isinstance(rows, list):
         raise ValueError("book_side_not_list")
     result: dict[Decimal, Decimal] = {}
+    seen_prices: set[Decimal] = set()
     for pair in rows:
         if not isinstance(pair, list) or len(pair) != 2:
             raise ValueError("invalid_price_size_pair")
@@ -54,6 +55,9 @@ def _parse_side(rows: Any) -> dict[Decimal, Decimal]:
             raise ValueError("invalid_price_size_decimal") from exc
         if not price.is_finite() or not size.is_finite() or price <= 0 or size < 0:
             raise ValueError("non_finite_or_invalid_price_size")
+        if price in seen_prices:
+            raise ValueError("duplicate_orderbook_price_level")
+        seen_prices.add(price)
         if size > 0:
             result[price] = size
     return result
