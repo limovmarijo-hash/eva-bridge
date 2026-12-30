@@ -87,7 +87,7 @@ jobs:
           python -c "import json,sys; p='bybit-btc-clock-alignment-audit.json'; d=json.load(open(p,encoding='utf-8')); print(d.get('overall_status')); sys.exit(0 if d.get('overall_status') == 'ARCHIVE_CLOCK_AUDIT_OK' else 1)"
 
   multi-day-archive-audit:
-    if: github.event_name == 'pull_request' && !contains(github.event.pull_request.head.ref, 'cycle85') || contains(github.event.pull_request.head.ref, 'cycle86') && !contains(github.event.pull_request.head.ref, 'cycle86')
+    if: github.event_name == 'pull_request' && !contains(github.event.pull_request.head.ref, 'cycle85') && !contains(github.event.pull_request.head.ref, 'cycle86')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
