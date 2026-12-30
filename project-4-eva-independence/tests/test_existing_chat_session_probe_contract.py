@@ -798,8 +798,8 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
             "focused_control_changed",
         ):
             with self.subTest(field=field):
-                self.assertRegex(output, rf"(?m)^\\s*{field} = \\$false$")
-        self.assertRegex(output, r"(?m)^\\s*read_only = \\$true$")
+                self.assertRegex(output, rf"(?m)^\s*{field} = \$false$")
+        self.assertRegex(output, r"(?m)^\s*read_only = \$true$")
 
 
 if __name__ == "__main__":
