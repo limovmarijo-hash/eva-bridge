@@ -367,6 +367,26 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         )
 
 
+    def test_second_foreground_gate_requires_both_process_name_and_start_time(self):
+        # The identity tuple is conjunctive: matching only one component is not enough.
+        start = self.source.index("                $prePatternForegroundStable = $false")
+        acquire = self.source.index(
+            "$valuePattern = [System.Windows.Automation.ValuePattern]", start
+        )
+        gate = self.source[start:acquire]
+        predicate = re.search(
+            r"\$prePatternForegroundStable = \((.*?)\)", gate, re.DOTALL
+        )
+        self.assertIsNotNone(predicate)
+        expression = predicate.group(1)
+        self.assertRegex(
+            expression,
+            r"\$prePatternProcess\.ProcessName\s+-ieq\s+\$process\.ProcessName"
+            r"\s+-and\s+\$prePatternStartTimeUtc\s+-ceq\s+\$processStartTimeUtc",
+        )
+        self.assertNotRegex(expression, r"\s-or\s")
+
+
 
 
 if __name__ == "__main__":
