@@ -98,6 +98,12 @@ def _apply_book_event(event, state: dict[str, Any], metrics: dict[str, Any], dep
     metrics["message_count"] += 1
     metrics["message_types"][event["type"]] += 1
     ts, cts, update_id, sequence = event["ts"], event["cts"], event["u"], event["seq"]
+    is_reset_snapshot = (
+        event["type"] == "snapshot"
+        and state["previous_u"] is not None
+        and update_id == 1
+        and update_id < state["previous_u"]
+    )
 
     # A delta before the first snapshot is rejected, not applied. Do not let
     # its timestamps or sequence values alter the replay timeline.
@@ -139,12 +145,7 @@ def _apply_book_event(event, state: dict[str, Any], metrics: dict[str, Any], dep
             "update_id": update_id,
         })
         if state["initialized"]:
-            reset_boundary = (
-                update_id == 1
-                and state["previous_u"] is not None
-                and update_id < state["previous_u"]
-            )
-            if reset_boundary:
+            if is_reset_snapshot:
                 # A new update-ID epoch is not comparable with the prior epoch's
                 # replay state. Record the boundary, then establish the new
                 # snapshot as the baseline. Non-reset snapshots remain strict.
