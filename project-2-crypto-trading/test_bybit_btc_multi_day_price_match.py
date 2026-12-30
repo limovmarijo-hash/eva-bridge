@@ -116,6 +116,7 @@ class MultiDayPriceMatchTests(unittest.TestCase):
         day = dt.date(2026, 12, 18)
         audit = sample_audit()
         self.assertTrue(assess_day(audit, day)["passed"])
+        self.assertIs(assess_day(audit, day)["evidence_assessment_available"], True)
         audit["book"]["final_snapshot_matches"] = False
         self.assertFalse(assess_day(audit, day)["passed"])
 
