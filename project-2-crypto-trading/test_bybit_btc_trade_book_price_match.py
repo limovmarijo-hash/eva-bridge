@@ -1346,5 +1346,56 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
                 )
                 self.assertEqual(len(context["following_events"]), following_count)
 
+    def test_incomplete_snapshot_gap_windows_keep_exact_prior_metadata(self):
+        # The stream-end boundary must not truncate preceding evidence or
+        # leak book payload fields when the following window is incomplete.
+        expected_metadata = {
+            "type", "ts", "cts", "update_id", "sequence",
+            "update_id_delta", "sequence_delta", "cts_delta_ms",
+            "bid_update_count", "ask_update_count",
+        }
+        forbidden_payload = {"b", "a", "bids", "asks", "price", "size"}
+        for following_count in range(5):
+            with self.subTest(following_count=following_count):
+                messages = [
+                    book_message("snapshot", 1000, 1000, 1, 10,
+                                 [["100", "1"]], [["101", "1"]]),
+                    book_message("delta", 1100, 1100, 2, 11, [], []),
+                    book_message("snapshot", 1200, 1200, 5, 14,
+                                 [["100", "1"]], [["101", "1"]]),
+                ]
+                for index in range(following_count):
+                    update_id = 6 + index
+                    timestamp = 1300 + index * 100
+                    messages.append(
+                        book_message("delta", timestamp, timestamp,
+                                     update_id, 15 + index, [], [])
+                    )
+
+                report = match_trade_book_streams(
+                    io.StringIO("timestamp,symbol,side,size,price,trdMatchID\n"),
+                    [json.dumps(item) for item in messages],
+                    depth=1,
+                )
+                contexts = report["book"]["snapshot_update_id_gap_contexts"]
+                self.assertEqual(len(contexts), 1)
+                context = contexts[0]
+                previous = context["previous_events"]
+                following = context["following_events"]
+                self.assertEqual(
+                    [event["update_id"] for event in previous], [1, 2]
+                )
+                self.assertEqual(
+                    [event["update_id"] for event in following],
+                    list(range(6, 6 + following_count)),
+                )
+                all_events = previous + [context["snapshot_event"]] + following
+                ids = [event["update_id"] for event in all_events]
+                self.assertEqual(ids, sorted(ids))
+                self.assertEqual(len(ids), len(set(ids)))
+                for event in all_events:
+                    self.assertEqual(set(event), expected_metadata)
+                    self.assertFalse(forbidden_payload.intersection(event))
+
 if __name__ == "__main__":
     unittest.main()
