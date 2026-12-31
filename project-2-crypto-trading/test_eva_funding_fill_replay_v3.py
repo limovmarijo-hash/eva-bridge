@@ -242,5 +242,31 @@ class DecimalFundingReplayV3Tests(unittest.TestCase):
         self.assertEqual(reversed_input, ordered)
 
 
+    def test_reduce_only_short_position_is_symmetric_and_never_reverses(self):
+        short = InitialPositionV3("X", "BTCUSDT", "-0.010")
+        partial = self.replay(
+            positions=[short],
+            fills=[FillEventV3("X", "BTCUSDT", 500, 1, "0.004", True)],
+        )[0]
+        self.assertEqual(partial["signed_quantity_contracts"], Decimal("-0.006"))
+
+        closed = self.replay(
+            positions=[short],
+            fills=[FillEventV3("X", "BTCUSDT", 500, 1, "0.010", True)],
+        )[0]
+        self.assertEqual(closed["signed_quantity_contracts"], Decimal("-0.000"))
+
+        with self.assertRaisesRegex(ValueError, "reduce-only"):
+            self.replay(
+                positions=[short],
+                fills=[FillEventV3("X", "BTCUSDT", 500, 1, "-0.001", True)],
+            )
+        with self.assertRaisesRegex(ValueError, "reduce-only"):
+            self.replay(
+                positions=[short],
+                fills=[FillEventV3("X", "BTCUSDT", 500, 1, "0.011", True)],
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
