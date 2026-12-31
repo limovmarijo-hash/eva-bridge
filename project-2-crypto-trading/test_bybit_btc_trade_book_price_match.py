@@ -396,6 +396,39 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertTrue(report["book"]["final_snapshot_matches"])
         self.assertEqual(report["overall_status"], "TRADE_BOOK_MATCH_AUDIT_OK")
 
+    def test_trade_before_update_id_reset_snapshot_is_uncertain_but_after_uses_new_epoch(self):
+        messages = [
+            book_message("snapshot", 1000, 1000, 100, 10,
+                         [["100", "1"]], [["101", "1"]]),
+            book_message("delta", 1100, 1100, 101, 11,
+                         [["100", "2"]], [["101", "0"], ["102", "2"]]),
+            # The reset starts a new update-ID epoch; the interval before it
+            # cannot be attributed to either the old or the new book.
+            book_message("snapshot", 1200, 1200, 1, 12,
+                         [["99", "3"]], [["100", "4"]]),
+            book_message("delta", 1300, 1300, 2, 13,
+                         [["99", "5"]], [["100", "0"], ["101", "6"]]),
+            book_message("snapshot", 1400, 1400, 3, 14,
+                         [["99", "5"]], [["101", "6"]]),
+        ]
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\\n"
+            "1.150,BTCUSDT,Buy,0.1,100,id-before-reset-snapshot\\n"
+            "1.250,BTCUSDT,Buy,0.1,100,id-after-reset-snapshot\\n"
+        )
+        report = match_trade_book_streams(
+            trades, [json.dumps(item) for item in messages], depth=1
+        )
+
+        self.assertEqual(report["book"]["reset_snapshots"], 1)
+        self.assertEqual(report["book"]["snapshot_replacement_count"], 2)
+        self.assertEqual(report["trade"]["trades_before_snapshot_replacement"], 1)
+        self.assertEqual(report["trade"]["trades_with_preceding_book"], 1)
+        self.assertEqual(report["trade"]["by_side"]["Buy"]["trades"], 1)
+        self.assertEqual(report["trade"]["by_side"]["Buy"]["price_in_opposite_book"], 1)
+        self.assertTrue(report["book"]["all_snapshot_comparisons_match"])
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
     def test_non_reset_intermediate_snapshot_mismatch_remains_review_required(self):
         messages = [
             book_message("snapshot", 1000, 1000, 1, 10,
