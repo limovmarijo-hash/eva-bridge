@@ -10,7 +10,7 @@ Extend cycle 296's successful retry case and cycle 294's cleanup-failure case in
 - Both pre-existing stash payloads remain readable and retain their relative order beneath the recovery stash, which remains available when cleanup is injected to fail.
 - Staged addition and untracked work are restored to the worktree.
 - The receipt commit exists locally, but the remote branch does not falsely contain the receipt.
-- The injected cleanup failure is surfaced rather than reported as success.
+- The injected cleanup failure is surfaced rather than reported as success. The regression checks newline-preserving worktree state on all supported runners.
 
 ## Scope and safety
 Test-only change. No production code, activation flow, Bridge dispatch, scheduler, Chrome/UIA, SQLite, Ollama, stable local runtime, credentials, paid services, or dependencies changed. Uses temporary repositories and synthetic receipts only.
