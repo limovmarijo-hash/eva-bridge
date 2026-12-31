@@ -63,7 +63,7 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(report["book"]["delta_price_updates"], 2)
         self.assertTrue(report["book"]["snapshot_comparisons"][0]["matches"])
         # The matching replacement snapshot completes the audit evidence;
-        # the trade still uses the delta at cts=1100, before snapshot cts=1200.
+        # the trade uses the matching replacement at cts=1200, after the cts=1100 delta.
         self.assertEqual(report["overall_status"], "TRADE_BOOK_MATCH_AUDIT_OK")
 
     def test_matches_buy_and_sell_prices_to_preceding_opposite_book(self):
