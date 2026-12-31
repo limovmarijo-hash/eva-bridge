@@ -8,7 +8,7 @@ The local activation consumer still embeds an obsolete development instruction n
 
 Replace those hard-coded historical references with an evidence-first instruction to inspect the repository's current state, active development branches, current Project 4 documentation, and latest Project 4 pull requests. Explicitly prohibit assumptions about branch names, PR numbers, or statuses. Preserve the existing safety constraints and correlated response markers.
 
-Add regression assertions that the prompt requests current-state verification and contains neither stale reference.
+Add regression assertions that the prompt requests current-state verification and contains neither stale reference. Make the logging test close and detach only its own file handlers so temporary-directory cleanup is reliable on Windows without shutting down process-wide logging.
 
 ## Verification
 
