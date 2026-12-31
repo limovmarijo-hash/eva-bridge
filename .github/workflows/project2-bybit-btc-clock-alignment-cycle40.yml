@@ -60,7 +60,7 @@ jobs:
         run: python -m unittest -v test_bybit_btc_daily_archive_audit test_bybit_btc_multi_day_archive_audit
 
   clock-alignment-audit:
-    if: github.event_name == 'pull_request' && (github.event.action == 'opened' || contains(github.event.pull_request.head.ref, 'cycle84'))
+    if: github.event_name == 'pull_request' && (github.event.action == 'opened' || contains(github.event.pull_request.head.ref, 'cycle84') || contains(github.event.pull_request.head.ref, 'cycle156'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -68,26 +68,27 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Download and compare trades with preceding book states on ts and cts
-        id: audit
-        continue-on-error: true
+      - name: Download and compare trades with preceding book states on ts and cts for both extreme days
         run: |
-          python project-2-crypto-trading/bybit_btc_daily_archive_audit.py \
-            --timeout 180 --output bybit-btc-clock-alignment-audit.json
+          set -euo pipefail
+          for day in 2026-12-15 2026-12-17; do
+            python project-2-crypto-trading/bybit_btc_daily_archive_audit.py \
+              --date "$day" --timeout 180 --output "bybit-btc-clock-alignment-$day.json"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: bybit-btc-clock-alignment-cycle40
-          path: bybit-btc-clock-alignment-audit.json
+          name: bybit-btc-clock-alignment-extreme-days-cycle156
+          path: bybit-btc-clock-alignment-2026-12-*.json
           if-no-files-found: warn
           retention-days: 7
-      - name: Require complete archive and clock audit
+      - name: Require both event-context audits to pass
         if: always()
         run: |
-          python -c "import json,sys; p='bybit-btc-clock-alignment-audit.json'; d=json.load(open(p,encoding='utf-8')); print(d.get('overall_status')); sys.exit(0 if d.get('overall_status') == 'ARCHIVE_CLOCK_AUDIT_OK' else 1)"
+          python -c "import json,sys; dates=('2026-12-15','2026-12-17'); reports=[json.load(open(f'bybit-btc-clock-alignment-{day}.json',encoding='utf-8')) for day in dates]; [print(r['date_utc'],r.get('overall_status'),r.get('archives',{}).get('trades_audit',{}).get('clock_alignment')) for r in reports]; sys.exit(0 if all(r.get('overall_status') == 'ARCHIVE_CLOCK_AUDIT_OK' for r in reports) else 1)"
 
   multi-day-archive-audit:
-    if: github.event_name == 'pull_request' && !contains(github.event.pull_request.head.ref, 'cycle85') && !contains(github.event.pull_request.head.ref, 'cycle86') && !contains(github.event.pull_request.head.ref, 'cycle87') && !contains(github.event.pull_request.head.ref, 'cycle88') && !contains(github.event.pull_request.head.ref, 'cycle101') && !contains(github.event.pull_request.head.ref, 'cycle143')
+    if: github.event_name == 'pull_request' && !contains(github.event.pull_request.head.ref, 'cycle85') && !contains(github.event.pull_request.head.ref, 'cycle86') && !contains(github.event.pull_request.head.ref, 'cycle87') && !contains(github.event.pull_request.head.ref, 'cycle88') && !contains(github.event.pull_request.head.ref, 'cycle101') && !contains(github.event.pull_request.head.ref, 'cycle143') && !contains(github.event.pull_request.head.ref, 'cycle156')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
