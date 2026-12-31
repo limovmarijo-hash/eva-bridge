@@ -107,5 +107,48 @@ class CausalMarkoutTests(unittest.TestCase):
         self.assertNotIn("markouts", report)
 
 
+
+    def test_multi_day_pooling_uses_sums_not_unweighted_daily_means(self):
+        from bybit_btc_multi_day_price_match import aggregate_causal_markout_days
+
+        def day(resolved, gross_sum, positive, delay_max):
+            side = {
+                "trades_considered": resolved,
+                "resolved_trades": resolved,
+                "unresolved_trades": 0,
+                "invalid_entry_book": 0,
+                "gross_markout_bps_sum": gross_sum,
+                "net_markout_bps_sum": gross_sum - 24 * resolved,
+                "positive_gross_count": positive,
+                "positive_net_count": 0,
+                "entry_quote_age_ms_sum": 2 * resolved,
+                "entry_spread_bps_sum": 10 * resolved,
+                "exit_quote_delay_ms_sum": resolved,
+                "max_exit_quote_delay_ms": delay_max,
+            }
+            return {
+                "audit": {
+                    "markouts": {
+                        "1000": {
+                            "horizon_ms": 1000,
+                            "cost_model": {"assumed_round_trip_cost_bps": 24},
+                            "interpretation": "synthetic",
+                            "by_side": {"Buy": side, "Sell": dict(side)},
+                        }
+                    }
+                }
+            }
+
+        pooled = aggregate_causal_markout_days([
+            day(1, 100.0, 1, 3.0),
+            day(3, 0.0, 0, 7.0),
+        ])
+        buy = pooled["1000"]["by_side"]["Buy"]
+        self.assertEqual(buy["resolved_trades"], 4)
+        self.assertEqual(buy["mean_gross_markout_bps"], 25.0)
+        self.assertEqual(buy["mean_net_after_assumed_cost_bps"], 1.0)
+        self.assertEqual(buy["positive_gross_pct"], 25.0)
+        self.assertEqual(buy["max_exit_quote_delay_ms"], 7.0)
+
 if __name__ == "__main__":
     unittest.main()
