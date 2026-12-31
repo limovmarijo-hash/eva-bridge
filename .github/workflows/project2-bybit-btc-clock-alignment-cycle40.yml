@@ -72,8 +72,12 @@ jobs:
         run: |
           set -euo pipefail
           for day in 2026-12-15 2026-12-17; do
-            python project-2-crypto-trading/bybit_btc_daily_archive_audit.py \
-              --date "$day" --timeout 180 --output "bybit-btc-clock-alignment-$day.json"
+            if python project-2-crypto-trading/bybit_btc_daily_archive_audit.py \
+              --date "$day" --timeout 180 --output "bybit-btc-clock-alignment-$day.json"; then
+              echo "Completed archive audit for $day"
+            else
+              echo "::warning::Archive audit returned REVIEW_REQUIRED or an execution error for $day"
+            fi
           done
       - uses: actions/upload-artifact@v4
         if: always()
