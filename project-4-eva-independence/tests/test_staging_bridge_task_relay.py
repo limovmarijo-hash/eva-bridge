@@ -1038,21 +1038,23 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
 
     def test_module_and_class_scope_audits_recurse_through_nested_control_flow(self):
         tree = ast.parse(
-            "if True:\\n"
-            "    try:\\n"
-            "        with context():\\n"
-            "            class DeepModuleTests: pass\\n"
-            "except Exception:\\n"
-            "    for item in ():\\n"
-            "        class ExceptLoopTests: pass\\n"
-            "class Container:\\n"
-            "    if True:\\n"
-            "        try:\\n"
-            "            def test_deep(self): pass\\n"
-            "    else:\\n"
-            "        def test_else(self): pass\\n"
-            "def helper():\\n"
-            "    class LocalTests: pass\\n"
+            "if True:\n"
+            "    try:\n"
+            "        with context():\n"
+            "            class DeepModuleTests: pass\n"
+            "    except Exception:\n"
+            "        for item in ():\n"
+            "            class ExceptLoopTests: pass\n"
+            "class Container:\n"
+            "    if True:\n"
+            "        try:\n"
+            "            def test_deep(self): pass\n"
+            "        except Exception:\n"
+            "            def test_except(self): pass\n"
+            "    else:\n"
+            "        def test_else(self): pass\n"
+            "def helper():\n"
+            "    class LocalTests: pass\n"
         )
         self.assertEqual(
             _module_scope_class_names(tree),
@@ -1064,7 +1066,7 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
         )
         self.assertEqual(
             _class_scope_test_method_names(container),
-            ["test_deep", "test_else"],
+            ["test_deep", "test_except", "test_else"],
         )
 
 
