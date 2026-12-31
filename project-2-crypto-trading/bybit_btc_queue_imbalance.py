@@ -187,6 +187,25 @@ def summarize_queue_imbalance_samples(
             "bootstrap_replicates_completed": len(distribution),
         }
 
+    # Do not silently condition the confidence interval on only the
+    # bootstrap draws that happened to contain both extreme groups. That
+    # would change the pre-registered resampling distribution and can bias
+    # sparse/segregated block samples. Every requested replicate must count.
+    bootstrap_complete = all(
+        item["bootstrap_replicates_completed"] == bootstrap_replicates
+        for item in horizon_results.values()
+    )
+    if not bootstrap_complete:
+        result["status"] = "BOOTSTRAP_INCOMPLETE"
+        result["primary_horizon"] = PRIMARY_HORIZON
+        result["primary_signal_criterion"] = {
+            "minimum_contrast_bps": 0.5,
+            "confidence_interval_lower_bound_above_zero": True,
+            "supported": False,
+        }
+        result["horizons"] = horizon_results
+        return result
+
     primary = horizon_results[PRIMARY_HORIZON]
     ci = primary["block_bootstrap_95pct_ci"]
     supported = ci[0] is not None and primary["high_minus_low_bps"] >= 0.5 and ci[0] > 0
