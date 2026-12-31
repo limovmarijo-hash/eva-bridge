@@ -145,7 +145,10 @@ def scan_trades_inside_book_gaps(
 
     with gzip.open(path, "rt", encoding="utf-8", newline="") as stream:
         reader = csv.DictReader(stream, strict=True)
-        fieldnames = reader.fieldnames or []
+        try:
+            fieldnames = reader.fieldnames or []
+        except csv.Error:
+            raise ValueError("trade_archive_row_invalid") from None
         required = {"timestamp", "symbol", "side", "size", "price", "trdMatchID"}
         if len(fieldnames) != len(set(fieldnames)) or not required.issubset(set(fieldnames)):
             raise ValueError("trade_archive_schema_invalid")
