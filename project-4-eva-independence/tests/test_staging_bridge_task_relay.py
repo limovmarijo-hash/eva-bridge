@@ -4,6 +4,7 @@ import ast
 import datetime as dt
 import json
 import unittest
+from pathlib import Path
 
 from staging_bridge_task_relay import RelayProtocolError, StagingBridgeTaskRelay
 
