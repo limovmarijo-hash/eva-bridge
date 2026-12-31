@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from development_handoff import build_handoff_event
-from gpt_activation_consumer import ActivationConsumer, EVENT_RE, build_activation_prompt, configure_logging
+from gpt_activation_consumer import ActivationConsumer, BridgeError, EVENT_RE, build_activation_prompt, configure_logging
 
 
 class ActivationConsumerTests(unittest.TestCase):
@@ -510,6 +510,72 @@ class ActivationConsumerTests(unittest.TestCase):
                 self.assertFalse(record.get("response_verified", False))
                 self.assertEqual(receipts[0]["status"], "failed")
                 self.assertNotIn("response_text", receipts[0])
+
+
+    def test_existing_remote_receipts_are_validated_before_acknowledgement(self):
+        import hashlib
+        import subprocess
+
+        event_id = "a" * 32
+        response_text = "Previously verified response"
+        valid = {
+            "schema_version": 1,
+            "event_id": event_id,
+            "correlation_id": "prior-correlation",
+            "status": "response_received",
+            "recorded_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+            "thread_id": "0123456789abcdef0123456789abcdef",
+            "response_sha256": hashlib.sha256(response_text.encode("utf-8")).hexdigest(),
+            "response_text": response_text,
+        }
+        malformed = (
+            (
+                "duplicate_key",
+                '{"schema_version":1,"schema_version":1,"event_id":"' + event_id
+                + '","correlation_id":"prior","status":"failed","recorded_at":"'
+                + dt.datetime.now(dt.timezone.utc).isoformat() + '"}',
+            ),
+            (
+                "boolean_schema_version",
+                json.dumps({**valid, "schema_version": True}),
+            ),
+            (
+                "wrong_event_id",
+                json.dumps({**valid, "event_id": "b" * 32}),
+            ),
+            (
+                "response_digest_mismatch",
+                json.dumps({**valid, "response_text": "tampered"}),
+            ),
+        )
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            relay.mkdir()
+            (relay / ".git").mkdir()
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+            )
+            listing = subprocess.CompletedProcess(
+                ["git"], 0,
+                stdout=f"100644 blob {'c' * 40}\\tactivations/{event_id}.json\\n",
+                stderr="",
+            )
+            with patch("gpt_activation_consumer.subprocess.run", return_value=listing), \\
+                 patch("gpt_activation_consumer._run", return_value=json.dumps(valid)):
+                self.assertTrue(consumer._receipt_exists(event_id))
+
+            for case, raw in malformed:
+                with self.subTest(case=case):
+                    with patch("gpt_activation_consumer.subprocess.run", return_value=listing), \\
+                         patch("gpt_activation_consumer._run", return_value=raw):
+                        with self.assertRaisesRegex(BridgeError, "activation_receipt_invalid"):
+                            consumer._receipt_exists(event_id)
+
 
 
 if __name__ == "__main__":
