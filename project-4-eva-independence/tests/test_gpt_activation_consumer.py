@@ -2324,5 +2324,136 @@ class ActivationConsumerTests(unittest.TestCase):
             self.assertEqual(remote_receipt, "")
 
 
+
+    def test_receipt_retry_retains_completed_recovery_stash_when_wrapper_reports_failure_after_creation(self):
+        import subprocess
+        import gpt_activation_consumer as consumer_module
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            remote = root / "remote.git"
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            subprocess.run(
+                ["git", "init", "--bare", str(remote)],
+                check=True, capture_output=True, text=True,
+            )
+            subprocess.run(
+                ["git", "init", str(relay)],
+                check=True, capture_output=True, text=True,
+            )
+
+            def git(*args):
+                return subprocess.run(
+                    ["git", "-C", str(relay), *args],
+                    check=True, capture_output=True, text=True,
+                )
+
+            git("config", "user.name", "EVA test")
+            git("config", "user.email", "eva-test@example.invalid")
+            git("checkout", "-b", "results-v2")
+            git("remote", "add", "origin", str(remote))
+            (relay / "baseline.txt").write_text("baseline\\n", encoding="utf-8")
+            git("add", "baseline.txt")
+            git("commit", "-m", "baseline")
+            git("push", "-u", "origin", "results-v2")
+            git("fetch", "origin")
+
+            for name, payload in (
+                ("preexisting-one.txt", "first pre-existing stash payload\\n"),
+                ("preexisting-two.txt", "second pre-existing stash payload\\n"),
+            ):
+                (relay / name).write_text(payload, encoding="utf-8")
+                git("add", name)
+                git("stash", "push", "--include-untracked", "-m", f"pre-existing {name}")
+            preexisting_stashes = git("stash", "list", "--format=%H").stdout.splitlines()
+            self.assertEqual(len(preexisting_stashes), 2)
+
+            (relay / "baseline.txt").write_text(
+                "baseline with unstaged work\\n", encoding="utf-8"
+            )
+            (relay / "staged.txt").write_text(
+                "receipt retry staged payload\\n", encoding="utf-8"
+            )
+            git("add", "staged.txt")
+            (relay / "untracked.txt").write_text(
+                "receipt retry untracked payload\\n", encoding="utf-8"
+            )
+
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+                result_branch="results-v2",
+            )
+            event_id = "f" * 32
+            receipt = {
+                "schema_version": 1, "event_id": event_id,
+                "correlation_id": "00000000-0000-4000-8000-000000000012",
+                "status": "failed",
+                "recorded_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+            }
+            original_run = consumer_module._run
+            push_attempts = 0
+            stash_attempts = 0
+
+            def fail_after_recovery_stash_creation(args, timeout=60):
+                nonlocal push_attempts, stash_attempts
+                if len(args) > 3 and args[3] == "push":
+                    push_attempts += 1
+                    if push_attempts == 1:
+                        raise RuntimeError("simulated initial push rejection")
+                if len(args) > 4 and args[3] == "stash" and args[4] == "push":
+                    stash_attempts += 1
+                    result = original_run(args, timeout=timeout)
+                    raise RuntimeError("simulated wrapper failure after stash creation")
+                return original_run(args, timeout=timeout)
+
+            with patch(
+                "gpt_activation_consumer._run",
+                side_effect=fail_after_recovery_stash_creation,
+            ):
+                with self.assertRaisesRegex(
+                    RuntimeError, "wrapper failure after stash creation"
+                ):
+                    consumer._publish_receipt(receipt)
+
+            remaining_stashes = git("stash", "list", "--format=%H").stdout.splitlines()
+            self.assertEqual(len(remaining_stashes), 3)
+            self.assertEqual(remaining_stashes[1:], preexisting_stashes)
+            recovery_payload = git(
+                "stash", "show", "-p", "--include-untracked", "stash@{0}"
+            ).stdout
+            for expected_payload in (
+                "baseline with unstaged work",
+                "receipt retry staged payload",
+                "receipt retry untracked payload",
+            ):
+                self.assertIn(expected_payload, recovery_payload)
+            for stash_ref, expected_payload in (
+                ("stash@{1}", "second pre-existing stash payload"),
+                ("stash@{2}", "first pre-existing stash payload"),
+            ):
+                saved = git(
+                    "stash", "show", "-p", "--include-untracked", stash_ref
+                ).stdout
+                self.assertIn(expected_payload, saved)
+            self.assertEqual(
+                git("status", "--porcelain", "--untracked-files=all").stdout, ""
+            )
+            self.assertEqual(push_attempts, 1)
+            self.assertEqual(stash_attempts, 1)
+            self.assertIn(
+                event_id,
+                git("show", f"HEAD:activations/{event_id}.json").stdout,
+            )
+            remote_receipt = subprocess.run(
+                ["git", "-C", str(relay), "ls-tree", "-r", "--name-only",
+                 "origin/results-v2", "--", f"activations/{event_id}.json"],
+                check=True, capture_output=True, text=True,
+            ).stdout
+            self.assertEqual(remote_receipt, "")
+
+
 if __name__ == "__main__":
     unittest.main()
