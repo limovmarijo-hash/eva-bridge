@@ -15,7 +15,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
-from bybit_btc_daily_archive_audit import BOOK_URL, DATE, SYMBOL, download_archive
+from bybit_btc_daily_archive_audit import DATE, SYMBOL, archive_urls, download_archive
 
 
 def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -330,7 +330,8 @@ def run_replay(timeout: float = 180.0) -> dict[str, Any]:
     with tempfile.TemporaryDirectory(prefix="eva-bybit-btc-book-replay-") as directory:
         path = Path(directory) / "orderbook.data.zip"
         try:
-            report["download"] = download_archive(BOOK_URL, path, timeout)
+            _, book_url = archive_urls(DATE)
+            report["download"] = download_archive(book_url, path, timeout)
             report["replay"] = replay_orderbook_archive(path, SYMBOL, 200)
         except Exception as exc:
             report["error"] = f"{type(exc).__name__}:{exc}"
