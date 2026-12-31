@@ -749,6 +749,7 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
             r'"😀": "first", "\ud83d\ude00": "second"',
             1,
         )
+        self.assertEqual(json.loads(aliased)["parameters"]["items"][0]["nested"]["😀"], "second")
         self.git.files[request_path] = aliased
 
         with self.assertRaisesRegex(RelayProtocolError, "stored_task_invalid"):
