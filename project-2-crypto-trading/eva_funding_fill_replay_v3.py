@@ -5,7 +5,7 @@ symbol to its contract lot step and base-asset multiplier. This module handles
 position/funding arithmetic only; it does not simulate orders or fills.
 """
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation, localcontext
+from decimal import Decimal, InvalidOperation, MAX_EMAX, MIN_EMIN, localcontext
 from typing import Iterable
 
 
@@ -39,6 +39,8 @@ def _add_exact(left: Decimal, right: Decimal) -> Decimal:
     """Add without rounding or changing the caller's Decimal context."""
     with localcontext() as context:
         context.prec = _exact_precision(left, right)
+        context.Emax = MAX_EMAX
+        context.Emin = MIN_EMIN
         return left + right
 
 
@@ -46,6 +48,8 @@ def _multiply_exact(left: Decimal, right: Decimal) -> Decimal:
     """Multiply finite Decimals exactly without changing the caller's context."""
     with localcontext() as context:
         context.prec = max(1, len(left.as_tuple().digits) + len(right.as_tuple().digits))
+        context.Emax = MAX_EMAX
+        context.Emin = MIN_EMIN
         return left * right
 
 
