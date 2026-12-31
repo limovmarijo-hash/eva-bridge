@@ -1073,12 +1073,12 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
 
     def test_class_scope_audit_counts_async_test_methods_and_detects_shadowing(self):
         tree = ast.parse(
-            "class AsyncTests:\\n"
-            "    async def test_shadowed(self): pass\\n"
-            "    if True:\\n"
-            "        async def test_shadowed(self): pass\\n"
-            "    def test_parent(self):\\n"
-            "        async def test_nested_async(self): pass\\n"
+            "class AsyncTests:\n"
+            "    async def test_shadowed(self): pass\n"
+            "    if True:\n"
+            "        async def test_shadowed(self): pass\n"
+            "    def test_parent(self):\n"
+            "        async def test_nested_async(self): pass\n"
         )
         sample = next(node for node in tree.body if isinstance(node, ast.ClassDef))
         names = _class_scope_test_method_names(sample)
