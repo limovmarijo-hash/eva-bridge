@@ -147,7 +147,7 @@ def scan_trades_inside_book_gaps(
         reader = csv.DictReader(stream, strict=True)
         try:
             fieldnames = reader.fieldnames or []
-        except csv.Error:
+        except (csv.Error, UnicodeError):
             raise ValueError("trade_archive_row_invalid") from None
         required = {"timestamp", "symbol", "side", "size", "price", "trdMatchID"}
         if len(fieldnames) != len(set(fieldnames)) or not required.issubset(set(fieldnames)):
@@ -201,7 +201,7 @@ def scan_trades_inside_book_gaps(
                     item["last_trade"] = trade
     
 
-        except csv.Error:
+        except (csv.Error, UnicodeError):
             raise ValueError("trade_archive_row_invalid") from None
 
     for item in summaries.values():
