@@ -124,6 +124,76 @@ class ActivationConsumerTests(unittest.TestCase):
                 consumer_logger.setLevel(previous_consumer_level)
                 consumer_logger.propagate = previous_consumer_propagate
 
+    def test_configure_logging_replaces_only_consumer_owned_handler_on_path_change(self):
+        import io
+        import logging
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            consumer_logger = logging.getLogger("gpt_activation_consumer")
+            previous_level = consumer_logger.level
+            previous_propagate = consumer_logger.propagate
+            previous_handlers = tuple(consumer_logger.handlers)
+            external_stream = io.StringIO()
+            external_handler = logging.StreamHandler(external_stream)
+            old_path = root / "old-consumer.log"
+            new_path = root / "new-consumer.log"
+            consumer_logger.addHandler(external_handler)
+            old_handler = None
+            new_handler = None
+            try:
+                configure_logging(old_path)
+                old_handlers = [
+                    handler for handler in consumer_logger.handlers
+                    if isinstance(handler, logging.FileHandler)
+                    and Path(handler.baseFilename).resolve() == old_path.resolve()
+                ]
+                self.assertEqual(len(old_handlers), 1)
+                old_handler = old_handlers[0]
+                self.assertTrue(getattr(old_handler, "_eva_consumer_owned", False))
+
+                configure_logging(new_path)
+                self.assertNotIn(old_handler, consumer_logger.handlers)
+                self.assertIsNone(old_handler.stream)
+                new_handlers = [
+                    handler for handler in consumer_logger.handlers
+                    if isinstance(handler, logging.FileHandler)
+                    and Path(handler.baseFilename).resolve() == new_path.resolve()
+                ]
+                self.assertEqual(len(new_handlers), 1)
+                new_handler = new_handlers[0]
+                self.assertIn(external_handler, consumer_logger.handlers)
+                self.assertFalse(external_stream.closed)
+
+                configure_logging(new_path)
+                matching_handlers = [
+                    handler for handler in consumer_logger.handlers
+                    if isinstance(handler, logging.FileHandler)
+                    and Path(handler.baseFilename).resolve() == new_path.resolve()
+                ]
+                self.assertEqual(len(matching_handlers), 1)
+
+                consumer_logger.info("activation_consumer status=rotated_log")
+                new_handler.flush()
+                self.assertIn("activation_consumer status=rotated_log", external_stream.getvalue())
+                self.assertIn("activation_consumer status=rotated_log", new_path.read_text(encoding="utf-8"))
+                self.assertTrue(old_path.is_file())
+                self.assertEqual(old_path.read_text(encoding="utf-8"), "")
+            finally:
+                for handler in tuple(consumer_logger.handlers):
+                    if handler not in previous_handlers and (
+                        handler is external_handler
+                        or getattr(handler, "_eva_consumer_owned", False)
+                    ):
+                        consumer_logger.removeHandler(handler)
+                        handler.close()
+                if external_handler in consumer_logger.handlers:
+                    consumer_logger.removeHandler(external_handler)
+                external_handler.close()
+                external_stream.close()
+                consumer_logger.setLevel(previous_level)
+                consumer_logger.propagate = previous_propagate
+
     def test_consumer_config_rejects_ambiguous_and_nonstandard_json(self):
         cases = (
             ("duplicate_root_key", '{"relay_repo":"one","relay_repo":"two","state_file":"state","prompt_file":"prompt","activation_script":"activate"}'),
