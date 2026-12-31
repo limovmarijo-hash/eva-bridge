@@ -1841,5 +1841,47 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
 
 
 
+    def test_multiple_reset_epochs_keep_each_pre_replacement_trade_uncertain(self):
+        messages = [
+            book_message("snapshot", 1000, 1000, 100, 10,
+                         [["100", "1"]], [["101", "1"]]),
+            book_message("delta", 1100, 1100, 101, 11,
+                         [["100", "2"]], [["101", "0"], ["102", "2"]]),
+            # First reset: the trade before it has no proven preceding book.
+            book_message("snapshot", 1200, 1200, 1, 12,
+                         [["99", "3"]], [["100", "4"]]),
+            book_message("delta", 1300, 1300, 2, 13,
+                         [["99", "5"]], [["100", "0"], ["101", "6"]]),
+            # A second reset starts another independent epoch.
+            book_message("snapshot", 1400, 1400, 1, 14,
+                         [["98", "7"]], [["99", "8"]]),
+            book_message("delta", 1500, 1500, 2, 15,
+                         [["98", "9"]], [["99", "0"], ["100", "10"]]),
+            book_message("snapshot", 1600, 1600, 3, 16,
+                         [["98", "9"]], [["100", "10"]]),
+        ]
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\\n"
+            "1.150,BTCUSDT,Buy,0.1,100,id-before-first-reset\\n"
+            "1.250,BTCUSDT,Buy,0.1,100,id-after-first-reset\\n"
+            "1.350,BTCUSDT,Buy,0.1,101,id-before-second-reset\\n"
+            "1.450,BTCUSDT,Buy,0.1,100,id-after-second-reset\\n"
+        )
+        report = match_trade_book_streams(
+            trades, [json.dumps(item) for item in messages], depth=1
+        )
+
+        self.assertEqual(report["book"]["reset_snapshots"], 2)
+        self.assertEqual(report["book"]["snapshot_replacement_count"], 4)
+        self.assertEqual(report["trade"]["trades_before_snapshot_replacement"], 2)
+        self.assertEqual(report["trade"]["trades_with_preceding_book"], 2)
+        self.assertEqual(report["trade"]["by_side"]["Buy"]["trades"], 2)
+        self.assertEqual(report["book"]["snapshot_update_id_gap_events"], 0)
+        self.assertTrue(report["book"]["all_snapshot_comparisons_match"])
+        self.assertTrue(report["trade_checks_passed"])
+        self.assertFalse(report["book_checks_passed"])
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
+
 if __name__ == "__main__":
     unittest.main()
