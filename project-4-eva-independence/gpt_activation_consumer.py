@@ -174,8 +174,19 @@ class ActivationConsumer:
     def _state(self) -> dict[str, Any]:
         if not self.state_file.exists():
             return {"schema_version": 1, "events": {}}
-        value = json.loads(self.state_file.read_text(encoding="utf-8"))
-        if not isinstance(value, dict) or value.get("schema_version") != 1 or not isinstance(value.get("events"), dict):
+        try:
+            value = json.loads(
+                self.state_file.read_text(encoding="utf-8"),
+                object_pairs_hook=_reject_duplicate_json_keys,
+            )
+        except (OSError, UnicodeError, ValueError, TypeError):
+            raise BridgeError("activation_state_invalid") from None
+        if (
+            not isinstance(value, dict)
+            or type(value.get("schema_version")) is not int
+            or value.get("schema_version") != 1
+            or not isinstance(value.get("events"), dict)
+        ):
             raise BridgeError("activation_state_invalid")
         return value
 
