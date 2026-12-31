@@ -10,6 +10,7 @@ on:
       - spiral/project4-cycle309-push-timeout-idempotent-cycle310-2026-12-31
       - spiral/project4-cycle310-push-timeout-before-acceptance-cycle311-2026-12-31
   pull_request:
+    types: [opened, synchronize, reopened]
     paths:
       - project-4-eva-independence/gpt_activation_consumer.py
       - project-4-eva-independence/tests/test_gpt_activation_consumer.py
