@@ -1774,5 +1774,39 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
 
+    def test_future_cts_is_not_applied_even_when_transport_ts_precedes_trade(self):
+        # The delta's transport timestamp is earlier than the trade, but its
+        # exchange event-time cts is later. It must not alter the preceding book.
+        messages = [
+            book_message("snapshot", 1000, 1000, 1, 10,
+                         [["100", "1"]], [["101", "1"]]),
+            book_message("delta", 1000, 1100, 3, 11,
+                         [], [["101", "0"], ["102", "1"]]),
+            book_message("snapshot", 1200, 1200, 4, 12,
+                         [["100", "1"]], [["102", "1"]]),
+        ]
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.050,BTCUSDT,Buy,0.1,102,id-future-cts\n"
+        )
+        report = match_trade_book_streams(
+            trades, [json.dumps(item) for item in messages], depth=1
+        )
+
+        buy = report["trade"]["by_side"]["Buy"]
+        self.assertEqual(report["trade"]["trades_with_preceding_book"], 1)
+        self.assertEqual(buy["quote_age_ms_sum"], 50)
+        self.assertEqual(buy["price_in_opposite_book"], 0)
+        # The aggregate counter includes the future delta when the stream tail is consumed.
+        # Trade-time exclusion is proved by the unchanged 50 ms quote and absent ask price.
+        self.assertEqual(report["book"]["delta_price_updates"], 2)
+        # The future delta is eventually consumed, but its skipped update ID
+        # keeps the complete stream under review independently of trade timing.
+        self.assertEqual(report["book"]["update_id_gap_events"], 1)
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
+
+
+
 if __name__ == "__main__":
     unittest.main()
