@@ -5,11 +5,13 @@ on:
     branches:
       - spiral/project4-cycle306-fetch-failure-preserves-local-work-cycle307-2026-12-31
       - spiral/project4-cycle307-test-discovery-fix-2026-12-31
+      - spiral/project4-cycle307-fetch-timeout-preserves-local-work-cycle308-2026-12-31
   pull_request:
     paths:
       - project-4-eva-independence/gpt_activation_consumer.py
       - project-4-eva-independence/tests/test_gpt_activation_consumer.py
       - project-4-independent-core/PROJECT4_SPIRAL_CYCLE_307_FETCH_FAILURE_PRESERVES_LOCAL_WORK_2026-12-31.md
+      - project-4-independent-core/PROJECT4_SPIRAL_CYCLE_308_FETCH_TIMEOUT_PRESERVES_LOCAL_WORK_2026-12-31.md
       - .github/workflows/project4-spiral-cycle307-receipt-fetch-failure.yml
 
 permissions:
@@ -17,7 +19,7 @@ permissions:
 
 jobs:
   unit-tests:
-    if: (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'spiral/project4-cycle306-fetch-failure-preserves-local-work-cycle307-2026-12-31' || github.event.pull_request.head.ref == 'spiral/project4-cycle307-test-discovery-fix-2026-12-31')) || (github.event_name == 'push' && (github.ref == 'refs/heads/spiral/project4-cycle306-fetch-failure-preserves-local-work-cycle307-2026-12-31' || github.ref == 'refs/heads/spiral/project4-cycle307-test-discovery-fix-2026-12-31'))
+    if: (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'spiral/project4-cycle306-fetch-failure-preserves-local-work-cycle307-2026-12-31' || github.event.pull_request.head.ref == 'spiral/project4-cycle307-test-discovery-fix-2026-12-31' || github.event.pull_request.head.ref == 'spiral/project4-cycle307-fetch-timeout-preserves-local-work-cycle308-2026-12-31')) || (github.event_name == 'push' && (github.ref == 'refs/heads/spiral/project4-cycle306-fetch-failure-preserves-local-work-cycle307-2026-12-31' || github.ref == 'refs/heads/spiral/project4-cycle307-test-discovery-fix-2026-12-31' || github.ref == 'refs/heads/spiral/project4-cycle307-fetch-timeout-preserves-local-work-cycle308-2026-12-31'))
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -36,7 +38,7 @@ jobs:
         run: python -m unittest discover -s tests -p test_gpt_activation_consumer.py -v
 
   windows-tests:
-    if: (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'spiral/project4-cycle306-fetch-failure-preserves-local-work-cycle307-2026-12-31' || github.event.pull_request.head.ref == 'spiral/project4-cycle307-test-discovery-fix-2026-12-31')) || (github.event_name == 'push' && (github.ref == 'refs/heads/spiral/project4-cycle306-fetch-failure-preserves-local-work-cycle307-2026-12-31' || github.ref == 'refs/heads/spiral/project4-cycle307-test-discovery-fix-2026-12-31'))
+    if: (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'spiral/project4-cycle306-fetch-failure-preserves-local-work-cycle307-2026-12-31' || github.event.pull_request.head.ref == 'spiral/project4-cycle307-test-discovery-fix-2026-12-31' || github.event.pull_request.head.ref == 'spiral/project4-cycle307-fetch-timeout-preserves-local-work-cycle308-2026-12-31')) || (github.event_name == 'push' && (github.ref == 'refs/heads/spiral/project4-cycle306-fetch-failure-preserves-local-work-cycle307-2026-12-31' || github.ref == 'refs/heads/spiral/project4-cycle307-test-discovery-fix-2026-12-31' || github.ref == 'refs/heads/spiral/project4-cycle307-fetch-timeout-preserves-local-work-cycle308-2026-12-31'))
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
