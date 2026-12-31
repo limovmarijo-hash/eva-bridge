@@ -2746,7 +2746,8 @@ class ActivationConsumerTests(unittest.TestCase):
             git("checkout", "-b", "results-v2")
             git("remote", "add", "origin", str(remote))
             (relay / "baseline.txt").write_text("baseline\n", encoding="utf-8")
-            git("add", "baseline.txt")
+            (relay / "unstaged.txt").write_text("unstaged baseline\n", encoding="utf-8")
+            git("add", "baseline.txt", "unstaged.txt")
             git("commit", "-m", "baseline")
             event_id = "2" * 32
             receipt = {
@@ -2770,6 +2771,7 @@ class ActivationConsumerTests(unittest.TestCase):
             tracked = relay / "baseline.txt"
             tracked.write_text("local unstaged work\n", encoding="utf-8")
             git("add", "--", "baseline.txt")
+            (relay / "unstaged.txt").write_text("local unstaged work\n", encoding="utf-8")
             (relay / "untracked.txt").write_text("local untracked work\n", encoding="utf-8")
             before_status = git("status", "--porcelain", "--untracked-files=all").stdout
             before_head = git("rev-parse", "HEAD").stdout.strip()
