@@ -2994,10 +2994,6 @@ class ActivationConsumerTests(unittest.TestCase):
                 receipt_path.read_text(encoding="utf-8"),
             )
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 
     def test_receipt_fetch_failure_fails_closed_before_touching_local_work(self):
         import subprocess
@@ -3069,7 +3065,11 @@ if __name__ == "__main__":
             ) as run:
                 with self.assertRaisesRegex(RuntimeError, "git_or_activation_command_failed"):
                     consumer._publish_receipt(receipt)
-            run.assert_called_once_with(fetch_command)
+            run.assert_called_once()
+            actual_fetch_command = run.call_args.args[0]
+            self.assertEqual(actual_fetch_command[:2], ["git", "-C"])
+            self.assertTrue(Path(actual_fetch_command[2]).samefile(relay))
+            self.assertEqual(actual_fetch_command[3:], fetch_command[3:])
 
             self.assertEqual(
                 git("status", "--porcelain", "--untracked-files=all").stdout,
@@ -3085,3 +3085,5 @@ if __name__ == "__main__":
                 git("rev-parse", "origin/results-v2").stdout.strip(),
                 before_tracking,
             )
+if __name__ == "__main__":
+    unittest.main()
