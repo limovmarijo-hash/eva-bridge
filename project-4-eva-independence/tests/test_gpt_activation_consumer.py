@@ -3856,8 +3856,8 @@ class ActivationConsumerTests(unittest.TestCase):
             self.assertEqual(git("diff", "--cached", "--binary").stdout, before_staged)
             self.assertEqual(git("diff", "--binary").stdout, before_unstaged)
             self.assertEqual(git("stash", "list", "--format=%H").stdout, before_stashes)
-            self.assertEqual(tracked.read_text(encoding="utf-8"), "unstaged local work\\n")
-            self.assertEqual(untracked.read_text(encoding="utf-8"), "untracked local work\\n")
+            self.assertEqual(tracked.read_text(encoding="utf-8"), "unstaged local work\n")
+            self.assertEqual(untracked.read_text(encoding="utf-8"), "untracked local work\n")
 
             def retry_existing_commit(args, *, timeout=60):
                 if len(args) > 3 and args[3] == "push":
