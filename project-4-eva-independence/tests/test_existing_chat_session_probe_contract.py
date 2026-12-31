@@ -664,5 +664,43 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         self.assertLess(post_pattern, value_read)
 
 
+    def test_route_value_access_is_nested_behind_fail_closed_identity_gates(self):
+        # A stable-looking predicate is not sufficient unless failure actually
+        # prevents ValuePattern acquisition and the later URI value read.
+        pre_read_gate = """if (-not $preReadOmniboxOwnerStable) {
+                $routeClass = "omnibox_owner_changed_before_route_read"
+            } else {
+                # UIA property access above can itself take time."""
+        self.assertIn(pre_read_gate, self.source)
+
+        pre_pattern_gate = """if (-not $prePatternForegroundStable) {
+                    $routeClass = "foreground_window_changed_before_value_pattern"
+                } else {
+                    try {
+                        $valuePattern = [System.Windows.Automation.ValuePattern]$omniboxes[0].GetCurrentPattern("""
+        self.assertIn(pre_pattern_gate, self.source)
+
+        post_pattern_gate = """if (-not $postPatternOmniboxOwnerStable) {
+                            $routeClass = "omnibox_owner_changed_before_value_read"
+                        } elseif (-not $postPatternForegroundStable) {
+                            $routeClass = "foreground_window_changed_before_value_read"
+                        } else {
+                            $activeUri = [Uri]$valuePattern.Current.Value"""
+        self.assertIn(post_pattern_gate, self.source)
+
+        self.assertLess(
+            self.source.index("if (-not $preReadOmniboxOwnerStable)"),
+            self.source.index("$valuePattern = [System.Windows.Automation.ValuePattern]"),
+        )
+        self.assertLess(
+            self.source.index("if (-not $prePatternForegroundStable)"),
+            self.source.index("$valuePattern = [System.Windows.Automation.ValuePattern]"),
+        )
+        self.assertLess(
+            self.source.index("if (-not $postPatternOmniboxOwnerStable)"),
+            self.source.index("$activeUri = [Uri]$valuePattern.Current.Value"),
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
