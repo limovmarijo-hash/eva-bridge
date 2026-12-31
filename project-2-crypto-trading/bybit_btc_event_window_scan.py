@@ -72,7 +72,7 @@ def scan_orderbook_event_window(
                             if lower <= timestamp <= upper:
                                 clocks[clock].append({
                                     "type": message["type"],
-                                    "timestamp_ms": timestamp,
+                                    "timestamp_ms": format(timestamp.normalize(), "f"),
                                     "offset_from_trade_ms": timestamp - target,
                                     "update_id": update_id,
                                     "sequence": sequence,
@@ -95,17 +95,14 @@ def scan_orderbook_event_window(
 
 
 
-def _trade_timestamp_ms(value: Any) -> int:
+def _trade_timestamp_ms(value: Any) -> Decimal:
     try:
         number = Decimal(str(value))
     except (InvalidOperation, ValueError):
         raise ValueError("trade_timestamp_invalid") from None
     if not number.is_finite() or number <= 0:
         raise ValueError("trade_timestamp_invalid")
-    milliseconds = number * Decimal(1000)
-    if milliseconds != milliseconds.to_integral_value():
-        raise ValueError("trade_timestamp_precision_invalid")
-    return int(milliseconds)
+    return number * Decimal(1000)
 
 
 def scan_trades_inside_book_gaps(
@@ -115,7 +112,7 @@ def scan_trades_inside_book_gaps(
     if set(intervals) != {"ts", "cts"}:
         raise ValueError("both_clock_intervals_required")
     summaries: dict[str, dict[str, Any]] = {}
-    last_timestamp: dict[str, int | None] = {"ts": None, "cts": None}
+    last_timestamp: dict[str, Decimal | None] = {"ts": None, "cts": None}
     for clock, bounds in intervals.items():
         if (
             not isinstance(bounds, tuple) or len(bounds) != 2
