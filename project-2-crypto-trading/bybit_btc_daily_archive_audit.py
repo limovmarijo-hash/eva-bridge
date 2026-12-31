@@ -31,7 +31,7 @@ def archive_urls(date_utc: str = DATE) -> tuple[str, str]:
     if parsed.isoformat() != date_utc:
         raise ValueError("archive_date_must_be_iso_utc_date")
     return (
-        f"https://public.bybit.com/trading/{SYMBOL}/{date_utc}.csv.gz",
+        f"https://public.bybit.com/trading/{SYMBOL}/{SYMBOL}{date_utc}.csv.gz",
         f"https://quote-saver.bycsi.com/orderbook/linear/{SYMBOL}/{date_utc}_{SYMBOL}_ob200.data.zip",
     )
 
