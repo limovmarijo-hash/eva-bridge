@@ -473,6 +473,35 @@ def _load_config(path: Path) -> dict[str, Any]:
         raise BridgeError("activation_config_invalid") from None
     if not isinstance(value, dict):
         raise BridgeError("activation_config_invalid")
+
+    required_paths = ("relay_repo", "state_file", "prompt_file", "activation_script")
+    optional_paths = ("log_file", "lock_file")
+    for key in required_paths:
+        item = value.get(key)
+        if not isinstance(item, str) or not item.strip():
+            raise BridgeError("activation_config_invalid")
+    for key in optional_paths:
+        if key in value and (
+            not isinstance(value[key], str) or not value[key].strip()
+        ):
+            raise BridgeError("activation_config_invalid")
+    for key in ("remote", "result_branch"):
+        if key in value and (
+            not isinstance(value[key], str) or not value[key].strip()
+        ):
+            raise BridgeError("activation_config_invalid")
+
+    if "poll_seconds" in value:
+        poll_seconds = value["poll_seconds"]
+        if type(poll_seconds) is int:
+            pass
+        elif isinstance(poll_seconds, str) and re.fullmatch(r"[+-]?\d+", poll_seconds.strip()):
+            try:
+                int(poll_seconds)
+            except ValueError:
+                raise BridgeError("activation_config_invalid") from None
+        else:
+            raise BridgeError("activation_config_invalid")
     return value
 
 
