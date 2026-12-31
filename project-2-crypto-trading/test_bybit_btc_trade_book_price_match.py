@@ -41,6 +41,10 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
                          [["100", "1"]], [["101", "1"]]),
             book_message("delta", 1300, 1100, 2, 11,
                          [], [["101", "0"], ["102", "1"]]),
+            # A matching replacement snapshot closes the full-audit evidence
+            # window without changing which book was available at trade cts.
+            book_message("snapshot", 1400, 1200, 3, 12,
+                         [["100", "1"]], [["102", "1"]]),
         ]
         trades = io.StringIO(
             "timestamp,symbol,side,size,price,trdMatchID\n"
@@ -56,9 +60,9 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(buy["trades"], 1)
         self.assertEqual(buy["price_in_opposite_book"], 1)
         self.assertEqual(buy["quote_age_ms_sum"], 50)
-        # One initial snapshot is intentionally insufficient for the full audit
-        # completeness gate; this focused test proves only cts-based attribution.
-        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+        # The matching replacement snapshot completes the audit evidence;
+        # the trade still uses the delta at cts=1100, before snapshot cts=1200.
+        self.assertEqual(report["overall_status"], "TRADE_BOOK_MATCH_AUDIT_OK")
 
     def test_matches_buy_and_sell_prices_to_preceding_opposite_book(self):
         trades = io.StringIO(
