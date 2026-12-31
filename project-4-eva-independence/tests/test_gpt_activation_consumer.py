@@ -1404,13 +1404,13 @@ class ActivationConsumerTests(unittest.TestCase):
                 event_id,
                 git("show", f"HEAD:activations/{event_id}.json").stdout,
             )
-            self.assertNotEqual(
+            self.assertEqual(
                 subprocess.run(
                     ["git", "-C", str(relay), "ls-tree", "-r", "--name-only",
                      "origin/results-v2", "--", f"activations/{event_id}.json"],
-                    capture_output=True, text=True,
-                ).returncode,
-                0,
+                    check=True, capture_output=True, text=True,
+                ).stdout,
+                "",
             )
 
 
