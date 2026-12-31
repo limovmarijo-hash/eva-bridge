@@ -1645,5 +1645,51 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(len(contexts[0]["following_events"]), 5)
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
+
+    def test_overlapping_snapshot_gap_contexts_keep_independent_event_windows(self):
+        # A second non-reset snapshot gap inside the first gap's following
+        # window belongs to both observed windows, without cross-contamination.
+        messages = [
+            book_message("snapshot", 1000, 1000, 100, 10,
+                         [["100", "1"]], [["101", "1"]]),
+            book_message("snapshot", 1100, 1100, 103, 13,
+                         [["100", "1"]], [["101", "1"]]),
+            book_message("snapshot", 1200, 1200, 106, 16,
+                         [["100", "1"]], [["101", "1"]]),
+        ]
+        for update_id in range(107, 112):
+            messages.append(book_message(
+                "delta", 1200 + (update_id - 106) * 100,
+                1200 + (update_id - 106) * 100,
+                update_id, update_id + 10, [], [],
+            ))
+
+        report = match_trade_book_streams(
+            io.StringIO("timestamp,symbol,side,size,price,trdMatchID\n"),
+            [json.dumps(item) for item in messages],
+            depth=1,
+        )
+        book = report["book"]
+        contexts = book["snapshot_update_id_gap_contexts"]
+
+        self.assertEqual(book["snapshot_update_id_gap_events"], 2)
+        self.assertEqual(book["snapshot_update_ids_skipped"], 4)
+        self.assertEqual(book["reset_snapshots"], 0)
+        self.assertEqual(len(contexts), 2)
+        self.assertEqual(
+            [event["update_id"] for event in contexts[0]["following_events"]],
+            [106, 107, 108, 109, 110],
+        )
+        self.assertEqual(
+            [event["update_id"] for event in contexts[1]["previous_events"]],
+            [100, 103],
+        )
+        self.assertEqual(
+            [event["update_id"] for event in contexts[1]["following_events"]],
+            [107, 108, 109, 110, 111],
+        )
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
+
 if __name__ == "__main__":
     unittest.main()
