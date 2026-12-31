@@ -1860,7 +1860,7 @@ class ActivationConsumerTests(unittest.TestCase):
             git("config", "user.email", "eva-test@example.invalid")
             git("checkout", "-b", "results-v2")
             git("remote", "add", "origin", str(remote))
-            (relay / "baseline.txt").write_text("baseline\\n", encoding="utf-8")
+            (relay / "baseline.txt").write_text("baseline\n", encoding="utf-8")
             git("add", "baseline.txt")
             git("commit", "-m", "baseline")
             git("push", "-u", "origin", "results-v2")
@@ -1868,8 +1868,8 @@ class ActivationConsumerTests(unittest.TestCase):
 
             # Two unrelated stashes predate this retry; both identities must survive.
             for name, payload in (
-                ("preexisting-one.txt", "first preexisting payload\\n"),
-                ("preexisting-two.txt", "second preexisting payload\\n"),
+                ("preexisting-one.txt", "first preexisting payload\n"),
+                ("preexisting-two.txt", "second preexisting payload\n"),
             ):
                 (relay / name).write_text(payload, encoding="utf-8")
                 git("add", name)
@@ -1878,10 +1878,10 @@ class ActivationConsumerTests(unittest.TestCase):
             self.assertEqual(len(preexisting_stashes), 2)
 
             staged = relay / "staged.txt"
-            staged.write_text("receipt retry staged payload\\n", encoding="utf-8")
+            staged.write_text("receipt retry staged payload\n", encoding="utf-8")
             git("add", "staged.txt")
             untracked = relay / "untracked.txt"
-            untracked.write_text("receipt retry untracked payload\\n", encoding="utf-8")
+            untracked.write_text("receipt retry untracked payload\n", encoding="utf-8")
 
             consumer = ActivationConsumer(
                 relay_repo=relay, state_file=root / "state.json",
@@ -1916,15 +1916,15 @@ class ActivationConsumerTests(unittest.TestCase):
             self.assertEqual(remaining_stashes, preexisting_stashes)
             self.assertEqual(
                 git("status", "--porcelain", "--untracked-files=all").stdout,
-                "A  staged.txt\\n?? untracked.txt\\n",
+                "A  staged.txt\n?? untracked.txt\n",
             )
             self.assertEqual(
                 (relay / "staged.txt").read_text(encoding="utf-8"),
-                "receipt retry staged payload\\n",
+                "receipt retry staged payload\n",
             )
             self.assertEqual(
                 (relay / "untracked.txt").read_text(encoding="utf-8"),
-                "receipt retry untracked payload\\n",
+                "receipt retry untracked payload\n",
             )
             self.assertEqual(push_attempts, 2)
             git("fetch", "origin")
