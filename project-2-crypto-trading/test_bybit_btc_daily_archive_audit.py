@@ -71,9 +71,9 @@ class BybitBtcArchiveAuditTests(unittest.TestCase):
 
     def test_clock_alignment_records_trade_and_preceding_book_for_max_age(self):
         source = io.StringIO(
-            "timestamp,symbol,side,size,price,trdMatchID\\n"
-            "1.050,BTCUSDT,Buy,0.01,90000.0,id-1\\n"
-            "1.250,BTCUSDT,Sell,0.02,90001.0,id-2\\n"
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.050,BTCUSDT,Buy,0.01,90000.0,id-1\n"
+            "1.250,BTCUSDT,Sell,0.02,90001.0,id-2\n"
         )
         report = audit_trade_stream(
             source,
@@ -95,8 +95,8 @@ class BybitBtcArchiveAuditTests(unittest.TestCase):
 
     def test_clock_alignment_records_event_when_maximum_age_is_zero(self):
         source = io.StringIO(
-            "timestamp,symbol,side,size,price,trdMatchID\\n"
-            "1.000,BTCUSDT,Buy,0.01,90000.0,id-exact\\n"
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.000,BTCUSDT,Buy,0.01,90000.0,id-exact\n"
         )
         report = audit_trade_stream(
             source,
