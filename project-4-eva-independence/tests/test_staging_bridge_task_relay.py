@@ -526,5 +526,31 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
                 self.assertEqual(self.git.reads, [request_path])
 
 
+    def test_escaped_unpaired_surrogates_in_stored_text_block_result_read(self):
+        request_path = ("requests-v2", f"tasks/{self.task_id}.json")
+        valid = self.relay._canonical(
+            self.task(
+                operation="desktop_action",
+                parameters={"action": "type_text", "text": "safe"},
+            )
+        )
+        # JSON permits escaped surrogate code units, but the relay's UTF-8
+        # protocol must reject values that cannot be represented as valid UTF-8.
+        malformed = [
+            valid.replace('"text": "safe"', f'"text": "{escaped}"', 1)
+            for escaped in (r"\ud800", r"\udfff")
+        ]
+
+        for raw in malformed:
+            with self.subTest(raw=repr(raw)):
+                self.git.reads.clear()
+                self.git.files[request_path] = raw
+                with self.assertRaisesRegex(RelayProtocolError, "stored_task_invalid"):
+                    self.relay.get_status(self.task_id)
+                self.assertEqual(self.git.reads, [request_path])
+
+
+
+
 if __name__ == "__main__":
     unittest.main()
