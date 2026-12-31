@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   tests:
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/project2-cycle187-multisettlement-short-funding-cycle188-2026-12-31'
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/project2-cycle187-multisettlement-short-funding-cycle188-2026-12-31') || (github.event_name == 'push' && github.ref == 'refs/heads/research/project2-cycle187-multisettlement-short-funding-cycle188-2026-12-31')
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -40,7 +40,7 @@ jobs:
         run: python -m unittest -v test_eva_funding_fill_replay_v3
 
   windows-tests:
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/project2-cycle187-multisettlement-short-funding-cycle188-2026-12-31'
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/project2-cycle187-multisettlement-short-funding-cycle188-2026-12-31') || (github.event_name == 'push' && github.ref == 'refs/heads/research/project2-cycle187-multisettlement-short-funding-cycle188-2026-12-31')
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
