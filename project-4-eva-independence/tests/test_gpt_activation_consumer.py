@@ -81,7 +81,11 @@ class ActivationConsumerTests(unittest.TestCase):
             self.assertEqual(state["events"][event["event_id"]]["status"], "response_received")
             self.assertEqual(state["events"][event["event_id"]]["response_text"], "Verified test response")
             self.assertEqual(receipts[0]["status"], "response_received")
-            self.assertEqual(receipts[0]["response_text"], "Verified test response")
+            self.assertNotIn("response_text", receipts[0])
+            self.assertEqual(
+                receipts[0]["response_sha256"],
+                state["events"][event["event_id"]]["response_sha256"],
+            )
             self.assertEqual(receipts[0]["thread_id"], "0123456789abcdef0123456789abcdef")
             self.assertTrue((root / "prompt.txt").exists())
 
@@ -129,7 +133,11 @@ class ActivationConsumerTests(unittest.TestCase):
             self.assertEqual(record["response_text"], "Durably captured despite launcher exit")
             self.assertTrue(record["response_verified"])
             self.assertEqual(receipts[0]["status"], "response_received")
-            self.assertEqual(receipts[0]["response_text"], "Durably captured despite launcher exit")
+            self.assertNotIn("response_text", receipts[0])
+            self.assertEqual(
+                receipts[0]["response_sha256"],
+                record["response_sha256"],
+            )
             self.assertEqual(receipts[0]["thread_id"], "0123456789abcdef0123456789abcdef")
 
     def test_response_with_wrong_correlation_is_not_accepted(self):
