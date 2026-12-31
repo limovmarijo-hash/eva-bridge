@@ -34,7 +34,7 @@ class StagingThreadContinuationTests(unittest.TestCase):
     TASK_ID = uuid.UUID("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
 
     def setUp(self):
-        self.now = dt.datetime(2026, 12, 31, 1, 0, tzinfo=dt.timezone.utc)
+        self.now = dt.datetime.now(dt.timezone.utc)
         self.git = MemoryGit()
         self.relay = StagingBridgeTaskRelay(
             request_branch="requests-v2",
