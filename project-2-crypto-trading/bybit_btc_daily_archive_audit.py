@@ -23,11 +23,17 @@ from typing import Any, TextIO
 
 DATE = "2026-12-20"
 SYMBOL = "BTCUSDT"
-TRADE_URL = f"https://public.bybit.com/trading/{SYMBOL}/{SYMBOL}{DATE}.csv.gz"
-BOOK_URL = (
-    "https://quote-saver.bycsi.com/orderbook/linear/"
-    f"{SYMBOL}/{DATE}_{SYMBOL}_ob200.data.zip"
-)
+def archive_urls(date_utc: str = DATE) -> tuple[str, str]:
+    try:
+        parsed = dt.date.fromisoformat(date_utc)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("archive_date_must_be_iso_utc_date") from exc
+    if parsed.isoformat() != date_utc:
+        raise ValueError("archive_date_must_be_iso_utc_date")
+    return (
+        f"https://public.bybit.com/trading/{SYMBOL}/{date_utc}.csv.gz",
+        f"https://quote-saver.bycsi.com/orderbook/linear/{SYMBOL}/{date_utc}_{SYMBOL}_ob200.data.zip",
+    )
 
 
 def _required_json_integer(value: Any) -> int:
@@ -432,10 +438,11 @@ def audit_orderbook_archive(path: Path, symbol: str = SYMBOL) -> dict[str, Any]:
         return aggregate
 
 
-def run_audit(timeout: float = 60.0) -> dict[str, Any]:
+def run_audit(timeout: float = 60.0, date_utc: str = DATE) -> dict[str, Any]:
+    trade_url, book_url = archive_urls(date_utc)
     report: dict[str, Any] = {
         "schema_version": 2,
-        "date_utc": DATE,
+        "date_utc": date_utc,
         "symbol": SYMBOL,
         "scope": "one-day public trade + linear orderbook archive; integrity, schema and clock alignment",
         "archives": {},
@@ -448,7 +455,7 @@ def run_audit(timeout: float = 60.0) -> dict[str, Any]:
         book_ts_values = None
         book_cts_values = None
         try:
-            report["archives"]["orderbook_download"] = download_archive(BOOK_URL, book_path, timeout)
+            report["archives"]["orderbook_download"] = download_archive(book_url, book_path, timeout)
             book_report = audit_orderbook_archive(book_path)
             book_ts_values = book_report.pop("_clock_ts_values")
             book_cts_values = book_report.pop("_clock_cts_values")
@@ -456,7 +463,7 @@ def run_audit(timeout: float = 60.0) -> dict[str, Any]:
         except Exception as exc:
             report["archives"]["orderbook_error"] = f"{type(exc).__name__}:{exc}"
         try:
-            report["archives"]["trades_download"] = download_archive(TRADE_URL, trade_path, timeout)
+            report["archives"]["trades_download"] = download_archive(trade_url, trade_path, timeout)
             report["archives"]["trades_audit"] = audit_trade_archive(
                 trade_path, SYMBOL, book_ts_values, book_cts_values
             )
@@ -502,11 +509,15 @@ def run_audit(timeout: float = 60.0) -> dict[str, Any]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--timeout", type=float, default=60.0)
+    parser.add_argument("--date", default=DATE, help="UTC archive date in YYYY-MM-DD format")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if not math.isfinite(args.timeout) or args.timeout <= 0 or args.timeout > 180:
         parser.error("--timeout must be >0 and <=180 seconds")
-    report = run_audit(args.timeout)
+    try:
+        report = run_audit(args.timeout, args.date)
+    except ValueError as exc:
+        parser.error(str(exc))
     report["checked_at_utc"] = dt.datetime.now(dt.timezone.utc).isoformat()
     rendered = json.dumps(report, indent=2, sort_keys=True) + "\n"
     with args.output.open("x", encoding="utf-8", newline="\n") as stream:
