@@ -27,6 +27,7 @@ class ActivationConsumerTests(unittest.TestCase):
             ("positive_infinity", '{"relay_repo":"one","extension":Infinity}'),
             ("negative_infinity", '{"relay_repo":"one","extension":-Infinity}'),
             ("non_object_root", '[]'),
+            ("deeply_nested_json", "[" * 10_000 + "]" * 10_000),
         )
         for case, raw in cases:
             with self.subTest(case=case), tempfile.TemporaryDirectory() as temp:
