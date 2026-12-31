@@ -117,17 +117,20 @@ def configure_logging(log_file: Path) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     logger.setLevel(logging.INFO)
     logger.propagate = False
-    for existing in logger.handlers:
-        if (
-            isinstance(existing, logging.FileHandler)
-            and Path(existing.baseFilename).resolve() == path
-        ):
+    for existing in tuple(logger.handlers):
+        if not isinstance(existing, logging.FileHandler):
+            continue
+        if Path(existing.baseFilename).resolve() == path:
             existing.setLevel(logging.INFO)
             return path
+        if getattr(existing, "_eva_consumer_owned", False):
+            logger.removeHandler(existing)
+            existing.close()
 
     handler = logging.FileHandler(path, encoding="utf-8")
     handler.setLevel(logging.INFO)
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    handler._eva_consumer_owned = True
     logger.addHandler(handler)
     return path
 
