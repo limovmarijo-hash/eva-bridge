@@ -22,4 +22,4 @@ Test-only change. No production behavior, live activation, Bridge dispatch, sche
 
 ## Verification
 
-Require the complete consumer unit suite and compile checks on Python 3.10–3.14 and Windows. Keep this PR draft and unmerged; do not merge to `main`.
+GitHub Actions run **53049784342** passed **6/6 jobs**: Python 3.10–3.14 and Windows. Python 3.10 and Windows logs show the new regression executed and passed; each suite reported **49 tests**. Keep this PR Draft and unmerged; do not merge to `main`.
