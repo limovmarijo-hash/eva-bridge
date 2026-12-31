@@ -117,10 +117,10 @@ def audit_trade_stream(
     if book_ts_values is not None and book_cts_values is not None:
         clock_states = {
             "ts": {"values": book_ts_values, "index": 0, "last": None,
-                   "before_first": 0, "count": 0, "sum_age": 0, "max_age": 0, "max_trade_timestamp_ms": None, "max_preceding_book_timestamp_ms": None, "max_trade_match_id": None,
+                   "before_first": 0, "count": 0, "sum_age": 0, "max_age": -1, "max_trade_timestamp_ms": None, "max_preceding_book_timestamp_ms": None, "max_trade_match_id": None,
                    "histogram": Counter()},
             "cts": {"values": book_cts_values, "index": 0, "last": None,
-                    "before_first": 0, "count": 0, "sum_age": 0, "max_age": 0, "max_trade_timestamp_ms": None, "max_preceding_book_timestamp_ms": None, "max_trade_match_id": None,
+                    "before_first": 0, "count": 0, "sum_age": 0, "max_age": -1, "max_trade_timestamp_ms": None, "max_preceding_book_timestamp_ms": None, "max_trade_match_id": None,
                     "histogram": Counter()},
         }
 
