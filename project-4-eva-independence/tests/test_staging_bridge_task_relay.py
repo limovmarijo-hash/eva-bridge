@@ -11,8 +11,10 @@ class MemoryGit:
     def __init__(self):
         self.files = {}
         self.writes = []
+        self.reads = []
 
     def read(self, branch, path):
+        self.reads.append((branch, path))
         return self.files.get((branch, path))
 
     def create(self, branch, path, payload):
@@ -132,6 +134,31 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
             self.relay.submit(self.task(parameters={"command": "whoami"}))
         with self.assertRaisesRegex(RelayProtocolError, "schema_v2_required"):
             self.relay.submit(self.task(schema_version=1))
+
+    def test_invalid_task_id_is_rejected_before_any_relay_read(self):
+        self.git.reads.clear()
+        with self.assertRaisesRegex(RelayProtocolError, "invalid_task_id"):
+            self.relay.get_status("../results/escape")
+        self.assertEqual(self.git.reads, [])
+
+    def test_missing_request_fails_before_result_branch_read(self):
+        with self.assertRaisesRegex(RelayProtocolError, "task_not_found"):
+            self.relay.get_status(self.task_id)
+        self.assertEqual(
+            self.git.reads,
+            [("requests-v2", f"tasks/{self.task_id}.json")],
+        )
+
+    def test_invalid_stored_request_blocks_result_branch_read(self):
+        request_path = ("requests-v2", f"tasks/{self.task_id}.json")
+        self.git.files[request_path] = json.dumps({
+            "schema_version": 2,
+            "task_id": self.task_id,
+            "operation": "not-a-bridge-operation",
+        })
+        with self.assertRaisesRegex(RelayProtocolError, "stored_task_invalid"):
+            self.relay.get_status(self.task_id)
+        self.assertEqual(self.git.reads, [request_path])
 
     def test_missing_result_is_queued_not_completed(self):
         self.relay.submit(self.task())
