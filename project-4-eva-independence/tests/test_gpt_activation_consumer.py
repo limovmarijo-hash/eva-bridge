@@ -64,10 +64,19 @@ class ActivationConsumerTests(unittest.TestCase):
             log_file = configure_logging(Path(temp) / "consumer.log")
             import logging
             logging.getLogger("gpt_activation_consumer").info("activation_consumer status=response_received")
-            for handler in logging.getLogger().handlers:
+            root_logger = logging.getLogger()
+            handlers = tuple(root_logger.handlers)
+            for handler in handlers:
                 handler.flush()
-            self.assertTrue(log_file.is_file())
-            self.assertIn("activation_consumer status=response_received", log_file.read_text(encoding="utf-8"))
+            try:
+                self.assertTrue(log_file.is_file())
+                self.assertIn("activation_consumer status=response_received", log_file.read_text(encoding="utf-8"))
+            finally:
+                # Remove and close only this test's handlers before Windows
+                # cleans up the temporary directory; do not shut down global logging.
+                for handler in handlers:
+                    root_logger.removeHandler(handler)
+                    handler.close()
 
     def test_consumer_config_rejects_ambiguous_and_nonstandard_json(self):
         cases = (
@@ -139,6 +148,10 @@ class ActivationConsumerTests(unittest.TestCase):
     def test_prompt_contains_event_and_safety_constraints(self):
         prompt = build_activation_prompt(self.event(), "corr-123")
         self.assertIn("activation-test-1", prompt)
+        self.assertIn("provjeri ih izravno prije zaključaka", prompt)
+        self.assertIn("najnovije Project 4 pull requestove", prompt)
+        self.assertNotIn("eva/local-bridge-2026-12-24", prompt)
+        self.assertNotIn("PR-a #7", prompt)
         self.assertIn("Ne spajaj PR u main", prompt)
         self.assertIn("free-only", prompt)
         self.assertIn("EVA_GPT_RESPONSE_BEGIN:corr-123", prompt)
