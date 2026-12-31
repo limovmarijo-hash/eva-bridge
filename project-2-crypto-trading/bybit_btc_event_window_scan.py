@@ -102,7 +102,10 @@ def _trade_timestamp_ms(value: Any) -> Decimal:
         raise ValueError("trade_timestamp_invalid") from None
     if not number.is_finite() or number <= 0:
         raise ValueError("trade_timestamp_invalid")
-    return number * Decimal(1000)
+    # Multiplication uses the active Decimal context and can round long valid
+    # source timestamps. Shift the exponent directly to preserve every digit.
+    sign, digits, exponent = number.as_tuple()
+    return Decimal((sign, digits, exponent + 3))
 
 
 def scan_trades_inside_book_gaps(
@@ -163,7 +166,7 @@ def scan_trades_inside_book_gaps(
                     raise ValueError("trade_match_id_missing_inside_gap")
                 item = summaries[clock]
                 trade = {
-                    "timestamp_ms": format(timestamp.normalize(), "f"),
+                    "timestamp_ms": format(timestamp, "f"),
                     "trdMatchID": match_id,
                     "side": side,
                     "price": str(price),
