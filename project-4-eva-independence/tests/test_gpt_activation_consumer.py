@@ -573,8 +573,10 @@ class ActivationConsumerTests(unittest.TestCase):
                 stdout=f"100644 blob {'c' * 40}\\tactivations/{event_id}.json\\n",
                 stderr="",
             )
-            with patch("gpt_activation_consumer.subprocess.run", return_value=listing), \\
-                 patch("gpt_activation_consumer._run", return_value=json.dumps(valid)):
+            with (
+                patch("gpt_activation_consumer.subprocess.run", return_value=listing),
+                patch("gpt_activation_consumer._run", return_value=json.dumps(valid)),
+            ):
                 self.assertTrue(consumer._receipt_exists(event_id))
 
             minimized = {key: value for key, value in valid.items() if key != "response_text"}
@@ -584,8 +586,10 @@ class ActivationConsumerTests(unittest.TestCase):
 
             for case, raw in malformed:
                 with self.subTest(case=case):
-                    with patch("gpt_activation_consumer.subprocess.run", return_value=listing), \\
-                         patch("gpt_activation_consumer._run", return_value=raw):
+                    with (
+                        patch("gpt_activation_consumer.subprocess.run", return_value=listing),
+                        patch("gpt_activation_consumer._run", return_value=raw),
+                    ):
                         with self.assertRaisesRegex(BridgeError, "activation_receipt_invalid"):
                             consumer._receipt_exists(event_id)
 
