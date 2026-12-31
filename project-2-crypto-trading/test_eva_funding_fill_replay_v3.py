@@ -1,0 +1,133 @@
+import unittest
+from decimal import Decimal, localcontext
+
+from eva_funding_fill_replay_v3 import (
+    FillEventV3, InitialPositionV3, InstrumentSpecV3, SettlementEventV3,
+    replay_funding_positions_v3,
+)
+
+
+class DecimalFundingReplayV3Tests(unittest.TestCase):
+    def setUp(self):
+        self.spec = InstrumentSpecV3("X", "BTCUSDT", "0.001", "1")
+        self.position = InitialPositionV3("X", "BTCUSDT", "0.010")
+        self.settlement = SettlementEventV3(
+            "X", "BTCUSDT", 1000, "0.001", "100000"
+        )
+
+    def replay(self, positions=None, fills=(), settlements=None, specs=None):
+        return replay_funding_positions_v3(
+            [self.spec] if specs is None else specs,
+            [self.position] if positions is None else positions,
+            fills,
+            [self.settlement] if settlements is None else settlements,
+        )
+
+    def test_long_and_short_cashflows_are_exact_decimal(self):
+        self.assertEqual(self.replay()[0]["cashflow_usd"], Decimal("-1.000000"))
+        short = self.replay(
+            positions=[InitialPositionV3("X", "BTCUSDT", "-0.010")]
+        )[0]
+        self.assertEqual(short["cashflow_usd"], Decimal("1.000000"))
+
+    def test_exact_lot_close_and_one_lot_overclose(self):
+        closed = self.replay(fills=[
+            FillEventV3("X", "BTCUSDT", 500, 1, "-0.010", True)
+        ])[0]
+        self.assertEqual(closed["signed_quantity_contracts"], Decimal("0.000"))
+        with self.assertRaisesRegex(ValueError, "reduce-only"):
+            self.replay(
+                positions=[InitialPositionV3("X", "BTCUSDT", "0.002")],
+                fills=[FillEventV3("X", "BTCUSDT", 500, 1, "-0.003", True)],
+            )
+
+    def test_sub_picounit_position_is_not_snapped_to_zero(self):
+        spec = InstrumentSpecV3(
+            "X", "BTCUSDT", "0.000000000000001", "1"
+        )
+        position = InitialPositionV3("X", "BTCUSDT", "0.000000000000002")
+        settlement = SettlementEventV3(
+            "X", "BTCUSDT", 1000, "0.01", "100000"
+        )
+        row = self.replay(positions=[position], settlements=[settlement], specs=[spec])[0]
+        self.assertEqual(
+            row["signed_quantity_contracts"], Decimal("0.000000000000002")
+        )
+        self.assertEqual(row["cashflow_usd"], Decimal("-0.000000000002000000"))
+
+    def test_lot_validation_and_arithmetic_ignore_caller_precision(self):
+        amount = "999999999999999999999999999999.99"
+        expected = "1999999999999999999999999999999.98"
+        spec = InstrumentSpecV3("X", "BTCUSDT", "0.01", "1")
+        initial = InitialPositionV3("X", "BTCUSDT", amount)
+        fill = FillEventV3("X", "BTCUSDT", 500, 1, amount)
+        with localcontext() as context:
+            context.prec = 7
+            row = self.replay(
+                positions=[initial], fills=[fill], specs=[spec]
+            )[0]
+            self.assertEqual(str(row["signed_quantity_contracts"]), expected)
+            self.assertEqual(
+                str(row["cashflow_usd"]),
+                "-199999999999999999999999999999998.00000",
+            )
+            self.assertEqual(context.prec, 7)
+
+    def test_large_reduce_only_overclose_is_rejected_under_low_precision(self):
+        amount = "999999999999999999999999999999.99"
+        overclose = "-1000000000000000000000000000000.00"
+        spec = InstrumentSpecV3("X", "BTCUSDT", "0.01", "1")
+        initial = InitialPositionV3("X", "BTCUSDT", amount)
+        fill = FillEventV3("X", "BTCUSDT", 500, 1, overclose, True)
+        with localcontext() as context:
+            context.prec = 7
+            with self.assertRaisesRegex(ValueError, "reduce-only"):
+                self.replay(positions=[initial], fills=[fill], specs=[spec])
+            self.assertEqual(context.prec, 7)
+
+    def test_contract_multiplier_converts_contracts_to_base_quantity(self):
+        spec = InstrumentSpecV3("X", "BTCUSDT", "1", "0.001")
+        position = InitialPositionV3("X", "BTCUSDT", "10")
+        settlement = SettlementEventV3("X", "BTCUSDT", 1000, "0.01", "100000")
+        row = self.replay(
+            positions=[position], specs=[spec], settlements=[settlement]
+        )[0]
+        self.assertEqual(row["signed_quantity_base"], Decimal("0.010"))
+        self.assertEqual(row["cashflow_usd"], Decimal("-10.000000"))
+
+    def test_float_inputs_are_rejected(self):
+        with self.assertRaisesRegex(ValueError, "float/bool rejected"):
+            self.replay(positions=[InitialPositionV3("X", "BTCUSDT", 0.01)])
+
+    def test_off_step_initial_and_fill_quantities_are_rejected(self):
+        with self.assertRaisesRegex(ValueError, "quantity step"):
+            self.replay(positions=[InitialPositionV3("X", "BTCUSDT", "0.0015")])
+        with self.assertRaisesRegex(ValueError, "quantity step"):
+            self.replay(fills=[FillEventV3("X", "BTCUSDT", 500, 1, "0.0005")])
+
+    def test_settlement_order_duplicates_and_missing_specs_are_rejected(self):
+        with self.assertRaisesRegex(ValueError, "ordering ambiguous"):
+            self.replay(fills=[FillEventV3("X", "BTCUSDT", 1000, 1, "0.001")])
+        duplicate = [
+            FillEventV3("X", "BTCUSDT", 500, 1, "0.001"),
+            FillEventV3("X", "BTCUSDT", 500, 1, "0.001"),
+        ]
+        with self.assertRaisesRegex(ValueError, "duplicate fill sequence"):
+            self.replay(fills=duplicate)
+        with self.assertRaisesRegex(ValueError, "instrument specification"):
+            replay_funding_positions_v3([], [self.position], [], [self.settlement])
+
+    def test_each_settlement_replays_only_prior_fills_from_initial_state(self):
+        fills = [
+            FillEventV3("X", "BTCUSDT", 1500, 1, "0.001"),
+            FillEventV3("X", "BTCUSDT", 1750, 2, "0.001"),
+        ]
+        later = SettlementEventV3("X", "BTCUSDT", 2000, "0.001", "100000")
+        rows = self.replay(fills=fills, settlements=[self.settlement, later])
+        self.assertEqual(rows[0]["signed_quantity_contracts"], Decimal("0.010"))
+        self.assertEqual(rows[1]["signed_quantity_contracts"], Decimal("0.012"))
+        self.assertEqual([row["applied_fill_count"] for row in rows], [0, 2])
+
+
+if __name__ == "__main__":
+    unittest.main()
