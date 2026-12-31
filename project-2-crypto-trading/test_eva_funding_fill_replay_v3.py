@@ -268,5 +268,20 @@ class DecimalFundingReplayV3Tests(unittest.TestCase):
             )
 
 
+    def test_short_reduce_only_close_preserves_short_funding_sign(self):
+        short = InitialPositionV3("X", "BTCUSDT", "-0.010")
+        settlement = SettlementEventV3(
+            "X", "BTCUSDT", 1000, "0.001", "100000"
+        )
+        row = self.replay(
+            positions=[short],
+            fills=[FillEventV3("X", "BTCUSDT", 500, 1, "0.004", True)],
+            settlements=[settlement],
+        )[0]
+        self.assertEqual(row["signed_quantity_contracts"], Decimal("-0.006"))
+        self.assertEqual(row["signed_quantity_base"], Decimal("-0.006"))
+        self.assertEqual(row["cashflow_usd"], Decimal("0.600000"))
+
+
 if __name__ == "__main__":
     unittest.main()
