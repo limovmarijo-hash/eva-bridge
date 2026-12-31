@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: \${{ matrix.python-version }}
+          python-version: ${{ matrix.python-version }}
       - name: Compile v3 and tests
         working-directory: project-2-crypto-trading
         run: python -m py_compile eva_funding_fill_replay_v3.py test_eva_funding_fill_replay_v3.py
