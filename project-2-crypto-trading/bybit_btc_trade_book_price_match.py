@@ -18,7 +18,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, TextIO
 
-from bybit_btc_daily_archive_audit import BOOK_URL, DATE, SYMBOL, TRADE_URL, download_archive
+from bybit_btc_daily_archive_audit import DATE, SYMBOL, archive_urls, download_archive
 from bybit_btc_orderbook_snapshot_delta_replay import _parse_side, compare_snapshot
 
 
@@ -746,8 +746,9 @@ def run_audit(timeout: float = 180.0) -> dict[str, Any]:
         trade_path = root / "trades.csv.gz"
         book_path = root / "orderbook.data.zip"
         try:
-            report["book_download"] = download_archive(BOOK_URL, book_path, timeout)
-            report["trade_download"] = download_archive(TRADE_URL, trade_path, timeout)
+            trade_url, book_url = archive_urls(DATE)
+            report["book_download"] = download_archive(book_url, book_path, timeout)
+            report["trade_download"] = download_archive(trade_url, trade_path, timeout)
             with zipfile.ZipFile(book_path, "r") as archive:
                 members = [item for item in archive.infolist() if not item.is_dir()]
                 if len(members) != 1:
