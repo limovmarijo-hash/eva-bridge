@@ -862,6 +862,26 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
             "duplicate test method definitions silently override earlier tests",
         )
 
+    def test_project_test_suite_has_unique_test_method_definitions(self):
+        tests_dir = Path(__file__).parent
+        for test_path in sorted(tests_dir.glob("test_*.py")):
+            with self.subTest(test_file=test_path.name):
+                tree = ast.parse(test_path.read_text(encoding="utf-8"))
+                for node in ast.walk(tree):
+                    if not isinstance(node, ast.ClassDef):
+                        continue
+                    names = [
+                        child.name
+                        for child in node.body
+                        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef))
+                        and child.name.startswith("test_")
+                    ]
+                    self.assertEqual(
+                        len(names),
+                        len(set(names)),
+                        f"duplicate test method definitions in {test_path.name}::{node.name}",
+                    )
+
 
 if __name__ == "__main__":
     unittest.main()
