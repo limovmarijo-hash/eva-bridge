@@ -377,5 +377,20 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
 
         self.assertEqual(self.git.reads, [request_path])
 
+
+    def test_schema_v1_stored_request_blocks_result_branch_read(self):
+        # A schema-v1 task can be valid to the shared Bridge validator, but
+        # the staging relay contract requires v2 and must fail before result IO.
+        request_path = ("requests-v2", f"tasks/{self.task_id}.json")
+        self.git.files[request_path] = self.relay._canonical(
+            self.task(schema_version=1)
+        )
+
+        with self.assertRaisesRegex(RelayProtocolError, "stored_task_mismatch"):
+            self.relay.get_status(self.task_id)
+
+        self.assertEqual(self.git.reads, [request_path])
+
+
 if __name__ == "__main__":
     unittest.main()
