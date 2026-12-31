@@ -15,7 +15,7 @@ import tempfile
 import urllib.request
 import zipfile
 from array import array
-from collections import Counter
+from collections import Counter, deque
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, TextIO
@@ -438,6 +438,107 @@ def audit_orderbook_archive(path: Path, symbol: str = SYMBOL) -> dict[str, Any]:
         return aggregate
 
 
+
+
+def audit_trade_event_context(
+    path: Path, trade_match_id: str, before: int = 5, after: int = 5
+) -> dict[str, Any]:
+    """Return bounded neighboring BTC trades for one exact match identifier."""
+    preceding = deque(maxlen=before)
+    following = []
+    target = None
+    with gzip.open(path, "rt", encoding="utf-8", newline="") as stream:
+        for row in csv.DictReader(stream):
+            if row.get("symbol") != SYMBOL:
+                continue
+            try:
+                timestamp = _decimal(row["timestamp"])
+                price = _decimal(row["price"])
+                size = _decimal(row["size"])
+                if timestamp <= 0 or price <= 0 or size <= 0 or row.get("side") not in ("Buy", "Sell"):
+                    continue
+            except (KeyError, ValueError, InvalidOperation):
+                continue
+            event = {
+                "timestamp_ms": int(timestamp * Decimal(1000)),
+                "trdMatchID": row.get("trdMatchID"),
+                "side": row.get("side"),
+                "price": row.get("price"),
+                "size": row.get("size"),
+            }
+            if target is None:
+                if row.get("trdMatchID") == trade_match_id:
+                    target = event
+                else:
+                    preceding.append(event)
+            elif len(following) < after:
+                following.append(event)
+            else:
+                break
+    return {
+        "target_trade": target,
+        "preceding_trades": list(preceding),
+        "following_trades": following,
+    }
+
+
+def audit_orderbook_event_context(
+    path: Path, target_trade_timestamp_ms: int, before: int = 5, after: int = 5
+) -> dict[str, Any]:
+    """Return bounded neighboring BTC book messages around a trade on both clocks."""
+    windows = {
+        clock: {"before": deque(maxlen=before), "after": []}
+        for clock in ("ts", "cts")
+    }
+    with zipfile.ZipFile(path, "r") as archive:
+        members = [item for item in archive.infolist() if not item.is_dir()]
+        for member in members:
+            with archive.open(member, "r") as raw:
+                import io
+                with io.TextIOWrapper(raw, encoding="utf-8") as stream:
+                    for raw_line in stream:
+                        if not raw_line.strip():
+                            continue
+                        try:
+                            message = json.loads(raw_line)
+                            if not isinstance(message, dict) or message.get("type") not in ("snapshot", "delta"):
+                                continue
+                            data = message.get("data")
+                            if not isinstance(data, dict) or data.get("s") != SYMBOL:
+                                continue
+                            ts = _required_json_integer(message.get("ts", data.get("ts")))
+                            cts = _required_json_integer(message.get("cts"))
+                            update_id = _required_json_integer(data.get("u"))
+                            sequence = _required_json_integer(data.get("seq"))
+                            bids, asks = data.get("b"), data.get("a")
+                            if not isinstance(bids, list) or not isinstance(asks, list):
+                                continue
+                        except (json.JSONDecodeError, TypeError, ValueError):
+                            continue
+                        event = {
+                            "type": message["type"],
+                            "ts_ms": ts,
+                            "cts_ms": cts,
+                            "update_id": update_id,
+                            "sequence": sequence,
+                            "best_bid": bids[:1],
+                            "best_ask": asks[:1],
+                        }
+                        for clock, timestamp in (("ts", ts), ("cts", cts)):
+                            window = windows[clock]
+                            if timestamp <= target_trade_timestamp_ms:
+                                window["before"].append(event)
+                            elif len(window["after"]) < after:
+                                window["after"].append(event)
+    return {
+        clock: {
+            "target_trade_timestamp_ms": target_trade_timestamp_ms,
+            "events_before_or_at_trade": list(window["before"]),
+            "events_after_trade": window["after"],
+        }
+        for clock, window in windows.items()
+    }
+
 def run_audit(timeout: float = 60.0, date_utc: str = DATE) -> dict[str, Any]:
     trade_url, book_url = archive_urls(date_utc)
     report: dict[str, Any] = {
@@ -467,6 +568,18 @@ def run_audit(timeout: float = 60.0, date_utc: str = DATE) -> dict[str, Any]:
             report["archives"]["trades_audit"] = audit_trade_archive(
                 trade_path, SYMBOL, book_ts_values, book_cts_values
             )
+            trade_report = report["archives"]["trades_audit"]
+            alignment = trade_report.get("clock_alignment", {})
+            ts_alignment = alignment.get("ts", {})
+            target_timestamp = ts_alignment.get("max_age_trade_timestamp_ms")
+            target_match_id = ts_alignment.get("max_age_trade_match_id")
+            if type(target_timestamp) is int and isinstance(target_match_id, str) and target_match_id:
+                report["event_context"] = {
+                    "max_age_trade_match_id": target_match_id,
+                    "max_age_trade_timestamp_ms": target_timestamp,
+                    "trade_neighbors": audit_trade_event_context(trade_path, target_match_id),
+                    "book_neighbors": audit_orderbook_event_context(book_path, target_timestamp),
+                }
         except Exception as exc:
             report["archives"]["trades_error"] = f"{type(exc).__name__}:{exc}"
 
