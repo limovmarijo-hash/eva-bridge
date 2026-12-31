@@ -438,6 +438,37 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
                 self.assertEqual(self.git.reads, [request_path])
 
 
+    def test_mixed_json_container_nesting_limit_is_enforced(self):
+        request_path = ("requests-v2", f"tasks/{self.task_id}.json")
+
+        def mixed_payload(total_depth):
+            parts = ['{"payload":']
+            closing = []
+            for index in range(total_depth - 1):
+                if index % 2 == 0:
+                    parts.append('{"k":')
+                    closing.append("}")
+                else:
+                    parts.append("[")
+                    closing.append("]")
+            parts.append("0")
+            parts.extend(reversed(closing))
+            parts.append("}")
+            return "".join(parts)
+
+        at_limit = mixed_payload(256)
+        decoded = StagingBridgeTaskRelay._decode_object(
+            at_limit, "stored_task_invalid", max_bytes=3_000_000
+        )
+        self.assertIn("payload", decoded)
+
+        too_deep = mixed_payload(257)
+        self.git.files[request_path] = too_deep
+        with self.assertRaisesRegex(RelayProtocolError, "stored_task_invalid"):
+            self.relay.get_status(self.task_id)
+        self.assertEqual(self.git.reads, [request_path])
+
+
     def test_json_nesting_limit_is_enforced_before_result_branch_read(self):
         request_path = ("requests-v2", f"tasks/{self.task_id}.json")
         # The object root plus 255 nested arrays is exactly the portable limit.
