@@ -23,6 +23,7 @@ from eva_local_bridge import BridgeError, validate_handoff_event
 
 EVENT_RE = re.compile(r"^events/([a-f0-9]{32})\.json$")
 THREAD_ID_RE = re.compile(r"^[A-Za-z0-9_-]{16,80}$")
+logger = logging.getLogger("gpt_activation_consumer")
 
 
 def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -114,9 +115,8 @@ def configure_logging(log_file: Path) -> Path:
     """Persist consumer diagnostics without replacing process-wide handlers."""
     path = Path(log_file).expanduser().resolve()
     path.parent.mkdir(parents=True, exist_ok=True)
-    root_logger = logging.getLogger()
-    root_logger.setLevel(logging.INFO)
-    for existing in root_logger.handlers:
+    logger.setLevel(logging.INFO)
+    for existing in logger.handlers:
         if (
             isinstance(existing, logging.FileHandler)
             and Path(existing.baseFilename).resolve() == path
@@ -127,7 +127,7 @@ def configure_logging(log_file: Path) -> Path:
     handler = logging.FileHandler(path, encoding="utf-8")
     handler.setLevel(logging.INFO)
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
-    root_logger.addHandler(handler)
+    logger.addHandler(handler)
     return path
 
 
@@ -337,7 +337,7 @@ class ActivationConsumer:
             try:
                 event = self._read_event(path)
             except BridgeError as exc:
-                logging.warning("handoff_rejected event=%s reason=%s", event_id, str(exc)[:80])
+                logger.warning("handoff_rejected event=%s reason=%s", event_id, str(exc)[:80])
                 continue
             now = dt.datetime.now(dt.timezone.utc)
             expires = dt.datetime.fromisoformat(event["expires_at"].replace("Z", "+00:00"))
@@ -393,7 +393,7 @@ class ActivationConsumer:
                     ):
                         output = "EVA_GPT_HANDOFF_SUBMITTED\\nEVA_GPT_HANDOFF_RESPONSE_RECEIVED"
                         recovered_response = True
-                        logging.warning(
+                        logger.warning(
                             "launcher_exit_after_correlated_response event=%s recovered=true error_type=%s",
                             event_id, type(exc).__name__,
                         )
@@ -537,7 +537,7 @@ def main(argv: list[str] | None = None) -> int:
     config = _load_config(args.config)
     log_file = Path(config.get("log_file", Path.home() / ".eva" / "gpt-activation-consumer.log"))
     configure_logging(log_file)
-    logging.info("activation_consumer_started")
+    logger.info("activation_consumer_started")
     consumer = ActivationConsumer(
         relay_repo=Path(config["relay_repo"]),
         state_file=Path(config["state_file"]),
@@ -559,7 +559,7 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 owner_pid = int(lock.read_text(encoding="ascii").strip())
                 os.kill(owner_pid, 0)
-                logging.warning("activation_consumer_already_running")
+                logger.warning("activation_consumer_already_running")
                 return 3
             except PermissionError:
                 return 3
@@ -574,11 +574,11 @@ def main(argv: list[str] | None = None) -> int:
         while True:
             try:
                 status = consumer.process_one()
-                logging.info("activation_consumer status=%s", status)
+                logger.info("activation_consumer status=%s", status)
                 if args.once or status != "idle":
                     return 0 if status in {"idle", "submitted_attempted", "response_received"} else 2
             except Exception as exc:
-                logging.warning("activation_consumer_failed type=%s", type(exc).__name__)
+                logger.warning("activation_consumer_failed type=%s", type(exc).__name__)
                 if args.once:
                     return 2
             time.sleep(max(15, min(int(config.get("poll_seconds", 30)), 300)))
