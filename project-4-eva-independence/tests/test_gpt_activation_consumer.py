@@ -43,7 +43,7 @@ class ActivationConsumerTests(unittest.TestCase):
             script.write_text("# test double", encoding="utf-8")
             for branch in (
                 "nested//results", "results/.hidden", "results/trailing.",
-                "results/cache.lock", "results/@{1}",
+                "results/cache.lock", "results/@{1}", "@",
             ):
                 with self.subTest(branch=branch):
                     with self.assertRaisesRegex(BridgeError, "invalid_activation_result_branch"):

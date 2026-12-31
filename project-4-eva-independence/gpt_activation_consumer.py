@@ -174,6 +174,7 @@ class ActivationConsumer:
         if (
             not branch_re.fullmatch(result_branch)
             or ".." in result_branch
+            or result_branch == "@"
             or "@{" in result_branch
             or any(
                 not part or part.startswith(".") or part.endswith(".")
