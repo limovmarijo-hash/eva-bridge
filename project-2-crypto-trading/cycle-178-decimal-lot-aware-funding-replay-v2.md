@@ -1,19 +1,19 @@
-# Project 2 — cycle 178: Decimal lot-aware funding replay v2
+# Project 2 — cycle 178: exact contract-aware funding replay v3
 
 ## Finding
 
-The legacy funding replay v1 stores quantities and prices as binary floats and uses a fixed 1e-12 tolerance for reduce-only validation and flat-position snapping. That tolerance is not tied to an exchange instrument's lot size; a valid tiny position can be erased, and a one-lot over-close can be accepted for sufficiently small quantities.
+The existing funding replay v2 prototype models base quantities and a quantity step but does not bind a contract multiplier to the venue/symbol. Earlier v2 draft work also identified important Decimal-context hazards: large additions/multiplications and lot checks must remain exact under a caller's reduced Decimal precision.
 
 ## Change
 
-Add an isolated v2 replay module. It uses Decimal inputs, an explicit venue/symbol instrument specification, contract quantity step and base-asset contract multiplier. Initial positions and fills must align exactly to the instrument step. Reduce-only validation rejects any exact over-close, and flat positions are recognized only at exact zero. Float inputs are rejected rather than silently converted. The existing v1 module and its callers remain unchanged.
+Leave the existing v1 and v2 modules and their APIs untouched. Add a separate v3 replay that expresses positions/fills in contracts and binds each instrument to an explicit contract quantity step and base-asset multiplier. Preserve the exact-arithmetic safeguards: local Decimal contexts for addition/multiplication, integer-ratio lot divisibility, sign/copy_abs reduce-only checks, and no global context changes. Float inputs are rejected.
 
 ## Verification
 
-Exact-head CI compiles v2 and runs synthetic tests on Python 3.10–3.14 and Windows. Tests cover exact long/short cashflows, exact lot close, one-lot over-close, quantities below the former 1e-12 threshold, quantity-step alignment, contract multiplier conversion, float rejection, event ordering, duplicate sequences and per-settlement replay.
+Exact-head CI compiles v3 and runs synthetic tests on Python 3.10–3.14 and Windows. Tests cover exact long/short cashflows, exact lot close, one-lot over-close, sub-1e-12 positions, large quantities under Decimal precision 7, contract multiplier conversion, float rejection, lot-step validation, event ordering, duplicate sequences, and independent settlement replay.
 
 ## Scope and limits
 
-PAPER/historical only. This is a deterministic position/funding replay, not an order-fill or profitability simulator. No strategy promotion, live orders, exchange credentials, funds, paid data, new dependencies or local runtime changes. No change to v1.
+PAPER/historical only. This is deterministic position/funding arithmetic, not an order-fill or profitability simulator. No strategy promotion, live orders, exchange credentials, funds, paid data, new dependencies or local runtime changes. Existing v1/v2 modules remain unchanged.
 
 Draft/unmerged; stacked directly on Project 2 cycle 177 (#611), not main. No merge to main.

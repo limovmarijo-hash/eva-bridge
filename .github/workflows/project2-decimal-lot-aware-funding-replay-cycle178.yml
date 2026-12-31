@@ -1,10 +1,10 @@
-name: Project 2 Decimal lot-aware funding replay v2
+name: Project 2 exact contract-aware funding replay v3
 
 on:
   pull_request:
     paths:
-      - project-2-crypto-trading/eva_funding_fill_replay_v2.py
-      - project-2-crypto-trading/test_eva_funding_fill_replay_v2.py
+      - project-2-crypto-trading/eva_funding_fill_replay_v3.py
+      - project-2-crypto-trading/test_eva_funding_fill_replay_v3.py
       - project-2-crypto-trading/cycle-178-decimal-lot-aware-funding-replay-v2.md
       - .github/workflows/project2-decimal-lot-aware-funding-replay-cycle178.yml
 
@@ -24,12 +24,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Compile v2 and tests
+      - name: Compile v3 and tests
         working-directory: project-2-crypto-trading
-        run: python -m py_compile eva_funding_fill_replay_v2.py test_eva_funding_fill_replay_v2.py
-      - name: Run Decimal lot-aware tests
+        run: python -m py_compile eva_funding_fill_replay_v3.py test_eva_funding_fill_replay_v3.py
+      - name: Run exact contract-aware tests
         working-directory: project-2-crypto-trading
-        run: python -m unittest -v test_eva_funding_fill_replay_v2
+        run: python -m unittest -v test_eva_funding_fill_replay_v3
 
   windows-tests:
     if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/project2-cycle177-decimal-lot-aware-funding-replay-cycle178-2026-12-31'
@@ -39,6 +39,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Run Decimal lot-aware tests on Windows
+      - name: Run exact contract-aware tests on Windows
         working-directory: project-2-crypto-trading
-        run: python -m unittest -v test_eva_funding_fill_replay_v2
+        run: python -m unittest -v test_eva_funding_fill_replay_v3
