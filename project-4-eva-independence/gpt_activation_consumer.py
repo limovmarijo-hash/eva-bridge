@@ -35,6 +35,48 @@ def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
+def _validate_activation_receipt(value: Any, event_id: str) -> dict[str, Any]:
+    """Validate a persisted receipt before treating an event as acknowledged."""
+    if (
+        not isinstance(value, dict)
+        or type(value.get("schema_version")) is not int
+        or value.get("schema_version") != 1
+        or value.get("event_id") != event_id
+        or not isinstance(value.get("correlation_id"), str)
+        or not value["correlation_id"].strip()
+        or value.get("status") not in {"failed", "submitted_attempted", "response_received"}
+        or not isinstance(value.get("recorded_at"), str)
+    ):
+        raise ValueError("activation_receipt_invalid")
+    try:
+        recorded_at = dt.datetime.fromisoformat(value["recorded_at"].replace("Z", "+00:00"))
+    except ValueError:
+        raise ValueError("activation_receipt_invalid") from None
+    if recorded_at.tzinfo is None or recorded_at.utcoffset() is None:
+        raise ValueError("activation_receipt_invalid")
+    if value["status"] == "response_received":
+        response_text = value.get("response_text")
+        response_hash = value.get("response_sha256")
+        thread_id = value.get("thread_id")
+        if (
+            not isinstance(response_hash, str)
+            or not re.fullmatch(r"[a-f0-9]{64}", response_hash)
+            or not isinstance(thread_id, str)
+            or not THREAD_ID_RE.fullmatch(thread_id)
+        ):
+            raise ValueError("activation_receipt_invalid")
+        # Older receipts may contain the response body. Verify it when present,
+        # but new public receipts deliberately retain only its digest.
+        if response_text is not None and (
+            not isinstance(response_text, str)
+            or not response_text.strip()
+            or len(response_text) > 30_000
+            or hashlib.sha256(response_text.encode("utf-8")).hexdigest() != response_hash
+        ):
+            raise ValueError("activation_receipt_invalid")
+    return value
+
+
 def _run(args: list[str], *, timeout: int = 60) -> str:
     result = subprocess.run(
         args, text=True, encoding="utf-8", errors="replace",
@@ -151,6 +193,18 @@ class ActivationConsumer:
         listing = _run(["git", "-C", str(self.relay_repo), "ls-tree", "-r", "--name-only", self.remote_branch_ref])
         return sorted(line for line in listing.splitlines() if EVENT_RE.fullmatch(line))
 
+    def _read_receipt(self, event_id: str) -> dict[str, Any]:
+        relative = f"activations/{event_id}.json"
+        try:
+            raw = _run([
+                "git", "-C", str(self.relay_repo), "show",
+                f"{self.remote_branch_ref}:{relative}",
+            ])
+            value = json.loads(raw, object_pairs_hook=_reject_duplicate_json_keys)
+            return _validate_activation_receipt(value, event_id)
+        except (OSError, RuntimeError, json.JSONDecodeError, ValueError, TypeError, AttributeError):
+            raise BridgeError("activation_receipt_invalid") from None
+
     def _receipt_exists(self, event_id: str) -> bool:
         result = subprocess.run(
             ["git", "-C", str(self.relay_repo), "ls-tree", self.remote_branch_ref, "--",
@@ -161,7 +215,10 @@ class ActivationConsumer:
         )
         if result.returncode != 0:
             raise BridgeError("activation_receipt_lookup_failed")
-        return bool(result.stdout.strip())
+        if not result.stdout.strip():
+            return False
+        self._read_receipt(event_id)
+        return True
 
     def _read_event(self, path: str) -> dict[str, Any]:
         raw = _run(["git", "-C", str(self.relay_repo), "show", f"{self.remote_branch_ref}:{path}"])
@@ -184,7 +241,7 @@ class ActivationConsumer:
         if existing.returncode != 0:
             raise BridgeError("activation_receipt_lookup_failed")
         if relative in existing.stdout.splitlines():
-            current = json.loads(_run(["git", "-C", str(self.relay_repo), "show", f"{self.remote_branch_ref}:{relative}"]))
+            current = self._read_receipt(event_id)
             if (
                 current.get("event_id") != event_id
                 or current.get("status") != receipt["status"]
@@ -364,7 +421,6 @@ class ActivationConsumer:
                 "thread_id": payload["thread_id"],
                 "response_verified": True,
                 "response_sha256": response_hash,
-                "response_text": response_text,
             })
             state["events"][event_id] = claim
             _atomic_json(self.state_file, state)
