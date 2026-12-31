@@ -80,6 +80,7 @@ class ActivationConsumerTests(unittest.TestCase):
                     and Path(handler.baseFilename).resolve() == log_file.resolve()
                 ]
                 self.assertEqual(len(owned_handlers), 1)
+                self.assertEqual(consumer_logger.level, logging.INFO)
                 self.assertEqual(root_logger.level, previous_root_level)
                 self.assertEqual(tuple(root_logger.handlers), previous_root_handlers + (sentinel,))
                 self.assertIn(sentinel, root_logger.handlers)
