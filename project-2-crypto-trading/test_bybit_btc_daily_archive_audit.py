@@ -6,6 +6,9 @@ import unittest
 import zipfile
 from array import array
 from pathlib import Path
+from unittest import mock
+
+import bybit_btc_daily_archive_audit as archive_audit
 
 from bybit_btc_daily_archive_audit import (
     archive_urls,
@@ -469,6 +472,70 @@ class BybitBtcArchiveAuditTests(unittest.TestCase):
         ]
         report = audit_orderbook_lines([json.dumps(item) for item in messages])
         self.assertEqual(report["cts_regressions"], 1)
+
+    def test_max_age_contexts_reuse_identical_clock_targets(self):
+        target = {
+            "max_age_trade_timestamp_ms": 1002,
+            "max_age_trade_match_id": "same-target",
+        }
+        with (
+            mock.patch.object(
+                archive_audit,
+                "audit_trade_event_context",
+                return_value={"target_trade": {"trdMatchID": "same-target"}},
+            ) as trade_context,
+            mock.patch.object(
+                archive_audit,
+                "audit_orderbook_event_context",
+                return_value={
+                    "ts": {"target_trade_timestamp_ms": 1002},
+                    "cts": {"target_trade_timestamp_ms": 992},
+                },
+            ) as book_context,
+        ):
+            contexts = audit_max_age_event_contexts(
+                Path("unused-trades"),
+                Path("unused-book"),
+                {"ts": target, "cts": dict(target)},
+            )
+
+        self.assertEqual(trade_context.call_count, 1)
+        self.assertEqual(book_context.call_count, 1)
+        self.assertEqual(contexts["ts"], contexts["cts"])
+        self.assertEqual(set(contexts["ts"]["book_neighbors"]), {"ts", "cts"})
+
+    def test_max_age_contexts_do_not_fallback_to_an_incomplete_clock(self):
+        with (
+            mock.patch.object(
+                archive_audit,
+                "audit_trade_event_context",
+                return_value={"target_trade": {"trdMatchID": "ts-only"}},
+            ) as trade_context,
+            mock.patch.object(
+                archive_audit,
+                "audit_orderbook_event_context",
+                return_value={"ts": {"target_trade_timestamp_ms": 1002}},
+            ) as book_context,
+        ):
+            contexts = audit_max_age_event_contexts(
+                Path("unused-trades"),
+                Path("unused-book"),
+                {
+                    "ts": {
+                        "max_age_trade_timestamp_ms": 1002,
+                        "max_age_trade_match_id": "ts-only",
+                    },
+                    "cts": {
+                        "max_age_trade_timestamp_ms": 1003,
+                        "max_age_trade_match_id": "",
+                    },
+                },
+            )
+
+        self.assertEqual(set(contexts), {"ts"})
+        self.assertEqual(contexts["ts"]["max_age_trade_match_id"], "ts-only")
+        self.assertEqual(trade_context.call_count, 1)
+        self.assertEqual(book_context.call_count, 1)
 
 
 if __name__ == "__main__":
