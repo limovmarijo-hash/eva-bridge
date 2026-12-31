@@ -284,15 +284,15 @@ class BoundedEventWindowTests(unittest.TestCase):
 
     def test_trade_archive_rejects_malformed_csv_quoting(self):
         malformed_rows = (
-            '1.000,BTCUSDT,Buy,0.1,100,"unterminated\\n',
-            '1.000,BTCUSDT,Buy,0.1,100,"id"trailing\\n',
+            '1.000,BTCUSDT,Buy,0.1,100,"unterminated\n',
+            '1.000,BTCUSDT,Buy,0.1,100,"id"trailing\n',
         )
         for row in malformed_rows:
             with self.subTest(row=row), tempfile.TemporaryDirectory() as temp:
                 path = Path(temp) / "trades.csv.gz"
                 with gzip.open(path, "wt", encoding="utf-8", newline="") as stream:
                     stream.write(
-                        "timestamp,symbol,side,size,price,trdMatchID\\n" + row
+                        "timestamp,symbol,side,size,price,trdMatchID\n" + row
                     )
                 with self.assertRaisesRegex(ValueError, "trade_archive_row_invalid"):
                     scan_trades_inside_book_gaps(
