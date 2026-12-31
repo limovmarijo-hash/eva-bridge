@@ -7,7 +7,7 @@ Extend cycle 296's successful retry case and cycle 294's cleanup-failure case in
 
 ## Assertions
 - Two pre-existing stash object IDs remain exactly unchanged and in their original order.
-- Both pre-existing stash payloads remain readable.
+- Both pre-existing stash payloads remain readable and retain their relative order beneath the recovery stash, which remains available when cleanup is injected to fail.
 - Staged addition and untracked work are restored to the worktree.
 - The receipt commit exists locally, but the remote branch does not falsely contain the receipt.
 - The injected cleanup failure is surfaced rather than reported as success.
