@@ -438,5 +438,22 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
                 self.assertEqual(self.git.reads, [request_path])
 
 
+    def test_json_nesting_limit_is_enforced_before_result_branch_read(self):
+        request_path = ("requests-v2", f"tasks/{self.task_id}.json")
+        # The object root plus 255 nested arrays is exactly the portable limit.
+        at_limit = '{"payload":' + ("[" * 255) + "0" + ("]" * 255) + "}"
+        decoded = StagingBridgeTaskRelay._decode_object(
+            at_limit, "stored_task_invalid", max_bytes=3_000_000
+        )
+        self.assertIn("payload", decoded)
+
+        # One additional level must fail closed before any result-branch read.
+        too_deep = '{"payload":' + ("[" * 256) + "0" + ("]" * 256) + "}"
+        self.git.files[request_path] = too_deep
+        with self.assertRaisesRegex(RelayProtocolError, "stored_task_invalid"):
+            self.relay.get_status(self.task_id)
+        self.assertEqual(self.git.reads, [request_path])
+
+
 if __name__ == "__main__":
     unittest.main()
