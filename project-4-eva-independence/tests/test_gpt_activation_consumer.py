@@ -43,6 +43,35 @@ class ActivationConsumerTests(unittest.TestCase):
                 _load_config(path),
                 {"relay_repo": "relay", "poll_seconds": 30},
             )
+    def test_consumer_config_rejects_invalid_field_types_and_missing_paths(self):
+        cases = (
+            '{"state_file":"state","prompt_file":"prompt","activation_script":"activate"}',
+            '{"relay_repo":7,"state_file":"state","prompt_file":"prompt","activation_script":"activate"}',
+            '{"relay_repo":" ","state_file":"state","prompt_file":"prompt","activation_script":"activate"}',
+            '{"relay_repo":"relay","state_file":"state","prompt_file":"prompt","activation_script":"activate","log_file":null}',
+            '{"relay_repo":"relay","state_file":"state","prompt_file":"prompt","activation_script":"activate","remote":false}',
+            '{"relay_repo":"relay","state_file":"state","prompt_file":"prompt","activation_script":"activate","result_branch":""}',
+            '{"relay_repo":"relay","state_file":"state","prompt_file":"prompt","activation_script":"activate","poll_seconds":true}',
+            '{"relay_repo":"relay","state_file":"state","prompt_file":"prompt","activation_script":"activate","poll_seconds":30.5}',
+            '{"relay_repo":"relay","state_file":"state","prompt_file":"prompt","activation_script":"activate","poll_seconds":"thirty"}',
+        )
+        for raw in cases:
+            with self.subTest(raw=raw), tempfile.TemporaryDirectory() as temp:
+                path = Path(temp) / "consumer.json"
+                path.write_text(raw, encoding="utf-8")
+                with self.assertRaisesRegex(BridgeError, "activation_config_invalid"):
+                    _load_config(path)
+
+    def test_consumer_config_accepts_valid_optional_fields_and_numeric_poll_string(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "consumer.json"
+            raw = (
+                '{"relay_repo":"relay","state_file":"state","prompt_file":"prompt",'
+                '"activation_script":"activate","log_file":"log","lock_file":"lock",'
+                '"remote":"origin","result_branch":"results","poll_seconds":"45"}'
+            )
+            path.write_text(raw, encoding="utf-8")
+            self.assertEqual(_load_config(path)["poll_seconds"], "45")
 
     def event(self):
         return build_handoff_event({
