@@ -283,5 +283,23 @@ class DecimalFundingReplayV3Tests(unittest.TestCase):
         self.assertEqual(row["cashflow_usd"], Decimal("0.600000"))
 
 
+    def test_short_reduce_only_funding_respects_contract_multiplier(self):
+        spec = InstrumentSpecV3("X", "BTCUSDT", "0.001", "0.01")
+        short = InitialPositionV3("X", "BTCUSDT", "-1.000")
+        partial_close = FillEventV3("X", "BTCUSDT", 500, 1, "0.400", True)
+        settlement = SettlementEventV3(
+            "X", "BTCUSDT", 1000, "0.001", "100000"
+        )
+        row = self.replay(
+            positions=[short],
+            fills=[partial_close],
+            settlements=[settlement],
+            specs=[spec],
+        )[0]
+        self.assertEqual(row["signed_quantity_contracts"], Decimal("-0.600"))
+        self.assertEqual(row["signed_quantity_base"], Decimal("-0.00600"))
+        self.assertEqual(row["cashflow_usd"], Decimal("0.60000000"))
+
+
 if __name__ == "__main__":
     unittest.main()
