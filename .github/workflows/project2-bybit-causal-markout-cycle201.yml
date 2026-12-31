@@ -1,0 +1,79 @@
+name: Project 2 Bybit causal markout cycle 201
+
+on:
+  push:
+    branches:
+      - research/project2-bybit-causal-markout-cycle201-2026-12-31
+  pull_request:
+    paths:
+      - project-2-crypto-trading/bybit_btc_trade_book_price_match.py
+      - project-2-crypto-trading/bybit_btc_multi_day_price_match.py
+      - project-2-crypto-trading/test_bybit_btc_causal_markout.py
+      - project-2-crypto-trading/test_bybit_btc_trade_book_price_match.py
+      - project-2-crypto-trading/test_bybit_btc_multi_day_price_match.py
+      - project-2-crypto-trading/PROJECT2_CYCLE_201_CAUSAL_TOP_OF_BOOK_MARKOUT_2026-12-31.md
+      - .github/workflows/project2-bybit-causal-markout-cycle201.yml
+
+permissions:
+  contents: read
+
+jobs:
+  python-matrix:
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/project2-bybit-causal-markout-cycle201-2026-12-31') || (github.event_name == 'push' && github.ref == 'refs/heads/research/project2-bybit-causal-markout-cycle201-2026-12-31')
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile matcher, runner and tests
+        working-directory: project-2-crypto-trading
+        run: python -m py_compile bybit_btc_trade_book_price_match.py bybit_btc_multi_day_price_match.py test_bybit_btc_causal_markout.py
+      - name: Run existing and new matcher tests
+        working-directory: project-2-crypto-trading
+        run: python -m unittest -v test_bybit_btc_trade_book_price_match test_bybit_btc_multi_day_price_match test_bybit_btc_causal_markout
+
+  windows-tests:
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/project2-bybit-causal-markout-cycle201-2026-12-31') || (github.event_name == 'push' && github.ref == 'refs/heads/research/project2-bybit-causal-markout-cycle201-2026-12-31')
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run existing and new matcher tests on Windows
+        working-directory: project-2-crypto-trading
+        run: python -m unittest -v test_bybit_btc_trade_book_price_match test_bybit_btc_multi_day_price_match test_bybit_btc_causal_markout
+
+  three-day-data-audit:
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/project2-bybit-causal-markout-cycle201-2026-12-31') || (github.event_name == 'push' && github.ref == 'refs/heads/research/project2-bybit-causal-markout-cycle201-2026-12-31')
+    needs: [python-matrix, windows-tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run three-day event-time markout audit
+        working-directory: project-2-crypto-trading
+        run: >
+          python bybit_btc_multi_day_price_match.py
+          --start-date 2026-12-18
+          --days 3
+          --timeout 180
+          --markout-horizon-ms 1000
+          --markout-horizon-ms 5000
+          --markout-horizon-ms 30000
+          --output bybit-btc-causal-markout-cycle201.json
+      - name: Upload causal markout report
+        uses: actions/upload-artifact@v4
+        with:
+          name: bybit-btc-causal-markout-cycle201
+          path: project-2-crypto-trading/bybit-btc-causal-markout-cycle201.json
+          if-no-files-found: error
+          retention-days: 7
