@@ -149,8 +149,8 @@ class BoundedEventWindowTests(unittest.TestCase):
         path = Path(temporary.name) / "trades.csv.gz"
         with gzip.open(path, "wt", encoding="utf-8", newline="") as stream:
             stream.write(
-                "timestamp,symbol,side,size,price,trdMatchID\\n"
-                "1.0001,BTCUSDT,Buy,0.1,100,t-precision\\n"
+                "timestamp,symbol,side,size,price,trdMatchID\n"
+                "1.0001,BTCUSDT,Buy,0.1,100,t-precision\n"
             )
         result = scan_trades_inside_book_gaps(
             path, {"ts": (1000, 1001), "cts": (1000, 1001)}
