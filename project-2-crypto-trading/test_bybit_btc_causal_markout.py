@@ -45,7 +45,8 @@ def book_stream():
         # The next event is the first event at/after the 1s horizon.
         book_message(
             "delta", 2002, 2001, 3, 12,
-            [["101", "1"]], [["103", "1"]],
+            [["100", "0"], ["101", "1"]],
+            [["102", "0"], ["103", "1"]],
         ),
         book_message(
             "snapshot", 3001, 3000, 4, 13,
