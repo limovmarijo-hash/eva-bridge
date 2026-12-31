@@ -153,9 +153,9 @@ class BoundedEventWindowTests(unittest.TestCase):
         seller_flow = _first_snapshot_markout(snapshot, last_trade, Decimal("-0.3"))
         self.assertEqual(buyer_flow["status"], "measured")
         self.assertEqual(buyer_flow["mid_price"], "102")
-        self.assertEqual(buyer_flow["raw_markout_bps"], "200")
-        self.assertEqual(buyer_flow["net_flow_aligned_markout_bps"], "200")
-        self.assertEqual(seller_flow["net_flow_aligned_markout_bps"], "-200")
+        self.assertEqual(buyer_flow["raw_markout_bps"], "200.00")
+        self.assertEqual(buyer_flow["net_flow_aligned_markout_bps"], "200.00")
+        self.assertEqual(seller_flow["net_flow_aligned_markout_bps"], "-200.00")
         self.assertEqual(
             _first_snapshot_markout(None, last_trade, Decimal("0.3"))["status"],
             "unavailable_no_snapshot_or_trade",
