@@ -113,6 +113,31 @@ class DecimalFundingReplayV3Tests(unittest.TestCase):
             self.assertEqual(context.Emax, 10)
             self.assertEqual(context.Emin, -10)
 
+    def test_exact_cancellation_preserves_tiny_residual_under_narrow_context(self):
+        spec = InstrumentSpecV3("X", "BTCUSDT", "1E-100", "1E-50")
+        initial = InitialPositionV3("X", "BTCUSDT", "1E+50")
+        fills = [
+            FillEventV3("X", "BTCUSDT", 500, 1, "-1E+50"),
+            FillEventV3("X", "BTCUSDT", 500, 2, "1E-50"),
+        ]
+        settlement = SettlementEventV3(
+            "X", "BTCUSDT", 1000, "1E-50", "1E+50"
+        )
+        with localcontext() as context:
+            context.prec = 6
+            context.Emax = 10
+            context.Emin = -10
+            row = self.replay(
+                positions=[initial], fills=fills, specs=[spec],
+                settlements=[settlement],
+            )[0]
+            self.assertEqual(row["signed_quantity_contracts"], Decimal("1E-50"))
+            self.assertEqual(row["signed_quantity_base"], Decimal("1E-100"))
+            self.assertEqual(row["cashflow_usd"], Decimal("-1E-100"))
+            self.assertEqual(context.prec, 6)
+            self.assertEqual(context.Emax, 10)
+            self.assertEqual(context.Emin, -10)
+
     def test_large_reduce_only_overclose_is_rejected_under_low_precision(self):
         amount = "999999999999999999999999999999.99"
         overclose = "-1000000000000000000000000000000.00"
