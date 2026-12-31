@@ -173,13 +173,13 @@ class BybitBtcArchiveAuditTests(unittest.TestCase):
             path = Path(directory) / "trades.csv.gz"
             with gzip.open(path, "wt", encoding="utf-8", newline="") as stream:
                 stream.write(
-                    "timestamp,symbol,side,size,price,trdMatchID\\n"
-                    "1.000,BTCUSDT,Buy,0.01,90000,id-1\\n"
-                    "1.001,BTCUSDT,Sell,0.02,90001,id-2\\n"
-                    "1.002,BTCUSDT,Buy,0.03,90002,target\\n"
-                    "1.003,BTCUSDT,Sell,0.04,90003,id-4\\n"
-                    "1.004,ETHUSDT,Buy,1,100,id-foreign\\n"
-                    "1.005,BTCUSDT,Buy,0.05,90005,id-5\\n"
+                    "timestamp,symbol,side,size,price,trdMatchID\n"
+                    "1.000,BTCUSDT,Buy,0.01,90000,id-1\n"
+                    "1.001,BTCUSDT,Sell,0.02,90001,id-2\n"
+                    "1.002,BTCUSDT,Buy,0.03,90002,target\n"
+                    "1.003,BTCUSDT,Sell,0.04,90003,id-4\n"
+                    "1.004,ETHUSDT,Buy,1,100,id-foreign\n"
+                    "1.005,BTCUSDT,Buy,0.05,90005,id-5\n"
                 )
             context = audit_trade_event_context(path, "target", before=2, after=2)
             self.assertEqual(context["target_trade"]["trdMatchID"], "target")
@@ -198,7 +198,7 @@ class BybitBtcArchiveAuditTests(unittest.TestCase):
                  "data": {"s": "BTCUSDT", "b": [], "a": [["101", "2"]], "u": 3, "seq": 12}},
             ]
             with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-                archive.writestr("book.data", "".join(json.dumps(x) + "\\n" for x in messages))
+                archive.writestr("book.data", "".join(json.dumps(x) + "\n" for x in messages))
             context = audit_orderbook_event_context(path, 1100, before=2, after=2)
             self.assertEqual(
                 [x["ts_ms"] for x in context["ts"]["events_before_or_at_trade"]],
