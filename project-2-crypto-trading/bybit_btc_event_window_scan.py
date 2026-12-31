@@ -215,6 +215,24 @@ def scan_trades_inside_book_gaps(
 
 
 
+
+def _first_snapshot_after_trade(
+    events: list[dict[str, Any]],
+    last_trade: dict[str, Any] | None,
+) -> dict[str, Any] | None:
+    """Return the earliest snapshot strictly later than the final in-gap trade."""
+    if last_trade is None:
+        return None
+    last_trade_timestamp = Decimal(last_trade["timestamp_ms"])
+    return next(
+        (
+            event for event in events
+            if event.get("type") == "snapshot"
+            and Decimal(event["timestamp_ms"]) > last_trade_timestamp
+        ),
+        None,
+    )
+
 def _first_snapshot_markout(
     snapshot: dict[str, Any] | None,
     last_trade: dict[str, Any] | None,
@@ -308,14 +326,13 @@ def run_event_window_scan(
         }
         report["trade_gap_context"] = scan_trades_inside_book_gaps(trade_path, intervals)
         for clock in ("ts", "cts"):
-            following_snapshots = [
-                event for event in report["scan"]["clocks"][clock]["events"]
-                if event["timestamp_ms"] > target_trade_timestamp_ms
-                and event["type"] == "snapshot"
-            ]
             context = report["trade_gap_context"][clock]
+            first_following_snapshot = _first_snapshot_after_trade(
+                report["scan"]["clocks"][clock]["events"],
+                context["last_trade"],
+            )
             context["first_following_snapshot_markout"] = _first_snapshot_markout(
-                following_snapshots[0] if following_snapshots else None,
+                first_following_snapshot,
                 context["last_trade"],
                 Decimal(context["net_aggressive_size"]),
             )
