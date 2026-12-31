@@ -9,6 +9,34 @@ from pathlib import Path
 from staging_bridge_task_relay import RelayProtocolError, StagingBridgeTaskRelay
 
 
+
+def _class_scope_test_method_names(class_node):
+    """Collect test methods defined in a class suite, including control-flow suites."""
+    names = []
+
+    def visit_suite(statements):
+        for statement in statements:
+            if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if statement.name.startswith("test_"):
+                    names.append(statement.name)
+                # A method's body is a separate scope; do not inspect it.
+                continue
+            if isinstance(statement, ast.ClassDef):
+                # A nested class owns its own test methods.
+                continue
+            for field_name in ("body", "orelse", "finalbody"):
+                suite = getattr(statement, field_name, None)
+                if isinstance(suite, list):
+                    visit_suite(suite)
+            for handler in getattr(statement, "handlers", ()):
+                visit_suite(handler.body)
+            for case in getattr(statement, "cases", ()):
+                visit_suite(case.body)
+
+    visit_suite(class_node.body)
+    return names
+
+
 class MemoryGit:
     def __init__(self):
         self.files = {}
@@ -863,6 +891,17 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
             "duplicate test method definitions silently override earlier tests",
         )
 
+    def test_class_scope_audit_finds_methods_nested_in_control_flow(self):
+        tree = ast.parse(
+            "class Sample:\\n"
+            "    if True:\\n"
+            "        def test_shadowed(self): pass\\n"
+            "    def test_shadowed(self): pass\\n"
+        )
+        sample = next(node for node in tree.body if isinstance(node, ast.ClassDef))
+        names = _class_scope_test_method_names(sample)
+        self.assertEqual(names, ["test_shadowed", "test_shadowed"])
+
     def test_project_test_suite_has_unique_test_method_definitions(self):
         tests_dir = Path(__file__).parent
         for test_path in sorted(tests_dir.glob("test_*.py")):
@@ -871,12 +910,7 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
                 for node in ast.walk(tree):
                     if not isinstance(node, ast.ClassDef):
                         continue
-                    names = [
-                        child.name
-                        for child in node.body
-                        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef))
-                        and child.name.startswith("test_")
-                    ]
+                    names = _class_scope_test_method_names(node)
                     self.assertEqual(
                         len(names),
                         len(set(names)),
