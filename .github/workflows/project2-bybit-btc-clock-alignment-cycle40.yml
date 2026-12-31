@@ -159,7 +159,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: bybit-btc-multiday-price-match-cycle101
+          name: bybit-btc-multiday-price-match-cycle143
           path: bybit-btc-multiday-price-match.json
           if-no-files-found: warn
           retention-days: 7
