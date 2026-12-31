@@ -5,11 +5,14 @@ Downloads are temporary. No trading, credentials, or retained raw archives.
 from __future__ import annotations
 
 import argparse
+import csv
 import datetime as dt
+import gzip
 import json
 import math
 import tempfile
 import zipfile
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
@@ -91,6 +94,99 @@ def scan_orderbook_event_window(
     }
 
 
+
+def _trade_timestamp_ms(value: Any) -> int:
+    try:
+        number = Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        raise ValueError("trade_timestamp_invalid") from None
+    if not number.is_finite() or number <= 0:
+        raise ValueError("trade_timestamp_invalid")
+    return int(number * Decimal(1000))
+
+
+def scan_trades_inside_book_gaps(
+    path: Path, intervals: dict[str, tuple[int, int]]
+) -> dict[str, Any]:
+    """Summarize every BTC trade inside each clock's inclusive book-event gap."""
+    if set(intervals) != {"ts", "cts"}:
+        raise ValueError("both_clock_intervals_required")
+    summaries: dict[str, dict[str, Any]] = {}
+    last_timestamp: dict[str, int | None] = {"ts": None, "cts": None}
+    for clock, bounds in intervals.items():
+        if (
+            not isinstance(bounds, tuple) or len(bounds) != 2
+            or type(bounds[0]) is not int or type(bounds[1]) is not int
+            or bounds[0] <= 0 or bounds[1] < bounds[0]
+        ):
+            raise ValueError("trade_gap_interval_invalid")
+        summaries[clock] = {
+            "interval_start_ms": bounds[0],
+            "interval_end_ms": bounds[1],
+            "trade_count": 0,
+            "side_counts": {"Buy": 0, "Sell": 0},
+            "total_size_by_side": {"Buy": Decimal(0), "Sell": Decimal(0)},
+            "price_min": None,
+            "price_max": None,
+            "first_trade": None,
+            "last_trade": None,
+        }
+
+    with gzip.open(path, "rt", encoding="utf-8", newline="") as stream:
+        reader = csv.DictReader(stream)
+        required = {"timestamp", "symbol", "side", "size", "price", "trdMatchID"}
+        if not required.issubset(set(reader.fieldnames or [])):
+            raise ValueError("trade_archive_schema_invalid")
+        for row in reader:
+            if row.get("symbol") != SYMBOL:
+                continue
+            timestamp = _trade_timestamp_ms(row.get("timestamp"))
+            for clock, (lower, upper) in intervals.items():
+                if not lower <= timestamp <= upper:
+                    continue
+                previous = last_timestamp[clock]
+                if previous is not None and timestamp < previous:
+                    raise ValueError("trade_timestamp_regression_inside_gap")
+                last_timestamp[clock] = timestamp
+                side = row.get("side")
+                if side not in ("Buy", "Sell"):
+                    raise ValueError("trade_side_invalid_inside_gap")
+                try:
+                    price = Decimal(row["price"])
+                    size = Decimal(row["size"])
+                except (KeyError, InvalidOperation):
+                    raise ValueError("trade_numeric_field_invalid_inside_gap") from None
+                if not price.is_finite() or not size.is_finite() or price <= 0 or size <= 0:
+                    raise ValueError("trade_numeric_field_invalid_inside_gap")
+                match_id = row.get("trdMatchID")
+                if not isinstance(match_id, str) or not match_id.strip():
+                    raise ValueError("trade_match_id_missing_inside_gap")
+                item = summaries[clock]
+                trade = {
+                    "timestamp_ms": timestamp,
+                    "trdMatchID": match_id,
+                    "side": side,
+                    "price": str(price),
+                    "size": str(size),
+                }
+                item["trade_count"] += 1
+                item["side_counts"][side] += 1
+                item["total_size_by_side"][side] += size
+                item["price_min"] = price if item["price_min"] is None else min(item["price_min"], price)
+                item["price_max"] = price if item["price_max"] is None else max(item["price_max"], price)
+                if item["first_trade"] is None:
+                    item["first_trade"] = trade
+                item["last_trade"] = trade
+
+    for item in summaries.values():
+        item["total_size_by_side"] = {
+            side: str(size) for side, size in item["total_size_by_side"].items()
+        }
+        item["price_min"] = str(item["price_min"]) if item["price_min"] is not None else None
+        item["price_max"] = str(item["price_max"]) if item["price_max"] is not None else None
+    return summaries
+
+
 def run_event_window_scan(
     date_utc: str,
     target_trade_timestamp_ms: int,
@@ -106,21 +202,36 @@ def run_event_window_scan(
     if not math.isfinite(timeout) or not 0 < timeout <= 180:
         raise ValueError("timeout_out_of_range")
 
-    _, book_url = archive_urls(date_utc)
+    trade_url, book_url = archive_urls(date_utc)
     report: dict[str, Any] = {
         "schema_version": 1,
         "symbol": SYMBOL,
         "date_utc": date_utc,
         "target_trade_timestamp_ms": _integer(target_trade_timestamp_ms),
         "window_ms_each_side": _integer(window_ms),
-        "scope": "all BTCUSDT snapshot/delta messages within an inclusive bounded window on independent ts and cts clocks",
+        "scope": "all BTCUSDT snapshot/delta messages in independent bounded clock windows, plus every BTC trade inside each observed book-event gap",
     }
     with tempfile.TemporaryDirectory(prefix="eva-bybit-event-window-") as directory:
         archive_path = Path(directory) / "orderbook.data.zip"
+        trade_path = Path(directory) / "trades.csv.gz"
         report["download"] = download_archive(book_url, archive_path, timeout)
+        report["trade_download"] = download_archive(trade_url, trade_path, timeout)
         report["scan"] = scan_orderbook_event_window(
             archive_path, target_trade_timestamp_ms, window_ms
         )
+        intervals = {}
+        for clock in ("ts", "cts"):
+            events = report["scan"]["clocks"][clock]["events"]
+            before = [event for event in events if event["timestamp_ms"] <= target_trade_timestamp_ms]
+            after = [event for event in events if event["timestamp_ms"] > target_trade_timestamp_ms]
+            if not before or not after:
+                raise ValueError("book_gap_bracket_missing")
+            intervals[clock] = (before[-1]["timestamp_ms"], after[0]["timestamp_ms"])
+        report["book_gap_intervals_ms"] = {
+            clock: {"start": bounds[0], "end": bounds[1]}
+            for clock, bounds in intervals.items()
+        }
+        report["trade_gap_context"] = scan_trades_inside_book_gaps(trade_path, intervals)
     counts = {
         clock: report["scan"]["clocks"][clock]["event_count"]
         for clock in ("ts", "cts")
