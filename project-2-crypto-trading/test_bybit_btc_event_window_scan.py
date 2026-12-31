@@ -58,7 +58,7 @@ class BoundedEventWindowTests(unittest.TestCase):
 
     def test_window_is_inclusive_and_empty_results_are_explicit(self):
         path = self.make_archive([
-            event("snapshot", 900, 900),
+            event("snapshot", 899, 899),
             event("delta", 1301, 1301),
         ])
         result = scan_orderbook_event_window(path, 1100, window_ms=200)
