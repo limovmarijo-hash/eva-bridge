@@ -589,13 +589,21 @@ class BybitBtcArchiveAuditTests(unittest.TestCase):
                 self.assertEqual(set(contexts), {"ts", "cts"})
                 self.assertEqual(trade_context.call_count, 2)
                 self.assertEqual(book_context.call_count, 2)
-                self.assertNotEqual(
-                    contexts["ts"]["trade_neighbors"],
-                    contexts["cts"]["trade_neighbors"],
+                self.assertEqual(
+                    contexts["ts"]["trade_neighbors"]["target_trade"]["trdMatchID"],
+                    alignment["ts"]["max_age_trade_match_id"],
                 )
-                self.assertNotEqual(
-                    contexts["ts"]["book_neighbors"],
-                    contexts["cts"]["book_neighbors"],
+                self.assertEqual(
+                    contexts["cts"]["trade_neighbors"]["target_trade"]["trdMatchID"],
+                    alignment["cts"]["max_age_trade_match_id"],
+                )
+                self.assertEqual(
+                    contexts["ts"]["book_neighbors"]["ts"]["target_trade_timestamp_ms"],
+                    alignment["ts"]["max_age_trade_timestamp_ms"],
+                )
+                self.assertEqual(
+                    contexts["cts"]["book_neighbors"]["ts"]["target_trade_timestamp_ms"],
+                    alignment["cts"]["max_age_trade_timestamp_ms"],
                 )
 
 
