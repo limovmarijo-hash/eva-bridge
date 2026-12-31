@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import gzip
 import json
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
 
-from bybit_btc_event_window_scan import scan_orderbook_event_window
+from bybit_btc_event_window_scan import scan_orderbook_event_window, scan_trades_inside_book_gaps
 
 
 def event(kind, ts, cts, symbol="BTCUSDT", update_id=1, sequence=10):
@@ -78,6 +79,59 @@ class BoundedEventWindowTests(unittest.TestCase):
             with self.subTest(target=target, width=width):
                 with self.assertRaisesRegex(ValueError, expected):
                     scan_orderbook_event_window(path, target, width)
+
+    def test_trade_gap_context_counts_each_clock_independently(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        path = Path(temporary.name) / "trades.csv.gz"
+        with gzip.open(path, "wt", encoding="utf-8", newline="") as stream:
+            stream.write(
+                "timestamp,symbol,side,size,price,trdMatchID\n"
+                "0.900,BTCUSDT,Buy,0.10,100.0,t-1\n"
+                "1.000,BTCUSDT,Sell,0.20,101.0,t-2\n"
+                "1.100,ETHUSDT,Buy,1,1000,foreign\n"
+                "1.500,BTCUSDT,Buy,0.30,102.0,t-3\n"
+                "2.000,BTCUSDT,Sell,0.40,103.0,t-4\n"
+                "2.001,BTCUSDT,Buy,0.50,104.0,t-5\n"
+            )
+        result = scan_trades_inside_book_gaps(
+            path, {"ts": (1000, 2000), "cts": (900, 1500)}
+        )
+        self.assertEqual(result["ts"]["trade_count"], 3)
+        self.assertEqual(result["cts"]["trade_count"], 3)
+        self.assertEqual(result["ts"]["side_counts"], {"Buy": 1, "Sell": 2})
+        self.assertEqual(result["cts"]["side_counts"], {"Buy": 2, "Sell": 1})
+        self.assertEqual(result["ts"]["first_trade"]["trdMatchID"], "t-2")
+        self.assertEqual(result["ts"]["last_trade"]["trdMatchID"], "t-4")
+        self.assertEqual(result["cts"]["first_trade"]["trdMatchID"], "t-1")
+        self.assertEqual(result["cts"]["last_trade"]["trdMatchID"], "t-3")
+        self.assertEqual(result["ts"]["total_size_by_side"]["Sell"], "0.60")
+
+    def test_trade_gap_context_rejects_invalid_interval_and_malformed_btc_timestamp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        path = Path(temporary.name) / "trades.csv.gz"
+        with gzip.open(path, "wt", encoding="utf-8", newline="") as stream:
+            stream.write(
+                "timestamp,symbol,side,size,price,trdMatchID\n"
+                "not-a-time,BTCUSDT,Buy,0.1,100,t-1\n"
+            )
+        with self.assertRaisesRegex(ValueError, "trade_gap_interval_invalid"):
+            scan_trades_inside_book_gaps(path, {"ts": (2, 1), "cts": (1, 2)})
+        with self.assertRaisesRegex(ValueError, "trade_timestamp_invalid"):
+            scan_trades_inside_book_gaps(path, {"ts": (1, 2), "cts": (1, 2)})
+
+    def test_trade_gap_context_rejects_missing_in_gap_numeric_fields(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        path = Path(temporary.name) / "trades.csv.gz"
+        with gzip.open(path, "wt", encoding="utf-8", newline="") as stream:
+            stream.write(
+                "timestamp,symbol,side,size,price,trdMatchID\n"
+                "1.000,BTCUSDT,Buy\n"
+            )
+        with self.assertRaisesRegex(ValueError, "trade_numeric_field_invalid_inside_gap"):
+            scan_trades_inside_book_gaps(path, {"ts": (1000, 1000), "cts": (1000, 1000)})
 
     def test_malformed_json_fails_closed(self):
         temporary = tempfile.TemporaryDirectory()
