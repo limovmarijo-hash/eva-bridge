@@ -1,4 +1,5 @@
 name: Project 4 Spiral cycle 298 recovery stash creation failure
+# Exact-head regression workflow; no production runtime is changed.
 
 on:
   push:
