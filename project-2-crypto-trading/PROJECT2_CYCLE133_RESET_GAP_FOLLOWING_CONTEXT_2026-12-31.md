@@ -1,0 +1,20 @@
+# Projekt 2 — ciklus 133: reset snapshot unutar postojećeg gap konteksta
+
+## Nalaz
+
+Ciklus 132 zaključava slučaj u kojem reset snapshot samostalno ne smije proizvesti snapshot-gap brojače ni forenzički kontekst. Ostaje zasebna granica: reset snapshot može se pojaviti nakon stvarnog ne-reset snapshot jaza, unutar već otvorenog prozora sljedećih opaženih događaja.
+
+## Izolirana provjera
+
+Novi test umeće reset snapshot između delta događaja nakon jednog stvarnog ne-reset snapshot jaza. Provjerava da:
+- ostaje točno jedan gap događaj i točan broj preskočenih ID-jeva;
+- reset se evidentira zasebno;
+- reset snapshot ostaje u sljedećem prozoru prethodno otvorenog konteksta kao stvarno opaženi događaj;
+- reset ne stvara drugi gap kontekst;
+- integritet ostaje REVIEW_REQUIRED zbog stvarnog jaza.
+
+Test ne mijenja produkcijski replay kod, strategiju, pragove, naknade, slippage ili trgovačko ponašanje.
+
+## Sigurnosne granice
+
+PAPER/research test-only. Nema live tradinga, računa, naloga, sredstava, tajni, plaćenih servisa, novih ovisnosti ili lokalnih Lenovo/EVA promjena. Draft/nespojeno; naslagano na ciklus 132, ne na main. Exact-head Python 3.10–3.14 i Windows CI obvezni.
