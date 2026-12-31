@@ -271,6 +271,51 @@ class ActivationConsumerTests(unittest.TestCase):
                 consumer_logger.setLevel(previous_level)
                 consumer_logger.propagate = previous_propagate
 
+    def test_configure_logging_deduplicates_consumer_handlers_for_same_path(self):
+        import logging
+
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "duplicate.log"
+            consumer_logger = logging.getLogger("gpt_activation_consumer")
+            previous_level = consumer_logger.level
+            previous_propagate = consumer_logger.propagate
+            previous_handlers = tuple(consumer_logger.handlers)
+            first = _ConsumerFileHandler(path, encoding="utf-8")
+            duplicate = _ConsumerFileHandler(path, encoding="utf-8")
+            first.setLevel(logging.WARNING)
+            duplicate.setLevel(logging.ERROR)
+            consumer_logger.addHandler(first)
+            consumer_logger.addHandler(duplicate)
+            try:
+                configure_logging(path)
+                owned = [
+                    handler for handler in consumer_logger.handlers
+                    if isinstance(handler, _ConsumerFileHandler)
+                    and Path(handler.baseFilename).resolve() == path.resolve()
+                ]
+                self.assertEqual(owned, [first])
+                self.assertIn(first, consumer_logger.handlers)
+                self.assertNotIn(duplicate, consumer_logger.handlers)
+                self.assertIsNotNone(first.stream)
+                self.assertIsNone(duplicate.stream)
+                self.assertEqual(first.level, logging.INFO)
+
+                consumer_logger.info("single_consumer_log_record")
+                first.flush()
+                contents = path.read_text(encoding="utf-8")
+                self.assertEqual(contents.count("single_consumer_log_record"), 1)
+            finally:
+                for handler in tuple(consumer_logger.handlers):
+                    if handler not in previous_handlers:
+                        consumer_logger.removeHandler(handler)
+                        handler.close()
+                for handler in (first, duplicate):
+                    if handler in consumer_logger.handlers:
+                        consumer_logger.removeHandler(handler)
+                    handler.close()
+                consumer_logger.setLevel(previous_level)
+                consumer_logger.propagate = previous_propagate
+
     def test_consumer_config_rejects_ambiguous_and_nonstandard_json(self):
         cases = (
             ("duplicate_root_key", '{"relay_repo":"one","relay_repo":"two","state_file":"state","prompt_file":"prompt","activation_script":"activate"}'),
