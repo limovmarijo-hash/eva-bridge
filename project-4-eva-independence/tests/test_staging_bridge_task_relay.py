@@ -880,27 +880,49 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
             and node.name == "StagingBridgeTaskRelayTests"
         ]
         self.assertEqual(len(test_classes), 1)
-        names = [
-            node.name for node in test_classes[0].body
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-            and node.name.startswith("test_")
-        ]
+        names = _class_scope_test_method_names(test_classes[0])
         self.assertEqual(
             len(names),
             len(set(names)),
             "duplicate test method definitions silently override earlier tests",
         )
 
-    def test_class_scope_audit_finds_methods_nested_in_control_flow(self):
+    def test_class_scope_audit_finds_methods_in_all_control_flow_suites(self):
         tree = ast.parse(
             "class Sample:\n"
             "    if True:\n"
-            "        def test_shadowed(self): pass\n"
-            "    def test_shadowed(self): pass\n"
+            "        def test_if(self): pass\n"
+            "    try:\n"
+            "        def test_try(self): pass\n"
+            "    except Exception:\n"
+            "        def test_except(self): pass\n"
+            "    else:\n"
+            "        def test_else(self): pass\n"
+            "    finally:\n"
+            "        def test_finally(self): pass\n"
+            "    with context():\n"
+            "        def test_with(self): pass\n"
+            "    for item in ():\n"
+            "        def test_for(self): pass\n"
+            "    while False:\n"
+            "        def test_while(self): pass\n"
+            "    match 1:\n"
+            "        case 1:\n"
+            "            def test_match(self): pass\n"
+            "    def test_method_body(self):\n"
+            "        def test_nested_function(self): pass\n"
+            "    class Nested:\n"
+            "        def test_nested_class(self): pass\n"
         )
         sample = next(node for node in tree.body if isinstance(node, ast.ClassDef))
-        names = _class_scope_test_method_names(sample)
-        self.assertEqual(names, ["test_shadowed", "test_shadowed"])
+        self.assertEqual(
+            _class_scope_test_method_names(sample),
+            [
+                "test_if", "test_try", "test_except", "test_else",
+                "test_finally", "test_with", "test_for", "test_while",
+                "test_match", "test_method_body",
+            ],
+        )
 
     def test_project_test_suite_has_unique_test_method_definitions(self):
         tests_dir = Path(__file__).parent
