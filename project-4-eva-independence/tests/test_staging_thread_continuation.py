@@ -114,10 +114,13 @@ class StagingThreadContinuationTests(unittest.TestCase):
             self.assertEqual(receipt["status"], "queued")
             self.assertNotIn("completed_at", receipt)
             self.assertNotIn("result", receipt)
-            self.assertEqual(
-                self.relay.get_status(self.TASK_ID.hex),
-                {"status": "queued", "task_id": self.TASK_ID.hex},
-            )
+            self.git.reads.clear()
+            queued_status = self.relay.get_status(self.TASK_ID.hex)
+            self.assertEqual(queued_status, {"status": "queued", "task_id": self.TASK_ID.hex})
+            self.assertEqual(self.git.reads, [
+                ("requests-v2", f"tasks/{self.TASK_ID.hex}.json"),
+                ("results-v2", f"results/{self.TASK_ID.hex}.json"),
+            ])
 
             result = {
                 "schema_version": 1,
@@ -128,9 +131,14 @@ class StagingThreadContinuationTests(unittest.TestCase):
                 "result": {"action": "continue_existing_chatgpt_thread_and_send"},
             }
             self.git.files[("results-v2", f"results/{self.TASK_ID.hex}.json")] = json.dumps(result)
+            self.git.reads.clear()
             confirmed = self.relay.get_status(self.TASK_ID.hex)
             self.assertEqual(confirmed["status"], "success")
             self.assertEqual(confirmed["task_id"], self.TASK_ID.hex)
+            self.assertEqual(self.git.reads, [
+                ("requests-v2", f"tasks/{self.TASK_ID.hex}.json"),
+                ("results-v2", f"results/{self.TASK_ID.hex}.json"),
+            ])
 
     def test_missing_state_fails_before_any_relay_write(self):
         with tempfile.TemporaryDirectory() as temp:
