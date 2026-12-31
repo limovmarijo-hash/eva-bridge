@@ -52,13 +52,13 @@ jobs:
         run: |
           python project-2-crypto-trading/bybit_btc_event_window_scan.py \
             --date 2026-12-15 --target-trade-timestamp-ms 1797321270468 \
-            --trade-match-id "cycle156-2026-12-15-max-age" --window-ms 20000 \
+            --window-ms 20000 \
             --timeout 180 --output event-window-2026-12-15.json
       - name: Scan all BTC book events around 2026-12-17 outlier
         run: |
           python project-2-crypto-trading/bybit_btc_event_window_scan.py \
             --date 2026-12-17 --target-trade-timestamp-ms 1797497789029 \
-            --trade-match-id "cycle156-2026-12-17-max-age" --window-ms 20000 \
+            --window-ms 20000 \
             --timeout 180 --output event-window-2026-12-17.json
       - uses: actions/upload-artifact@v4
         if: always()
