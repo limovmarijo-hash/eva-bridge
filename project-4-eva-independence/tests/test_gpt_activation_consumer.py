@@ -140,6 +140,50 @@ class ActivationConsumerTests(unittest.TestCase):
             )
             self.assertEqual(receipts[0]["thread_id"], "0123456789abcdef0123456789abcdef")
 
+    def test_recovered_response_rejects_nonstandard_json_constants(self):
+        for constant in ("NaN", "Infinity", "-Infinity"):
+            with self.subTest(constant=constant), tempfile.TemporaryDirectory() as temp:
+                event = self.event()
+                root = Path(temp)
+                relay = root / "relay"
+                relay.mkdir()
+                (relay / ".git").mkdir()
+                script = root / "activate.ps1"
+                script.write_text("# test double", encoding="utf-8")
+                consumer = ActivationConsumer(
+                    relay_repo=relay, state_file=root / "state.json",
+                    prompt_file=root / "prompt.txt", activation_script=script,
+                )
+                state = {"schema_version": 1, "events": {}}
+                consumer._state = lambda: state
+                consumer._refresh = lambda: None
+                consumer._receipt_exists = lambda event_id: False
+                consumer._event_paths = lambda: [f"events/{event['event_id']}.json"]
+                consumer._read_event = lambda path: event
+                receipts = []
+                consumer._publish_receipt = receipts.append
+
+                def failed_after_invalid_response(args, timeout=60):
+                    response_path = Path(args[args.index("-ResponseFile") + 1])
+                    correlation = args[args.index("-CorrelationId") + 1]
+                    now = dt.datetime.now(dt.timezone.utc).isoformat()
+                    response_path.write_text(
+                        '{"schema_version":1,"correlation_id":"' + correlation
+                        + '","thread_id":"0123456789abcdef0123456789abcdef",'
+                        + '"captured_at":"' + now
+                        + '","response_text":"Must not be recovered","extension":'
+                        + constant + '}',
+                        encoding="utf-8",
+                    )
+                    raise RuntimeError("simulated post-capture failure")
+
+                with patch("gpt_activation_consumer._run", side_effect=failed_after_invalid_response):
+                    self.assertEqual(consumer.process_one(), "failed")
+                record = state["events"][event["event_id"]]
+                self.assertEqual(record["status"], "failed")
+                self.assertNotIn("response_text", record)
+                self.assertEqual(receipts[0]["status"], "failed")
+
     def test_response_with_wrong_correlation_is_not_accepted(self):
         event = self.event()
         with tempfile.TemporaryDirectory() as temp:
@@ -178,7 +222,7 @@ class ActivationConsumerTests(unittest.TestCase):
             self.assertEqual(receipts[0]["status"], "submitted_attempted")
 
     def test_response_rejects_boolean_schema_version_and_duplicate_json_keys(self):
-        for case in ("boolean_schema_version", "duplicate_correlation_key"):
+        for case in ("boolean_schema_version", "duplicate_correlation_key", "nan_extension", "positive_infinity_extension", "negative_infinity_extension"):
             with self.subTest(case=case), tempfile.TemporaryDirectory() as temp:
                 event = self.event()
                 root = Path(temp)
@@ -218,6 +262,18 @@ class ActivationConsumerTests(unittest.TestCase):
                             + '","thread_id":"0123456789abcdef0123456789abcdef",'
                             + '"captured_at":"' + captured
                             + '","response_text":"Must not be accepted"}'
+                        )
+                    elif case in ("nan_extension", "positive_infinity_extension", "negative_infinity_extension"):
+                        constant = {
+                            "nan_extension": "NaN",
+                            "positive_infinity_extension": "Infinity",
+                            "negative_infinity_extension": "-Infinity",
+                        }[case]
+                        raw = (
+                            '{"schema_version":1,"correlation_id":"' + correlation
+                            + '","thread_id":"0123456789abcdef0123456789abcdef",'
+                            + '"captured_at":"' + captured
+                            + '","response_text":"Must not be accepted","extension":' + constant + '}'
                         )
                     else:
                         raw = json.dumps(payload)
