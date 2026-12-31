@@ -3268,5 +3268,130 @@ class ActivationConsumerTests(unittest.TestCase):
                 before_tracking,
             )
 
+
+    def test_receipt_push_timeout_after_remote_acceptance_is_idempotent_on_retry(self):
+        import subprocess
+        import gpt_activation_consumer
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            remote = root / "remote.git"
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            subprocess.run(
+                ["git", "init", "--bare", str(remote)],
+                check=True, capture_output=True, text=True,
+            )
+            subprocess.run(
+                ["git", "init", str(relay)],
+                check=True, capture_output=True, text=True,
+            )
+
+            def git(*args):
+                return subprocess.run(
+                    ["git", "-C", str(relay), *args],
+                    check=True, capture_output=True, text=True,
+                )
+
+            git("config", "user.name", "EVA test")
+            git("config", "user.email", "eva-test@example.invalid")
+            git("checkout", "-b", "results-v2")
+            git("remote", "add", "origin", str(remote))
+            (relay / "tracked.txt").write_text("baseline\n", encoding="utf-8")
+            git("add", "tracked.txt")
+            git("commit", "-m", "baseline")
+            git("push", "-u", "origin", "results-v2")
+            git("fetch", "origin")
+
+            tracked = relay / "tracked.txt"
+            tracked.write_text("staged local work\n", encoding="utf-8")
+            git("add", "tracked.txt")
+            tracked.write_text("unstaged local work\n", encoding="utf-8")
+            unrelated = relay / "unrelated.txt"
+            unrelated.write_text("staged unrelated work\n", encoding="utf-8")
+            git("add", "unrelated.txt")
+            untracked = relay / "untracked.txt"
+            untracked.write_text("untracked local work\n", encoding="utf-8")
+
+            before_status = git("status", "--porcelain", "--untracked-files=all").stdout
+            before_staged = git("diff", "--cached", "--binary").stdout
+            before_unstaged = git("diff", "--binary").stdout
+            before_stashes = git("stash", "list", "--format=%H").stdout
+
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+                result_branch="results-v2",
+            )
+            receipt = {
+                "schema_version": 1,
+                "event_id": "6" * 32,
+                "correlation_id": "00000000-0000-4000-8000-000000000020",
+                "status": "failed",
+                "recorded_at": "2026-12-31T23:00:00+00:00",
+            }
+            original_run = gpt_activation_consumer._run
+            first_pushes = []
+
+            def push_succeeds_then_times_out(args, *, timeout=60):
+                output = original_run(args, timeout=timeout)
+                if len(args) > 3 and args[3] == "push":
+                    first_pushes.append(list(args))
+                    raise subprocess.TimeoutExpired(args, timeout=timeout)
+                return output
+
+            with patch(
+                "gpt_activation_consumer._run",
+                side_effect=push_succeeds_then_times_out,
+            ):
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    consumer._publish_receipt(receipt)
+
+            self.assertEqual(len(first_pushes), 1)
+            remote_receipt = subprocess.run(
+                ["git", "--git-dir", str(remote), "show",
+                 f"refs/heads/results-v2:activations/{receipt['event_id']}.json"],
+                check=True, capture_output=True, text=True,
+            )
+            self.assertIn(receipt["event_id"], remote_receipt.stdout)
+            remote_count = subprocess.run(
+                ["git", "--git-dir", str(remote), "rev-list", "--count",
+                 "refs/heads/results-v2"],
+                check=True, capture_output=True, text=True,
+            )
+            self.assertEqual(remote_count.stdout.strip(), "2")
+
+            # The first push was accepted despite the caller observing a timeout.
+            # A retry must fetch and acknowledge that receipt, not create/push again.
+            retry_pushes = []
+
+            def count_retry_pushes(args, *, timeout=60):
+                if len(args) > 3 and args[3] == "push":
+                    retry_pushes.append(list(args))
+                return original_run(args, timeout=timeout)
+
+            with patch("gpt_activation_consumer._run", side_effect=count_retry_pushes):
+                consumer._publish_receipt(receipt)
+
+            self.assertEqual(retry_pushes, [])
+            self.assertEqual(
+                git("rev-list", "--count", "origin/results-v2").stdout.strip(),
+                "2",
+            )
+            self.assertEqual(
+                git("show", f"origin/results-v2:activations/{receipt['event_id']}.json").stdout,
+                remote_receipt.stdout,
+            )
+            self.assertEqual(
+                git("status", "--porcelain", "--untracked-files=all").stdout,
+                before_status,
+            )
+            self.assertEqual(git("diff", "--cached", "--binary").stdout, before_staged)
+            self.assertEqual(git("diff", "--binary").stdout, before_unstaged)
+            self.assertEqual(git("stash", "list", "--format=%H").stdout, before_stashes)
+            self.assertEqual(tracked.read_text(encoding="utf-8"), "unstaged local work\n")
+            self.assertEqual(untracked.read_text(encoding="utf-8"), "untracked local work\n")
+
 if __name__ == "__main__":
     unittest.main()
