@@ -602,6 +602,9 @@ class ActivationConsumerTests(unittest.TestCase):
             ("duplicate_root_key", '{"schema_version":1,"events":{},"events":{}}'),
             ("duplicate_nested_key", '{"schema_version":1,"events":{"x":{},"x":{}}}'),
             ("boolean_schema_version", '{"schema_version":true,"events":{}}'),
+            ("nan_in_nested_event", '{"schema_version":1,"events":{"x":{"value":NaN}}}'),
+            ("positive_infinity_in_nested_event", '{"schema_version":1,"events":{"x":{"value":Infinity}}}'),
+            ("negative_infinity_in_root", '{"schema_version":1,"events":{},"extra":-Infinity}'),
         )
         for case, raw in cases:
             with self.subTest(case=case), tempfile.TemporaryDirectory() as temp:

@@ -35,6 +35,11 @@ def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
+def _reject_nonstandard_json_constant(value: str) -> None:
+    """Reject NaN and Infinity tokens, which are not valid JSON constants."""
+    raise ValueError("nonstandard_json_constant")
+
+
 def _validate_activation_receipt(value: Any, event_id: str) -> dict[str, Any]:
     """Validate a persisted receipt before treating an event as acknowledged."""
     if (
@@ -178,6 +183,7 @@ class ActivationConsumer:
             value = json.loads(
                 self.state_file.read_text(encoding="utf-8"),
                 object_pairs_hook=_reject_duplicate_json_keys,
+                parse_constant=_reject_nonstandard_json_constant,
             )
         except (OSError, UnicodeError, ValueError, TypeError):
             raise BridgeError("activation_state_invalid") from None
