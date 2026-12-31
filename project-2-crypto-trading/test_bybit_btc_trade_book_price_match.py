@@ -2026,10 +2026,11 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         sell = report["trade"]["by_side"]["Sell"]
         self.assertEqual(report["book"]["reset_snapshots"], 2)
         self.assertEqual(report["trade"]["trades_before_snapshot_replacement"], 2)
-        self.assertEqual(report["trade"]["trades_with_preceding_book"], 4)
-        self.assertEqual(sell["trades"], 4)
-        self.assertEqual(sell["price_in_opposite_book"], 4)
-        self.assertEqual(sell["quote_age_ms_sum"], 198)
+        # Only the two exact-boundary trades have a proven preceding replacement book.
+        self.assertEqual(report["trade"]["trades_with_preceding_book"], 2)
+        self.assertEqual(sell["trades"], 2)
+        self.assertEqual(sell["price_in_opposite_book"], 2)
+        self.assertEqual(sell["quote_age_ms_sum"], 0)
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
     def test_sell_trade_uses_cts_not_future_transport_ts(self):
