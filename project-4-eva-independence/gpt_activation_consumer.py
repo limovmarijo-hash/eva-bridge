@@ -122,14 +122,13 @@ def configure_logging(log_file: Path) -> Path:
     logger.setLevel(logging.INFO)
     logger.propagate = False
     for existing in tuple(logger.handlers):
-        if not isinstance(existing, logging.FileHandler):
+        if not isinstance(existing, _ConsumerFileHandler):
             continue
         if Path(existing.baseFilename).resolve() == path:
             existing.setLevel(logging.INFO)
             return path
-        if isinstance(existing, _ConsumerFileHandler):
-            logger.removeHandler(existing)
-            existing.close()
+        logger.removeHandler(existing)
+        existing.close()
 
     handler = _ConsumerFileHandler(path, encoding="utf-8")
     handler.setLevel(logging.INFO)
