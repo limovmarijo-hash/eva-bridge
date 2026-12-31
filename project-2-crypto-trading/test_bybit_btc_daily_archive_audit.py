@@ -193,11 +193,11 @@ class BybitBtcArchiveAuditTests(unittest.TestCase):
             book_path = Path(directory) / "book.data.zip"
             with gzip.open(trade_path, "wt", encoding="utf-8", newline="") as stream:
                 stream.write(
-                    "timestamp,symbol,side,size,price,trdMatchID\\n"
-                    "1.000,BTCUSDT,Buy,0.01,90000,id-before\\n"
-                    "1.002,BTCUSDT,Buy,0.02,90001,target-ts\\n"
-                    "1.003,BTCUSDT,Sell,0.03,90002,target-cts\\n"
-                    "1.004,BTCUSDT,Buy,0.04,90003,id-after\\n"
+                    "timestamp,symbol,side,size,price,trdMatchID\n"
+                    "1.000,BTCUSDT,Buy,0.01,90000,id-before\n"
+                    "1.002,BTCUSDT,Buy,0.02,90001,target-ts\n"
+                    "1.003,BTCUSDT,Sell,0.03,90002,target-cts\n"
+                    "1.004,BTCUSDT,Buy,0.04,90003,id-after\n"
                 )
             messages = [
                 {"type": "snapshot", "ts": 1000, "cts": 990,
@@ -210,7 +210,7 @@ class BybitBtcArchiveAuditTests(unittest.TestCase):
                  "data": {"s": "BTCUSDT", "b": [], "a": [], "u": 4, "seq": 13}},
             ]
             with zipfile.ZipFile(book_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-                archive.writestr("book.data", "".join(json.dumps(item) + "\\n" for item in messages))
+                archive.writestr("book.data", "".join(json.dumps(item) + "\n" for item in messages))
 
             contexts = audit_max_age_event_contexts(
                 trade_path,
