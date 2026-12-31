@@ -495,7 +495,7 @@ def _load_config(path: Path) -> dict[str, Any]:
         poll_seconds = value["poll_seconds"]
         if type(poll_seconds) is int:
             pass
-        elif isinstance(poll_seconds, str) and re.fullmatch(r"[+-]?\\d+", poll_seconds.strip()):
+        elif isinstance(poll_seconds, str) and re.fullmatch(r"[+-]?\d+", poll_seconds.strip()):
             try:
                 int(poll_seconds)
             except ValueError:
