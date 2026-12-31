@@ -94,7 +94,6 @@ def scan_orderbook_event_window(
 def run_event_window_scan(
     date_utc: str,
     target_trade_timestamp_ms: int,
-    trade_match_id: str,
     window_ms: int = 20_000,
     timeout: float = 180.0,
 ) -> dict[str, Any]:
@@ -104,8 +103,6 @@ def run_event_window_scan(
         raise ValueError("archive_date_must_be_iso_utc_date") from exc
     if parsed.isoformat() != date_utc:
         raise ValueError("archive_date_must_be_iso_utc_date")
-    if not isinstance(trade_match_id, str) or not trade_match_id.strip():
-        raise ValueError("trade_match_id_required")
     if not math.isfinite(timeout) or not 0 < timeout <= 180:
         raise ValueError("timeout_out_of_range")
 
@@ -115,7 +112,6 @@ def run_event_window_scan(
         "symbol": SYMBOL,
         "date_utc": date_utc,
         "target_trade_timestamp_ms": _integer(target_trade_timestamp_ms),
-        "trade_match_id": trade_match_id,
         "window_ms_each_side": _integer(window_ms),
         "scope": "all BTCUSDT snapshot/delta messages within an inclusive bounded window on independent ts and cts clocks",
     }
@@ -150,8 +146,7 @@ def main() -> int:
         parser.error("--timeout must be >0 and <=180 seconds")
     try:
         report = run_event_window_scan(
-            args.date, args.target_trade_timestamp_ms, args.trade_match_id,
-            args.window_ms, args.timeout,
+            args.date, args.target_trade_timestamp_ms, args.window_ms, args.timeout,
         )
     except (ValueError, OSError, zipfile.BadZipFile) as exc:
         parser.error(str(exc))
