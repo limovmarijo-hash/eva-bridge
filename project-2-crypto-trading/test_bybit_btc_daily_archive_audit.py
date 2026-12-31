@@ -69,6 +69,50 @@ class BybitBtcArchiveAuditTests(unittest.TestCase):
         self.assertEqual(report["clock_alignment"]["ts"]["p50_preceding_message_age_ms"], 50)
         self.assertEqual(report["clock_alignment"]["cts"]["p50_preceding_message_age_ms"], 60)
 
+    def test_clock_alignment_records_trade_and_preceding_book_for_max_age(self):
+        source = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.050,BTCUSDT,Buy,0.01,90000.0,id-1\n"
+            "1.250,BTCUSDT,Sell,0.02,90001.0,id-2\n"
+        )
+        report = audit_trade_stream(
+            source,
+            book_ts_values=array("Q", [1000, 1100]),
+            book_cts_values=array("Q", [990, 1090]),
+        )
+
+        ts = report["clock_alignment"]["ts"]
+        cts = report["clock_alignment"]["cts"]
+        self.assertEqual(ts["max_preceding_message_age_ms"], 150)
+        self.assertEqual(ts["max_age_trade_timestamp_ms"], 1250)
+        self.assertEqual(ts["max_age_preceding_book_timestamp_ms"], 1100)
+        self.assertEqual(ts["max_age_trade_match_id"], "id-2")
+        self.assertEqual(cts["max_preceding_message_age_ms"], 160)
+        self.assertEqual(cts["max_age_trade_timestamp_ms"], 1250)
+        self.assertEqual(cts["max_age_preceding_book_timestamp_ms"], 1090)
+        self.assertEqual(cts["max_age_trade_match_id"], "id-2")
+
+
+    def test_clock_alignment_records_event_when_maximum_age_is_zero(self):
+        source = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.000,BTCUSDT,Buy,0.01,90000.0,id-exact\n"
+        )
+        report = audit_trade_stream(
+            source,
+            book_ts_values=array("Q", [1000]),
+            book_cts_values=array("Q", [1000]),
+        )
+
+        for clock in ("ts", "cts"):
+            with self.subTest(clock=clock):
+                result = report["clock_alignment"][clock]
+                self.assertEqual(result["max_preceding_message_age_ms"], 0)
+                self.assertEqual(result["max_age_trade_timestamp_ms"], 1000)
+                self.assertEqual(result["max_age_preceding_book_timestamp_ms"], 1000)
+                self.assertEqual(result["max_age_trade_match_id"], "id-exact")
+
+
     def test_foreign_or_unidentified_trades_do_not_contaminate_btc_clocks(self):
         for foreign_symbol in ("ETHUSDT", ""):
             with self.subTest(foreign_symbol=foreign_symbol):

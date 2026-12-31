@@ -116,12 +116,22 @@ def audit_trade_stream(
     clock_states: dict[str, dict[str, Any]] = {}
     if book_ts_values is not None and book_cts_values is not None:
         clock_states = {
-            "ts": {"values": book_ts_values, "index": 0, "last": None,
-                   "before_first": 0, "count": 0, "sum_age": 0, "max_age": 0,
-                   "histogram": Counter()},
-            "cts": {"values": book_cts_values, "index": 0, "last": None,
-                    "before_first": 0, "count": 0, "sum_age": 0, "max_age": 0,
-                    "histogram": Counter()},
+            "ts": {
+                "values": book_ts_values, "index": 0, "last": None,
+                "before_first": 0, "count": 0, "sum_age": 0, "max_age": -1,
+                "max_trade_timestamp_ms": None,
+                "max_preceding_book_timestamp_ms": None,
+                "max_trade_match_id": None,
+                "histogram": Counter(),
+            },
+            "cts": {
+                "values": book_cts_values, "index": 0, "last": None,
+                "before_first": 0, "count": 0, "sum_age": 0, "max_age": -1,
+                "max_trade_timestamp_ms": None,
+                "max_preceding_book_timestamp_ms": None,
+                "max_trade_match_id": None,
+                "histogram": Counter(),
+            },
         }
 
     for row in reader:
@@ -163,7 +173,11 @@ def audit_trade_stream(
                         age = trade_ms - state["last"]
                         state["count"] += 1
                         state["sum_age"] += age
-                        state["max_age"] = max(state["max_age"], age)
+                        if age > state["max_age"]:
+                            state["max_age"] = age
+                            state["max_trade_timestamp_ms"] = trade_ms
+                            state["max_preceding_book_timestamp_ms"] = state["last"]
+                            state["max_trade_match_id"] = row.get("trdMatchID")
                         state["histogram"][age] += 1
         except (KeyError, ValueError, InvalidOperation):
             invalid_rows += 1
@@ -196,6 +210,9 @@ def audit_trade_stream(
                     round(state["sum_age"] / count, 3) if count else None
                 ),
                 "max_preceding_message_age_ms": state["max_age"] if count else None,
+                "max_age_trade_timestamp_ms": state["max_trade_timestamp_ms"],
+                "max_age_preceding_book_timestamp_ms": state["max_preceding_book_timestamp_ms"],
+                "max_age_trade_match_id": state["max_trade_match_id"],
             }
         report["clock_alignment"] = alignment
         report["clock_alignment_valid"] = timestamp_regressions == 0
