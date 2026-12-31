@@ -685,5 +685,24 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
         self.assertNotEqual(*decoded["parameters"]["text"].split("|"))
         self.assertEqual(self.git.reads, [request_path, result_path])
 
+
+    def test_escaped_unpaired_surrogate_stored_request_object_keys_block_result_read(self):
+        request_path = ("requests-v2", f"tasks/{self.task_id}.json")
+        valid = self.relay._canonical(self.task())
+        malformed = [
+            valid.rstrip().removesuffix("}") + r', "\ud800": "value"}',
+            valid.rstrip().removesuffix("}") + r', "\udfff": "value"}',
+        ]
+
+        for raw in malformed:
+            with self.subTest(raw=repr(raw)):
+                self.git.reads.clear()
+                self.git.files[request_path] = raw
+                with self.assertRaisesRegex(RelayProtocolError, "stored_task_invalid"):
+                    self.relay.get_status(self.task_id)
+                # Invalid UTF-8 object keys must be rejected before results-v2 IO.
+                self.assertEqual(self.git.reads, [request_path])
+
+
 if __name__ == "__main__":
     unittest.main()
