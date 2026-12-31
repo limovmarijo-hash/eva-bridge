@@ -1518,6 +1518,50 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
 
+    def test_multiple_reset_snapshots_remain_in_later_gap_preceding_evidence(self):
+        # Multiple epoch resets are real preceding events, not additional gaps.
+        messages = [
+            book_message("snapshot", 1000, 1000, 100, 10,
+                         [["100", "1"]], [["101", "1"]]),
+            book_message("delta", 1100, 1100, 101, 11, [], []),
+            book_message("snapshot", 1200, 1200, 1, 12,
+                         [["99", "1"]], [["100", "1"]]),
+            book_message("delta", 1300, 1300, 2, 13, [], []),
+            book_message("snapshot", 1400, 1400, 1, 14,
+                         [["98", "1"]], [["99", "1"]]),
+            book_message("delta", 1500, 1500, 2, 15, [], []),
+            book_message("snapshot", 1600, 1600, 5, 16,
+                         [["98", "1"]], [["99", "1"]]),
+            book_message("delta", 1700, 1700, 6, 17, [], []),
+            book_message("delta", 1800, 1800, 7, 18, [], []),
+            book_message("delta", 1900, 1900, 8, 19, [], []),
+            book_message("delta", 2000, 2000, 9, 20, [], []),
+            book_message("delta", 2100, 2100, 10, 21, [], []),
+        ]
+        report = match_trade_book_streams(
+            io.StringIO("timestamp,symbol,side,size,price,trdMatchID\n"),
+            [json.dumps(item) for item in messages],
+            depth=1,
+        )
+
+        book = report["book"]
+        contexts = book["snapshot_update_id_gap_contexts"]
+        self.assertEqual(book["reset_snapshots"], 2)
+        self.assertEqual(book["snapshot_update_id_gap_events"], 1)
+        self.assertEqual(book["snapshot_update_ids_skipped"], 2)
+        self.assertEqual(len(contexts), 1)
+        self.assertEqual(
+            [(event["type"], event["update_id"]) for event in contexts[0]["previous_events"]],
+            [("delta", 101), ("snapshot", 1), ("delta", 2),
+             ("snapshot", 1), ("delta", 2)],
+        )
+        self.assertEqual(
+            [(event["type"], event["update_id"]) for event in contexts[0]["following_events"]],
+            [("delta", 6), ("delta", 7), ("delta", 8), ("delta", 9), ("delta", 10)],
+        )
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
+
     def test_reset_snapshot_is_retained_in_preceding_evidence_for_later_gap(self):
         # The reset is a real chronological event in the preceding window of
         # a later non-reset gap. It must remain evidence without becoming a gap.
