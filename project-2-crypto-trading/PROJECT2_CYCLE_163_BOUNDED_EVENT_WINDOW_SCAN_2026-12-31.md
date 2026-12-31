@@ -6,12 +6,12 @@ The new scanner reads the temporary public Bybit order-book archive once and ind
 
 The exact target locators are carried forward from the retained cycle 156/157 artifact:
 
-| UTC date | Target trade timestamp (ms) | Trade match ID |
-|---|---:|---|
-| 2026-12-15 | 1797321270468 | [exact match ID retained in cycle 156/157 artifact] |
-| 2026-12-17 | 1797497789029 | [exact match ID retained in cycle 156/157 artifact] |
+| UTC date | Target trade timestamp (ms) |
+|---|---:|
+| 2026-12-15 | 1797321270468 |
+| 2026-12-17 | 1797497789029 |
 
-The match IDs are not reproduced here because the durable cycle 162 report records only the timestamps. The scan records the previously verified locator as supplied to the workflow; no new match selection or matching rule is introduced.
+The durable cycle 162 report records the exact target timestamps but not the match IDs. This scan uses those previously verified timestamps as locators; it does not select a new trade or introduce a matching rule.
 
 This is a read-only historical data-quality experiment. It does not infer a cause, alter matching, add a freshness SLA, or change strategy, thresholds, fills, fees, slippage, trading behavior, credentials, dependencies, or local runtime. A zero-event result on either clock is reported as `REVIEW_REQUIRED`, not silently treated as a successful scan.
 
