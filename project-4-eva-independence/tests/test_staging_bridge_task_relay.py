@@ -425,5 +425,18 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
                 self.assertEqual(self.git.reads, [request_path])
 
 
+    def test_scalar_root_and_signed_infinity_stored_requests_block_result_read(self):
+        request_path = ("requests-v2", f"tasks/{self.task_id}.json")
+        invalid_roots = ("0", "-1", "1.5", '"text"', "true", "false", "Infinity", "-Infinity")
+        invalid_nested = ('{"x": Infinity}', '{"x": -Infinity}')
+        for raw in invalid_roots + invalid_nested:
+            with self.subTest(raw=raw):
+                self.git.reads.clear()
+                self.git.files[request_path] = raw
+                with self.assertRaisesRegex(RelayProtocolError, "stored_task_invalid"):
+                    self.relay.get_status(self.task_id)
+                self.assertEqual(self.git.reads, [request_path])
+
+
 if __name__ == "__main__":
     unittest.main()
