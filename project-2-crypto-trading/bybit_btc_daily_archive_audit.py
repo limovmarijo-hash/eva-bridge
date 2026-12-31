@@ -539,6 +539,32 @@ def audit_orderbook_event_context(
         for clock, window in windows.items()
     }
 
+def audit_max_age_event_contexts(
+    trade_path: Path, book_path: Path, alignment: dict[str, Any]
+) -> dict[str, Any]:
+    """Build independent bounded contexts for the ts and cts maximum-age trades."""
+    contexts = {}
+    cache = {}
+    for clock in ("ts", "cts"):
+        clock_alignment = alignment.get(clock, {})
+        target_timestamp = clock_alignment.get("max_age_trade_timestamp_ms")
+        target_match_id = clock_alignment.get("max_age_trade_match_id")
+        if type(target_timestamp) is not int or not isinstance(target_match_id, str) or not target_match_id:
+            continue
+        key = (target_timestamp, target_match_id)
+        if key not in cache:
+            cache[key] = {
+                "trade_neighbors": audit_trade_event_context(trade_path, target_match_id),
+                "book_neighbors": audit_orderbook_event_context(book_path, target_timestamp),
+            }
+        contexts[clock] = {
+            "max_age_trade_match_id": target_match_id,
+            "max_age_trade_timestamp_ms": target_timestamp,
+            **cache[key],
+        }
+    return contexts
+
+
 def run_audit(timeout: float = 60.0, date_utc: str = DATE) -> dict[str, Any]:
     trade_url, book_url = archive_urls(date_utc)
     report: dict[str, Any] = {
@@ -570,16 +596,9 @@ def run_audit(timeout: float = 60.0, date_utc: str = DATE) -> dict[str, Any]:
             )
             trade_report = report["archives"]["trades_audit"]
             alignment = trade_report.get("clock_alignment", {})
-            ts_alignment = alignment.get("ts", {})
-            target_timestamp = ts_alignment.get("max_age_trade_timestamp_ms")
-            target_match_id = ts_alignment.get("max_age_trade_match_id")
-            if type(target_timestamp) is int and isinstance(target_match_id, str) and target_match_id:
-                report["event_context"] = {
-                    "max_age_trade_match_id": target_match_id,
-                    "max_age_trade_timestamp_ms": target_timestamp,
-                    "trade_neighbors": audit_trade_event_context(trade_path, target_match_id),
-                    "book_neighbors": audit_orderbook_event_context(book_path, target_timestamp),
-                }
+            event_contexts = audit_max_age_event_contexts(trade_path, book_path, alignment)
+            if event_contexts:
+                report["event_context"] = event_contexts
         except Exception as exc:
             report["archives"]["trades_error"] = f"{type(exc).__name__}:{exc}"
 
