@@ -344,6 +344,8 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(report["book"]["reset_snapshots"], 1)
         self.assertEqual(report["book"]["snapshot_replacement_count"], 2)
         self.assertEqual(report["book"]["snapshot_update_id_gap_events"], 0)
+        self.assertEqual(report["book"]["snapshot_update_ids_skipped"], 0)
+        self.assertEqual(report["book"]["snapshot_update_id_gap_contexts"], [])
         self.assertTrue(report["book_checks_passed"])
         self.assertEqual(report["book"]["snapshot_comparison_skips"], [{
             "reason": "update_id_reset_boundary",
