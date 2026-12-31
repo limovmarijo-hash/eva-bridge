@@ -250,6 +250,21 @@ All changes remain Draft/unmerged and stacked on research branches. The `main` b
 
 These cycles improve deterministic historical fill replay. They do not establish a profitable strategy, exchange-data completeness, realistic execution, or positive net expectancy.
 
-Do not continue adding near-duplicate sequence tests without a newly identified defect. The next material Project 2 milestone is the research-data gate already established above: obtain a bounded, checksum-verified, symbol-separated historical sample; bind it to a provenance manifest; validate timestamp units, IDs, chronology and coverage; then calculate causal signed aggressive-flow markouts with conservative latency and cost assumptions. Do not claim historical L2/OFI or microprice reconstruction from trade-only archives. Keep the final holdout locked until the design and selection rules are frozen.
+### Existing verified market-data evidence (December 2026)
+
+The next gate is no longer simply "obtain a sample": the repository already contains bounded, checksum-verified BTC market-data samples that must be used carefully.
+
+- Bybit BTCUSDT visible L2 depth 200 plus public trades, 2026-12-18 through 2026-12-20: cycle 77 passed all per-day schema, CRC, clock and cross-day chronology checks. It processed 9,268,542 trade rows and 2,590,263 book messages; 9,268,132 trades had a preceding reconstructed book. Raw archives were temporary workflow inputs, not committed.
+- Cycle 78/79 price-presence audit used the immediately preceding reconstructed visible book selected by `cts <= trade timestamp`. It is descriptive matching, not executable fill evidence.
+- Cycle 81/82 quote-age audit measured mean quote age of 49.2807 ms for Buy and 49.2454 ms for Sell. A 100 ms freshness window covered about 99.97% of matched trades in this three-day sample. This is a feed-clock freshness proxy, not matching-engine latency or a validated execution threshold.
+- Binance USD-M aggTrades for 2026-12-21 BTCUSDT and SOLUSDT passed archive checksum and structural validation. The associated daily-Kline reconciliation marked SOL volume-reconciled, but BTC as `REVIEW_REQUIRED` due to nontrivial volume differences. Do not mix the BTC row into a reconciled baseline until the discrepancy is explained.
+
+The supporting records are `PROJECT2_CYCLE_77_THREE_DAY_ARCHIVE_RESULT_2026-12-30.md`, `PROJECT2_CYCLE_79_MULTIDAY_PRICE_MATCH_RESULTS_2026-12-30.md`, `project-2-paper/PROJECT2_CYCLE_82_THREE_DAY_QUOTE_FRESHNESS_RESULT_2026-12-30.md`, and `BINANCE_UM_AGGTRADES_2026-12-21_VALIDATION.md`.
+
+### Next material research gate
+
+Use the already verified Bybit three-day sample for a pre-registered causal markout study, not a fill-rate claim: define the decision timestamp and conservative event/processing latency; bind each trade to only the preceding book state; stratify by aggressor side, spread, depth and quote age; compute executable-side markouts at predeclared horizons; and stress fees, spread, slippage and latency. Include time-matched no-signal and random-entry controls. Treat visible L2 as incomplete with respect to hidden/RPI liquidity and queue priority. Keep strategy selection separate from the untouched final holdout. The BTC Binance aggTrades/Kline discrepancy remains a separate unresolved data-quality gate.
+
+Do not continue adding near-duplicate sequence tests without a newly identified defect. No positive net expectancy, execution edge, or profitability has been established by the current descriptive audits or replay-engine tests.
 
 No live orders, funded activity, trading permissions, paid data, or strategy promotion. PAPER/historical only.
