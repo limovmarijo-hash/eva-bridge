@@ -41,6 +41,35 @@ def _class_scope_test_method_names(class_node):
     return names
 
 
+def _module_scope_class_names(module_node):
+    """Collect module-scope classes, including definitions in control-flow suites."""
+    names = []
+
+    def visit_suite(statements):
+        for statement in statements:
+            if isinstance(statement, ast.ClassDef):
+                names.append(statement.name)
+                # A class body is a separate scope.
+                continue
+            if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                # Function-local classes are not module-scope definitions.
+                continue
+            body = getattr(statement, "body", None)
+            if isinstance(body, list):
+                visit_suite(body)
+            for handler in getattr(statement, "handlers", ()):
+                visit_suite(handler.body)
+            for field_name in ("orelse", "finalbody"):
+                suite = getattr(statement, field_name, None)
+                if isinstance(suite, list):
+                    visit_suite(suite)
+            for case in getattr(statement, "cases", ()):
+                visit_suite(case.body)
+
+    visit_suite(module_node.body)
+    return names
+
+
 class MemoryGit:
     def __init__(self):
         self.files = {}
@@ -942,6 +971,33 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
                         len(set(names)),
                         f"duplicate test method definitions in {test_path.name}::{node.name}",
                     )
+
+    def test_module_scope_audit_finds_shadowed_classes_in_control_flow(self):
+        tree = ast.parse(
+            "if True:\n"
+            "    class SampleTests: pass\n"
+            "class SampleTests: pass\n"
+            "def helper():\n"
+            "    class LocalTests: pass\n"
+            "class Container:\n"
+            "    class NestedTests: pass\n"
+        )
+        self.assertEqual(
+            _module_scope_class_names(tree),
+            ["SampleTests", "SampleTests", "Container"],
+        )
+
+    def test_project_test_suite_has_unique_module_scope_class_definitions(self):
+        tests_dir = Path(__file__).parent
+        for test_path in sorted(tests_dir.glob("test_*.py")):
+            with self.subTest(test_file=test_path.name):
+                tree = ast.parse(test_path.read_text(encoding="utf-8"))
+                names = _module_scope_class_names(tree)
+                self.assertEqual(
+                    len(names),
+                    len(set(names)),
+                    f"duplicate module-scope class definitions in {test_path.name}",
+                )
 
 
 if __name__ == "__main__":
