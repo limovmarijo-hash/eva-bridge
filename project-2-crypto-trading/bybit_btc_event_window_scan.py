@@ -12,7 +12,7 @@ import json
 import math
 import tempfile
 import zipfile
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, localcontext
 from pathlib import Path
 from typing import Any
 
@@ -182,6 +182,29 @@ def scan_trades_inside_book_gaps(
                 item["last_trade"] = trade
 
     for item in summaries.values():
+        buy_size = item["total_size_by_side"]["Buy"]
+        sell_size = item["total_size_by_side"]["Sell"]
+        first_trade = item["first_trade"]
+        last_trade = item["last_trade"]
+        with localcontext() as context:
+            context.prec = 50
+            total_size = buy_size + sell_size
+            net_size = buy_size - sell_size
+            item["net_aggressive_size"] = format(net_size, "f")
+            item["signed_size_imbalance"] = (
+                format(net_size / total_size, "f") if total_size else None
+            )
+            if first_trade is not None and last_trade is not None:
+                first_price = Decimal(first_trade["price"])
+                last_price = Decimal(last_trade["price"])
+                price_change = last_price - first_price
+                item["first_to_last_price_change"] = format(price_change, "f")
+                item["first_to_last_return_bps"] = format(
+                    price_change / first_price * Decimal(10_000), "f"
+                )
+            else:
+                item["first_to_last_price_change"] = None
+                item["first_to_last_return_bps"] = None
         item["total_size_by_side"] = {
             side: str(size) for side, size in item["total_size_by_side"].items()
         }
