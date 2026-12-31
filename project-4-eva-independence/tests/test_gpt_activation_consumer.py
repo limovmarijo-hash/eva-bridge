@@ -22,10 +22,10 @@ class ActivationConsumerTests(unittest.TestCase):
 
     def test_consumer_config_rejects_ambiguous_and_nonstandard_json(self):
         cases = (
-            ("duplicate_root_key", '{"relay_repo":"one","relay_repo":"two"}'),
-            ("nan_extension", '{"relay_repo":"one","extension":NaN}'),
-            ("positive_infinity", '{"relay_repo":"one","extension":Infinity}'),
-            ("negative_infinity", '{"relay_repo":"one","extension":-Infinity}'),
+            ("duplicate_root_key", '{"relay_repo":"one","relay_repo":"two","state_file":"state","prompt_file":"prompt","activation_script":"activate"}'),
+            ("nan_extension", '{"relay_repo":"one","state_file":"state","prompt_file":"prompt","activation_script":"activate","extension":NaN}'),
+            ("positive_infinity", '{"relay_repo":"one","state_file":"state","prompt_file":"prompt","activation_script":"activate","extension":Infinity}'),
+            ("negative_infinity", '{"relay_repo":"one","state_file":"state","prompt_file":"prompt","activation_script":"activate","extension":-Infinity}'),
             ("non_object_root", '[]'),
         )
         for case, raw in cases:
@@ -38,10 +38,10 @@ class ActivationConsumerTests(unittest.TestCase):
     def test_consumer_config_accepts_valid_utf8_bom_json(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "consumer.json"
-            path.write_text('{"relay_repo":"relay","poll_seconds":30}', encoding="utf-8-sig")
+            path.write_text('{"relay_repo":"relay","state_file":"state","prompt_file":"prompt","activation_script":"activate","poll_seconds":30}', encoding="utf-8-sig")
             self.assertEqual(
                 _load_config(path),
-                {"relay_repo": "relay", "poll_seconds": 30},
+                {"relay_repo": "relay", "state_file": "state", "prompt_file": "prompt", "activation_script": "activate", "poll_seconds": 30},
             )
     def test_consumer_config_rejects_invalid_field_types_and_missing_paths(self):
         cases = (
