@@ -456,7 +456,7 @@ class DecimalFundingReplayV3Tests(unittest.TestCase):
 
     def test_multiple_instruments_at_same_settlement_are_isolated_and_sorted(self):
         specs = [
-            InstrumentSpecV3("Y", "ETHUSDT", "0.01", "0.1"),
+            InstrumentSpecV3("Y", "ETHUSDT", "0.005", "0.1"),
             InstrumentSpecV3("X", "BTCUSDT", "0.001", "0.01"),
         ]
         positions = [
