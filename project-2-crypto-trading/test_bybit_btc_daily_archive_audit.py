@@ -14,6 +14,7 @@ from bybit_btc_daily_archive_audit import (
     audit_trade_archive,
     audit_trade_event_context,
     audit_orderbook_event_context,
+    audit_max_age_event_contexts,
     audit_trade_stream,
 )
 
@@ -185,6 +186,53 @@ class BybitBtcArchiveAuditTests(unittest.TestCase):
             self.assertEqual(context["target_trade"]["trdMatchID"], "target")
             self.assertEqual([x["trdMatchID"] for x in context["preceding_trades"]], ["id-1", "id-2"])
             self.assertEqual([x["trdMatchID"] for x in context["following_trades"]], ["id-4", "id-5"])
+
+    def test_max_age_contexts_use_independent_ts_and_cts_targets(self):
+        with tempfile.TemporaryDirectory() as directory:
+            trade_path = Path(directory) / "trades.csv.gz"
+            book_path = Path(directory) / "book.data.zip"
+            with gzip.open(trade_path, "wt", encoding="utf-8", newline="") as stream:
+                stream.write(
+                    "timestamp,symbol,side,size,price,trdMatchID\\n"
+                    "1.000,BTCUSDT,Buy,0.01,90000,id-before\\n"
+                    "1.002,BTCUSDT,Buy,0.02,90001,target-ts\\n"
+                    "1.003,BTCUSDT,Sell,0.03,90002,target-cts\\n"
+                    "1.004,BTCUSDT,Buy,0.04,90003,id-after\\n"
+                )
+            messages = [
+                {"type": "snapshot", "ts": 1000, "cts": 990,
+                 "data": {"s": "BTCUSDT", "b": [], "a": [], "u": 1, "seq": 10}},
+                {"type": "delta", "ts": 1001, "cts": 991,
+                 "data": {"s": "BTCUSDT", "b": [], "a": [], "u": 2, "seq": 11}},
+                {"type": "delta", "ts": 1002, "cts": 992,
+                 "data": {"s": "BTCUSDT", "b": [], "a": [], "u": 3, "seq": 12}},
+                {"type": "delta", "ts": 1003, "cts": 993,
+                 "data": {"s": "BTCUSDT", "b": [], "a": [], "u": 4, "seq": 13}},
+            ]
+            with zipfile.ZipFile(book_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("book.data", "".join(json.dumps(item) + "\\n" for item in messages))
+
+            contexts = audit_max_age_event_contexts(
+                trade_path,
+                book_path,
+                {
+                    "ts": {
+                        "max_age_trade_timestamp_ms": 1002,
+                        "max_age_trade_match_id": "target-ts",
+                    },
+                    "cts": {
+                        "max_age_trade_timestamp_ms": 1003,
+                        "max_age_trade_match_id": "target-cts",
+                    },
+                },
+            )
+
+            self.assertEqual(contexts["ts"]["trade_neighbors"]["target_trade"]["trdMatchID"], "target-ts")
+            self.assertEqual(contexts["cts"]["trade_neighbors"]["target_trade"]["trdMatchID"], "target-cts")
+            self.assertEqual(contexts["ts"]["max_age_trade_timestamp_ms"], 1002)
+            self.assertEqual(contexts["cts"]["max_age_trade_timestamp_ms"], 1003)
+            self.assertEqual(contexts["ts"]["book_neighbors"]["ts"]["target_trade_timestamp_ms"], 1002)
+            self.assertEqual(contexts["cts"]["book_neighbors"]["ts"]["target_trade_timestamp_ms"], 1003)
 
     def test_orderbook_event_context_returns_neighbors_on_both_clocks(self):
         with tempfile.TemporaryDirectory() as directory:
