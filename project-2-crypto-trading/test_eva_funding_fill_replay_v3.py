@@ -650,5 +650,24 @@ class DecimalFundingReplayV3Tests(unittest.TestCase):
         self.assertEqual(row["applied_fill_count"], 2)
 
 
+
+    def test_fill_sequence_requires_nonnegative_integer_and_accepts_zero(self):
+        zero_sequence = self.replay(
+            fills=[FillEventV3("X", "BTCUSDT", 500, 0, "0.001")]
+        )[0]
+        self.assertEqual(zero_sequence["signed_quantity_contracts"], Decimal("0.011"))
+        self.assertEqual(zero_sequence["applied_fill_count"], 1)
+
+        for invalid_sequence in (-1, True, 1.0, "1", None):
+            with self.subTest(sequence=invalid_sequence):
+                with self.assertRaisesRegex(ValueError, "invalid fill sequence"):
+                    self.replay(
+                        fills=[
+                            FillEventV3(
+                                "X", "BTCUSDT", 500, invalid_sequence, "0.001"
+                            )
+                        ]
+                    )
+
 if __name__ == "__main__":
     unittest.main()
