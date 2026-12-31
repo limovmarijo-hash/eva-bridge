@@ -555,6 +555,24 @@ class ActivationConsumerTests(unittest.TestCase):
                 "response_digest_mismatch",
                 json.dumps({**valid, "response_text": "tampered"}),
             ),
+            (
+                "nan_in_extension_field",
+                '{"schema_version":1,"event_id":"' + event_id
+                + '","correlation_id":"prior","status":"failed","recorded_at":"'
+                + dt.datetime.now(dt.timezone.utc).isoformat() + '","extension":NaN}',
+            ),
+            (
+                "positive_infinity_in_extension_field",
+                '{"schema_version":1,"event_id":"' + event_id
+                + '","correlation_id":"prior","status":"failed","recorded_at":"'
+                + dt.datetime.now(dt.timezone.utc).isoformat() + '","extension":Infinity}',
+            ),
+            (
+                "negative_infinity_in_extension_field",
+                '{"schema_version":1,"event_id":"' + event_id
+                + '","correlation_id":"prior","status":"failed","recorded_at":"'
+                + dt.datetime.now(dt.timezone.utc).isoformat() + '","extension":-Infinity}',
+            ),
         )
 
         with tempfile.TemporaryDirectory() as temp:
