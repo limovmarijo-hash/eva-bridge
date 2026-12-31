@@ -224,3 +224,47 @@
 - For these four samples only, the 29 rows are now directly supported as cross-UTC-boundary aggregate constituents. Do not assign them an unsupported special trade type, and do not generalize this result to all symbols/dates. The existing per-day coverage gate remains unchanged.
 - Detailed exact aggregate IDs/ranges and quantities: `PROJECT2_CROSSDAY_BOUNDARY_CONSTITUENT_EVIDENCE_CYCLE27_2026-12-29.md`.
 - Historical/PAPER-only. This is data-integrity evidence, not strategy, profitability, execution, or trading-readiness evidence. No live orders, funds, credentials, paid services, strategy changes, or main/stable-runtime changes.
+
+
+## Verified replay-engine checkpoint — 2026-12-31
+
+### Fill-sequence correctness (cycles 198–200)
+
+The funding-position replay v3 research branch has added and verified the following PAPER/historical software invariants:
+
+- Cycle 198: same-timestamp fills are ordered by integer sequence before applying a reduce-only close; the test uses reversed input order.
+- Cycle 199: sequence zero is accepted; negative integers, booleans, floats, numeric strings and null are rejected.
+- Cycle 200: arbitrary-precision integer sequence values above the 64-bit range retain numeric ordering; the lower sequence must be applied before the reduce-only close.
+- PR #661 corrects test discovery by placing the cycle-200 regression inside `DecimalFundingReplayV3Tests` and before the module-level `unittest.main()` guard.
+- GitHub Actions run 53043381935 passed all six jobs (Python 3.10–3.14 and Windows). The Python 3.10 log explicitly shows `test_arbitrary_precision_fill_sequences_keep_numeric_order` executed and passed. This is replay-engine software validation, not a market backtest.
+
+References:
+- PR #655: cycle 198 numeric ordering.
+- PR #657: cycle 199 input validation.
+- PR #660: cycle 200 arbitrary precision.
+- PR #661: cycle 200 test-discovery correction and six-job CI evidence.
+
+All changes remain Draft/unmerged and stacked on research branches. The `main` branch remains at `24fddee8897894127caff9e29293e08325443023`.
+
+### Research interpretation and next gate
+
+These cycles improve deterministic historical fill replay. They do not establish a profitable strategy, exchange-data completeness, realistic execution, or positive net expectancy.
+
+### Existing verified market-data evidence (December 2026)
+
+The next gate is no longer simply "obtain a sample": the repository already contains bounded, checksum-verified BTC market-data samples that must be used carefully.
+
+- Bybit BTCUSDT visible L2 depth 200 plus public trades, 2026-12-18 through 2026-12-20: cycle 77 passed all per-day schema, CRC, clock and cross-day chronology checks. It processed 9,268,542 trade rows and 2,590,263 book messages; 9,268,132 trades had a preceding reconstructed book. Raw archives were temporary workflow inputs, not committed.
+- Cycle 78/79 price-presence audit used the immediately preceding reconstructed visible book selected by `cts <= trade timestamp`. It is descriptive matching, not executable fill evidence.
+- Cycle 81/82 quote-age audit measured mean quote age of 49.2807 ms for Buy and 49.2454 ms for Sell. A 100 ms freshness window covered about 99.97% of matched trades in this three-day sample. This is a feed-clock freshness proxy, not matching-engine latency or a validated execution threshold.
+- Binance USD-M aggTrades for 2026-12-21 BTCUSDT and SOLUSDT passed archive checksum and structural validation. The associated daily-Kline reconciliation marked SOL volume-reconciled, but BTC as `REVIEW_REQUIRED` due to nontrivial volume differences. Do not mix the BTC row into a reconciled baseline until the discrepancy is explained.
+
+The supporting records are `PROJECT2_CYCLE_77_THREE_DAY_ARCHIVE_RESULT_2026-12-30.md`, `PROJECT2_CYCLE_79_MULTIDAY_PRICE_MATCH_RESULTS_2026-12-30.md`, `project-2-paper/PROJECT2_CYCLE_82_THREE_DAY_QUOTE_FRESHNESS_RESULT_2026-12-30.md`, and `BINANCE_UM_AGGTRADES_2026-12-21_VALIDATION.md`.
+
+### Next material research gate
+
+Use the already verified Bybit three-day sample for a pre-registered causal markout study, not a fill-rate claim: define the decision timestamp and conservative event/processing latency; bind each trade to only the preceding book state; stratify by aggressor side, spread, depth and quote age; compute executable-side markouts at predeclared horizons; and stress fees, spread, slippage and latency. Include time-matched no-signal and random-entry controls. Treat visible L2 as incomplete with respect to hidden/RPI liquidity and queue priority. Keep strategy selection separate from the untouched final holdout. The BTC Binance aggTrades/Kline discrepancy remains a separate unresolved data-quality gate.
+
+Do not continue adding near-duplicate sequence tests without a newly identified defect. No positive net expectancy, execution edge, or profitability has been established by the current descriptive audits or replay-engine tests.
+
+No live orders, funded activity, trading permissions, paid data, or strategy promotion. PAPER/historical only.
