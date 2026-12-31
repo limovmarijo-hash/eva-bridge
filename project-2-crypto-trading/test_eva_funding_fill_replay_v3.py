@@ -598,5 +598,16 @@ class DecimalFundingReplayV3Tests(unittest.TestCase):
         self.assertEqual([row["applied_fill_count"] for row in rows], [1, 1])
 
 
+
+    def test_fill_sequence_duplicate_uses_normalized_instrument_identity(self):
+        # Venue/symbol whitespace and case normalize to the same instrument.
+        fills = [
+            FillEventV3("X", "BTCUSDT", 500, 7, "0.001"),
+            FillEventV3(" x ", " btcusdt ", 500, 7, "0.001"),
+        ]
+        with self.assertRaisesRegex(ValueError, "duplicate fill sequence"):
+            self.replay(fills=fills, settlements=[])
+
+
 if __name__ == "__main__":
     unittest.main()
