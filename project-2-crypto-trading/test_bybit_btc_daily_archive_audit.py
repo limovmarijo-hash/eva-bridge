@@ -27,7 +27,7 @@ class BybitBtcArchiveAuditTests(unittest.TestCase):
             book_url,
             "https://quote-saver.bycsi.com/orderbook/linear/BTCUSDT/2026-12-15_BTCUSDT_ob200.data.zip",
         )
-        self.assertEqual(archive_urls("2026-12-17")[0].split("/")[-1], "2026-12-17.csv.gz")
+        self.assertEqual(archive_urls("2026-12-17")[0].split("/")[-1], "BTCUSDT2026-12-17.csv.gz")
 
     def test_archive_urls_reject_non_iso_or_invalid_dates(self):
         for value in ("2026-2-15", "2026-02-30", "../2026-12-15", ""):
