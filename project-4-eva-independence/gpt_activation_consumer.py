@@ -121,14 +121,23 @@ def configure_logging(log_file: Path) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     logger.setLevel(logging.INFO)
     logger.propagate = False
+    matching_handlers = []
     for existing in tuple(logger.handlers):
         if not isinstance(existing, _ConsumerFileHandler):
             continue
-        if Path(existing.baseFilename).resolve() == path:
-            existing.setLevel(logging.INFO)
-            return path
-        logger.removeHandler(existing)
-        existing.close()
+        if Path(existing.baseFilename).resolve() != path or existing.stream is None:
+            logger.removeHandler(existing)
+            existing.close()
+            continue
+        matching_handlers.append(existing)
+
+    if matching_handlers:
+        keeper = matching_handlers[0]
+        for duplicate in matching_handlers[1:]:
+            logger.removeHandler(duplicate)
+            duplicate.close()
+        keeper.setLevel(logging.INFO)
+        return path
 
     handler = _ConsumerFileHandler(path, encoding="utf-8")
     handler.setLevel(logging.INFO)
