@@ -11,3 +11,8 @@ This cycle closes both ambiguities at the local response-file trust boundary:
 The change does not alter UI automation, activation timing, thread selection, message sending, Bridge dispatch, scheduler, SQLite, Ollama, or the user's local installation. It only makes response evidence fail closed when its JSON representation is ambiguous.
 
 No live Bridge task is submitted. No new dependencies, secrets, or paid services. Draft/unmerged; stacked on Spiral cycle 260, not `main`. Exact-head Python 3.10–3.14 and Windows CI required.
+
+
+## Verified validation
+
+Exact-head GitHub Actions run `52957458350` passed all five Python versions (3.10–3.14) and the Windows PowerShell validation job (6/6 checks). The Python 3.10 log confirms `542 tests` ran successfully, including the new boolean-schema-version and duplicate-correlation-key regressions. The change remains Draft/unmerged and has not been installed on the local EVA runtime.
