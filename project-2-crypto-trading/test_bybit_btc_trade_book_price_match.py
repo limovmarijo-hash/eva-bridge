@@ -1956,5 +1956,43 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
 
+    def test_sell_exact_cts_trades_at_multiple_reset_epochs_use_each_replacement_book(self):
+        # SELL trades immediately before resets stay uncertain; exact-boundary
+        # SELL trades use each replacement epoch's bid.
+        messages = [
+            book_message("snapshot", 1000, 1000, 100, 10,
+                         [["100", "1"]], [["101", "1"]]),
+            book_message("delta", 1100, 1100, 101, 11,
+                         [["100", "2"]], [["101", "0"], ["102", "2"]]),
+            book_message("snapshot", 1200, 1200, 1, 12,
+                         [["99", "3"]], [["100", "4"]]),
+            book_message("delta", 1300, 1300, 2, 13,
+                         [["99", "5"]], [["100", "0"], ["101", "6"]]),
+            book_message("snapshot", 1400, 1400, 1, 14,
+                         [["98", "7"]], [["99", "8"]]),
+            book_message("delta", 1500, 1500, 2, 15,
+                         [["98", "9"]], [["99", "0"], ["100", "10"]]),
+            book_message("snapshot", 1600, 1600, 3, 16,
+                         [["98", "9"]], [["100", "10"]]),
+        ]
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.199,BTCUSDT,Sell,0.1,100,id-sell-before-first-reset\n"
+            "1.200,BTCUSDT,Sell,0.1,99,id-sell-at-first-reset\n"
+            "1.399,BTCUSDT,Sell,0.1,99,id-sell-before-second-reset\n"
+            "1.400,BTCUSDT,Sell,0.1,98,id-sell-at-second-reset\n"
+        )
+        report = match_trade_book_streams(
+            trades, [json.dumps(item) for item in messages], depth=1
+        )
+
+        sell = report["trade"]["by_side"]["Sell"]
+        self.assertEqual(report["book"]["reset_snapshots"], 2)
+        self.assertEqual(report["trade"]["trades_before_snapshot_replacement"], 2)
+        self.assertEqual(sell["trades"], 2)
+        self.assertEqual(sell["price_in_opposite_book"], 2)
+        self.assertEqual(sell["quote_age_ms_sum"], 0)
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
 if __name__ == "__main__":
     unittest.main()
