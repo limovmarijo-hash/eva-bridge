@@ -73,6 +73,25 @@ class DecimalFundingReplayV3Tests(unittest.TestCase):
             )
             self.assertEqual(context.prec, 7)
 
+    def test_exact_arithmetic_ignores_caller_exponent_bounds(self):
+        spec = InstrumentSpecV3("X", "BTCUSDT", "1", "1")
+        initial = InitialPositionV3("X", "BTCUSDT", "1E+20")
+        fill = FillEventV3("X", "BTCUSDT", 500, 1, "1E+20")
+        settlement = SettlementEventV3("X", "BTCUSDT", 1000, "1E-20", "1")
+        with localcontext() as context:
+            context.prec = 7
+            context.Emax = 10
+            context.Emin = -10
+            row = self.replay(
+                positions=[initial], fills=[fill], specs=[spec],
+                settlements=[settlement],
+            )[0]
+            self.assertEqual(row["signed_quantity_contracts"], Decimal("2E+20"))
+            self.assertEqual(row["cashflow_usd"], Decimal("-2.00000000000000000000"))
+            self.assertEqual(context.prec, 7)
+            self.assertEqual(context.Emax, 10)
+            self.assertEqual(context.Emin, -10)
+
     def test_large_reduce_only_overclose_is_rejected_under_low_precision(self):
         amount = "999999999999999999999999999999.99"
         overclose = "-1000000000000000000000000000000.00"
