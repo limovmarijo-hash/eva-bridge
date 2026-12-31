@@ -53,6 +53,31 @@ class MultiDayArchiveAuditTests(unittest.TestCase):
         days[1]["orderbook_audit"]["first_timestamp"] -= 1
         self.assertFalse(assess_cross_day_ordering(days)["passed"])
 
+    def test_cross_day_ordering_rejects_equal_trade_timestamp_at_next_day_start(self):
+        days = [
+            {"trades_audit": {"first_timestamp": "1798761600", "last_timestamp": "1798848000"},
+             "orderbook_audit": {"first_timestamp": 1798761600000, "last_timestamp": 1798848000000,
+                                 "first_cts": 1798761600000, "last_cts": 1798848000000}},
+            {"trades_audit": {"first_timestamp": "1798848000", "last_timestamp": "1798934399"},
+             "orderbook_audit": {"first_timestamp": 1798848000000, "last_timestamp": 1798934399000,
+                                 "first_cts": 1798848000000, "last_cts": 1798934399000}},
+        ]
+        # Unlike order-book archives, trade archives must not repeat a timestamp.
+        self.assertFalse(assess_cross_day_ordering(days)["passed"])
+
+    def test_cross_day_ordering_rejects_cts_regression_with_monotonic_transport_ts(self):
+        days = [
+            {"trades_audit": {"first_timestamp": "1798761600", "last_timestamp": "1798847999"},
+             "orderbook_audit": {"first_timestamp": 1798761600000, "last_timestamp": 1798847999000,
+                                 "first_cts": 1798761600000, "last_cts": 1798847999000}},
+            {"trades_audit": {"first_timestamp": "1798848000", "last_timestamp": "1798934399"},
+             "orderbook_audit": {"first_timestamp": 1798847999000, "last_timestamp": 1798934399000,
+                                 "first_cts": 1798847998999, "last_cts": 1798934399000}},
+        ]
+        # Exchange cts is checked independently; monotonic transport ts cannot mask it.
+        self.assertFalse(assess_cross_day_ordering(days)["passed"])
+
+
     def test_book_boundary_grace_is_limited_to_two_seconds(self):
         import datetime as dt
         from bybit_btc_multi_day_archive_audit import _within_utc_day
