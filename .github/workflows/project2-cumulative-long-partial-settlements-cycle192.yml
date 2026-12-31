@@ -1,4 +1,5 @@
 name: Project 2 cumulative long partial settlements cycle 192
+# Exact-head regression workflow; no production runtime is changed.
 
 on:
   push:
