@@ -67,6 +67,7 @@ class ActivationConsumerTests(unittest.TestCase):
             root_logger = logging.getLogger()
             consumer_logger = logging.getLogger("gpt_activation_consumer")
             previous_consumer_level = consumer_logger.level
+            previous_consumer_propagate = consumer_logger.propagate
             previous_root_level = root_logger.level
             previous_root_handlers = tuple(root_logger.handlers)
             sentinel_stream = io.StringIO()
@@ -82,6 +83,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 ]
                 self.assertEqual(len(owned_handlers), 1)
                 self.assertEqual(consumer_logger.level, logging.INFO)
+                self.assertFalse(consumer_logger.propagate)
                 self.assertEqual(root_logger.level, previous_root_level)
                 self.assertEqual(tuple(root_logger.handlers), previous_root_handlers + (sentinel,))
                 self.assertIn(sentinel, root_logger.handlers)
@@ -90,6 +92,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 consumer_logger.info("activation_consumer status=response_received")
                 for handler in owned_handlers:
                     handler.flush()
+                self.assertEqual(sentinel_stream.getvalue(), "")
                 self.assertTrue(log_file.is_file())
                 self.assertIn(
                     "activation_consumer status=response_received",
@@ -119,6 +122,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 sentinel.close()
                 sentinel_stream.close()
                 consumer_logger.setLevel(previous_consumer_level)
+                consumer_logger.propagate = previous_consumer_propagate
 
     def test_consumer_config_rejects_ambiguous_and_nonstandard_json(self):
         cases = (
