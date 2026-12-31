@@ -138,7 +138,7 @@ class BoundedEventWindowTests(unittest.TestCase):
                 "timestamp,symbol,side,size,price,trdMatchID\n"
                 "1.000,BTCUSDT,Buy\n"
             )
-        with self.assertRaisesRegex(ValueError, "trade_numeric_field_invalid_inside_gap"):
+        with self.assertRaisesRegex(ValueError, "trade_archive_row_invalid"):
             scan_trades_inside_book_gaps(path, {"ts": (1000, 1000), "cts": (1000, 1000)})
 
     def test_first_snapshot_must_follow_last_in_gap_trade_not_just_target(self):
