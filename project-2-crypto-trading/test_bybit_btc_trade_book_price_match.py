@@ -1994,5 +1994,34 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(sell["quote_age_ms_sum"], 0)
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
+    def test_sell_trade_uses_cts_not_future_transport_ts(self):
+        # A future transport ts must not delay a delta already effective at cts.
+        messages = [
+            book_message("snapshot", 1000, 1000, 100, 10,
+                         [["100", "1"]], [["101", "1"]]),
+            book_message("delta", 1300, 1100, 101, 11,
+                         [["100", "0"], ["99", "1"]], []),
+            book_message("snapshot", 1400, 1200, 102, 12,
+                         [["99", "1"]], [["101", "1"]]),
+            book_message("delta", 1500, 1300, 103, 13, [], []),
+        ]
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\\n"
+            "1.250,BTCUSDT,Sell,0.1,99,id-sell-cts-before-transport-ts\\n"
+        )
+        report = match_trade_book_streams(
+            trades, [json.dumps(item) for item in messages], depth=1
+        )
+
+        sell = report["trade"]["by_side"]["Sell"]
+        self.assertEqual(report["trade"]["trades_before_snapshot_replacement"], 0)
+        self.assertEqual(report["trade"]["trades_with_preceding_book"], 1)
+        self.assertEqual(sell["trades"], 1)
+        self.assertEqual(sell["price_in_opposite_book"], 1)
+        self.assertEqual(sell["quote_age_ms_sum"], 50)
+        self.assertTrue(report["book"]["snapshot_comparisons"][0]["matches"])
+        self.assertEqual(report["overall_status"], "TRADE_BOOK_MATCH_AUDIT_OK")
+
+
 if __name__ == "__main__":
     unittest.main()
