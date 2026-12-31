@@ -1,0 +1,47 @@
+name: Project 4 Spiral cycle 305 receipt conflict preserves local work
+
+on:
+  push:
+    branches:
+      - spiral/project4-cycle304-receipt-conflict-preserves-local-work-cycle305-2026-12-31
+  pull_request:
+    paths:
+      - project-4-eva-independence/gpt_activation_consumer.py
+      - project-4-eva-independence/tests/test_gpt_activation_consumer.py
+      - project-4-independent-core/PROJECT4_SPIRAL_CYCLE_305_RECEIPT_CONFLICT_PRESERVES_LOCAL_WORK_2026-12-31.md
+      - .github/workflows/project4-spiral-cycle305-receipt-conflict.yml
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'spiral/project4-cycle304-receipt-conflict-preserves-local-work-cycle305-2026-12-31') || (github.event_name == 'push' && github.ref == 'refs/heads/spiral/project4-cycle304-receipt-conflict-preserves-local-work-cycle305-2026-12-31')
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile consumer and tests
+        working-directory: project-4-eva-independence
+        run: python -m py_compile gpt_activation_consumer.py tests/test_gpt_activation_consumer.py
+      - name: Run consumer tests
+        working-directory: project-4-eva-independence
+        run: python -m unittest discover -s tests -p test_gpt_activation_consumer.py -v
+
+  windows-tests:
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'spiral/project4-cycle304-receipt-conflict-preserves-local-work-cycle305-2026-12-31') || (github.event_name == 'push' && github.ref == 'refs/heads/spiral/project4-cycle304-receipt-conflict-preserves-local-work-cycle305-2026-12-31')
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run consumer tests on Windows
+        working-directory: project-4-eva-independence
+        run: python -m unittest discover -s tests -p test_gpt_activation_consumer.py -v
