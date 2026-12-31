@@ -636,5 +636,27 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
         self.assertEqual(self.git.reads, [request_path, result_path])
 
 
+    def test_distinct_unicode_normalization_forms_remain_distinct_result_keys(self):
+        self.relay.submit(self.task())
+        self.git.reads.clear()
+        request_path = ("requests-v2", f"tasks/{self.task_id}.json")
+        result_path = ("results-v2", f"results/{self.task_id}.json")
+        valid = self.result()
+        # NFC U+00E9 and NFD U+0065 U+0301 are distinct JSON/Python strings.
+        distinct = valid.replace(
+            '"passed": true',
+            r'"passed": true, "\u00e9": "precomposed", "e\u0301": "decomposed"',
+            1,
+        )
+        self.git.files[result_path] = distinct
+
+        status = self.relay.get_status(self.task_id)
+
+        self.assertEqual(status["status"], "success")
+        self.assertEqual(status["result"]["é"], "precomposed")
+        self.assertEqual(status["result"]["e\u0301"], "decomposed")
+        self.assertEqual(self.git.reads, [request_path, result_path])
+
+
 if __name__ == "__main__":
     unittest.main()
