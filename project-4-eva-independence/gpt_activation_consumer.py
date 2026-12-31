@@ -354,7 +354,7 @@ class ActivationConsumer:
                 # the PowerShell process exits nonzero afterward.
                 recovered_response = False
                 try:
-                    recovered = json.loads(response_file.read_text(encoding="utf-8"), object_pairs_hook=_reject_duplicate_json_keys)
+                    recovered = json.loads(response_file.read_text(encoding="utf-8"), object_pairs_hook=_reject_duplicate_json_keys, parse_constant=_reject_nonstandard_json_constant)
                     recovered_text = recovered.get("response_text") if isinstance(recovered, dict) else None
                     if (
                         isinstance(recovered, dict)
@@ -400,7 +400,7 @@ class ActivationConsumer:
                 return "failed"
 
             try:
-                payload = json.loads(response_file.read_text(encoding="utf-8"), object_pairs_hook=_reject_duplicate_json_keys)
+                payload = json.loads(response_file.read_text(encoding="utf-8"), object_pairs_hook=_reject_duplicate_json_keys, parse_constant=_reject_nonstandard_json_constant)
                 response_text = payload.get("response_text") if isinstance(payload, dict) else None
                 if (
                     "EVA_GPT_HANDOFF_RESPONSE_RECEIVED" not in output
