@@ -538,5 +538,74 @@ class BybitBtcArchiveAuditTests(unittest.TestCase):
         self.assertEqual(book_context.call_count, 1)
 
 
+    def test_max_age_context_cache_key_requires_both_timestamp_and_match_id(self):
+        scenarios = (
+            {
+                "ts": {
+                    "max_age_trade_timestamp_ms": 1002,
+                    "max_age_trade_match_id": "match-a",
+                },
+                "cts": {
+                    "max_age_trade_timestamp_ms": 1002,
+                    "max_age_trade_match_id": "match-b",
+                },
+            },
+            {
+                "ts": {
+                    "max_age_trade_timestamp_ms": 1002,
+                    "max_age_trade_match_id": "same-match",
+                },
+                "cts": {
+                    "max_age_trade_timestamp_ms": 1003,
+                    "max_age_trade_match_id": "same-match",
+                },
+            },
+        )
+
+        for alignment in scenarios:
+            with self.subTest(alignment=alignment):
+                with (
+                    mock.patch.object(
+                        archive_audit,
+                        "audit_trade_event_context",
+                        side_effect=lambda path, match_id: {
+                            "target_trade": {"trdMatchID": match_id}
+                        },
+                    ) as trade_context,
+                    mock.patch.object(
+                        archive_audit,
+                        "audit_orderbook_event_context",
+                        side_effect=lambda path, timestamp: {
+                            "ts": {"target_trade_timestamp_ms": timestamp}
+                        },
+                    ) as book_context,
+                ):
+                    contexts = audit_max_age_event_contexts(
+                        Path("unused-trades"),
+                        Path("unused-book"),
+                        alignment,
+                    )
+
+                self.assertEqual(set(contexts), {"ts", "cts"})
+                self.assertEqual(trade_context.call_count, 2)
+                self.assertEqual(book_context.call_count, 2)
+                self.assertEqual(
+                    contexts["ts"]["trade_neighbors"]["target_trade"]["trdMatchID"],
+                    alignment["ts"]["max_age_trade_match_id"],
+                )
+                self.assertEqual(
+                    contexts["cts"]["trade_neighbors"]["target_trade"]["trdMatchID"],
+                    alignment["cts"]["max_age_trade_match_id"],
+                )
+                self.assertEqual(
+                    contexts["ts"]["book_neighbors"]["ts"]["target_trade_timestamp_ms"],
+                    alignment["ts"]["max_age_trade_timestamp_ms"],
+                )
+                self.assertEqual(
+                    contexts["cts"]["book_neighbors"]["ts"]["target_trade_timestamp_ms"],
+                    alignment["cts"]["max_age_trade_timestamp_ms"],
+                )
+
+
 if __name__ == "__main__":
     unittest.main()
