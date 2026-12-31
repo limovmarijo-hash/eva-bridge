@@ -739,6 +739,25 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
         # Nested object_pairs_hook validation must precede all results-v2 reads.
         self.assertEqual(self.git.reads, [request_path])
 
+    def test_array_nested_literal_and_escaped_surrogate_pair_duplicate_keys_block_result_read(self):
+        request_path = ("requests-v2", f"tasks/{self.task_id}.json")
+        valid = self.relay._canonical(
+            self.task(parameters={"items": [{"nested": {"😀": "first"}}]})
+        )
+        aliased = valid.replace(
+            '"😀": "first"',
+            r'"😀": "first", "\ud83d\ude00": "second"',
+            1,
+        )
+        self.git.files[request_path] = aliased
+
+        with self.assertRaisesRegex(RelayProtocolError, "stored_task_invalid"):
+            self.relay.get_status(self.task_id)
+
+        # Duplicate detection must recurse through arrays before results-v2 IO.
+        self.assertEqual(self.git.reads, [request_path])
+
+
     def test_valid_surrogate_pair_in_stored_request_object_key_is_accepted_by_decoder(self):
         # A valid escaped UTF-16 pair is one Unicode scalar, including in keys.
         decoded = self.relay._decode_object(
