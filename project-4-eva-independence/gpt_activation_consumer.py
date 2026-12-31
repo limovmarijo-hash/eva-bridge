@@ -34,6 +34,7 @@ def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
         result[key] = value
     return result
 
+
 def _reject_nonstandard_json_constant(value: str) -> None:
     """Reject NaN and Infinity tokens, which are not valid JSON constants."""
     raise ValueError("nonstandard_json_constant")
