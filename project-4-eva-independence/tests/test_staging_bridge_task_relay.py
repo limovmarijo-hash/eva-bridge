@@ -625,7 +625,7 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
         valid = self.result()
         aliased = valid.replace(
             '"passed": true',
-            r'"😀": "first", "\ud83d\ude00": "second"',
+            '"passed": true, "😀": "first", "\\ud83d\\ude00": "second"',
             1,
         )
         self.git.files[result_path] = aliased
@@ -746,7 +746,7 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
         )
         aliased = valid.replace(
             '"😀": "first"',
-            '"😀": "first", "\\ud83d\\ude00": "second"',
+            r'"😀": "first", "\ud83d\ude00": "second"',
             1,
         )
         self.assertEqual(json.loads(aliased)["parameters"]["items"][0]["nested"]["😀"], "second")
