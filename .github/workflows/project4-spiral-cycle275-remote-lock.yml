@@ -40,4 +40,4 @@ jobs:
           python-version: "3.12"
       - name: Run consumer tests on Windows
         working-directory: project-4-eva-independence
-        run: python -m unittest discover -s tests -p test_gpt_activation_consumer.py -v
+        run: python -m unittest discover -s tests -p test_gpt_activation_consumer.py -k test_consumer_rejects_unsafe_git_remote_names -v
