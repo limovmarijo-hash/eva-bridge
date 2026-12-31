@@ -138,7 +138,7 @@ def build_activation_prompt(event: dict[str, Any], correlation_id: str) -> str:
         "limovmarijo-hash/eva-bridge i pronađi aktualne Project 4 dokumente, "
         "aktivne razvojne grane i najnovije Project 4 pull requestove. "
         "Nemoj pretpostavljati naziv grane, broj PR-a ili status iz zastarjelih "
-        "uputa; provjeri ih izravno prije zaključaka. Ne učitavaj nepovezane projekte.\\n\\n"
+        "uputa; provjeri ih izravno prije zaključaka. Ne učitavaj nepovezane projekte.\n\n"
         "Zatim procijeni ovaj potvrđeni događaj, odvoji činjenice od tvrdnji, "
         "odredi sljedeći siguran razvojni korak i nastavi rad u zasebnoj grani. "
         "Dodaj ciljane testove i traži neovisnu provjeru. Ne spajaj PR u main, "
