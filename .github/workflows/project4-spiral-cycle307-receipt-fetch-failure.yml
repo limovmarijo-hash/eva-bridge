@@ -1,4 +1,4 @@
-name: Project 4 Spiral cycle 310 accepted push timeout retry
+name: Project 4 Spiral cycle 311 pre-acceptance push timeout retry
 
 on:
   push:
