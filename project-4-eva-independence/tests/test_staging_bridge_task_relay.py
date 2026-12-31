@@ -833,6 +833,31 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
         self.assertEqual(decoded, {"😀": "value"})
 
 
+    def test_nested_literal_and_escaped_surrogate_pair_duplicate_result_keys_are_rejected(self):
+        self.relay.submit(self.task())
+        self.git.reads.clear()
+        request_path = ("requests-v2", f"tasks/{self.task_id}.json")
+        result_path = ("results-v2", f"results/{self.task_id}.json")
+        valid = self.result()
+        aliased = valid.replace(
+            '"passed": true',
+            r'"passed": true, "nested": [{"😀": "first", "\ud83d\ude00": "second"}]',
+            1,
+        )
+
+        # The fixture is valid JSON; ordinary decoding silently keeps the last value.
+        self.assertEqual(
+            json.loads(aliased)["result"]["nested"][0]["😀"],
+            "second",
+        )
+        self.git.files[result_path] = aliased
+
+        with self.assertRaisesRegex(RelayProtocolError, "invalid_result_json"):
+            self.relay.get_status(self.task_id)
+
+        # Duplicate detection must recurse through arrays in results as it does in requests.
+        self.assertEqual(self.git.reads, [request_path, result_path])
+
 
 if __name__ == "__main__":
     unittest.main()
