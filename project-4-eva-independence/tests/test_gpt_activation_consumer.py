@@ -2886,5 +2886,113 @@ class ActivationConsumerTests(unittest.TestCase):
             )
 
 
+
+    def test_stale_remote_tracking_ref_detects_conflicting_receipt_before_local_changes(self):
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            remote = root / "remote.git"
+            peer = root / "peer"
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            subprocess.run(
+                ["git", "init", "--bare", str(remote)],
+                check=True, capture_output=True, text=True,
+            )
+            subprocess.run(
+                ["git", "init", str(relay)],
+                check=True, capture_output=True, text=True,
+            )
+
+            def git(*args):
+                return subprocess.run(
+                    ["git", "-C", str(relay), *args],
+                    check=True, capture_output=True, text=True,
+                )
+
+            git("config", "user.name", "EVA test")
+            git("config", "user.email", "eva-test@example.invalid")
+            git("checkout", "-b", "results-v2")
+            git("remote", "add", "origin", str(remote))
+            (relay / "baseline.txt").write_text("baseline\\n", encoding="utf-8")
+            git("add", "baseline.txt")
+            git("commit", "-m", "baseline")
+            git("push", "-u", "origin", "results-v2")
+            git("fetch", "origin")
+
+            # The relay now has a fresh tracking ref. Prepare mixed local work.
+            (relay / "baseline.txt").write_text("staged local work\\n", encoding="utf-8")
+            git("add", "baseline.txt")
+            (relay / "baseline.txt").write_text("unstaged local work\\n", encoding="utf-8")
+            (relay / "untracked.txt").write_text("untracked local work\\n", encoding="utf-8")
+
+            event_id = "3" * 32
+            remote_receipt = {
+                "schema_version": 1,
+                "event_id": event_id,
+                "correlation_id": "00000000-0000-4000-8000-000000000016",
+                "status": "failed",
+                "recorded_at": "2026-12-31T21:30:00+00:00",
+            }
+            subprocess.run(
+                ["git", "clone", "--branch", "results-v2", str(remote), str(peer)],
+                check=True, capture_output=True, text=True,
+            )
+
+            def peer_git(*args):
+                return subprocess.run(
+                    ["git", "-C", str(peer), *args],
+                    check=True, capture_output=True, text=True,
+                )
+
+            peer_git("config", "user.name", "Concurrent writer")
+            peer_git("config", "user.email", "peer@example.invalid")
+            receipt_path = peer / "activations" / f"{event_id}.json"
+            receipt_path.parent.mkdir(parents=True, exist_ok=True)
+            receipt_path.write_text(
+                json.dumps(remote_receipt, sort_keys=True, indent=2) + "\\n",
+                encoding="utf-8",
+            )
+            peer_git("add", "--", f"activations/{event_id}.json")
+            peer_git("commit", "-m", "Publish conflicting receipt concurrently")
+            peer_git("push", "origin", "results-v2")
+            peer_head = peer_git("rev-parse", "HEAD").stdout.strip()
+
+            before_status = git("status", "--porcelain", "--untracked-files=all").stdout
+            before_head = git("rev-parse", "HEAD").stdout.strip()
+            before_staged = git("diff", "--cached", "--binary").stdout
+            before_unstaged = git("diff", "--binary").stdout
+            before_stashes = git("stash", "list", "--format=%H").stdout
+            before_tracking = git("rev-parse", "origin/results-v2").stdout.strip()
+            self.assertNotEqual(before_tracking, peer_head)
+
+            incoming_receipt = dict(remote_receipt)
+            incoming_receipt["correlation_id"] = "00000000-0000-4000-8000-000000000017"
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+                result_branch="results-v2",
+            )
+            with self.assertRaisesRegex(BridgeError, "activation_receipt_conflict"):
+                consumer._publish_receipt(incoming_receipt)
+
+            self.assertEqual(
+                git("status", "--porcelain", "--untracked-files=all").stdout,
+                before_status,
+            )
+            self.assertEqual(git("rev-parse", "HEAD").stdout.strip(), before_head)
+            self.assertEqual(git("diff", "--cached", "--binary").stdout, before_staged)
+            self.assertEqual(git("diff", "--binary").stdout, before_unstaged)
+            self.assertEqual(git("stash", "list", "--format=%H").stdout, before_stashes)
+            self.assertEqual((relay / "untracked.txt").read_text(encoding="utf-8"), "untracked local work\\n")
+            self.assertFalse((relay / "activations" / f"{event_id}.json").exists())
+            self.assertEqual(git("rev-parse", "origin/results-v2").stdout.strip(), peer_head)
+            self.assertEqual(
+                git("show", f"origin/results-v2:activations/{event_id}.json").stdout,
+                receipt_path.read_text(encoding="utf-8"),
+            )
+
 if __name__ == "__main__":
     unittest.main()
