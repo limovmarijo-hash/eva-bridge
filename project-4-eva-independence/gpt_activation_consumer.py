@@ -170,7 +170,17 @@ class ActivationConsumer:
             raise BridgeError("invalid_activation_remote")
         self.remote = remote
         branch_re = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,100}$")
-        if not branch_re.fullmatch(result_branch) or ".." in result_branch:
+        branch_parts = result_branch.split("/")
+        if (
+            not branch_re.fullmatch(result_branch)
+            or ".." in result_branch
+            or "@{" in result_branch
+            or any(
+                not part or part.startswith(".") or part.endswith(".")
+                or part.endswith(".lock")
+                for part in branch_parts
+            )
+        ):
             raise BridgeError("invalid_activation_result_branch")
         self.result_branch = result_branch
         self.remote_ref = f"refs/remotes/{self.remote}/{self.result_branch}"
