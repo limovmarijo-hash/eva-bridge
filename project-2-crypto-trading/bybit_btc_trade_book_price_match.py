@@ -13,12 +13,12 @@ import json
 import math
 import tempfile
 import zipfile
-from collections import Counter
+from collections import Counter, deque
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, TextIO
 
-from bybit_btc_daily_archive_audit import BOOK_URL, DATE, SYMBOL, TRADE_URL, download_archive
+from bybit_btc_daily_archive_audit import DATE, SYMBOL, archive_urls, download_archive
 from bybit_btc_orderbook_snapshot_delta_replay import _parse_side, compare_snapshot
 
 
@@ -268,6 +268,68 @@ def _apply_book_event(event, state: dict[str, Any], metrics: dict[str, Any], dep
 
 
 FRESHNESS_WINDOWS_MS = (10, 50, 100, 250, 500, 1000)
+MARKOUT_ROUND_TRIP_COST_BPS = Decimal("24")
+
+
+def _markout_side_metrics():
+    return {
+        "trades_considered": 0,
+        "resolved_trades": 0,
+        "unresolved_trades": 0,
+        "invalid_entry_book": 0,
+        "gross_markout_bps_sum": Decimal("0"),
+        "net_markout_bps_sum": Decimal("0"),
+        "positive_gross_count": 0,
+        "positive_net_count": 0,
+        "entry_quote_age_ms_sum": Decimal("0"),
+        "entry_spread_bps_sum": Decimal("0"),
+        "exit_quote_delay_ms_sum": Decimal("0"),
+        "exit_quote_delay_ms_max": None,
+    }
+
+
+def _finalize_markout_side(values: dict[str, Any]) -> dict[str, Any]:
+    resolved = values["resolved_trades"]
+    considered = values["trades_considered"]
+    return {
+        "trades_considered": considered,
+        "resolved_trades": resolved,
+        "unresolved_trades": values["unresolved_trades"],
+        "invalid_entry_book": values["invalid_entry_book"],
+        "coverage_pct": _percent(resolved, considered),
+        "gross_markout_bps_sum": round(float(values["gross_markout_bps_sum"]), 6),
+        "net_markout_bps_sum": round(float(values["net_markout_bps_sum"]), 6),
+        "positive_gross_count": values["positive_gross_count"],
+        "positive_net_count": values["positive_net_count"],
+        "entry_quote_age_ms_sum": round(float(values["entry_quote_age_ms_sum"]), 6),
+        "entry_spread_bps_sum": round(float(values["entry_spread_bps_sum"]), 6),
+        "exit_quote_delay_ms_sum": round(float(values["exit_quote_delay_ms_sum"]), 6),
+        "mean_gross_markout_bps": (
+            round(float(values["gross_markout_bps_sum"] / resolved), 4)
+            if resolved else None
+        ),
+        "mean_net_after_assumed_cost_bps": (
+            round(float(values["net_markout_bps_sum"] / resolved), 4)
+            if resolved else None
+        ),
+        "positive_gross_pct": _percent(values["positive_gross_count"], resolved),
+        "positive_net_after_assumed_cost_pct": _percent(
+            values["positive_net_count"], resolved
+        ),
+        "mean_entry_quote_age_ms": (
+            round(float(values["entry_quote_age_ms_sum"] / resolved), 4)
+            if resolved else None
+        ),
+        "mean_entry_spread_bps": (
+            round(float(values["entry_spread_bps_sum"] / resolved), 4)
+            if resolved else None
+        ),
+        "mean_exit_quote_delay_ms": (
+            round(float(values["exit_quote_delay_ms_sum"] / resolved), 4)
+            if resolved else None
+        ),
+        "max_exit_quote_delay_ms": values["exit_quote_delay_ms_max"],
+    }
 
 
 def _side_metrics():
@@ -296,8 +358,13 @@ def _percent(value: int, total: int) -> float | None:
 
 
 def match_trade_book_streams(
-    trade_stream: TextIO, book_lines, depth: int = 200
+    trade_stream: TextIO, book_lines, depth: int = 200,
+    markout_horizons_ms: tuple[int, ...] = (),
 ) -> dict[str, Any]:
+    if not isinstance(markout_horizons_ms, tuple) or any(
+        type(value) is not int or value <= 0 for value in markout_horizons_ms
+    ) or tuple(sorted(set(markout_horizons_ms))) != markout_horizons_ms:
+        raise ValueError("markout_horizons_must_be_sorted_unique_positive_integers")
     book_metrics: dict[str, Any] = {
         "message_count": 0,
         "message_types": Counter(),
@@ -341,6 +408,68 @@ def match_trade_book_streams(
         "first_ts": None, "last_ts": None,
         "first_cts": None, "last_cts": None,
     }
+    markout_metrics = None
+    pending_markouts = {}
+    if markout_horizons_ms:
+        markout_metrics = {
+            str(horizon): {
+                "horizon_ms": horizon,
+                "cost_model": {
+                    "taker_fee_per_side_bps": 10,
+                    "assumed_slippage_per_side_bps": 2,
+                    "assumed_round_trip_cost_bps": float(MARKOUT_ROUND_TRIP_COST_BPS),
+                    "note": "assumption only; not a complete execution-cost model",
+                },
+                "interpretation": (
+                    "Observed trade-print to future visible top-of-book liquidation-side "
+                    "markout proxy; not a realized fill or strategy PnL."
+                ),
+                "by_side": {
+                    side: _markout_side_metrics() for side in ("Buy", "Sell")
+                },
+            }
+            for horizon in markout_horizons_ms
+        }
+        pending_markouts = {horizon: deque() for horizon in markout_horizons_ms}
+
+    def resolve_pending_markouts(book_cts: int) -> None:
+        if markout_metrics is None:
+            return
+        for horizon in markout_horizons_ms:
+            queue = pending_markouts[horizon]
+            while queue and queue[0]["deadline_ms"] <= Decimal(book_cts):
+                record = queue[0]
+                if not state["bids"] or not state["asks"]:
+                    break
+                best_bid = max(state["bids"])
+                best_ask = min(state["asks"])
+                if best_bid >= best_ask:
+                    break
+                queue.popleft()
+                side = record["side"]
+                exit_quote = best_bid if side == "Buy" else best_ask
+                direction = Decimal("1") if side == "Buy" else Decimal("-1")
+                gross_bps = (
+                    (exit_quote - record["trade_price"])
+                    / record["trade_price"] * Decimal("10000") * direction
+                )
+                net_bps = gross_bps - MARKOUT_ROUND_TRIP_COST_BPS
+                delay_ms = Decimal(book_cts) - record["deadline_ms"]
+                values = markout_metrics[str(horizon)]["by_side"][side]
+                values["resolved_trades"] += 1
+                values["gross_markout_bps_sum"] += gross_bps
+                values["net_markout_bps_sum"] += net_bps
+                values["positive_gross_count"] += int(gross_bps > 0)
+                values["positive_net_count"] += int(net_bps > 0)
+                values["entry_quote_age_ms_sum"] += record["entry_quote_age_ms"]
+                values["entry_spread_bps_sum"] += record["entry_spread_bps"]
+                values["exit_quote_delay_ms_sum"] += delay_ms
+                current_max = values["exit_quote_delay_ms_max"]
+                values["exit_quote_delay_ms_max"] = (
+                    float(delay_ms) if current_max is None
+                    else max(current_max, float(delay_ms))
+                )
+
     book_line_iterator = iter(book_lines)
     next_event = _next_book_event(book_line_iterator, book_metrics)
     reader = csv.DictReader(trade_stream, strict=True)
@@ -434,6 +563,8 @@ def match_trade_book_streams(
         trade_ms = int(timestamp * Decimal(1000))
         while next_event is not None and next_event["cts"] <= trade_ms:
             _apply_book_event(next_event, state, book_metrics, depth)
+            if markout_metrics is not None:
+                resolve_pending_markouts(next_event["cts"])
             next_event = _next_book_event(book_line_iterator, book_metrics)
 
         if not state["initialized"]:
@@ -490,6 +621,31 @@ def match_trade_book_streams(
                 if at_or_beyond_best:
                     window["price_at_or_beyond_best_opposite"] += 1
 
+        if markout_metrics is not None:
+            best_bid = max(state["bids"]) if state["bids"] else None
+            best_ask = min(state["asks"]) if state["asks"] else None
+            valid_entry_book = (
+                best_bid is not None and best_ask is not None and best_bid < best_ask
+            )
+            if valid_entry_book:
+                entry_mid = (best_bid + best_ask) / Decimal("2")
+                entry_spread_bps = (
+                    (best_ask - best_bid) / entry_mid * Decimal("10000")
+                )
+            for horizon in markout_horizons_ms:
+                values = markout_metrics[str(horizon)]["by_side"][side]
+                values["trades_considered"] += 1
+                if not valid_entry_book:
+                    values["invalid_entry_book"] += 1
+                    continue
+                pending_markouts[horizon].append({
+                    "deadline_ms": timestamp * Decimal("1000") + Decimal(horizon),
+                    "side": side,
+                    "trade_price": price,
+                    "entry_quote_age_ms": Decimal(quote_age_ms),
+                    "entry_spread_bps": entry_spread_bps,
+                })
+
     # The gzip CRC is checked only when the text reader reaches actual EOF.
     # A caught csv.Error terminates the DictReader early, so do not claim CRC validation.
     trade_metrics["trade_stream_fully_consumed"] = trade_metrics["csv_parse_errors"] == 0
@@ -498,7 +654,15 @@ def match_trade_book_streams(
     # Consume the rest of the book stream, including the end-of-day full snapshot.
     while next_event is not None:
         _apply_book_event(next_event, state, book_metrics, depth)
+        resolve_pending_markouts(next_event["cts"])
         next_event = _next_book_event(book_line_iterator, book_metrics)
+
+    if markout_metrics is not None:
+        for horizon in markout_horizons_ms:
+            for record in pending_markouts[horizon]:
+                markout_metrics[str(horizon)]["by_side"][record["side"]][
+                    "unresolved_trades"
+                ] += 1
 
     for side, values in trade_metrics["by_side"].items():
         total = values["trades"]
@@ -546,7 +710,7 @@ def match_trade_book_streams(
             for item in book_metrics["snapshot_depths"]
         )
     )
-    return {
+    result = {
         "trade": trade_metrics,
         "book": book_metrics,
         "trade_checks_passed": bool(trade_ok),
@@ -557,6 +721,15 @@ def match_trade_book_streams(
             "not a fill, queue, latency or profitability simulation."
         ),
     }
+    if markout_metrics is not None:
+        for horizon in markout_horizons_ms:
+            horizon_report = markout_metrics[str(horizon)]
+            horizon_report["by_side"] = {
+                side: _finalize_markout_side(values)
+                for side, values in horizon_report["by_side"].items()
+            }
+        result["markouts"] = markout_metrics
+    return result
 
 
 def run_audit(timeout: float = 180.0) -> dict[str, Any]:
@@ -574,8 +747,9 @@ def run_audit(timeout: float = 180.0) -> dict[str, Any]:
         trade_path = root / "trades.csv.gz"
         book_path = root / "orderbook.data.zip"
         try:
-            report["book_download"] = download_archive(BOOK_URL, book_path, timeout)
-            report["trade_download"] = download_archive(TRADE_URL, trade_path, timeout)
+            trade_url, book_url = archive_urls(DATE)
+            report["book_download"] = download_archive(book_url, book_path, timeout)
+            report["trade_download"] = download_archive(trade_url, trade_path, timeout)
             with zipfile.ZipFile(book_path, "r") as archive:
                 members = [item for item in archive.infolist() if not item.is_dir()]
                 if len(members) != 1:

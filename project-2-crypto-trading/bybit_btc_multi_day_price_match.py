@@ -216,9 +216,90 @@ def aggregate_daily_price_match_days(day_reports: list[dict[str, Any]]) -> list[
         for item in day_reports
     ]
 
+def aggregate_causal_markout_days(day_reports: list[dict[str, Any]]) -> dict[str, Any]:
+    """Pool per-day markout sums without averaging rounded daily means."""
+    pooled: dict[str, Any] = {}
+    count_fields = (
+        "trades_considered", "resolved_trades", "unresolved_trades",
+        "invalid_entry_book", "positive_gross_count", "positive_net_count",
+    )
+    sum_fields = (
+        "gross_markout_bps_sum", "net_markout_bps_sum",
+        "entry_quote_age_ms_sum", "entry_spread_bps_sum",
+        "exit_quote_delay_ms_sum",
+    )
+    for day in day_reports:
+        for horizon, source in day.get("audit", {}).get("markouts", {}).items():
+            target = pooled.setdefault(horizon, {
+                "horizon_ms": source["horizon_ms"],
+                "cost_model": source["cost_model"],
+                "interpretation": source["interpretation"],
+                "by_side": {
+                    side: {
+                        **{field: 0 for field in count_fields},
+                        **{field: 0.0 for field in sum_fields},
+                        "max_exit_quote_delay_ms": None,
+                    }
+                    for side in ("Buy", "Sell")
+                },
+            })
+            for side in ("Buy", "Sell"):
+                src = source["by_side"][side]
+                dst = target["by_side"][side]
+                for field in count_fields:
+                    dst[field] += src[field]
+                for field in sum_fields:
+                    dst[field] += src[field]
+                maximum = src["max_exit_quote_delay_ms"]
+                if maximum is not None:
+                    dst["max_exit_quote_delay_ms"] = (
+                        maximum if dst["max_exit_quote_delay_ms"] is None
+                        else max(dst["max_exit_quote_delay_ms"], maximum)
+                    )
+
+    for target in pooled.values():
+        for side, values in target["by_side"].items():
+            resolved = values["resolved_trades"]
+            considered = values["trades_considered"]
+            values["coverage_pct"] = _percent(resolved, considered)
+            values["mean_gross_markout_bps"] = (
+                round(values["gross_markout_bps_sum"] / resolved, 4)
+                if resolved else None
+            )
+            values["mean_net_after_assumed_cost_bps"] = (
+                round(values["net_markout_bps_sum"] / resolved, 4)
+                if resolved else None
+            )
+            values["positive_gross_pct"] = _percent(
+                values["positive_gross_count"], resolved
+            )
+            values["positive_net_after_assumed_cost_pct"] = _percent(
+                values["positive_net_count"], resolved
+            )
+            values["mean_entry_quote_age_ms"] = (
+                round(values["entry_quote_age_ms_sum"] / resolved, 4)
+                if resolved else None
+            )
+            values["mean_entry_spread_bps"] = (
+                round(values["entry_spread_bps_sum"] / resolved, 4)
+                if resolved else None
+            )
+            values["mean_exit_quote_delay_ms"] = (
+                round(values["exit_quote_delay_ms_sum"] / resolved, 4)
+                if resolved else None
+            )
+            values["max_exit_quote_delay_ms"] = values["max_exit_quote_delay_ms"]
+    return pooled
+
+
 def run_multi_day_price_match(
-    start_date: str, days: int = 3, timeout: float = 180.0
+    start_date: str, days: int = 3, timeout: float = 180.0,
+    markout_horizons_ms: tuple[int, ...] = (),
 ) -> dict[str, Any]:
+    if not isinstance(markout_horizons_ms, tuple) or any(
+        type(value) is not int or value <= 0 for value in markout_horizons_ms
+    ) or tuple(sorted(set(markout_horizons_ms))) != markout_horizons_ms:
+        raise ValueError("markout_horizons_must_be_sorted_unique_positive_integers")
     dates = build_date_range(start_date, days)
     report: dict[str, Any] = {
         "schema_version": 1,
@@ -228,11 +309,15 @@ def run_multi_day_price_match(
         "day_count": len(dates),
         "depth": 200,
         "clock": "cts",
-        "scope": "trade price/side presence against the immediately preceding reconstructed visible L2 book",
-        "interpretation": (
-            "Descriptive price presence only; not a fill, queue, latency, hidden-liquidity "
-            "or profitability simulation."
+        "scope": (
+            "preceding-book price presence plus optional event-time future visible top-of-book "
+            "markout diagnostics"
         ),
+        "interpretation": (
+            "Price presence and markouts are descriptive event-study proxies, not realized fills, "
+            "queue estimates, or strategy profitability."
+        ),
+        "markout_horizons_ms": list(markout_horizons_ms),
         "days": [],
         "overall_status": "REVIEW_REQUIRED",
         "retained_archive_bytes": 0,
@@ -260,7 +345,8 @@ def run_multi_day_price_match(
                         with io.TextIOWrapper(raw, encoding="utf-8") as book_stream:
                             with gzip.open(trade_path, "rt", encoding="utf-8", newline="") as trade_stream:
                                 item["audit"] = match_trade_book_streams(
-                                    trade_stream, book_stream, depth=200
+                                    trade_stream, book_stream, depth=200,
+                                    markout_horizons_ms=markout_horizons_ms,
                                 )
                     item["orderbook_member"] = members[0].filename
                 item["gzip_crc_checked"] = (
@@ -277,6 +363,8 @@ def run_multi_day_price_match(
 
     report["aggregates"] = aggregate_price_match_days(report["days"])
     report["daily_aggregates"] = aggregate_daily_price_match_days(report["days"])
+    if markout_horizons_ms:
+        report["markout_aggregates"] = aggregate_causal_markout_days(report["days"])
     report["all_daily_checks_passed"] = all(
         item.get("checks", {}).get("passed") is True for item in report["days"]
     )
@@ -313,12 +401,19 @@ def main() -> int:
     parser.add_argument("--start-date", required=True, help="First UTC day, YYYY-MM-DD")
     parser.add_argument("--days", type=int, default=3)
     parser.add_argument("--timeout", type=float, default=180.0)
+    parser.add_argument(
+        "--markout-horizon-ms", type=int, action="append", default=[],
+        help="Optional future-book horizon in milliseconds; may be repeated in ascending order",
+    )
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if not math.isfinite(args.timeout) or args.timeout <= 0 or args.timeout > 180:
         parser.error("--timeout must be >0 and <=180 seconds")
     try:
-        report = run_multi_day_price_match(args.start_date, args.days, args.timeout)
+        report = run_multi_day_price_match(
+            args.start_date, args.days, args.timeout,
+            markout_horizons_ms=tuple(args.markout_horizon_ms),
+        )
     except ValueError as exc:
         parser.error(str(exc))
     report["checked_at_utc"] = dt.datetime.now(dt.timezone.utc).isoformat()
