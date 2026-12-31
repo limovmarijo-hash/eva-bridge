@@ -3176,5 +3176,97 @@ class ActivationConsumerTests(unittest.TestCase):
                 git("rev-parse", "origin/results-v2").stdout.strip(),
                 before_tracking,
             )
+
+    def test_receipt_lookup_timeout_fails_closed_before_touching_local_work(self):
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            remote = root / "remote.git"
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            subprocess.run(
+                ["git", "init", "--bare", str(remote)],
+                check=True, capture_output=True, text=True,
+            )
+            subprocess.run(
+                ["git", "init", str(relay)],
+                check=True, capture_output=True, text=True,
+            )
+
+            def git(*args):
+                return subprocess.run(
+                    ["git", "-C", str(relay), *args],
+                    check=True, capture_output=True, text=True,
+                )
+
+            git("config", "user.name", "EVA test")
+            git("config", "user.email", "eva-test@example.invalid")
+            git("checkout", "-b", "results-v2")
+            git("remote", "add", "origin", str(remote))
+            (relay / "baseline.txt").write_text("baseline\\n", encoding="utf-8")
+            git("add", "baseline.txt")
+            git("commit", "-m", "baseline")
+            git("push", "-u", "origin", "results-v2")
+            git("fetch", "origin")
+
+            tracked = relay / "baseline.txt"
+            tracked.write_text("staged local work\\n", encoding="utf-8")
+            git("add", "baseline.txt")
+            tracked.write_text("unstaged local work\\n", encoding="utf-8")
+            untracked = relay / "untracked.txt"
+            untracked.write_text("untracked local work\\n", encoding="utf-8")
+
+            before_status = git("status", "--porcelain", "--untracked-files=all").stdout
+            before_head = git("rev-parse", "HEAD").stdout.strip()
+            before_staged = git("diff", "--cached", "--binary").stdout
+            before_unstaged = git("diff", "--binary").stdout
+            before_stashes = git("stash", "list", "--format=%H").stdout
+            before_tracking = git("rev-parse", "origin/results-v2").stdout.strip()
+
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+                result_branch="results-v2",
+            )
+            receipt = {
+                "schema_version": 1,
+                "event_id": "5" * 32,
+                "correlation_id": "00000000-0000-4000-8000-000000000019",
+                "status": "failed",
+                "recorded_at": "2026-12-31T22:30:00+00:00",
+            }
+            original_run = subprocess.run
+            attempted = []
+
+            def timeout_lookup(args, **kwargs):
+                attempted.append(list(args))
+                if len(args) > 3 and args[3] == "ls-tree":
+                    raise subprocess.TimeoutExpired(args, timeout=kwargs.get("timeout", 20))
+                return original_run(args, **kwargs)
+
+            with patch("gpt_activation_consumer.subprocess.run", side_effect=timeout_lookup):
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    consumer._publish_receipt(receipt)
+
+            self.assertEqual(len(attempted), 2)
+            self.assertEqual(attempted[0][3], "fetch")
+            self.assertEqual(attempted[1][3], "ls-tree")
+            self.assertEqual(
+                git("status", "--porcelain", "--untracked-files=all").stdout,
+                before_status,
+            )
+            self.assertEqual(git("rev-parse", "HEAD").stdout.strip(), before_head)
+            self.assertEqual(git("diff", "--cached", "--binary").stdout, before_staged)
+            self.assertEqual(git("diff", "--binary").stdout, before_unstaged)
+            self.assertEqual(git("stash", "list", "--format=%H").stdout, before_stashes)
+            self.assertEqual(untracked.read_text(encoding="utf-8"), "untracked local work\\n")
+            self.assertFalse((relay / "activations" / f"{receipt['event_id']}.json").exists())
+            self.assertEqual(
+                git("rev-parse", "origin/results-v2").stdout.strip(),
+                before_tracking,
+            )
+
 if __name__ == "__main__":
     unittest.main()
