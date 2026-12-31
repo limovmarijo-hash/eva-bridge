@@ -139,6 +139,10 @@ class ActivationConsumerTests(unittest.TestCase):
     def test_prompt_contains_event_and_safety_constraints(self):
         prompt = build_activation_prompt(self.event(), "corr-123")
         self.assertIn("activation-test-1", prompt)
+        self.assertIn("provjeri ih izravno prije zaključaka", prompt)
+        self.assertIn("najnovije Project 4 pull requestove", prompt)
+        self.assertNotIn("eva/local-bridge-2026-12-24", prompt)
+        self.assertNotIn("PR-a #7", prompt)
         self.assertIn("Ne spajaj PR u main", prompt)
         self.assertIn("free-only", prompt)
         self.assertIn("EVA_GPT_RESPONSE_BEGIN:corr-123", prompt)
