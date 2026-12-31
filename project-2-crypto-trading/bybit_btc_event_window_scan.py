@@ -95,14 +95,14 @@ def scan_orderbook_event_window(
 
 
 
-def _trade_timestamp_ms(value: Any) -> int:
+def _trade_timestamp_ms(value: Any) -> Decimal:
     try:
         number = Decimal(str(value))
     except (InvalidOperation, ValueError):
         raise ValueError("trade_timestamp_invalid") from None
     if not number.is_finite() or number <= 0:
         raise ValueError("trade_timestamp_invalid")
-    return int(number * Decimal(1000))
+    return number * Decimal(1000)
 
 
 def scan_trades_inside_book_gaps(
@@ -112,7 +112,7 @@ def scan_trades_inside_book_gaps(
     if set(intervals) != {"ts", "cts"}:
         raise ValueError("both_clock_intervals_required")
     summaries: dict[str, dict[str, Any]] = {}
-    last_timestamp: dict[str, int | None] = {"ts": None, "cts": None}
+    last_timestamp: dict[str, Decimal | None] = {"ts": None, "cts": None}
     for clock, bounds in intervals.items():
         if (
             not isinstance(bounds, tuple) or len(bounds) != 2
@@ -163,7 +163,7 @@ def scan_trades_inside_book_gaps(
                     raise ValueError("trade_match_id_missing_inside_gap")
                 item = summaries[clock]
                 trade = {
-                    "timestamp_ms": timestamp,
+                    "timestamp_ms": format(timestamp.normalize(), "f"),
                     "trdMatchID": match_id,
                     "side": side,
                     "price": str(price),
