@@ -161,8 +161,10 @@ def replay_funding_positions_v3(
         seen_sequences.add(sequence_key)
         grouped.setdefault(key, []).append((fill, delta))
 
-    for key in grouped:
-        grouped[key].sort(key=lambda item: (item[0].event_ms, item[0].sequence))
+    for key, instrument_fills in grouped.items():
+        if key not in initial:
+            raise ValueError("missing explicit initial position")
+        instrument_fills.sort(key=lambda item: (item[0].event_ms, item[0].sequence))
 
     seen_settlements = set()
     rows = []
