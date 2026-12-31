@@ -191,6 +191,20 @@ class BoundedEventWindowTests(unittest.TestCase):
         with self.assertRaises(json.JSONDecodeError):
             scan_orderbook_event_window(path, 1000, 100)
 
+    def test_nonstandard_json_constants_fail_closed(self):
+        for token in ("NaN", "Infinity", "-Infinity"):
+            with self.subTest(token=token), tempfile.TemporaryDirectory() as temp:
+                path = Path(temp) / "book.data.zip"
+                raw = (
+                    '{"type":"delta","data":{"s":"BTCUSDT","ts":1000,'
+                    '"cts":1000,"u":1,"seq":1,"b":[],"a":[]},'
+                    '"extension":' + token + '}'
+                )
+                with zipfile.ZipFile(path, "w") as archive:
+                    archive.writestr("book.data", raw)
+                with self.assertRaisesRegex(ValueError, "nonstandard_json_constant"):
+                    scan_orderbook_event_window(path, 1000, 100)
+
     def test_trade_timestamp_preserves_sub_millisecond_precision(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
