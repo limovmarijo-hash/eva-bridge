@@ -597,5 +597,60 @@ class ActivationConsumerTests(unittest.TestCase):
 
 
 
+    def test_verified_response_is_durable_locally_but_absent_from_public_receipt(self):
+        event = self.event()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            relay.mkdir()
+            (relay / ".git").mkdir()
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            state_file = root / "state.json"
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=state_file,
+                prompt_file=root / "prompt.txt", activation_script=script,
+            )
+            consumer._refresh = lambda: None
+            consumer._receipt_exists = lambda event_id: False
+            consumer._event_paths = lambda: [f"events/{event['event_id']}.json"]
+            consumer._read_event = lambda path: event
+            receipts = []
+            consumer._publish_receipt = receipts.append
+
+            def fake_activation(args, timeout=60):
+                response_path = Path(args[args.index("-ResponseFile") + 1])
+                correlation = args[args.index("-CorrelationId") + 1]
+                response_path.write_text(json.dumps({
+                    "schema_version": 1,
+                    "correlation_id": correlation,
+                    "thread_id": "0123456789abcdef0123456789abcdef",
+                    "captured_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+                    "response_text": "Persist this verified response locally",
+                }), encoding="utf-8")
+                return "EVA_GPT_HANDOFF_SUBMITTED\\nEVA_GPT_HANDOFF_RESPONSE_RECEIVED"
+
+            with patch("gpt_activation_consumer._run", side_effect=fake_activation):
+                self.assertEqual(consumer.process_one(), "response_received")
+
+            persisted = json.loads(state_file.read_text(encoding="utf-8"))
+            record = persisted["events"][event["event_id"]]
+            self.assertEqual(
+                record["response_text"],
+                "Persist this verified response locally",
+            )
+            self.assertTrue(record["response_verified"])
+            self.assertEqual(
+                record["response_sha256"],
+                __import__("hashlib").sha256(
+                    record["response_text"].encode("utf-8")
+                ).hexdigest(),
+            )
+            self.assertEqual(len(receipts), 1)
+            self.assertEqual(receipts[0]["status"], "response_received")
+            self.assertNotIn("response_text", receipts[0])
+            self.assertEqual(receipts[0]["response_sha256"], record["response_sha256"])
+
+
 if __name__ == "__main__":
     unittest.main()
