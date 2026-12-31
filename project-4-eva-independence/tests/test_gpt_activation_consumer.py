@@ -966,18 +966,18 @@ class ActivationConsumerTests(unittest.TestCase):
             published = git("show", f"origin/results-v2:activations/{event_id}.json")
             self.assertIn(event_id, published.stdout)
             self.assertEqual(
-                git("show", "origin/results-v2/remote.txt").stdout,
+                git("show", "origin/results-v2:remote.txt").stdout,
                 "concurrent remote commit\\n",
             )
             self.assertEqual(
-                git("show", "origin/results-v2/tracked.txt").stdout, "baseline\\n"
+                git("show", "origin/results-v2:tracked.txt").stdout, "baseline\\n"
             )
             self.assertEqual(
-                git("show", "origin/results-v2/deleted.txt").stdout,
+                git("show", "origin/results-v2:deleted.txt").stdout,
                 "baseline deletion target\\n",
             )
             self.assertEqual(
-                git("show", "origin/results-v2/unstaged.txt").stdout,
+                git("show", "origin/results-v2:unstaged.txt").stdout,
                 "baseline unstaged\\n",
             )
             self.assertNotEqual(
