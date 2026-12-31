@@ -111,14 +111,23 @@ def _atomic_json(path: Path, value: dict[str, Any]) -> None:
 
 
 def configure_logging(log_file: Path) -> Path:
-    """Persist consumer diagnostics so scheduled-task failures are observable."""
+    """Persist consumer diagnostics without replacing process-wide handlers."""
     path = Path(log_file).expanduser().resolve()
     path.parent.mkdir(parents=True, exist_ok=True)
-    logging.basicConfig(
-        filename=str(path), level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(message)s", encoding="utf-8",
-        force=True,
-    )
+    root_logger = logging.getLogger()
+    root_logger.setLevel(logging.INFO)
+    for existing in root_logger.handlers:
+        if (
+            isinstance(existing, logging.FileHandler)
+            and Path(existing.baseFilename).resolve() == path
+        ):
+            existing.setLevel(logging.INFO)
+            return path
+
+    handler = logging.FileHandler(path, encoding="utf-8")
+    handler.setLevel(logging.INFO)
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    root_logger.addHandler(handler)
     return path
 
 
