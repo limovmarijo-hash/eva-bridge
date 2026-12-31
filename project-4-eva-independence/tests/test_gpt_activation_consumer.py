@@ -2021,9 +2021,13 @@ class ActivationConsumerTests(unittest.TestCase):
                     consumer._publish_receipt(receipt)
 
             remaining_stashes = git("stash", "list", "--format=%H").stdout.splitlines()
-            self.assertEqual(remaining_stashes, preexisting_stashes)
+            # Cleanup failed, so the newly created recovery stash must remain
+            # above both unrelated pre-existing stashes.
+            self.assertEqual(len(remaining_stashes), 3)
+            self.assertNotIn(remaining_stashes[0], preexisting_stashes)
+            self.assertEqual(remaining_stashes[1:], preexisting_stashes)
             for stash_ref, expected_payload in zip(
-                ("stash@{0}", "stash@{1}"),
+                ("stash@{1}", "stash@{2}"),
                 ("second preexisting payload", "first preexisting payload"),
             ):
                 saved = git(
