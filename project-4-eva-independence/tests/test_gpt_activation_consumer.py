@@ -66,6 +66,7 @@ class ActivationConsumerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root_logger = logging.getLogger()
             consumer_logger = logging.getLogger("gpt_activation_consumer")
+            previous_consumer_level = consumer_logger.level
             previous_root_level = root_logger.level
             previous_root_handlers = tuple(root_logger.handlers)
             sentinel_stream = io.StringIO()
@@ -117,6 +118,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 root_logger.removeHandler(sentinel)
                 sentinel.close()
                 sentinel_stream.close()
+                consumer_logger.setLevel(previous_consumer_level)
 
     def test_consumer_config_rejects_ambiguous_and_nonstandard_json(self):
         cases = (
