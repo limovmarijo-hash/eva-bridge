@@ -658,5 +658,32 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
         self.assertEqual(self.git.reads, [request_path, result_path])
 
 
+    def test_distinct_unicode_normalization_forms_remain_distinct_stored_text(self):
+        request_path = ("requests-v2", f"tasks/{self.task_id}.json")
+        result_path = ("results-v2", f"results/{self.task_id}.json")
+        valid = self.relay._canonical(
+            self.task(
+                operation="desktop_action",
+                parameters={"action": "type_text", "text": "safe"},
+            )
+        )
+        # NFC U+00E9 and NFD U+0065 U+0301 are distinct protocol strings.
+        distinct = valid.replace(
+            '"text": "safe"',
+            r'"text": "\u00e9|e\u0301"',
+            1,
+        )
+        self.git.files[request_path] = distinct
+
+        status = self.relay.get_status(self.task_id)
+        decoded = self.relay._decode_object(
+            self.git.files[request_path], "stored_task_invalid"
+        )
+
+        self.assertEqual(status, {"status": "queued", "task_id": self.task_id})
+        self.assertEqual(decoded["parameters"]["text"].split("|"), ["é", "e\u0301"])
+        self.assertNotEqual(*decoded["parameters"]["text"].split("|"))
+        self.assertEqual(self.git.reads, [request_path, result_path])
+
 if __name__ == "__main__":
     unittest.main()
