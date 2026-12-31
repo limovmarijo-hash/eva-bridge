@@ -366,6 +366,16 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
                 raw, "stored_task_invalid", max_bytes=len(raw)
             )
 
+    def test_mismatched_stored_request_id_blocks_result_branch_read(self):
+        request_path = ("requests-v2", f"tasks/{self.task_id}.json")
+        self.git.files[request_path] = self.relay._canonical(
+            self.task(task_id="b" * 32)
+        )
+
+        with self.assertRaisesRegex(RelayProtocolError, "stored_task_mismatch"):
+            self.relay.get_status(self.task_id)
+
+        self.assertEqual(self.git.reads, [request_path])
 
 if __name__ == "__main__":
     unittest.main()
