@@ -151,7 +151,7 @@ def scan_trades_inside_book_gaps(
             raise ValueError("trade_archive_schema_invalid")
         for row in reader:
             # DictReader stores surplus columns under the None key; do not silently discard them.
-            if None in row:
+            if None in row or None in row.values():
                 raise ValueError("trade_archive_row_invalid")
             if row.get("symbol") != SYMBOL:
                 continue
