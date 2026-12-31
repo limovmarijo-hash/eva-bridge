@@ -1,6 +1,14 @@
 name: Project 4 Spiral cycle 293 mixed stash restore failure
 
 on:
+  push:
+    branches:
+      - spiral/project4-cycle292-stash-mixed-work-cycle293-2026-12-31
+    paths:
+      - project-4-eva-independence/gpt_activation_consumer.py
+      - project-4-eva-independence/tests/test_gpt_activation_consumer.py
+      - project-4-independent-core/PROJECT4_SPIRAL_CYCLE_293_MIXED_WORKTREE_STASH_RESTORE_FAILURE_2026-12-31.md
+      - .github/workflows/project4-spiral-cycle293-mixed-stash-restore-failure.yml
   pull_request:
     paths:
       - project-4-eva-independence/gpt_activation_consumer.py
