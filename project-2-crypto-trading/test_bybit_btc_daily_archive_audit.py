@@ -4,11 +4,11 @@ import json
 import tempfile
 import unittest
 import zipfile
+from array import array
+from pathlib import Path
 from unittest import mock
 
 import bybit_btc_daily_archive_audit as archive_audit
-from array import array
-from pathlib import Path
 
 from bybit_btc_daily_archive_audit import (
     archive_urls,
@@ -487,7 +487,10 @@ class BybitBtcArchiveAuditTests(unittest.TestCase):
             mock.patch.object(
                 archive_audit,
                 "audit_orderbook_event_context",
-                return_value={"ts": {"target_trade_timestamp_ms": 1002}},
+                return_value={
+                    "ts": {"target_trade_timestamp_ms": 1002},
+                    "cts": {"target_trade_timestamp_ms": 992},
+                },
             ) as book_context,
         ):
             contexts = audit_max_age_event_contexts(
@@ -499,6 +502,7 @@ class BybitBtcArchiveAuditTests(unittest.TestCase):
         self.assertEqual(trade_context.call_count, 1)
         self.assertEqual(book_context.call_count, 1)
         self.assertEqual(contexts["ts"], contexts["cts"])
+        self.assertEqual(set(contexts["ts"]["book_neighbors"]), {"ts", "cts"})
 
     def test_max_age_contexts_do_not_fallback_to_an_incomplete_clock(self):
         with (
