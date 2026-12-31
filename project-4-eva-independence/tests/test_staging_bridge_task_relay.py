@@ -24,12 +24,16 @@ def _class_scope_test_method_names(class_node):
             if isinstance(statement, ast.ClassDef):
                 # A nested class owns its own test methods.
                 continue
-            for field_name in ("body", "orelse", "finalbody"):
+            body = getattr(statement, "body", None)
+            if isinstance(body, list):
+                visit_suite(body)
+            # Try handlers occur before its else/finally suites in source order.
+            for handler in getattr(statement, "handlers", ()):
+                visit_suite(handler.body)
+            for field_name in ("orelse", "finalbody"):
                 suite = getattr(statement, field_name, None)
                 if isinstance(suite, list):
                     visit_suite(suite)
-            for handler in getattr(statement, "handlers", ()):
-                visit_suite(handler.body)
             for case in getattr(statement, "cases", ()):
                 visit_suite(case.body)
 
