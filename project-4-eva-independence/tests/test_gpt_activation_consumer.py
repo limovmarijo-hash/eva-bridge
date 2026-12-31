@@ -3499,6 +3499,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 side_effect=retry_pushes_existing_commit,
             ):
                 consumer._publish_receipt(receipt)
+            git("fetch", "origin")
 
             self.assertEqual(len(retry_pushes), 1)
             self.assertEqual(git("rev-parse", "HEAD").stdout.strip(), local_receipt_commit)
