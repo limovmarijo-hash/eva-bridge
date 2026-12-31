@@ -597,7 +597,25 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
         self.assertEqual(status["result"]["text"], "😀")
         self.assertEqual(self.git.reads, [request_path, result_path])
 
+    def test_valid_surrogate_pair_in_stored_result_object_key_is_accepted(self):
+        self.relay.submit(self.task())
+        # Exclude submit()'s own request lookup; assert only the status-read trace.
+        self.git.reads.clear()
+        request_path = ("requests-v2", f"tasks/{self.task_id}.json")
+        result_path = ("results-v2", f"results/{self.task_id}.json")
+        valid = self.result()
+        paired = valid.replace(
+            '"passed": true',
+            r'"passed": true, "\ud83d\ude00": "value"',
+            1,
+        )
+        self.git.files[result_path] = paired
 
+        status = self.relay.get_status(self.task_id)
+
+        self.assertEqual(status["status"], "success")
+        self.assertEqual(status["result"]["😀"], "value")
+        self.assertEqual(self.git.reads, [request_path, result_path])
 
 
 if __name__ == "__main__":
