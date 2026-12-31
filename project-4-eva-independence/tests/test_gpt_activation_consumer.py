@@ -2717,5 +2717,89 @@ class ActivationConsumerTests(unittest.TestCase):
             )
 
 
+    def test_publishing_existing_remote_receipt_is_noop_for_unrelated_local_work(self):
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            remote = root / "remote.git"
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            subprocess.run(
+                ["git", "init", "--bare", str(remote)],
+                check=True, capture_output=True, text=True,
+            )
+            subprocess.run(
+                ["git", "init", str(relay)],
+                check=True, capture_output=True, text=True,
+            )
+
+            def git(*args):
+                return subprocess.run(
+                    ["git", "-C", str(relay), *args],
+                    check=True, capture_output=True, text=True,
+                )
+
+            git("config", "user.name", "EVA test")
+            git("config", "user.email", "eva-test@example.invalid")
+            git("checkout", "-b", "results-v2")
+            git("remote", "add", "origin", str(remote))
+            (relay / "baseline.txt").write_text("baseline\n", encoding="utf-8")
+            (relay / "unstaged.txt").write_text("unstaged baseline\n", encoding="utf-8")
+            git("add", "baseline.txt", "unstaged.txt")
+            git("commit", "-m", "baseline")
+            event_id = "2" * 32
+            receipt = {
+                "schema_version": 1,
+                "event_id": event_id,
+                "correlation_id": "00000000-0000-4000-8000-000000000014",
+                "status": "failed",
+                "recorded_at": "2026-12-31T21:00:00+00:00",
+            }
+            receipt_path = relay / "activations" / f"{event_id}.json"
+            receipt_path.parent.mkdir(parents=True, exist_ok=True)
+            receipt_path.write_text(
+                json.dumps(receipt, sort_keys=True, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            git("add", "--", f"activations/{event_id}.json")
+            git("commit", "-m", f"Record GPT activation handoff {event_id}")
+            git("push", "-u", "origin", "results-v2")
+            git("fetch", "origin")
+
+            tracked = relay / "baseline.txt"
+            tracked.write_text("local unstaged work\n", encoding="utf-8")
+            git("add", "--", "baseline.txt")
+            (relay / "unstaged.txt").write_text("local unstaged work\n", encoding="utf-8")
+            (relay / "untracked.txt").write_text("local untracked work\n", encoding="utf-8")
+            before_status = git("status", "--porcelain", "--untracked-files=all").stdout
+            before_head = git("rev-parse", "HEAD").stdout.strip()
+            before_stashes = git("stash", "list", "--format=%H").stdout
+            before_remote = git("rev-parse", "origin/results-v2").stdout.strip()
+
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+                result_branch="results-v2",
+            )
+            consumer._publish_receipt(receipt)
+
+            self.assertEqual(
+                git("status", "--porcelain", "--untracked-files=all").stdout,
+                before_status,
+            )
+            self.assertEqual(git("rev-parse", "HEAD").stdout.strip(), before_head)
+            self.assertEqual(git("stash", "list", "--format=%H").stdout, before_stashes)
+            self.assertEqual(
+                git("rev-parse", "origin/results-v2").stdout.strip(), before_remote
+            )
+            self.assertEqual(
+                git("show", "origin/results-v2:activations/" + event_id + ".json").stdout,
+                receipt_path.read_text(encoding="utf-8"),
+            )
+
+
+
 if __name__ == "__main__":
     unittest.main()
