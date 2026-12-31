@@ -72,7 +72,7 @@ def scan_orderbook_event_window(
                             if lower <= timestamp <= upper:
                                 clocks[clock].append({
                                     "type": message["type"],
-                                    "timestamp_ms": format(timestamp.normalize(), "f"),
+                                    "timestamp_ms": timestamp,
                                     "offset_from_trade_ms": timestamp - target,
                                     "update_id": update_id,
                                     "sequence": sequence,
