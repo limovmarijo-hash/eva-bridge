@@ -421,6 +421,8 @@ class ActivationConsumer:
                 "thread_id": payload["thread_id"],
                 "response_verified": True,
                 "response_sha256": response_hash,
+                # Keep the full verified response in local state only.
+                "response_text": response_text,
             })
             state["events"][event_id] = claim
             _atomic_json(self.state_file, state)
@@ -433,7 +435,6 @@ class ActivationConsumer:
                 "response_received_at": payload.get("captured_at", recorded),
                 "thread_id": payload["thread_id"],
                 "response_sha256": response_hash,
-                "response_text": response_text,
             })
             return "response_received"
         return "idle"
