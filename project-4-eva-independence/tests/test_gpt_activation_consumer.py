@@ -64,15 +64,19 @@ class ActivationConsumerTests(unittest.TestCase):
             log_file = configure_logging(Path(temp) / "consumer.log")
             import logging
             logging.getLogger("gpt_activation_consumer").info("activation_consumer status=response_received")
-            for handler in logging.getLogger().handlers:
+            root_logger = logging.getLogger()
+            handlers = tuple(root_logger.handlers)
+            for handler in handlers:
                 handler.flush()
             try:
                 self.assertTrue(log_file.is_file())
                 self.assertIn("activation_consumer status=response_received", log_file.read_text(encoding="utf-8"))
             finally:
-                # Windows cannot remove a temporary directory while the root
-                # FileHandler still owns an open handle to its log file.
-                logging.shutdown()
+                # Remove and close only this test's handlers before Windows
+                # cleans up the temporary directory; do not shut down global logging.
+                for handler in handlers:
+                    root_logger.removeHandler(handler)
+                    handler.close()
 
     def test_consumer_config_rejects_ambiguous_and_nonstandard_json(self):
         cases = (
