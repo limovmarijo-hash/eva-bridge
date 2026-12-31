@@ -102,7 +102,10 @@ def _trade_timestamp_ms(value: Any) -> int:
         raise ValueError("trade_timestamp_invalid") from None
     if not number.is_finite() or number <= 0:
         raise ValueError("trade_timestamp_invalid")
-    return int(number * Decimal(1000))
+    milliseconds = number * Decimal(1000)
+    if milliseconds != milliseconds.to_integral_value():
+        raise ValueError("trade_timestamp_precision_invalid")
+    return int(milliseconds)
 
 
 def scan_trades_inside_book_gaps(
