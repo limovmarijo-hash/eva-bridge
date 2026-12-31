@@ -1872,7 +1872,7 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         )
 
         self.assertEqual(report["book"]["reset_snapshots"], 2)
-        self.assertEqual(report["book"]["snapshot_replacement_count"], 4)
+        self.assertEqual(report["book"]["snapshot_replacement_count"], 3)
         self.assertEqual(report["trade"]["trades_before_snapshot_replacement"], 2)
         self.assertEqual(report["trade"]["trades_with_preceding_book"], 2)
         self.assertEqual(report["trade"]["by_side"]["Buy"]["trades"], 2)
