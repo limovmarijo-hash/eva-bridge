@@ -1780,9 +1780,9 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         messages = [
             book_message("snapshot", 1000, 1000, 1, 10,
                          [["100", "1"]], [["101", "1"]]),
-            book_message("delta", 1000, 1100, 2, 11,
+            book_message("delta", 1000, 1100, 3, 11,
                          [], [["101", "0"], ["102", "1"]]),
-            book_message("snapshot", 1200, 1200, 3, 12,
+            book_message("snapshot", 1200, 1200, 4, 12,
                          [["100", "1"]], [["102", "1"]]),
         ]
         trades = io.StringIO(
@@ -1800,6 +1800,9 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         # The aggregate counter includes the future delta when the stream tail is consumed.
         # Trade-time exclusion is proved by the unchanged 50 ms quote and absent ask price.
         self.assertEqual(report["book"]["delta_price_updates"], 2)
+        # The future delta is eventually consumed, but its skipped update ID
+        # keeps the complete stream under review independently of trade timing.
+        self.assertEqual(report["book"]["update_id_gap_events"], 1)
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
 
