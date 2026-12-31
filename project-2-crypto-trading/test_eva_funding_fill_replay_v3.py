@@ -337,5 +337,22 @@ class DecimalFundingReplayV3Tests(unittest.TestCase):
         )
 
 
+    def test_fill_at_exact_funding_settlement_timestamp_is_rejected(self):
+        spec = InstrumentSpecV3("X", "BTCUSDT", "0.001", "0.01")
+        short = InitialPositionV3("X", "BTCUSDT", "-1.000")
+        boundary_fill = FillEventV3("X", "BTCUSDT", 2000, 1, "0.400", True)
+        boundary_settlement = SettlementEventV3(
+            "X", "BTCUSDT", 2000, "0.001", "100000"
+        )
+        with self.assertRaisesRegex(ValueError, "fill timestamp equals settlement"):
+            self.replay(
+                positions=[short],
+                fills=[boundary_fill],
+                settlements=[boundary_settlement],
+                specs=[spec],
+            )
+
+
+
 if __name__ == "__main__":
     unittest.main()
