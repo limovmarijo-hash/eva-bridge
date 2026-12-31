@@ -2325,7 +2325,7 @@ class ActivationConsumerTests(unittest.TestCase):
 
 
 
-    def test_receipt_retry_retains_completed_recovery_stash_when_wrapper_reports_failure_after_creation(self):
+    def test_receipt_retry_retains_restored_recovery_stash_when_wrapper_reports_failure_after_apply(self):
         import subprocess
         import gpt_activation_consumer as consumer_module
 
@@ -2396,25 +2396,29 @@ class ActivationConsumerTests(unittest.TestCase):
             original_run = consumer_module._run
             push_attempts = 0
             stash_attempts = 0
+            apply_attempts = 0
 
-            def fail_after_recovery_stash_creation(args, timeout=60):
-                nonlocal push_attempts, stash_attempts
+            def fail_after_stash_apply(args, timeout=60):
+                nonlocal push_attempts, stash_attempts, apply_attempts
                 if len(args) > 3 and args[3] == "push":
                     push_attempts += 1
                     if push_attempts == 1:
                         raise RuntimeError("simulated initial push rejection")
                 if len(args) > 4 and args[3] == "stash" and args[4] == "push":
                     stash_attempts += 1
+                    return original_run(args, timeout=timeout)
+                if len(args) > 4 and args[3] == "stash" and args[4] == "apply":
+                    apply_attempts += 1
                     result = original_run(args, timeout=timeout)
-                    raise RuntimeError("simulated wrapper failure after stash creation")
+                    raise RuntimeError("simulated wrapper failure after stash apply")
                 return original_run(args, timeout=timeout)
 
             with patch(
                 "gpt_activation_consumer._run",
-                side_effect=fail_after_recovery_stash_creation,
+                side_effect=fail_after_stash_apply,
             ):
                 with self.assertRaisesRegex(
-                    RuntimeError, "wrapper failure after stash creation"
+                    RuntimeError, "wrapper failure after stash apply"
                 ):
                     consumer._publish_receipt(receipt)
 
@@ -2439,10 +2443,24 @@ class ActivationConsumerTests(unittest.TestCase):
                 ).stdout
                 self.assertIn(expected_payload + "\n", saved)
             self.assertEqual(
-                git("status", "--porcelain", "--untracked-files=all").stdout, ""
+                git("status", "--porcelain", "--untracked-files=all").stdout,
+                " M baseline.txt\\nA  staged.txt\\n?? untracked.txt\\n",
+            )
+            self.assertEqual(
+                (relay / "baseline.txt").read_text(encoding="utf-8"),
+                "baseline with unstaged work\\n",
+            )
+            self.assertEqual(
+                (relay / "staged.txt").read_text(encoding="utf-8"),
+                "receipt retry staged payload\\n",
+            )
+            self.assertEqual(
+                (relay / "untracked.txt").read_text(encoding="utf-8"),
+                "receipt retry untracked payload\\n",
             )
             self.assertEqual(push_attempts, 1)
             self.assertEqual(stash_attempts, 1)
+            self.assertEqual(apply_attempts, 1)
             self.assertIn(
                 event_id,
                 git("show", f"HEAD:activations/{event_id}.json").stdout,
