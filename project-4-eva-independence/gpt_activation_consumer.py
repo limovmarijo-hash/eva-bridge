@@ -461,12 +461,27 @@ class ActivationConsumer:
         return "idle"
 
 
+def _load_config(path: Path) -> dict[str, Any]:
+    """Load an unambiguous, standards-compliant local consumer configuration."""
+    try:
+        value = json.loads(
+            path.read_text(encoding="utf-8-sig"),
+            object_pairs_hook=_reject_duplicate_json_keys,
+            parse_constant=_reject_nonstandard_json_constant,
+        )
+    except (OSError, UnicodeError, ValueError, TypeError):
+        raise BridgeError("activation_config_invalid") from None
+    if not isinstance(value, dict):
+        raise BridgeError("activation_config_invalid")
+    return value
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Consume one EVA-to-GPT completion handoff.")
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args(argv)
-    config = json.loads(args.config.read_text(encoding="utf-8-sig"))
+    config = _load_config(args.config)
     log_file = Path(config.get("log_file", Path.home() / ".eva" / "gpt-activation-consumer.log"))
     configure_logging(log_file)
     logging.info("activation_consumer_started")
