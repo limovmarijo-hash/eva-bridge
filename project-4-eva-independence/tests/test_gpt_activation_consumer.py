@@ -829,6 +829,9 @@ class ActivationConsumerTests(unittest.TestCase):
             git("push", "-u", "origin", "results-v2")
             git("fetch", "origin")
 
+            tracked = relay / "tracked.txt"
+            tracked.write_text("local staged modification must remain unpublished\\n", encoding="utf-8")
+            git("add", "tracked.txt")
             unrelated = relay / "unrelated.txt"
             unrelated.write_text("must remain staged and unpublished\\n", encoding="utf-8")
             git("add", "unrelated.txt")
@@ -849,6 +852,7 @@ class ActivationConsumerTests(unittest.TestCase):
 
             published = git("show", f"origin/results-v2:activations/{event_id}.json")
             self.assertIn(event_id, published.stdout)
+            self.assertEqual(git("show", "origin/results-v2:tracked.txt").stdout, "baseline\\n")
             self.assertNotEqual(
                 subprocess.run(
                     ["git", "-C", str(relay), "show", "origin/results-v2:unrelated.txt"],
@@ -856,7 +860,10 @@ class ActivationConsumerTests(unittest.TestCase):
                 ).returncode,
                 0,
             )
-            self.assertEqual(git("diff", "--cached", "--name-only").stdout.strip(), "unrelated.txt")
+            self.assertEqual(
+                git("diff", "--cached", "--name-only").stdout.splitlines(),
+                ["tracked.txt", "unrelated.txt"],
+            )
 
     def test_expired_relay_event_is_persisted_as_expired_without_repeated_rejection(self):
         event = self.event()
