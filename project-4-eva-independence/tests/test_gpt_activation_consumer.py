@@ -328,6 +328,65 @@ class ActivationConsumerTests(unittest.TestCase):
             self.assertTrue((root / "prompt.txt").exists())
 
 
+    def test_verified_response_receipt_retries_without_relaunching_gpt(self):
+        event = self.event()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            relay.mkdir()
+            (relay / ".git").mkdir()
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            state = {"schema_version": 1, "events": {}}
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+            )
+            consumer._state = lambda: state
+            consumer._refresh = lambda: None
+            consumer._receipt_exists = lambda event_id: False
+            consumer._event_paths = lambda: [f"events/{event['event_id']}.json"]
+            consumer._read_event = lambda path: event
+            receipts = []
+            publish_attempts = []
+
+            def publish(receipt):
+                publish_attempts.append(receipt)
+                if len(publish_attempts) == 1:
+                    raise BridgeError("simulated_receipt_push_failure")
+                receipts.append(receipt)
+
+            consumer._publish_receipt = publish
+
+            def fake_activation(args, timeout=60):
+                response_path = Path(args[args.index("-ResponseFile") + 1])
+                correlation = args[args.index("-CorrelationId") + 1]
+                response_path.write_text(json.dumps({
+                    "schema_version": 1,
+                    "correlation_id": correlation,
+                    "thread_id": "0123456789abcdef0123456789abcdef",
+                    "captured_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+                    "response_text": "Verified durable response",
+                }), encoding="utf-8")
+                return "EVA_GPT_HANDOFF_SUBMITTED\\nEVA_GPT_HANDOFF_RESPONSE_RECEIVED"
+
+            with patch("gpt_activation_consumer._run", side_effect=fake_activation) as run:
+                with self.assertRaisesRegex(BridgeError, "simulated_receipt_push_failure"):
+                    consumer.process_one()
+                saved = state["events"][event["event_id"]]
+                self.assertEqual(saved["status"], "response_received")
+                self.assertIn("receipt_recorded_at", saved)
+                self.assertEqual(consumer.process_one(), "idle")
+                self.assertEqual(run.call_count, 1)
+
+            self.assertEqual(len(publish_attempts), 2)
+            self.assertEqual(len(receipts), 1)
+            self.assertEqual(receipts[0]["status"], "response_received")
+            self.assertEqual(receipts[0]["correlation_id"], saved["correlation_id"])
+            self.assertEqual(receipts[0]["response_sha256"], saved["response_sha256"])
+            self.assertEqual(receipts[0]["thread_id"], saved["thread_id"])
+            self.assertEqual(receipts[0]["recorded_at"], saved["receipt_recorded_at"])
+
     def test_persisted_correlated_response_survives_launcher_nonzero_exit(self):
         event = self.event()
         with tempfile.TemporaryDirectory() as temp:
