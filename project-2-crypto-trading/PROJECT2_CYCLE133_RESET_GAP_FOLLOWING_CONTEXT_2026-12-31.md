@@ -18,3 +18,8 @@ Test ne mijenja produkcijski replay kod, strategiju, pragove, naknade, slippage 
 ## Sigurnosne granice
 
 PAPER/research test-only. Nema live tradinga, računa, naloga, sredstava, tajni, plaćenih servisa, novih ovisnosti ili lokalnih Lenovo/EVA promjena. Draft/nespojeno; naslagano na ciklus 132, ne na main. Exact-head Python 3.10–3.14 i Windows CI obvezni.
+
+
+## Ciklus 134 — reset snapshot u prethodnom prozoru kasnijeg jaza
+
+Dodana je izolirana regresija za simetričnu granicu prethodnog konteksta: reset snapshot nakon ranijeg jaza ostaje stvarni kronološki događaj u prethodnom prozoru sljedećeg ne-reset jaza. Test zahtijeva točan slijed prethodnih događaja, dva stvarna gap događaja, pet preskočenih ID-jeva, jedan zasebno evidentiran reset i status REVIEW_REQUIRED. Nema promjena produkcijskog replaya ni PAPER granica.
