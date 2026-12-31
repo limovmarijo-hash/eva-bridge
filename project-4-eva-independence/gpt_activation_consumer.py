@@ -164,6 +164,9 @@ class ActivationConsumer:
         self.state_file = state_file.resolve()
         self.prompt_file = prompt_file.resolve()
         self.activation_script = activation_script.resolve()
+        remote_re = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
+        if not remote_re.fullmatch(remote) or ".." in remote or remote.endswith("."):
+            raise BridgeError("invalid_activation_remote")
         self.remote = remote
         branch_re = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,100}$")
         if not branch_re.fullmatch(result_branch) or ".." in result_branch:
