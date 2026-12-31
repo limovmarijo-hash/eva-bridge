@@ -392,5 +392,27 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
         self.assertEqual(self.git.reads, [request_path])
 
 
+    def test_malformed_and_duplicate_key_stored_requests_block_result_branch_read(self):
+        request_path = ("requests-v2", f"tasks/{self.task_id}.json")
+        valid = self.relay._canonical(self.task())
+        duplicate_top_level = valid.replace(
+            '"schema_version": 2,',
+            '"schema_version": 2, "schema_version": 2,',
+            1,
+        )
+        duplicate_nested = valid.replace(
+            '"parameters": {}',
+            '"parameters": {"x": 1, "x": 2}',
+            1,
+        )
+        for raw in ("{", duplicate_top_level, duplicate_nested):
+            with self.subTest(raw=raw):
+                self.git.reads.clear()
+                self.git.files[request_path] = raw
+                with self.assertRaisesRegex(RelayProtocolError, "stored_task_invalid"):
+                    self.relay.get_status(self.task_id)
+                self.assertEqual(self.git.reads, [request_path])
+
+
 if __name__ == "__main__":
     unittest.main()
