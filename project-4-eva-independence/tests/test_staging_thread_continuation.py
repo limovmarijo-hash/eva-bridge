@@ -17,8 +17,10 @@ class MemoryGit:
     def __init__(self):
         self.files = {}
         self.writes = []
+        self.reads = []
 
     def read(self, branch, path):
+        self.reads.append((branch, path))
         return self.files.get((branch, path))
 
     def create(self, branch, path, payload):
@@ -74,7 +76,9 @@ class StagingThreadContinuationTests(unittest.TestCase):
 
             receipt = self.submit(state)
             relative = f"tasks/{self.TASK_ID.hex}.json"
+            reads_during_submit = list(self.git.reads)
             raw = self.git.read("requests-v2", relative)
+            self.assertEqual(reads_during_submit, [("requests-v2", relative)])
             task = json.loads(raw)
 
             self.assertEqual(receipt, {
