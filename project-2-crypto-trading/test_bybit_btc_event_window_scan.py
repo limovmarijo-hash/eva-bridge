@@ -299,6 +299,22 @@ class BoundedEventWindowTests(unittest.TestCase):
                         path, {"ts": (1000, 1000), "cts": (1000, 1000)}
                     )
 
+    def test_trade_archive_rejects_invalid_utf8_rows(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        path = Path(temporary.name) / "trades.csv.gz"
+        with gzip.open(path, "wb") as stream:
+            stream.write(
+                b"timestamp,symbol,side,size,price,trdMatchID\\n"
+                b"1.000,BTCUSDT,Buy,0.1,100,"
+                + bytes([0xff])
+                + b"\\n"
+            )
+        with self.assertRaisesRegex(ValueError, "trade_archive_row_invalid"):
+            scan_trades_inside_book_gaps(
+                path, {"ts": (1000, 1000), "cts": (1000, 1000)}
+            )
+
     def test_trade_archive_rejects_rows_with_missing_columns(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
