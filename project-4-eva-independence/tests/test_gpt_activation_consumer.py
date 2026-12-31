@@ -597,6 +597,29 @@ class ActivationConsumerTests(unittest.TestCase):
 
 
 
+    def test_state_rejects_duplicate_json_keys_and_boolean_schema_version(self):
+        cases = (
+            ("duplicate_root_key", '{"schema_version":1,"events":{},"events":{}}'),
+            ("duplicate_nested_key", '{"schema_version":1,"events":{"x":{},"x":{}}}'),
+            ("boolean_schema_version", '{"schema_version":true,"events":{}}'),
+        )
+        for case, raw in cases:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                relay = root / "relay"
+                relay.mkdir()
+                (relay / ".git").mkdir()
+                script = root / "activate.ps1"
+                script.write_text("# test double", encoding="utf-8")
+                state_file = root / "state.json"
+                state_file.write_text(raw, encoding="utf-8")
+                consumer = ActivationConsumer(
+                    relay_repo=relay, state_file=state_file,
+                    prompt_file=root / "prompt.txt", activation_script=script,
+                )
+                with self.assertRaisesRegex(BridgeError, "activation_state_invalid"):
+                    consumer._state()
+
     def test_verified_response_is_durable_locally_but_absent_from_public_receipt(self):
         event = self.event()
         with tempfile.TemporaryDirectory() as temp:
