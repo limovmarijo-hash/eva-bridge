@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from development_handoff import build_handoff_event
-from gpt_activation_consumer import ActivationConsumer, BridgeError, EVENT_RE, build_activation_prompt, configure_logging
+from gpt_activation_consumer import ActivationConsumer, BridgeError, EVENT_RE, build_activation_prompt, configure_logging, _load_config
 
 
 class ActivationConsumerTests(unittest.TestCase):
@@ -19,6 +19,30 @@ class ActivationConsumerTests(unittest.TestCase):
                 handler.flush()
             self.assertTrue(log_file.is_file())
             self.assertIn("activation_consumer status=response_received", log_file.read_text(encoding="utf-8"))
+
+    def test_consumer_config_rejects_ambiguous_and_nonstandard_json(self):
+        cases = (
+            ("duplicate_root_key", '{"relay_repo":"one","relay_repo":"two"}'),
+            ("nan_extension", '{"relay_repo":"one","extension":NaN}'),
+            ("positive_infinity", '{"relay_repo":"one","extension":Infinity}'),
+            ("negative_infinity", '{"relay_repo":"one","extension":-Infinity}'),
+            ("non_object_root", '[]'),
+        )
+        for case, raw in cases:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as temp:
+                path = Path(temp) / "consumer.json"
+                path.write_text(raw, encoding="utf-8")
+                with self.assertRaisesRegex(BridgeError, "activation_config_invalid"):
+                    _load_config(path)
+
+    def test_consumer_config_accepts_valid_utf8_bom_json(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "consumer.json"
+            path.write_text('{"relay_repo":"relay","poll_seconds":30}', encoding="utf-8-sig")
+            self.assertEqual(
+                _load_config(path),
+                {"relay_repo": "relay", "poll_seconds": 30},
+            )
 
     def event(self):
         return build_handoff_event({
