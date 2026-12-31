@@ -496,5 +496,62 @@ class DecimalFundingReplayV3Tests(unittest.TestCase):
         self.assertEqual([row["applied_fill_count"] for row in rows], [1, 1])
 
 
+
+    def test_interleaved_multi_instrument_settlements_replay_only_each_instruments_prior_fills(self):
+        specs = [
+            InstrumentSpecV3("Y", "ETHUSDT", "0.005", "0.1"),
+            InstrumentSpecV3("X", "BTCUSDT", "0.001", "0.01"),
+        ]
+        positions = [
+            InitialPositionV3("Y", "ETHUSDT", "-0.020"),
+            InitialPositionV3("X", "BTCUSDT", "0.010"),
+        ]
+        fills = [
+            FillEventV3("Y", "ETHUSDT", 1250, 1, "0.005", True),
+            FillEventV3("X", "BTCUSDT", 1500, 1, "-0.002", True),
+        ]
+        settlements = [
+            SettlementEventV3("Y", "ETHUSDT", 2000, "0.001", "1000"),
+            SettlementEventV3("X", "BTCUSDT", 1000, "0.001", "1000"),
+            SettlementEventV3("Y", "ETHUSDT", 1000, "0.001", "1000"),
+            SettlementEventV3("X", "BTCUSDT", 2000, "0.001", "1000"),
+        ]
+        rows = self.replay(
+            positions=positions,
+            fills=fills,
+            settlements=settlements,
+            specs=specs,
+        )
+        self.assertEqual(
+            [(row["settlement_ms"], row["venue"], row["symbol"]) for row in rows],
+            [
+                (1000, "X", "BTCUSDT"),
+                (1000, "Y", "ETHUSDT"),
+                (2000, "X", "BTCUSDT"),
+                (2000, "Y", "ETHUSDT"),
+            ],
+        )
+        self.assertEqual(
+            [row["signed_quantity_contracts"] for row in rows],
+            [Decimal("0.010"), Decimal("-0.020"), Decimal("0.008"), Decimal("-0.015")],
+        )
+        self.assertEqual(
+            [row["signed_quantity_base"] for row in rows],
+            [Decimal("0.00010"), Decimal("-0.0020"), Decimal("0.00008"), Decimal("-0.0015")],
+        )
+        self.assertEqual(
+            [row["cashflow_usd"] for row in rows],
+            [
+                Decimal("-0.00010000"),
+                Decimal("0.0020000"),
+                Decimal("-0.00008000"),
+                Decimal("0.0015000"),
+            ],
+        )
+        self.assertEqual(
+            [row["applied_fill_count"] for row in rows], [0, 0, 1, 1]
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
