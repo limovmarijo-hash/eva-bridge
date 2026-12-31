@@ -486,5 +486,19 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
         self.assertEqual(self.git.reads, [request_path])
 
 
+    def test_escaped_brackets_and_quotes_in_stored_request_strings_do_not_count_as_nesting(self):
+        request_path = ("requests-v2", f"tasks/{self.task_id}.json")
+        result_path = ("results-v2", f"results/{self.task_id}.json")
+        text_value = 'literal brackets [ { ] } plus quote " and slash \\'
+        self.git.files[request_path] = self.relay._canonical(
+            self.task(parameters={"text": text_value})
+        )
+
+        status = self.relay.get_status(self.task_id)
+
+        self.assertEqual(status, {"status": "queued", "task_id": self.task_id})
+        self.assertEqual(self.git.reads, [request_path, result_path])
+
+
 if __name__ == "__main__":
     unittest.main()
