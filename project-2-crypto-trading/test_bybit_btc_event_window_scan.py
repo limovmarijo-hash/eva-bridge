@@ -8,7 +8,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from bybit_btc_event_window_scan import _first_snapshot_markout, scan_orderbook_event_window, scan_trades_inside_book_gaps
+from bybit_btc_event_window_scan import _first_snapshot_after_trade, _first_snapshot_markout, scan_orderbook_event_window, scan_trades_inside_book_gaps
 
 
 def event(kind, ts, cts, symbol="BTCUSDT", update_id=1, sequence=10):
@@ -140,6 +140,27 @@ class BoundedEventWindowTests(unittest.TestCase):
             )
         with self.assertRaisesRegex(ValueError, "trade_numeric_field_invalid_inside_gap"):
             scan_trades_inside_book_gaps(path, {"ts": (1000, 1000), "cts": (1000, 1000)})
+
+    def test_first_snapshot_must_follow_last_in_gap_trade_not_just_target(self):
+        events = [
+            {"type": "snapshot", "timestamp_ms": 1005},
+            {"type": "delta", "timestamp_ms": 1008},
+            {"type": "snapshot", "timestamp_ms": 1009},
+            {"type": "snapshot", "timestamp_ms": 1010},
+        ]
+        last_trade = {"timestamp_ms": "1009.5", "price": "100"}
+        selected = _first_snapshot_after_trade(events, last_trade)
+        self.assertEqual(selected, {"type": "snapshot", "timestamp_ms": 1010})
+
+    def test_first_snapshot_after_last_trade_is_strict_and_clock_local(self):
+        events = [
+            {"type": "snapshot", "timestamp_ms": 2000},
+            {"type": "snapshot", "timestamp_ms": 2001},
+        ]
+        self.assertIsNone(
+            _first_snapshot_after_trade(events, {"timestamp_ms": "2001.0"})
+        )
+        self.assertIsNone(_first_snapshot_after_trade(events, None))
 
     def test_first_following_snapshot_markout_is_signed_by_net_aggressor_flow(self):
         snapshot = {
