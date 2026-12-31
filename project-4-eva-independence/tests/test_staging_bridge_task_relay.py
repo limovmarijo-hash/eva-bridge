@@ -789,6 +789,24 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
         )
 
 
+    def test_literal_unpaired_surrogate_stored_request_object_keys_block_result_read(self):
+        request_path = ("requests-v2", f"tasks/{self.task_id}.json")
+        valid = self.relay._canonical(self.task())
+        malformed = [
+            valid.rstrip().removesuffix("}") + ', "' + chr(0xD800) + '": "value"}',
+            valid.rstrip().removesuffix("}") + ', "' + chr(0xDFFF) + '": "value"}',
+        ]
+
+        for raw in malformed:
+            with self.subTest(raw=repr(raw)):
+                self.git.reads.clear()
+                self.git.files[request_path] = raw
+                with self.assertRaisesRegex(RelayProtocolError, "stored_task_invalid"):
+                    self.relay.get_status(self.task_id)
+                # Literal unpaired UTF-16 code units must fail before results-v2 IO.
+                self.assertEqual(self.git.reads, [request_path])
+
+
     def test_valid_surrogate_pair_in_stored_request_object_key_is_accepted_by_decoder(self):
         # A valid escaped UTF-16 pair is one Unicode scalar, including in keys.
         decoded = self.relay._decode_object(
