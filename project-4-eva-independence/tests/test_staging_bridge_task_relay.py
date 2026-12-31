@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import datetime as dt
 import json
 import unittest
@@ -686,25 +687,6 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
         self.assertEqual(self.git.reads, [request_path, result_path])
 
 
-    def test_escaped_unpaired_surrogate_stored_request_object_keys_block_result_read(self):
-        request_path = ("requests-v2", f"tasks/{self.task_id}.json")
-        valid = self.relay._canonical(self.task())
-        malformed = [
-            valid.rstrip().removesuffix("}") + r', "\ud800": "value"}',
-            valid.rstrip().removesuffix("}") + r', "\udfff": "value"}',
-        ]
-
-        for raw in malformed:
-            with self.subTest(raw=repr(raw)):
-                self.git.reads.clear()
-                self.git.files[request_path] = raw
-                with self.assertRaisesRegex(RelayProtocolError, "stored_task_invalid"):
-                    self.relay.get_status(self.task_id)
-                # Invalid UTF-8 object keys must be rejected before results-v2 IO.
-                self.assertEqual(self.git.reads, [request_path])
-
-
-
     def test_literal_and_escaped_surrogate_pair_duplicate_stored_request_keys_block_result_read(self):
         request_path = ("requests-v2", f"tasks/{self.task_id}.json")
         valid = self.relay._canonical(self.task())
@@ -857,6 +839,28 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
 
         # Duplicate detection must recurse through arrays in results as it does in requests.
         self.assertEqual(self.git.reads, [request_path, result_path])
+
+
+    def test_test_method_names_are_unique_in_source(self):
+        with open(__file__, encoding="utf-8") as source_file:
+            tree = ast.parse(source_file.read())
+
+        test_classes = [
+            node for node in tree.body
+            if isinstance(node, ast.ClassDef)
+            and node.name == "StagingBridgeTaskRelayTests"
+        ]
+        self.assertEqual(len(test_classes), 1)
+        names = [
+            node.name for node in test_classes[0].body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name.startswith("test_")
+        ]
+        self.assertEqual(
+            len(names),
+            len(set(names)),
+            "duplicate test method definitions silently override earlier tests",
+        )
 
 
 if __name__ == "__main__":
