@@ -105,6 +105,11 @@ class DecimalFundingReplayV3Tests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "quantity step"):
             self.replay(fills=[FillEventV3("X", "BTCUSDT", 500, 1, "0.0005")])
 
+    def test_fills_without_explicit_initial_position_are_rejected_even_without_settlements(self):
+        fill = FillEventV3("X", "BTCUSDT", 500, 1, "0.001")
+        with self.assertRaisesRegex(ValueError, "missing explicit initial position"):
+            self.replay(positions=[], fills=[fill], settlements=[])
+
     def test_settlement_order_duplicates_and_missing_specs_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "ordering ambiguous"):
             self.replay(fills=[FillEventV3("X", "BTCUSDT", 1000, 1, "0.001")])
