@@ -2994,10 +2994,6 @@ class ActivationConsumerTests(unittest.TestCase):
                 receipt_path.read_text(encoding="utf-8"),
             )
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 
     def test_receipt_fetch_failure_fails_closed_before_touching_local_work(self):
         import subprocess
@@ -3085,3 +3081,5 @@ if __name__ == "__main__":
                 git("rev-parse", "origin/results-v2").stdout.strip(),
                 before_tracking,
             )
+if __name__ == "__main__":
+    unittest.main()
