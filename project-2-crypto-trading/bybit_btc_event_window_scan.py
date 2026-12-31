@@ -153,7 +153,10 @@ def scan_trades_inside_book_gaps(
             # DictReader stores surplus columns under the None key; do not silently discard them.
             if None in row or None in row.values():
                 raise ValueError("trade_archive_row_invalid")
-            if row.get("symbol") != SYMBOL:
+            symbol = row.get("symbol")
+            if not isinstance(symbol, str) or not symbol.strip() or symbol != symbol.strip():
+                raise ValueError("trade_archive_row_invalid")
+            if symbol != SYMBOL:
                 continue
             timestamp = _trade_timestamp_ms(row.get("timestamp"))
             for clock, (lower, upper) in intervals.items():
