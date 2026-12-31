@@ -1,4 +1,4 @@
-name: Project 2 wide exponent gap regression cycle 183
+name: Project 2 exact cancellation regression cycle 183
 
 on:
   pull_request:
@@ -6,14 +6,14 @@ on:
       - project-2-crypto-trading/eva_funding_fill_replay_v3.py
       - project-2-crypto-trading/test_eva_funding_fill_replay_v3.py
       - project-2-crypto-trading/cycle-183-exact-cancellation-regression.md
-      - .github/workflows/project2-wide-exponent-gap-cycle183.yml
+      - .github/workflows/project2-exact-cancellation-cycle183.yml
 
 permissions:
   contents: read
 
 jobs:
   tests:
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/project2-cycle181-wide-exponent-gap-cycle183-2026-12-31'
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/project2-cycle182-cancellation-regression-cycle183-2026-12-31'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -32,7 +32,7 @@ jobs:
         run: python -m unittest -v test_eva_funding_fill_replay_v3
 
   windows-tests:
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/project2-cycle181-wide-exponent-gap-cycle183-2026-12-31'
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/project2-cycle182-cancellation-regression-cycle183-2026-12-31'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
