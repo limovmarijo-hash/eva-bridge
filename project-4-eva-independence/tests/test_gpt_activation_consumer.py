@@ -2745,7 +2745,7 @@ class ActivationConsumerTests(unittest.TestCase):
             git("config", "user.email", "eva-test@example.invalid")
             git("checkout", "-b", "results-v2")
             git("remote", "add", "origin", str(remote))
-            (relay / "baseline.txt").write_text("baseline\\n", encoding="utf-8")
+            (relay / "baseline.txt").write_text("baseline\n", encoding="utf-8")
             git("add", "baseline.txt")
             git("commit", "-m", "baseline")
             event_id = "2" * 32
@@ -2759,7 +2759,7 @@ class ActivationConsumerTests(unittest.TestCase):
             receipt_path = relay / "activations" / f"{event_id}.json"
             receipt_path.parent.mkdir(parents=True, exist_ok=True)
             receipt_path.write_text(
-                json.dumps(receipt, sort_keys=True, indent=2) + "\\n",
+                json.dumps(receipt, sort_keys=True, indent=2) + "\n",
                 encoding="utf-8",
             )
             git("add", "--", f"activations/{event_id}.json")
@@ -2768,9 +2768,9 @@ class ActivationConsumerTests(unittest.TestCase):
             git("fetch", "origin")
 
             tracked = relay / "baseline.txt"
-            tracked.write_text("local unstaged work\\n", encoding="utf-8")
+            tracked.write_text("local unstaged work\n", encoding="utf-8")
             git("add", "--", "baseline.txt")
-            (relay / "untracked.txt").write_text("local untracked work\\n", encoding="utf-8")
+            (relay / "untracked.txt").write_text("local untracked work\n", encoding="utf-8")
             before_status = git("status", "--porcelain", "--untracked-files=all").stdout
             before_head = git("rev-parse", "HEAD").stdout.strip()
             before_stashes = git("stash", "list", "--format=%H").stdout
