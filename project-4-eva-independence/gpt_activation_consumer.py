@@ -111,6 +111,10 @@ def _atomic_json(path: Path, value: dict[str, Any]) -> None:
             pass
 
 
+class _ConsumerFileHandler(logging.FileHandler):
+    """File handler whose lifecycle is owned by this consumer."""
+
+
 def configure_logging(log_file: Path) -> Path:
     """Persist consumer diagnostics without replacing process-wide handlers."""
     path = Path(log_file).expanduser().resolve()
@@ -123,14 +127,13 @@ def configure_logging(log_file: Path) -> Path:
         if Path(existing.baseFilename).resolve() == path:
             existing.setLevel(logging.INFO)
             return path
-        if getattr(existing, "_eva_consumer_owned", False):
+        if isinstance(existing, _ConsumerFileHandler):
             logger.removeHandler(existing)
             existing.close()
 
-    handler = logging.FileHandler(path, encoding="utf-8")
+    handler = _ConsumerFileHandler(path, encoding="utf-8")
     handler.setLevel(logging.INFO)
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
-    handler._eva_consumer_owned = True
     logger.addHandler(handler)
     return path
 
