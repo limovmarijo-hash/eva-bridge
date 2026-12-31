@@ -297,6 +297,13 @@ def _finalize_markout_side(values: dict[str, Any]) -> dict[str, Any]:
         "unresolved_trades": values["unresolved_trades"],
         "invalid_entry_book": values["invalid_entry_book"],
         "coverage_pct": _percent(resolved, considered),
+        "gross_markout_bps_sum": round(float(values["gross_markout_bps_sum"]), 6),
+        "net_markout_bps_sum": round(float(values["net_markout_bps_sum"]), 6),
+        "positive_gross_count": values["positive_gross_count"],
+        "positive_net_count": values["positive_net_count"],
+        "entry_quote_age_ms_sum": round(float(values["entry_quote_age_ms_sum"]), 6),
+        "entry_spread_bps_sum": round(float(values["entry_spread_bps_sum"]), 6),
+        "exit_quote_delay_ms_sum": round(float(values["exit_quote_delay_ms_sum"]), 6),
         "mean_gross_markout_bps": (
             round(float(values["gross_markout_bps_sum"] / resolved), 4)
             if resolved else None
