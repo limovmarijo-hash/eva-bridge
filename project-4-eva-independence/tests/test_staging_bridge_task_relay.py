@@ -974,13 +974,13 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
 
     def test_module_scope_audit_finds_shadowed_classes_in_control_flow(self):
         tree = ast.parse(
-            "if True:\\n"
-            "    class SampleTests: pass\\n"
-            "class SampleTests: pass\\n"
-            "def helper():\\n"
-            "    class LocalTests: pass\\n"
-            "class Container:\\n"
-            "    class NestedTests: pass\\n"
+            "if True:\n"
+            "    class SampleTests: pass\n"
+            "class SampleTests: pass\n"
+            "def helper():\n"
+            "    class LocalTests: pass\n"
+            "class Container:\n"
+            "    class NestedTests: pass\n"
         )
         self.assertEqual(
             _module_scope_class_names(tree),
