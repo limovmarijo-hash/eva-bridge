@@ -1722,5 +1722,113 @@ class ActivationConsumerTests(unittest.TestCase):
             self.assertEqual(remote_receipt, "")
 
 
+    def test_receipt_retry_preserves_preexisting_stash_and_drops_only_new_stash(self):
+        import subprocess
+        import gpt_activation_consumer as consumer_module
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            remote = root / "remote.git"
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            subprocess.run(
+                ["git", "init", "--bare", str(remote)],
+                check=True, capture_output=True, text=True,
+            )
+            subprocess.run(
+                ["git", "init", str(relay)],
+                check=True, capture_output=True, text=True,
+            )
+
+            def git(*args):
+                return subprocess.run(
+                    ["git", "-C", str(relay), *args],
+                    check=True, capture_output=True, text=True,
+                )
+
+            git("config", "user.name", "EVA test")
+            git("config", "user.email", "eva-test@example.invalid")
+            git("checkout", "-b", "results-v2")
+            git("remote", "add", "origin", str(remote))
+            (relay / "baseline.txt").write_text("baseline\\n", encoding="utf-8")
+            git("add", "baseline.txt")
+            git("commit", "-m", "baseline")
+            git("push", "-u", "origin", "results-v2")
+            git("fetch", "origin")
+
+            # An unrelated stash predating this receipt retry must survive.
+            (relay / "preexisting.txt").write_text(
+                "preexisting stash payload\\n", encoding="utf-8"
+            )
+            git("add", "preexisting.txt")
+            git("stash", "push", "--include-untracked", "-m", "preexisting user work")
+            preexisting_stashes = git(
+                "stash", "list", "--format=%H"
+            ).stdout.splitlines()
+            self.assertEqual(len(preexisting_stashes), 1)
+            preexisting_sha = preexisting_stashes[0]
+
+            staged = relay / "staged.txt"
+            staged.write_text("receipt retry staged payload\\n", encoding="utf-8")
+            git("add", "staged.txt")
+            untracked = relay / "untracked.txt"
+            untracked.write_text("receipt retry untracked payload\\n", encoding="utf-8")
+
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+                result_branch="results-v2",
+            )
+            event_id = "a" * 32
+            receipt = {
+                "schema_version": 1, "event_id": event_id,
+                "correlation_id": "00000000-0000-4000-8000-000000000007",
+                "status": "failed",
+                "recorded_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+            }
+            original_run = consumer_module._run
+            push_attempts = 0
+
+            def reject_first_push(args, timeout=60):
+                nonlocal push_attempts
+                if len(args) > 3 and args[3] == "push":
+                    push_attempts += 1
+                    if push_attempts == 1:
+                        raise RuntimeError("simulated initial push rejection")
+                return original_run(args, timeout=timeout)
+
+            with patch(
+                "gpt_activation_consumer._run",
+                side_effect=reject_first_push,
+            ):
+                consumer._publish_receipt(receipt)
+
+            remaining_stashes = git("stash", "list", "--format=%H").stdout.splitlines()
+            self.assertEqual(remaining_stashes, [preexisting_sha])
+            self.assertEqual(
+                git("status", "--porcelain", "--untracked-files=all").stdout,
+                "A  staged.txt\\n?? untracked.txt\\n",
+            )
+            self.assertEqual(
+                (relay / "staged.txt").read_text(encoding="utf-8"),
+                "receipt retry staged payload\\n",
+            )
+            self.assertEqual(
+                (relay / "untracked.txt").read_text(encoding="utf-8"),
+                "receipt retry untracked payload\\n",
+            )
+            self.assertEqual(push_attempts, 2)
+            remote_receipt = subprocess.run(
+                ["git", "-C", str(relay), "ls-tree", "-r", "--name-only",
+                 "origin/results-v2", "--", f"activations/{event_id}.json"],
+                check=True, capture_output=True, text=True,
+            ).stdout
+            self.assertEqual(
+                remote_receipt.strip(), f"activations/{event_id}.json"
+            )
+
+
+
 if __name__ == "__main__":
     unittest.main()
