@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from development_handoff import build_handoff_event
-from gpt_activation_consumer import ActivationConsumer, BridgeError, EVENT_RE, build_activation_prompt, configure_logging, _load_config
+from gpt_activation_consumer import ActivationConsumer, BridgeError, EVENT_RE, build_activation_prompt, configure_logging, _load_config, _ConsumerFileHandler
 
 
 class ActivationConsumerTests(unittest.TestCase):
@@ -137,6 +137,8 @@ class ActivationConsumerTests(unittest.TestCase):
             external_stream = io.StringIO()
             external_handler = logging.StreamHandler(external_stream)
             host_file_handler = logging.FileHandler(root / "host-owned.log", encoding="utf-8")
+            # Simulate a host using the former duck-typed marker name.
+            host_file_handler._eva_consumer_owned = True
             old_path = root / "old-consumer.log"
             new_path = root / "new-consumer.log"
             consumer_logger.addHandler(external_handler)
@@ -152,7 +154,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 ]
                 self.assertEqual(len(old_handlers), 1)
                 old_handler = old_handlers[0]
-                self.assertTrue(getattr(old_handler, "_eva_consumer_owned", False))
+                self.assertIsInstance(old_handler, _ConsumerFileHandler)
 
                 configure_logging(new_path)
                 self.assertNotIn(old_handler, consumer_logger.handlers)
@@ -168,6 +170,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 self.assertFalse(external_stream.closed)
                 self.assertIn(host_file_handler, consumer_logger.handlers)
                 self.assertIsNotNone(host_file_handler.stream)
+                self.assertTrue(getattr(host_file_handler, "_eva_consumer_owned", False))
 
                 configure_logging(new_path)
                 matching_handlers = [
@@ -187,7 +190,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 for handler in tuple(consumer_logger.handlers):
                     if handler not in previous_handlers and (
                         handler is external_handler
-                        or getattr(handler, "_eva_consumer_owned", False)
+                        or isinstance(handler, _ConsumerFileHandler)
                     ):
                         consumer_logger.removeHandler(handler)
                         handler.close()
