@@ -563,6 +563,8 @@ def match_trade_book_streams(
         trade_ms = int(timestamp * Decimal(1000))
         while next_event is not None and next_event["cts"] <= trade_ms:
             _apply_book_event(next_event, state, book_metrics, depth)
+            if markout_metrics is not None:
+                if markout_metrics is not None:
             resolve_pending_markouts(next_event["cts"])
             next_event = _next_book_event(book_line_iterator, book_metrics)
 
