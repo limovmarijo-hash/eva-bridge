@@ -1883,5 +1883,38 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
 
+
+    def test_trade_at_reset_snapshot_cts_uses_replacement_book(self):
+        messages = [
+            book_message("snapshot", 1000, 1000, 100, 10,
+                         [["100", "1"]], [["101", "1"]]),
+            book_message("delta", 1100, 1100, 101, 11,
+                         [], [["101", "0"], ["102", "1"]]),
+            # The reset snapshot is applied before a trade at the exact same cts.
+            book_message("snapshot", 1200, 1200, 1, 12,
+                         [["99", "1"]], [["100", "1"]]),
+            book_message("delta", 1300, 1300, 2, 13,
+                         [], [["100", "0"], ["101", "1"]]),
+        ]
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.199,BTCUSDT,Buy,0.1,100,id-before-reset-cts\n"
+            "1.200,BTCUSDT,Buy,0.1,100,id-at-reset-cts\n"
+        )
+        report = match_trade_book_streams(
+            trades, [json.dumps(item) for item in messages], depth=1
+        )
+
+        buy = report["trade"]["by_side"]["Buy"]
+        self.assertEqual(report["book"]["reset_snapshots"], 1)
+        self.assertEqual(report["trade"]["trades_before_snapshot_replacement"], 1)
+        self.assertEqual(report["trade"]["trades_with_preceding_book"], 1)
+        # Only the trade at cts=1200 is matched, against the reset snapshot's ask.
+        self.assertEqual(buy["trades"], 1)
+        self.assertEqual(buy["price_in_opposite_book"], 1)
+        self.assertEqual(buy["quote_age_ms_sum"], 0)
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
+
 if __name__ == "__main__":
     unittest.main()
