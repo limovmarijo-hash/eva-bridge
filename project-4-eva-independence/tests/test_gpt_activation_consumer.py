@@ -136,9 +136,11 @@ class ActivationConsumerTests(unittest.TestCase):
             previous_handlers = tuple(consumer_logger.handlers)
             external_stream = io.StringIO()
             external_handler = logging.StreamHandler(external_stream)
+            host_file_handler = logging.FileHandler(root / "host-owned.log", encoding="utf-8")
             old_path = root / "old-consumer.log"
             new_path = root / "new-consumer.log"
             consumer_logger.addHandler(external_handler)
+            consumer_logger.addHandler(host_file_handler)
             old_handler = None
             new_handler = None
             try:
@@ -164,6 +166,8 @@ class ActivationConsumerTests(unittest.TestCase):
                 new_handler = new_handlers[0]
                 self.assertIn(external_handler, consumer_logger.handlers)
                 self.assertFalse(external_stream.closed)
+                self.assertIn(host_file_handler, consumer_logger.handlers)
+                self.assertIsNotNone(host_file_handler.stream)
 
                 configure_logging(new_path)
                 matching_handlers = [
@@ -189,6 +193,9 @@ class ActivationConsumerTests(unittest.TestCase):
                         handler.close()
                 if external_handler in consumer_logger.handlers:
                     consumer_logger.removeHandler(external_handler)
+                if host_file_handler in consumer_logger.handlers:
+                    consumer_logger.removeHandler(host_file_handler)
+                host_file_handler.close()
                 external_handler.close()
                 external_stream.close()
                 consumer_logger.setLevel(previous_level)

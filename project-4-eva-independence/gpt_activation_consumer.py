@@ -122,7 +122,6 @@ def configure_logging(log_file: Path) -> Path:
             continue
         if Path(existing.baseFilename).resolve() == path:
             existing.setLevel(logging.INFO)
-            existing._eva_consumer_owned = True
             return path
         if getattr(existing, "_eva_consumer_owned", False):
             logger.removeHandler(existing)
