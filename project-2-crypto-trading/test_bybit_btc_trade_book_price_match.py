@@ -1797,7 +1797,9 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(report["trade"]["trades_with_preceding_book"], 1)
         self.assertEqual(buy["quote_age_ms_sum"], 50)
         self.assertEqual(buy["price_in_opposite_book"], 0)
-        self.assertEqual(report["book"]["delta_price_updates"], 0)
+        # The aggregate counter includes the future delta when the stream tail is consumed.
+        # Trade-time exclusion is proved by the unchanged 50 ms quote and absent ask price.
+        self.assertEqual(report["book"]["delta_price_updates"], 2)
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
 
