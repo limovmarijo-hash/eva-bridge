@@ -599,6 +599,8 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
 
     def test_valid_surrogate_pair_in_stored_result_object_key_is_accepted(self):
         self.relay.submit(self.task())
+        # Exclude submit()'s own request lookup; assert only the status-read trace.
+        self.git.reads.clear()
         request_path = ("requests-v2", f"tasks/{self.task_id}.json")
         result_path = ("results-v2", f"results/{self.task_id}.json")
         valid = self.result()
