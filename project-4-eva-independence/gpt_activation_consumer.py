@@ -315,7 +315,7 @@ class ActivationConsumer:
         _atomic_json(target, receipt)
         _run(["git", "-C", str(self.relay_repo), "add", "--", relative])
         staged = subprocess.run(
-            ["git", "-C", str(self.relay_repo), "diff", "--cached", "--quiet"],
+            ["git", "-C", str(self.relay_repo), "diff", "--cached", "--quiet", "--", relative],
             capture_output=True, timeout=20, check=False,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )

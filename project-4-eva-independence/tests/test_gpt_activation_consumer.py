@@ -2603,5 +2603,119 @@ class ActivationConsumerTests(unittest.TestCase):
             self.assertEqual(remote_receipt, "")
 
 
+
+    def test_receipt_retry_publishes_on_next_attempt_without_consuming_prior_recovery_stash(self):
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            remote = root / "remote.git"
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            subprocess.run(
+                ["git", "init", "--bare", str(remote)],
+                check=True, capture_output=True, text=True,
+            )
+            subprocess.run(
+                ["git", "init", str(relay)],
+                check=True, capture_output=True, text=True,
+            )
+
+            def git(*args):
+                return subprocess.run(
+                    ["git", "-C", str(relay), *args],
+                    check=True, capture_output=True, text=True,
+                )
+
+            git("config", "user.name", "EVA test")
+            git("config", "user.email", "eva-test@example.invalid")
+            git("checkout", "-b", "results-v2")
+            git("remote", "add", "origin", str(remote))
+            (relay / "baseline.txt").write_text("baseline\n", encoding="utf-8")
+            git("add", "baseline.txt")
+            git("commit", "-m", "baseline")
+            git("push", "-u", "origin", "results-v2")
+            git("fetch", "origin")
+
+            event_id = "1" * 32
+            receipt = {
+                "schema_version": 1,
+                "event_id": event_id,
+                "correlation_id": "00000000-0000-4000-8000-000000000013",
+                "status": "failed",
+                "recorded_at": "2026-12-31T20:00:00+00:00",
+            }
+            receipt_path = relay / "activations" / f"{event_id}.json"
+            receipt_path.parent.mkdir(parents=True, exist_ok=True)
+            receipt_path.write_text(
+                json.dumps(receipt, sort_keys=True, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            git("add", "--", f"activations/{event_id}.json")
+            git("commit", "--only", "-m", f"Record GPT activation handoff {event_id}",
+                "--", f"activations/{event_id}.json")
+
+            # Model the state left by cycle 302: work was restored after
+            # stash apply, but the recovery stash was intentionally retained.
+            (relay / "baseline.txt").write_text(
+                "baseline with unstaged retry work\n", encoding="utf-8"
+            )
+            (relay / "staged.txt").write_text(
+                "staged retry payload\n", encoding="utf-8"
+            )
+            git("add", "staged.txt")
+            (relay / "untracked.txt").write_text(
+                "untracked retry payload\n", encoding="utf-8"
+            )
+            git("stash", "push", "--include-untracked", "-m", "prior recovery stash")
+            recovery_stash = git("stash", "list", "--format=%H").stdout.splitlines()
+            self.assertEqual(len(recovery_stash), 1)
+            git("stash", "apply", "--index", recovery_stash[0])
+
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+                result_branch="results-v2",
+            )
+            consumer._publish_receipt(receipt)
+
+            remote_receipt = subprocess.run(
+                ["git", "-C", str(relay), "ls-tree", "-r", "--name-only",
+                 "origin/results-v2", "--", f"activations/{event_id}.json"],
+                check=True, capture_output=True, text=True,
+            ).stdout
+            self.assertEqual(remote_receipt, f"activations/{event_id}.json\n")
+            self.assertEqual(
+                git("stash", "list", "--format=%H").stdout.splitlines(),
+                recovery_stash,
+            )
+            saved = git(
+                "stash", "show", "-p", "--include-untracked", "stash@{0}"
+            ).stdout
+            for expected_payload in (
+                "baseline with unstaged retry work",
+                "staged retry payload",
+                "untracked retry payload",
+            ):
+                self.assertIn(expected_payload + "\n", saved)
+            self.assertEqual(
+                git("status", "--porcelain", "--untracked-files=all").stdout,
+                " M baseline.txt\nA  staged.txt\n?? untracked.txt\n",
+            )
+            self.assertEqual(
+                (relay / "baseline.txt").read_text(encoding="utf-8"),
+                "baseline with unstaged retry work\n",
+            )
+            self.assertEqual(
+                (relay / "staged.txt").read_text(encoding="utf-8"),
+                "staged retry payload\n",
+            )
+            self.assertEqual(
+                (relay / "untracked.txt").read_text(encoding="utf-8"),
+                "untracked retry payload\n",
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
