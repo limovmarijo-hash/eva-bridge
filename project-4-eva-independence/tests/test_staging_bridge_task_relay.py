@@ -764,19 +764,23 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
         composed = "\u00e9"
         decomposed = "e\u0301"
         self.assertNotEqual(composed, decomposed)
-        task = self.task(
-            parameters={composed: "composed", decomposed: "decomposed"}
+
+        # Exercise the strict JSON decoder with both distinct object keys.
+        # The Bridge task schema does not permit arbitrary keys in health_check
+        # parameters, so keep decoder behavior separate from task-schema validity.
+        raw_keys = json.dumps(
+            {composed: "composed", decomposed: "decomposed"},
+            ensure_ascii=False,
         )
-        raw = self.relay._canonical(task)
+        decoded_keys = self.relay._decode_object(raw_keys, "stored_task_invalid")
+        self.assertEqual(len(decoded_keys), 2)
+        self.assertEqual(decoded_keys[composed], "composed")
+        self.assertEqual(decoded_keys[decomposed], "decomposed")
 
-        # JSON key equality is exact after escape decoding; NFC/NFD normalization
-        # would incorrectly collapse these two distinct Unicode scalar sequences.
-        decoded = json.loads(raw)
-        self.assertEqual(len(decoded["parameters"]), 2)
-        self.assertEqual(decoded["parameters"][composed], "composed")
-        self.assertEqual(decoded["parameters"][decomposed], "decomposed")
-
-        self.git.files[request_path] = raw
+        # Independently prove that a schema-valid stored request still proceeds
+        # to the result lookup without altering the valid request contract.
+        raw_task = self.relay._canonical(self.task())
+        self.git.files[request_path] = raw_task
         status = self.relay.get_status(self.task_id)
         self.assertEqual(status["status"], "queued")
         self.assertEqual(
