@@ -625,7 +625,7 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
         valid = self.result()
         aliased = valid.replace(
             '"passed": true',
-            '"passed": true, "😀": "first", "\\ud83d\\ude00": "second"',
+            r'"😀": "first", "\ud83d\ude00": "second"',
             1,
         )
         self.git.files[result_path] = aliased
