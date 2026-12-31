@@ -3892,5 +3892,207 @@ class ActivationConsumerTests(unittest.TestCase):
             self.assertEqual(untracked.read_text(encoding="utf-8"), "untracked local work\n")
 
 
+
+    def test_retry_fetch_command_failure_after_accepted_receipt_preserves_state_and_later_acknowledges(self):
+        import subprocess
+        import gpt_activation_consumer
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            remote = root / "remote.git"
+            peer = root / "peer"
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            subprocess.run(
+                ["git", "init", "--bare", str(remote)],
+                check=True, capture_output=True, text=True,
+            )
+            subprocess.run(
+                ["git", "init", str(relay)],
+                check=True, capture_output=True, text=True,
+            )
+
+            def git(*args):
+                return subprocess.run(
+                    ["git", "-C", str(relay), *args],
+                    check=True, capture_output=True, text=True,
+                )
+
+            git("config", "user.name", "EVA test")
+            git("config", "user.email", "eva-test@example.invalid")
+            git("checkout", "-b", "results-v2")
+            git("remote", "add", "origin", str(remote))
+            (relay / "tracked.txt").write_text("baseline\n", encoding="utf-8")
+            git("add", "tracked.txt")
+            git("commit", "-m", "baseline")
+            git("push", "-u", "origin", "results-v2")
+
+            subprocess.run(
+                ["git", "clone", "--branch", "results-v2", str(remote), str(peer)],
+                check=True, capture_output=True, text=True,
+            )
+
+            def peer_git(*args):
+                return subprocess.run(
+                    ["git", "-C", str(peer), *args],
+                    check=True, capture_output=True, text=True,
+                )
+
+            peer_git("config", "user.name", "Concurrent writer")
+            peer_git("config", "user.email", "peer@example.invalid")
+            (peer / "remote.txt").write_text("concurrent remote commit\n", encoding="utf-8")
+            peer_git("add", "remote.txt")
+            peer_git("commit", "-m", "concurrent remote advance")
+            peer_git("push", "origin", "results-v2")
+            peer_head = peer_git("rev-parse", "HEAD").stdout.strip()
+
+            tracked = relay / "tracked.txt"
+            tracked.write_text("staged local work\n", encoding="utf-8")
+            git("add", "tracked.txt")
+            tracked.write_text("unstaged local work\n", encoding="utf-8")
+            unrelated = relay / "unrelated.txt"
+            unrelated.write_text("staged unrelated work\n", encoding="utf-8")
+            git("add", "unrelated.txt")
+            untracked = relay / "untracked.txt"
+            untracked.write_text("untracked local work\n", encoding="utf-8")
+
+            before_status = git("status", "--porcelain", "--untracked-files=all").stdout
+            before_staged = git("diff", "--cached", "--binary").stdout
+            before_unstaged = git("diff", "--binary").stdout
+            before_stashes = git("stash", "list", "--format=%H").stdout
+
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+                result_branch="results-v2",
+            )
+            receipt = {
+                "schema_version": 1,
+                "event_id": "8" * 32,
+                "correlation_id": "00000000-0000-4000-8000-000000000022",
+                "status": "failed",
+                "recorded_at": "2026-12-31T23:20:00+00:00",
+            }
+            original_run = gpt_activation_consumer._run
+            push_attempts = []
+
+            def timeout_second_push(args, *, timeout=60):
+                if len(args) > 3 and args[3] == "push":
+                    push_attempts.append(list(args))
+                    result = original_run(args, timeout=timeout)
+                    if len(push_attempts) == 2:
+                        # The recovery push reached the remote, but its caller
+                        # observed a timeout after the remote accepted it.
+                        raise subprocess.TimeoutExpired(args, timeout=timeout)
+                    return result
+                return original_run(args, timeout=timeout)
+
+            with patch(
+                "gpt_activation_consumer._run",
+                side_effect=timeout_second_push,
+            ):
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    consumer._publish_receipt(receipt)
+
+            # The first push really failed because the peer advanced the remote.
+            # Recovery rebased the receipt commit, restored the user's work, and
+            # the second push was accepted remotely before the caller observed a timeout.
+            self.assertEqual(len(push_attempts), 2)
+            local_receipt_commit = git("rev-parse", "HEAD").stdout.strip()
+            self.assertEqual(git("rev-parse", "HEAD^").stdout.strip(), peer_head)
+            self.assertEqual(
+                git("stash", "list", "--format=%H").stdout,
+                before_stashes,
+            )
+            self.assertEqual(
+                git("status", "--porcelain", "--untracked-files=all").stdout,
+                before_status,
+            )
+            self.assertEqual(git("diff", "--cached", "--binary").stdout, before_staged)
+            self.assertEqual(git("diff", "--binary").stdout, before_unstaged)
+            self.assertEqual(tracked.read_text(encoding="utf-8"), "unstaged local work\n")
+            self.assertEqual(untracked.read_text(encoding="utf-8"), "untracked local work\n")
+
+            remote_before_retry = subprocess.run(
+                ["git", "--git-dir", str(remote), "rev-list", "--count",
+                 "refs/heads/results-v2"],
+                check=True, capture_output=True, text=True,
+            )
+            self.assertEqual(remote_before_retry.stdout.strip(), "3")
+            remote_receipt = subprocess.run(
+                ["git", "--git-dir", str(remote), "show",
+                 f"refs/heads/results-v2:activations/{receipt['event_id']}.json"],
+                check=True, capture_output=True, text=True,
+            )
+            self.assertIn(receipt["event_id"], remote_receipt.stdout)
+
+            retry_fetches = []
+            retry_pushes = []
+
+            def fail_retry_fetch(args, *, timeout=60):
+                if len(args) > 3 and args[3] == "fetch":
+                    retry_fetches.append(list(args))
+                    raise RuntimeError("git_or_activation_command_failed")
+                if len(args) > 3 and args[3] == "push":
+                    retry_pushes.append(list(args))
+                return original_run(args, timeout=timeout)
+
+            with patch(
+                "gpt_activation_consumer._run",
+                side_effect=fail_retry_fetch,
+            ):
+                with self.assertRaisesRegex(RuntimeError, "git_or_activation_command_failed"):
+                    consumer._publish_receipt(receipt)
+
+            # The remote already owns the receipt. A timeout while refreshing
+            # the retry's remote-tracking ref must fail closed without pushing,
+            # committing, or disturbing unrelated local work.
+            self.assertEqual(len(retry_fetches), 1)
+            self.assertEqual(retry_pushes, [])
+            self.assertEqual(git("rev-parse", "HEAD").stdout.strip(), local_receipt_commit)
+            self.assertEqual(
+                git("status", "--porcelain", "--untracked-files=all").stdout,
+                before_status,
+            )
+            self.assertEqual(git("diff", "--cached", "--binary").stdout, before_staged)
+            self.assertEqual(git("diff", "--binary").stdout, before_unstaged)
+            self.assertEqual(git("stash", "list", "--format=%H").stdout, before_stashes)
+            self.assertEqual(tracked.read_text(encoding="utf-8"), "unstaged local work\n")
+            self.assertEqual(untracked.read_text(encoding="utf-8"), "untracked local work\n")
+
+            def retry_existing_commit(args, *, timeout=60):
+                if len(args) > 3 and args[3] == "push":
+                    retry_pushes.append(list(args))
+                return original_run(args, timeout=timeout)
+
+            with patch(
+                "gpt_activation_consumer._run",
+                side_effect=retry_existing_commit,
+            ):
+                consumer._publish_receipt(receipt)
+            git("fetch", "origin")
+
+            self.assertEqual(retry_pushes, [])
+            self.assertEqual(git("rev-parse", "HEAD").stdout.strip(), local_receipt_commit)
+            self.assertEqual(
+                git("rev-list", "--count", "origin/results-v2").stdout.strip(),
+                "3",
+            )
+            published = git(
+                "show", f"origin/results-v2:activations/{receipt['event_id']}.json"
+            )
+            self.assertIn(receipt["event_id"], published.stdout)
+            self.assertEqual(
+                git("status", "--porcelain", "--untracked-files=all").stdout,
+                before_status,
+            )
+            self.assertEqual(git("diff", "--cached", "--binary").stdout, before_staged)
+            self.assertEqual(git("diff", "--binary").stdout, before_unstaged)
+            self.assertEqual(git("stash", "list", "--format=%H").stdout, before_stashes)
+            self.assertEqual(tracked.read_text(encoding="utf-8"), "unstaged local work\n")
+            self.assertEqual(untracked.read_text(encoding="utf-8"), "untracked local work\n")
+
+
 if __name__ == "__main__":
     unittest.main()
