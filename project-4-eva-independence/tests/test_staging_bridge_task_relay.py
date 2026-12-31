@@ -759,6 +759,32 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
         self.assertEqual(self.git.reads, [request_path])
 
 
+    def test_canonically_equivalent_but_distinct_unicode_keys_are_not_normalized(self):
+        request_path = ("requests-v2", f"tasks/{self.task_id}.json")
+        composed = "\\u00e9"
+        decomposed = "e\\u0301"
+        self.assertNotEqual(composed, decomposed)
+        task = self.task(
+            parameters={composed: "composed", decomposed: "decomposed"}
+        )
+        raw = self.relay._canonical(task)
+
+        # JSON key equality is exact after escape decoding; NFC/NFD normalization
+        # would incorrectly collapse these two distinct Unicode scalar sequences.
+        decoded = json.loads(raw)
+        self.assertEqual(len(decoded["parameters"]), 2)
+        self.assertEqual(decoded["parameters"][composed], "composed")
+        self.assertEqual(decoded["parameters"][decomposed], "decomposed")
+
+        self.git.files[request_path] = raw
+        status = self.relay.get_status(self.task_id)
+        self.assertEqual(status["status"], "queued")
+        self.assertEqual(
+            self.git.reads,
+            [request_path, ("results-v2", f"results/{self.task_id}.json")],
+        )
+
+
     def test_valid_surrogate_pair_in_stored_request_object_key_is_accepted_by_decoder(self):
         # A valid escaped UTF-16 pair is one Unicode scalar, including in keys.
         decoded = self.relay._decode_object(
