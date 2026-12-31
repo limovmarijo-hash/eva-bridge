@@ -213,6 +213,55 @@ def scan_trades_inside_book_gaps(
     return summaries
 
 
+
+
+def _first_snapshot_markout(
+    snapshot: dict[str, Any] | None,
+    last_trade: dict[str, Any] | None,
+    net_aggressive_size: Decimal,
+) -> dict[str, Any]:
+    """Measure the first post-gap snapshot midpoint against the last in-gap trade."""
+    if snapshot is None or last_trade is None:
+        return {"status": "unavailable_no_snapshot_or_trade"}
+    bids, asks = snapshot.get("best_bid"), snapshot.get("best_ask")
+    if (
+        snapshot.get("type") != "snapshot"
+        or not isinstance(bids, list) or not bids
+        or not isinstance(asks, list) or not asks
+        or not isinstance(bids[0], list) or not bids[0]
+        or not isinstance(asks[0], list) or not asks[0]
+    ):
+        return {"status": "unavailable_quote"}
+    try:
+        bid, ask = Decimal(bids[0][0]), Decimal(asks[0][0])
+        trade_price = Decimal(last_trade["price"])
+    except (InvalidOperation, TypeError, KeyError):
+        return {"status": "unavailable_quote"}
+    if (
+        not bid.is_finite() or not ask.is_finite() or not trade_price.is_finite()
+        or bid <= 0 or ask <= 0 or trade_price <= 0 or ask < bid
+    ):
+        return {"status": "unavailable_quote"}
+    with localcontext() as context:
+        context.prec = 50
+        midpoint = (bid + ask) / Decimal(2)
+        raw_markout = (midpoint - trade_price) / trade_price * Decimal(10_000)
+        aligned_markout = (
+            raw_markout if net_aggressive_size > 0
+            else -raw_markout if net_aggressive_size < 0
+            else None
+        )
+        return {
+            "status": "measured",
+            "snapshot_timestamp_ms": snapshot["timestamp_ms"],
+            "mid_price": format(midpoint, "f"),
+            "last_trade_price": format(trade_price, "f"),
+            "raw_markout_bps": format(raw_markout, "f"),
+            "net_flow_aligned_markout_bps": (
+                format(aligned_markout, "f") if aligned_markout is not None else None
+            ),
+        }
+
 def run_event_window_scan(
     date_utc: str,
     target_trade_timestamp_ms: int,
@@ -258,6 +307,18 @@ def run_event_window_scan(
             for clock, bounds in intervals.items()
         }
         report["trade_gap_context"] = scan_trades_inside_book_gaps(trade_path, intervals)
+        for clock in ("ts", "cts"):
+            following_snapshots = [
+                event for event in report["scan"]["clocks"][clock]["events"]
+                if event["timestamp_ms"] > target_trade_timestamp_ms
+                and event["type"] == "snapshot"
+            ]
+            context = report["trade_gap_context"][clock]
+            context["first_following_snapshot_markout"] = _first_snapshot_markout(
+                following_snapshots[0] if following_snapshots else None,
+                context["last_trade"],
+                Decimal(context["net_aggressive_size"]),
+            )
     counts = {
         clock: report["scan"]["clocks"][clock]["event_count"]
         for clock in ("ts", "cts")
