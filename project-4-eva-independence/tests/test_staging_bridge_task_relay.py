@@ -704,6 +704,23 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
                 self.assertEqual(self.git.reads, [request_path])
 
 
+
+    def test_literal_and_escaped_surrogate_pair_duplicate_stored_request_keys_block_result_read(self):
+        request_path = ("requests-v2", f"tasks/{self.task_id}.json")
+        valid = self.relay._canonical(self.task())
+        aliased = (
+            valid.rstrip().removesuffix("}")
+            + ', "😀": "first", "\\ud83d\\ude00": "second"}'
+        )
+        self.git.files[request_path] = aliased
+
+        with self.assertRaisesRegex(RelayProtocolError, "stored_task_invalid"):
+            self.relay.get_status(self.task_id)
+
+        # The duplicate is rejected while decoding the request, before results-v2 IO.
+        self.assertEqual(self.git.reads, [request_path])
+
+
     def test_valid_surrogate_pair_in_stored_request_object_key_is_accepted_by_decoder(self):
         # A valid escaped UTF-16 pair is one Unicode scalar, including in keys.
         decoded = self.relay._decode_object(
