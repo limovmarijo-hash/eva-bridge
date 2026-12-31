@@ -453,10 +453,6 @@ class ActivationConsumerTests(unittest.TestCase):
                 self.assertNotIn("response_text", state["events"][event["event_id"]])
                 self.assertEqual(receipts[0]["status"], "submitted_attempted")
 
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_launcher_failure_recovery_rejects_ambiguous_response_envelopes(self):
         for case in ("boolean_schema_version", "duplicate_correlation_key"):
             with self.subTest(case=case), tempfile.TemporaryDirectory() as temp:
@@ -514,3 +510,7 @@ if __name__ == "__main__":
                 self.assertFalse(record.get("response_verified", False))
                 self.assertEqual(receipts[0]["status"], "failed")
                 self.assertNotIn("response_text", receipts[0])
+
+
+if __name__ == "__main__":
+    unittest.main()
