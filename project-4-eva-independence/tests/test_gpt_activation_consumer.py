@@ -1321,5 +1321,98 @@ class ActivationConsumerTests(unittest.TestCase):
             )
 
 
+    def test_receipt_retry_retains_stash_when_rebase_recovery_fails(self):
+        import subprocess
+        import gpt_activation_consumer as consumer_module
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            remote = root / "remote.git"
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            subprocess.run(
+                ["git", "init", "--bare", str(remote)],
+                check=True, capture_output=True, text=True,
+            )
+            subprocess.run(
+                ["git", "init", str(relay)],
+                check=True, capture_output=True, text=True,
+            )
+
+            def git(*args):
+                return subprocess.run(
+                    ["git", "-C", str(relay), *args],
+                    check=True, capture_output=True, text=True,
+                )
+
+            git("config", "user.name", "EVA test")
+            git("config", "user.email", "eva-test@example.invalid")
+            git("checkout", "-b", "results-v2")
+            git("remote", "add", "origin", str(remote))
+            (relay / "baseline.txt").write_text("baseline\\n", encoding="utf-8")
+            git("add", "baseline.txt")
+            git("commit", "-m", "baseline")
+            git("push", "-u", "origin", "results-v2")
+            git("fetch", "origin")
+
+            staged = relay / "staged.txt"
+            staged.write_text("valuable staged work\\n", encoding="utf-8")
+            git("add", "staged.txt")
+            untracked = relay / "untracked.txt"
+            untracked.write_text("valuable untracked work\\n", encoding="utf-8")
+
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+                result_branch="results-v2",
+            )
+            event_id = "c" * 32
+            receipt = {
+                "schema_version": 1, "event_id": event_id,
+                "correlation_id": "00000000-0000-4000-8000-000000000003",
+                "status": "failed",
+                "recorded_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+            }
+            original_run = consumer_module._run
+            push_attempts = 0
+
+            def fail_publication_recovery(args, timeout=60):
+                nonlocal push_attempts
+                if len(args) > 3 and args[3] == "push":
+                    push_attempts += 1
+                    if push_attempts == 1:
+                        raise RuntimeError("simulated initial push rejection")
+                if len(args) > 3 and args[3] == "pull":
+                    raise RuntimeError("simulated rebase recovery failure")
+                return original_run(args, timeout=timeout)
+
+            with patch(
+                "gpt_activation_consumer._run",
+                side_effect=fail_publication_recovery,
+            ):
+                with self.assertRaisesRegex(RuntimeError, "rebase recovery failure"):
+                    consumer._publish_receipt(receipt)
+
+            stash_ids = git("stash", "list", "--format=%H").stdout.splitlines()
+            self.assertEqual(len(stash_ids), 1)
+            saved = git("stash", "show", "-p", "--include-untracked", "stash@{0}").stdout
+            self.assertIn("valuable staged work", saved)
+            self.assertIn("valuable untracked work", saved)
+            self.assertEqual(git("status", "--porcelain", "--untracked-files=all").stdout, "")
+            self.assertIn(
+                event_id,
+                git("show", f"HEAD:activations/{event_id}.json").stdout,
+            )
+            self.assertNotEqual(
+                subprocess.run(
+                    ["git", "-C", str(relay), "ls-tree", "-r", "--name-only",
+                     "origin/results-v2", "--", f"activations/{event_id}.json"],
+                    capture_output=True, text=True,
+                ).returncode,
+                0,
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
