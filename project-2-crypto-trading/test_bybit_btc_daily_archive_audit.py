@@ -21,7 +21,7 @@ class BybitBtcArchiveAuditTests(unittest.TestCase):
         trade_url, book_url = archive_urls("2026-12-15")
         self.assertEqual(
             trade_url,
-            "https://public.bybit.com/trading/BTCUSDT/2026-12-15.csv.gz",
+            "https://public.bybit.com/trading/BTCUSDT/BTCUSDT2026-12-15.csv.gz",
         )
         self.assertEqual(
             book_url,
