@@ -1,0 +1,111 @@
+# Pilot ponuda — sređivanje Excel/CSV evidencije
+Datum izrade: 2026-12-27
+Status: interni nacrt za provjeru potražnje; nije objavljen i ne predstavlja prihvaćanje narudžbi.
+
+## Hipoteza
+Mali obrti i lokalne uslužne tvrtke povremeno imaju izvoz prodaje ili troškova u Excel/CSV obliku koji je neuredan, dupliciran ili težak za pregled. Mogli bi platiti za jasno ograničen rezultat: očišćenu tablicu i jednostavan mjesečni pregled.
+
+Ovo je hipoteza za provjeru, ne potvrđena tržišna potražnja.
+
+## Ponuda u jednoj rečenici
+„Od vaše Excel/CSV evidencije napravim urednu, preglednu tablicu i jednostavan sažetak po mjesecima i kategorijama — bez promjene vašeg izvornog dokumenta.”
+
+## Ciljni prvi kupac
+Mali lokalni pružatelj usluga ili trgovina koja već koristi Excel/CSV, ali nema vremena redovito čistiti i sažimati podatke. Ne ciljati velike sustave, složene računovodstvene procese ni klijente koji traže integracije.
+
+## Točno definirani pilot-opseg
+Ulaz:
+- jedna CSV ili XLSX datoteka;
+- najviše jedan jasno definiran skup evidencija;
+- podaci bez nepotrebnih osobnih podataka kupaca.
+
+Izlaz:
+1. kopija očišćene tablice s dosljednim datumima, nazivima stupaca i formatima;
+2. označeni duplikati, prazna polja i očite nelogičnosti — bez samovoljnog izmišljanja ili popravljanja nepoznatih vrijednosti;
+3. jednostavan sažetak: broj zapisa, ukupni iznosi ako postoje, mjesečni zbrojevi i raspodjela po jednoj odabranoj kategoriji;
+4. kratka napomena o svim pretpostavkama i neriješenim stavkama.
+
+Prihvat isporuke: klijent može otvoriti datoteku u uobičajenom Excelu ili kompatibilnom programu; sažeci se mogu ručno provjeriti prema očišćenim redovima.
+
+## Izričita isključenja
+- Nije knjigovodstvo, porezni obračun, revizija ni financijski savjet.
+- Nisu uključeni bankovni pristupi, lozinke, API ključevi ni spajanje na poslovne račune.
+- Nema automatskog slanja poruka, pristupa tuđim sustavima ni trajnog hostinga.
+- Nema jamstva da su izvorni podaci točni; nepoznate vrijednosti ostaju označene.
+- Ne prihvaćati osjetljive ili nepotrebne osobne podatke. Prije stvarne obrade tuđih podataka treba utvrditi zakonitu osnovu, ugovorene uloge i potrebne mjere zaštite.
+
+## Demonstracijski primjer
+Koristiti isključivo sintetičke podatke. Primjer stupaca:
+`datum, oznaka_naloga, kategorija, opis, iznos_eur`
+
+Primjer kontrola:
+- neispravan ili neprepoznatljiv datum → označiti za provjeru;
+- ponovljena oznaka naloga → označiti kao mogući duplikat, ne brisati automatski;
+- prazan iznos → označiti, ne pretvoriti u nulu;
+- mjesečni zbroj → izračunati samo iz valjanih numeričkih iznosa i prikazati broj uključenih redova.
+
+## Cijena i ekonomika
+Ne postavljati cijenu napamet. Prvo napraviti sintetički demonstracijski primjer i izmjeriti stvarno vrijeme izrade. Zatim provjeriti razumije li ciljna skupina rezultat i smatra li ga korisnim. Tek nakon toga testirati jednu fiksnu pilot-cijenu koja pokriva očekivano vrijeme, eventualne naknade i dorade. Bilježiti neto prihod po stvarno utrošenom satu; ne računati upite ili pohvale kao prihod.
+
+## Besplatna provjera potražnje — bez objave i bez troška
+1. Napraviti jedan demonstracijski ulaz i izlaz sa sintetičkim podacima.
+2. Pripremiti kratki opis ponude i sliku/tablicu prije-poslije.
+3. Razgovarati s malim brojem poznatih ili javno dostupnih poslovnih kontakata samo uz dopušten i primjeren način kontakta; bez masovnih poruka.
+4. Postaviti neutralno pitanje o problemu, ne tražiti osobne ili poslovno povjerljive datoteke.
+5. Zabilježiti broj razgovora, stvarno postojeće probleme, zahtjeve za ponudom i razloge odbijanja.
+6. Ne otvarati plaćene platforme, oglase, pretplate ili kupnje alata prije dokaza potražnje i provjere pravnog/poreznog puta.
+
+## Mjerila odluke
+Nastaviti samo ako nekoliko razgovora potvrdi isti konkretan problem i barem jedan sugovornik zatraži detaljnu ponudu. Prije prihvaćanja plaćanja provjeriti odgovarajući oblik registracije, porezne obveze, doprinose, izdavanje računa i pravila zaštite podataka u Hrvatskoj. Ako nema potvrđene potrebe, promijeniti nišu ili obustaviti ovu hipotezu.
+
+## Tehnički demo — stanje 2026-12-27
+- Dodan je `other_income_csv_pilot_demo.py`: iz istog determinističkog sintetičkog skupa izrađuje ulazni CSV, očišćenu kopiju i mjesečni CSV sažetak.
+- Namjerno su uključeni mogući duplikat, prazan iznos i neispravan datum. Takvi redovi ostaju u očišćenom izlazu s oznakom za provjeru; ne brišu se niti se nepoznate vrijednosti popunjavaju.
+- Mjesečni sažetak uključuje samo redove bez oznaka za provjeru, uz broj uključenih redova i zbroj. To je konzervativno pravilo demonstracije, ne knjigovodstvena obrada.
+- Dodan je `test_other_income_csv_pilot_demo.py` s četiri testa: označavanje anomalija, neizmijenjenost izvora, odbijanje neočekivane sheme i prazan ulaz.
+- Oba datoteke ponovno su dohvaćene s grane i potvrđeni su njihovi Git blob SHA-ovi. Izvršavanje testova nije potvrđeno: dostupno izvršno okruženje nije moglo razriješiti `raw.githubusercontent.com`, a za ovaj repozitorij nije pronađen push CI run za taj commit. Stoga se testovi vode kao napisani, ali neizvršeni.
+- XLSX izlaz još nije implementiran; trenutna verzija je CSV-only. Nije korištena stvarna korisnička ili klijentska datoteka, nije kontaktiran nijedan poslovni subjekt i nije ostvarena zarada.
+
+Sljedeći tehnički korak: izvršiti testove u pouzdanom Python okruženju, zatim po potrebi dodati XLSX izvoz tek nakon potvrde ponašanja CSV jezgre.
+
+
+## Dodatna kontrola kvalitete CSV demonstracije — 27.12.2026.
+
+Tijekom pregleda implementacije otkriven je rizik lažnog označavanja duplikata: više stavki može legitimno dijeliti istu oznaku naloga. Pravilo je zato suženo tako da se kao mogući duplikat označava ponovljeni normalizirani puni red (datum, oznaka naloga, kategorija, opis i iznos), a ne samo ponovljena oznaka naloga.
+
+Time se čuva više različitih stavki istog naloga, dok se identičan ponovljeni red izdvaja za provjeru i ne ulazi drugi put u sažetak. Četiri fokusirane izolirane provjere logike prošle su: identičan duplikat i legitimna druga stavka istog naloga, prazan ulaz, odbijanje neočekivane sheme te nepromijenjenost izvorne datoteke. To je provjera logike u izoliranom testnom okruženju; nije tvrdnja da je cijeli repozitorijski testni paket pokrenut.
+
+Promjena koda i testa:
+- `937e45d2bd758e1b281bee242a12a610ef7a9f16` — ispravak prepoznavanja duplikata;
+- `722cd03059fdd7a8a3233a04fef2c67638e4fcae` — regresijski test višestavčanog naloga.
+
+
+## Izvršena izolirana provjera testova — 27.12.2026.
+
+Nakon dohvaćanja aktualnih datoteka iz grane, testni paket je pokrenut u zasebnom privremenom Python okruženju (ne na korisnikovu Windows računalu):
+- 5/5 testova prošlo;
+- obuhvaćeni su sintetički demo, duplikat nasuprot legitimnoj drugoj stavci istog naloga, neizmijenjenost izvora, odbijanje neočekivane sheme, prazan ulaz te novi slučaj iznosa s dijelom centa;
+- rezultat: OK, bez korištenja stvarnih klijentskih podataka.
+
+Tijekom pregleda otkriven je rizik tihog zaokruživanja iznosa s više od dvije značajne decimale. Implementacija je dopunjena tako da se takav iznos označi za ručnu provjeru i sačuva u izvornom tekstualnom obliku, umjesto da se uključi u zbroj nakon zaokruživanja.
+
+Git potvrde na istraživačkoj grani:
+- 36e5555a8152cc783a5938c5c958382f98143719 — odbijanje tihog zaokruživanja iznosa;
+- 740fea755ba9354b170d1d4d2fc4f8e42b2d6b89 — regresijski test za iznos 1.005 EUR.
+
+Ograničenje: ovo je prolaz izoliranog testnog paketa nad dohvaćenim sadržajem grane, a ne provjera na lokalnom Windows računalu, niti puni test svih projekata. XLSX izvoz i stvarni rad s klijentskim datotekama još nisu implementirani/provedeni. Sljedeći korak ostaje zasebno planiranje XLSX podrške uz očuvanje CSV ponašanja; prije stvarne naplate i dalje vrijede sve pravne i operativne kontrolne točke iz zasebnog dokumenta.
+
+
+## Neobavezni XLSX izvještaj — 27.12.2026.
+
+Nakon što je CSV jezgra prošla izolirane testove, dodan je neobavezni Excel izvoz:
+- dvije radne tablice: Ocisceno i Sazetak;
+- zaglavlja, zamrznuti prvi red, filtri i prilagođene širine stupaca;
+- samo validirani iznosi i sažeci pretvaraju se u numeričke ćelije; iznosi označeni za provjeru ostaju tekst;
+- tekst iz izvora izričito se zapisuje kao tekstualna ćelija, uključujući vrijednosti koje počinju znakom jednakosti, kako se ne bi izvršavale kao formule;
+- XLSX je neobavezna CLI mogućnost i zahtijeva besplatni Python paket openpyxl; CSV postupak ostaje osnovni i ne zahtijeva taj paket.
+
+Izolirana provjera aktualnog koda i testova u privremenom Python okruženju: 6/6 testova prošlo, uključujući provjeru da tekst nalik Excel formuli ostaje tekst, valjani iznos postaje numerička ćelija, a iznos s dijelom centa ostaje tekst za ručnu provjeru. To nije lokalni test na korisnikovu računalu. XLSX izvoz još nije validiran s različitim verzijama Excela/LibreOffice niti sa stvarnim klijentskim datotekama.
+
+
+Dodatna provjera naredbenog retka: CLI je pokrenut s opcijom --xlsx-output u zasebnom privremenom direktoriju. Proces je završio s kodom 0 i stvorio XLSX datoteku (6.188 bajtova); ulazni skup bio je isključivo sintetički. Ovo potvrđuje osnovni CLI put u ovom izoliranom okruženju, ne lokalnu instalaciju korisnika.
