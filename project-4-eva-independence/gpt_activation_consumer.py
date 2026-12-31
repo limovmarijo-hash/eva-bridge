@@ -59,14 +59,19 @@ def _validate_activation_receipt(value: Any, event_id: str) -> dict[str, Any]:
         response_hash = value.get("response_sha256")
         thread_id = value.get("thread_id")
         if (
+            not isinstance(response_hash, str)
+            or not re.fullmatch(r"[a-f0-9]{64}", response_hash)
+            or not isinstance(thread_id, str)
+            or not THREAD_ID_RE.fullmatch(thread_id)
+        ):
+            raise ValueError("activation_receipt_invalid")
+        # Older receipts may contain the response body. Verify it when present,
+        # but new public receipts deliberately retain only its digest.
+        if response_text is not None and (
             not isinstance(response_text, str)
             or not response_text.strip()
             or len(response_text) > 30_000
-            or not isinstance(response_hash, str)
-            or not re.fullmatch(r"[a-f0-9]{64}", response_hash)
             or hashlib.sha256(response_text.encode("utf-8")).hexdigest() != response_hash
-            or not isinstance(thread_id, str)
-            or not THREAD_ID_RE.fullmatch(thread_id)
         ):
             raise ValueError("activation_receipt_invalid")
     return value
@@ -416,7 +421,6 @@ class ActivationConsumer:
                 "thread_id": payload["thread_id"],
                 "response_verified": True,
                 "response_sha256": response_hash,
-                "response_text": response_text,
             })
             state["events"][event_id] = claim
             _atomic_json(self.state_file, state)
