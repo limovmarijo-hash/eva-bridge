@@ -91,3 +91,25 @@ class BoundedEventWindowTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_supports_data_timestamp_fallback_and_rejects_boolean_event_metadata(self):
+        fallback = event("delta", 1000, 1000, update_id=7, sequence=70)
+        fallback["data"]["ts"] = fallback.pop("ts")
+        result = scan_orderbook_event_window(self.make_archive([fallback]), 1000, 100)
+        self.assertEqual(result["clocks"]["ts"]["events"][0]["timestamp_ms"], 1000)
+        self.assertEqual(result["clocks"]["cts"]["events"][0]["timestamp_ms"], 1000)
+
+        invalid_messages = []
+        for field in ("ts", "cts", "u", "seq"):
+            message = event("delta", 1000, 1000)
+            if field in ("ts", "cts"):
+                message[field] = True
+            else:
+                message["data"][field] = True
+            invalid_messages.append((field, message))
+
+        for field, message in invalid_messages:
+            with self.subTest(field=field):
+                with self.assertRaisesRegex(ValueError, "book_event_integer_field_required"):
+                    scan_orderbook_event_window(self.make_archive([message]), 1000, 100)
