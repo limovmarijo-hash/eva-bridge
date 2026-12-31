@@ -633,5 +633,22 @@ class DecimalFundingReplayV3Tests(unittest.TestCase):
 
 
 
+
+    def test_numeric_sequence_order_precedes_reduce_only_close(self):
+        # Numeric sequence 2 must execute before 10 even when the input is
+        # reversed. The reduce-only close is valid only after the opening fill.
+        fills = [
+            FillEventV3("X", "BTCUSDT", 500, 10, "-0.007", True),
+            FillEventV3("X", "BTCUSDT", 500, 2, "0.002"),
+        ]
+        row = self.replay(
+            positions=[InitialPositionV3("X", "BTCUSDT", "0.005")],
+            fills=fills,
+            settlements=[SettlementEventV3("X", "BTCUSDT", 1000, "0.001", "100000")],
+        )[0]
+        self.assertEqual(row["signed_quantity_contracts"], Decimal("0.000"))
+        self.assertEqual(row["applied_fill_count"], 2)
+
+
 if __name__ == "__main__":
     unittest.main()
