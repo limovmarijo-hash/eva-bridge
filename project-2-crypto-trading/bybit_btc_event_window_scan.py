@@ -154,7 +154,7 @@ def scan_trades_inside_book_gaps(
                 try:
                     price = Decimal(row["price"])
                     size = Decimal(row["size"])
-                except (KeyError, InvalidOperation):
+                except (KeyError, InvalidOperation, TypeError):
                     raise ValueError("trade_numeric_field_invalid_inside_gap") from None
                 if not price.is_finite() or not size.is_finite() or price <= 0 or size <= 0:
                     raise ValueError("trade_numeric_field_invalid_inside_gap")
