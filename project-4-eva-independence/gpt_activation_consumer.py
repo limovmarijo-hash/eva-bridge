@@ -217,7 +217,11 @@ class ActivationConsumer:
                 "git", "-C", str(self.relay_repo), "show",
                 f"{self.remote_branch_ref}:{relative}",
             ])
-            value = json.loads(raw, object_pairs_hook=_reject_duplicate_json_keys)
+            value = json.loads(
+                raw,
+                object_pairs_hook=_reject_duplicate_json_keys,
+                parse_constant=_reject_nonstandard_json_constant,
+            )
             return _validate_activation_receipt(value, event_id)
         except (OSError, RuntimeError, json.JSONDecodeError, ValueError, TypeError, AttributeError):
             raise BridgeError("activation_receipt_invalid") from None
