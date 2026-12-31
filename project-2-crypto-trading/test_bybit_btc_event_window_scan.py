@@ -138,7 +138,7 @@ class BoundedEventWindowTests(unittest.TestCase):
                 "timestamp,symbol,side,size,price,trdMatchID\n"
                 "1.000,BTCUSDT,Buy\n"
             )
-        with self.assertRaisesRegex(ValueError, "trade_numeric_field_invalid_inside_gap"):
+        with self.assertRaisesRegex(ValueError, "trade_archive_row_invalid"):
             scan_trades_inside_book_gaps(path, {"ts": (1000, 1000), "cts": (1000, 1000)})
 
     def test_first_snapshot_must_follow_last_in_gap_trade_not_just_target(self):
@@ -238,6 +238,29 @@ class BoundedEventWindowTests(unittest.TestCase):
         self.assertEqual(result["ts"]["first_trade"]["timestamp_ms"], exact_timestamp_ms)
         self.assertEqual(result["cts"]["first_trade"]["timestamp_ms"], exact_timestamp_ms)
 
+
+    def test_trade_archive_rejects_extra_and_missing_row_fields(self):
+        cases = (
+            (
+                "extra_cell",
+                "timestamp,symbol,side,size,price,trdMatchID\n"
+                "1.000,BTCUSDT,Buy,0.1,100,t-extra,unexpected\n",
+            ),
+            (
+                "missing_foreign_symbol_cell",
+                "timestamp,symbol,side,size,price,trdMatchID\n"
+                "1.000,ETHUSDT,Buy,1,100\n",
+            ),
+        )
+        for case, raw in cases:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as temp:
+                path = Path(temp) / "trades.csv.gz"
+                with gzip.open(path, "wt", encoding="utf-8", newline="") as stream:
+                    stream.write(raw)
+                with self.assertRaisesRegex(ValueError, "trade_archive_row_invalid"):
+                    scan_trades_inside_book_gaps(
+                        path, {"ts": (1000, 1000), "cts": (1000, 1000)}
+                    )
 
     def test_trade_archive_rejects_duplicate_csv_headers(self):
         temporary = tempfile.TemporaryDirectory()

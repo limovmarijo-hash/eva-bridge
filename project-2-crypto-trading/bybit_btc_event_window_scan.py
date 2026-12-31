@@ -150,6 +150,10 @@ def scan_trades_inside_book_gaps(
         if len(fieldnames) != len(set(fieldnames)) or not required.issubset(set(fieldnames)):
             raise ValueError("trade_archive_schema_invalid")
         for row in reader:
+            # DictReader stores surplus cells under a None key and pads short
+            # records with None values; neither shape is a valid archive row.
+            if None in row or any(value is None for value in row.values()):
+                raise ValueError("trade_archive_row_invalid")
             if row.get("symbol") != SYMBOL:
                 continue
             timestamp = _trade_timestamp_ms(row.get("timestamp"))
