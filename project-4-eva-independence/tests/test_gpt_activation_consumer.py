@@ -3522,7 +3522,7 @@ class ActivationConsumerTests(unittest.TestCase):
             self.assertEqual(untracked.read_text(encoding="utf-8"), "untracked local work\n")
 
 
-    def test_receipt_push_timeout_after_rebase_retries_existing_commit(self):
+    def test_receipt_push_accepted_after_rebase_timeout_is_acknowledged(self):
         import subprocess
         import gpt_activation_consumer
 
@@ -3552,7 +3552,7 @@ class ActivationConsumerTests(unittest.TestCase):
             git("config", "user.email", "eva-test@example.invalid")
             git("checkout", "-b", "results-v2")
             git("remote", "add", "origin", str(remote))
-            (relay / "tracked.txt").write_text("baseline\\n", encoding="utf-8")
+            (relay / "tracked.txt").write_text("baseline\n", encoding="utf-8")
             git("add", "tracked.txt")
             git("commit", "-m", "baseline")
             git("push", "-u", "origin", "results-v2")
@@ -3570,21 +3570,21 @@ class ActivationConsumerTests(unittest.TestCase):
 
             peer_git("config", "user.name", "Concurrent writer")
             peer_git("config", "user.email", "peer@example.invalid")
-            (peer / "remote.txt").write_text("concurrent remote commit\\n", encoding="utf-8")
+            (peer / "remote.txt").write_text("concurrent remote commit\n", encoding="utf-8")
             peer_git("add", "remote.txt")
             peer_git("commit", "-m", "concurrent remote advance")
             peer_git("push", "origin", "results-v2")
             peer_head = peer_git("rev-parse", "HEAD").stdout.strip()
 
             tracked = relay / "tracked.txt"
-            tracked.write_text("staged local work\\n", encoding="utf-8")
+            tracked.write_text("staged local work\n", encoding="utf-8")
             git("add", "tracked.txt")
-            tracked.write_text("unstaged local work\\n", encoding="utf-8")
+            tracked.write_text("unstaged local work\n", encoding="utf-8")
             unrelated = relay / "unrelated.txt"
-            unrelated.write_text("staged unrelated work\\n", encoding="utf-8")
+            unrelated.write_text("staged unrelated work\n", encoding="utf-8")
             git("add", "unrelated.txt")
             untracked = relay / "untracked.txt"
-            untracked.write_text("untracked local work\\n", encoding="utf-8")
+            untracked.write_text("untracked local work\n", encoding="utf-8")
 
             before_status = git("status", "--porcelain", "--untracked-files=all").stdout
             before_staged = git("diff", "--cached", "--binary").stdout
@@ -3609,8 +3609,12 @@ class ActivationConsumerTests(unittest.TestCase):
             def timeout_second_push(args, *, timeout=60):
                 if len(args) > 3 and args[3] == "push":
                     push_attempts.append(list(args))
+                    result = original_run(args, timeout=timeout)
                     if len(push_attempts) == 2:
+                        # The recovery push reached the remote, but its caller
+                        # observed a timeout after the remote accepted it.
                         raise subprocess.TimeoutExpired(args, timeout=timeout)
+                    return result
                 return original_run(args, timeout=timeout)
 
             with patch(
@@ -3622,7 +3626,7 @@ class ActivationConsumerTests(unittest.TestCase):
 
             # The first push really failed because the peer advanced the remote.
             # Recovery rebased the receipt commit, restored the user's work, and
-            # the second push timed out before the remote accepted it.
+            # the second push was accepted remotely before the caller observed a timeout.
             self.assertEqual(len(push_attempts), 2)
             local_receipt_commit = git("rev-parse", "HEAD").stdout.strip()
             self.assertEqual(git("rev-parse", "HEAD^").stdout.strip(), peer_head)
@@ -3636,21 +3640,21 @@ class ActivationConsumerTests(unittest.TestCase):
             )
             self.assertEqual(git("diff", "--cached", "--binary").stdout, before_staged)
             self.assertEqual(git("diff", "--binary").stdout, before_unstaged)
-            self.assertEqual(tracked.read_text(encoding="utf-8"), "unstaged local work\\n")
-            self.assertEqual(untracked.read_text(encoding="utf-8"), "untracked local work\\n")
+            self.assertEqual(tracked.read_text(encoding="utf-8"), "unstaged local work\n")
+            self.assertEqual(untracked.read_text(encoding="utf-8"), "untracked local work\n")
 
             remote_before_retry = subprocess.run(
                 ["git", "--git-dir", str(remote), "rev-list", "--count",
                  "refs/heads/results-v2"],
                 check=True, capture_output=True, text=True,
             )
-            self.assertEqual(remote_before_retry.stdout.strip(), "2")
-            absent = subprocess.run(
-                ["git", "--git-dir", str(remote), "cat-file", "-e",
+            self.assertEqual(remote_before_retry.stdout.strip(), "3")
+            remote_receipt = subprocess.run(
+                ["git", "--git-dir", str(remote), "show",
                  f"refs/heads/results-v2:activations/{receipt['event_id']}.json"],
-                capture_output=True, text=True,
+                check=True, capture_output=True, text=True,
             )
-            self.assertNotEqual(absent.returncode, 0)
+            self.assertIn(receipt["event_id"], remote_receipt.stdout)
 
             retry_pushes = []
 
@@ -3666,7 +3670,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 consumer._publish_receipt(receipt)
             git("fetch", "origin")
 
-            self.assertEqual(len(retry_pushes), 1)
+            self.assertEqual(retry_pushes, [])
             self.assertEqual(git("rev-parse", "HEAD").stdout.strip(), local_receipt_commit)
             self.assertEqual(
                 git("rev-list", "--count", "origin/results-v2").stdout.strip(),
@@ -3683,8 +3687,9 @@ class ActivationConsumerTests(unittest.TestCase):
             self.assertEqual(git("diff", "--cached", "--binary").stdout, before_staged)
             self.assertEqual(git("diff", "--binary").stdout, before_unstaged)
             self.assertEqual(git("stash", "list", "--format=%H").stdout, before_stashes)
-            self.assertEqual(tracked.read_text(encoding="utf-8"), "unstaged local work\\n")
-            self.assertEqual(untracked.read_text(encoding="utf-8"), "untracked local work\\n")
+            self.assertEqual(tracked.read_text(encoding="utf-8"), "unstaged local work\n")
+            self.assertEqual(untracked.read_text(encoding="utf-8"), "untracked local work\n")
+
 
 if __name__ == "__main__":
     unittest.main()
