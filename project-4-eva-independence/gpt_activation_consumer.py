@@ -326,6 +326,38 @@ class ActivationConsumer:
             if self._receipt_exists(event_id):
                 continue
             previous = state["events"].get(event_id)
+            if previous and previous.get("status") == "response_received":
+                # A verified response is already durable locally. Retry only its
+                # receipt publication; never launch GPT again after a relay outage.
+                recorded_at = (
+                    previous.get("receipt_recorded_at")
+                    or previous.get("response_received_at")
+                    or previous.get("submitted_at")
+                )
+                response_received_at = previous.get("response_received_at") or recorded_at
+                correlation_id = previous.get("correlation_id")
+                thread_id = previous.get("thread_id")
+                response_hash = previous.get("response_sha256")
+                if (
+                    not isinstance(recorded_at, str) or not recorded_at
+                    or not isinstance(response_received_at, str) or not response_received_at
+                    or not isinstance(correlation_id, str) or not correlation_id
+                    or not isinstance(thread_id, str) or not THREAD_ID_RE.fullmatch(thread_id)
+                    or not isinstance(response_hash, str)
+                    or not re.fullmatch(r"[0-9a-f]{64}", response_hash)
+                ):
+                    raise BridgeError("stored_response_receipt_invalid")
+                self._publish_receipt({
+                    "schema_version": 1,
+                    "event_id": event_id,
+                    "correlation_id": correlation_id,
+                    "status": "response_received",
+                    "recorded_at": recorded_at,
+                    "response_received_at": response_received_at,
+                    "thread_id": thread_id,
+                    "response_sha256": response_hash,
+                })
+                continue
             if previous and previous.get("status") in {"submitted_attempted", "failed"}:
                 # A relay outage after the UI attempt must not lose its receipt.
                 self._publish_receipt({
@@ -467,6 +499,7 @@ class ActivationConsumer:
                 "status": "response_received",
                 "submitted_at": payload.get("submitted_at", recorded),
                 "response_received_at": payload.get("captured_at", recorded),
+                "receipt_recorded_at": recorded,
                 "thread_id": payload["thread_id"],
                 "response_verified": True,
                 "response_sha256": response_hash,
