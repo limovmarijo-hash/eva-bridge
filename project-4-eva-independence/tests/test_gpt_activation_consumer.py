@@ -1819,6 +1819,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 "receipt retry untracked payload\\n",
             )
             self.assertEqual(push_attempts, 2)
+            git("fetch", "origin")
             remote_receipt = subprocess.run(
                 ["git", "-C", str(relay), "ls-tree", "-r", "--name-only",
                  "origin/results-v2", "--", f"activations/{event_id}.json"],
