@@ -870,6 +870,136 @@ class ActivationConsumerTests(unittest.TestCase):
                 ["deleted.txt", "tracked.txt", "unrelated.txt"],
             )
 
+
+    def test_receipt_push_retry_preserves_staged_and_unstaged_work(self):
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            remote = root / "remote.git"
+            peer = root / "peer"
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            subprocess.run(
+                ["git", "init", "--bare", str(remote)],
+                check=True, capture_output=True, text=True,
+            )
+            subprocess.run(
+                ["git", "init", str(relay)],
+                check=True, capture_output=True, text=True,
+            )
+
+            def git(*args):
+                return subprocess.run(
+                    ["git", "-C", str(relay), *args],
+                    check=True, capture_output=True, text=True,
+                )
+
+            git("config", "user.name", "EVA test")
+            git("config", "user.email", "eva-test@example.invalid")
+            git("checkout", "-b", "results-v2")
+            git("remote", "add", "origin", str(remote))
+            for name, value in (
+                ("tracked.txt", "baseline\\n"),
+                ("deleted.txt", "baseline deletion target\\n"),
+                ("unstaged.txt", "baseline unstaged\\n"),
+            ):
+                (relay / name).write_text(value, encoding="utf-8")
+            git("add", "tracked.txt", "deleted.txt", "unstaged.txt")
+            git("commit", "-m", "baseline")
+            git("push", "-u", "origin", "results-v2")
+            git("fetch", "origin")
+
+            subprocess.run(
+                ["git", "clone", "--branch", "results-v2", str(remote), str(peer)],
+                check=True, capture_output=True, text=True,
+            )
+
+            def peer_git(*args):
+                return subprocess.run(
+                    ["git", "-C", str(peer), *args],
+                    check=True, capture_output=True, text=True,
+                )
+
+            peer_git("config", "user.name", "Concurrent writer")
+            peer_git("config", "user.email", "peer@example.invalid")
+            (peer / "remote.txt").write_text("concurrent remote commit\\n", encoding="utf-8")
+            peer_git("add", "remote.txt")
+            peer_git("commit", "-m", "concurrent remote advance")
+            peer_git("push", "origin", "results-v2")
+            git("fetch", "origin")
+
+            deleted = relay / "deleted.txt"
+            deleted.unlink()
+            git("rm", "deleted.txt")
+            (relay / "tracked.txt").write_text(
+                "local staged modification\\n", encoding="utf-8"
+            )
+            git("add", "tracked.txt")
+            (relay / "unrelated.txt").write_text(
+                "local staged addition\\n", encoding="utf-8"
+            )
+            git("add", "unrelated.txt")
+            (relay / "unstaged.txt").write_text(
+                "local unstaged modification\\n", encoding="utf-8"
+            )
+            (relay / "untracked.txt").write_text(
+                "local untracked addition\\n", encoding="utf-8"
+            )
+
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+                result_branch="results-v2",
+            )
+            event_id = "b" * 32
+            receipt = {
+                "schema_version": 1, "event_id": event_id,
+                "correlation_id": "00000000-0000-4000-8000-000000000002",
+                "status": "failed",
+                "recorded_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+            }
+            consumer._publish_receipt(receipt)
+            git("fetch", "origin")
+
+            published = git("show", f"origin/results-v2:activations/{event_id}.json")
+            self.assertIn(event_id, published.stdout)
+            self.assertEqual(
+                git("show", "origin/results-v2:remote.txt").stdout,
+                "concurrent remote commit\\n",
+            )
+            self.assertEqual(
+                git("show", "origin/results-v2:tracked.txt").stdout, "baseline\\n"
+            )
+            self.assertEqual(
+                git("show", "origin/results-v2:deleted.txt").stdout,
+                "baseline deletion target\\n",
+            )
+            self.assertEqual(
+                git("show", "origin/results-v2:unstaged.txt").stdout,
+                "baseline unstaged\\n",
+            )
+            self.assertNotEqual(
+                subprocess.run(
+                    ["git", "-C", str(relay), "show", "origin/results-v2:unrelated.txt"],
+                    capture_output=True, text=True,
+                ).returncode,
+                0,
+            )
+            self.assertEqual(
+                git("diff", "--cached", "--name-only").stdout.splitlines(),
+                ["deleted.txt", "tracked.txt", "unrelated.txt"],
+            )
+            self.assertEqual(
+                git("diff", "--name-only").stdout.splitlines(),
+                ["unstaged.txt"],
+            )
+            self.assertTrue((relay / "untracked.txt").exists())
+            self.assertEqual(
+                git("stash", "list", "--format=%H").stdout.strip(), ""
+            )
+
     def test_expired_relay_event_is_persisted_as_expired_without_repeated_rejection(self):
         event = self.event()
         event["created_at"] = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=2)).isoformat()

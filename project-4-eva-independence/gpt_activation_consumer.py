@@ -326,7 +326,53 @@ class ActivationConsumer:
         try:
             _run(["git", "-C", str(self.relay_repo), "push", self.remote, f"HEAD:{self.result_branch}"])
         except RuntimeError:
-            _run(["git", "-C", str(self.relay_repo), "pull", "--rebase", self.remote, self.result_branch])
+            # A path-limited receipt commit intentionally leaves unrelated index
+            # changes untouched. Preserve the complete local worktree/index while
+            # rebasing that receipt after a concurrent remote update.
+            local_changes = _run([
+                "git", "-C", str(self.relay_repo), "status", "--porcelain",
+                "--untracked-files=all",
+            ])
+            stash_sha = None
+            if local_changes.strip():
+                prior_stashes = set(_run([
+                    "git", "-C", str(self.relay_repo), "stash", "list", "--format=%H",
+                ]).splitlines())
+                _run([
+                    "git", "-C", str(self.relay_repo), "stash", "push",
+                    "--include-untracked", "-m", f"EVA receipt retry {event_id}",
+                ])
+                current_stashes = _run([
+                    "git", "-C", str(self.relay_repo), "stash", "list", "--format=%H",
+                ]).splitlines()
+                created_stashes = [
+                    value for value in current_stashes
+                    if value and value not in prior_stashes
+                ]
+                if not created_stashes:
+                    raise BridgeError("activation_receipt_stash_failed")
+                stash_sha = created_stashes[0]
+
+            _run([
+                "git", "-C", str(self.relay_repo), "pull", "--rebase",
+                self.remote, self.result_branch,
+            ])
+            if stash_sha is not None:
+                # --index restores staged additions, modifications and deletions
+                # as staged, while also restoring any originally unstaged files.
+                _run([
+                    "git", "-C", str(self.relay_repo), "stash", "apply",
+                    "--index", stash_sha,
+                ])
+                stash_entries = _run([
+                    "git", "-C", str(self.relay_repo), "stash", "list", "--format=%H",
+                ]).splitlines()
+                if stash_sha in stash_entries:
+                    stash_index = stash_entries.index(stash_sha)
+                    _run([
+                        "git", "-C", str(self.relay_repo), "stash", "drop",
+                        f"stash@{{{stash_index}}}",
+                    ])
             _run(["git", "-C", str(self.relay_repo), "push", self.remote, f"HEAD:{self.result_branch}"])
 
     def process_one(self) -> str:
