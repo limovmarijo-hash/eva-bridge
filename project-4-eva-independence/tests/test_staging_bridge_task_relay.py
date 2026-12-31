@@ -759,6 +759,36 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
         self.assertEqual(self.git.reads, [request_path])
 
 
+    def test_canonically_equivalent_but_distinct_unicode_keys_are_not_normalized(self):
+        request_path = ("requests-v2", f"tasks/{self.task_id}.json")
+        composed = "\u00e9"
+        decomposed = "e\u0301"
+        self.assertNotEqual(composed, decomposed)
+
+        # Exercise the strict JSON decoder with both distinct object keys.
+        # The Bridge task schema does not permit arbitrary keys in health_check
+        # parameters, so keep decoder behavior separate from task-schema validity.
+        raw_keys = json.dumps(
+            {composed: "composed", decomposed: "decomposed"},
+            ensure_ascii=False,
+        )
+        decoded_keys = self.relay._decode_object(raw_keys, "stored_task_invalid")
+        self.assertEqual(len(decoded_keys), 2)
+        self.assertEqual(decoded_keys[composed], "composed")
+        self.assertEqual(decoded_keys[decomposed], "decomposed")
+
+        # Independently prove that a schema-valid stored request still proceeds
+        # to the result lookup without altering the valid request contract.
+        raw_task = self.relay._canonical(self.task())
+        self.git.files[request_path] = raw_task
+        status = self.relay.get_status(self.task_id)
+        self.assertEqual(status["status"], "queued")
+        self.assertEqual(
+            self.git.reads,
+            [request_path, ("results-v2", f"results/{self.task_id}.json")],
+        )
+
+
     def test_valid_surrogate_pair_in_stored_request_object_key_is_accepted_by_decoder(self):
         # A valid escaped UTF-16 pair is one Unicode scalar, including in keys.
         decoded = self.relay._decode_object(
