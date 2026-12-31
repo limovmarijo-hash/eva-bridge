@@ -11,6 +11,7 @@ on:
       - project-4-eva-independence/gpt_activation_consumer.py
       - project-4-eva-independence/tests/test_gpt_activation_consumer.py
       - project-4-independent-core/PROJECT4_SPIRAL_CYCLE_307_FETCH_FAILURE_PRESERVES_LOCAL_WORK_2026-12-31.md
+      - project-4-independent-core/PROJECT4_SPIRAL_CYCLE_308_FETCH_TIMEOUT_PRESERVES_LOCAL_WORK_2026-12-31.md
       - .github/workflows/project4-spiral-cycle307-receipt-fetch-failure.yml
 
 permissions:
