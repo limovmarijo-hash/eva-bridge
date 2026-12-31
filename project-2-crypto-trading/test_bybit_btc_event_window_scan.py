@@ -268,6 +268,20 @@ class BoundedEventWindowTests(unittest.TestCase):
                 path, {"ts": (1000, 1000), "cts": (1000, 1000)}
             )
 
+    def test_trade_archive_rejects_empty_or_padded_symbols_before_filtering(self):
+        for symbol in ("", "   ", " BTCUSDT "):
+            with self.subTest(symbol=repr(symbol)), tempfile.TemporaryDirectory() as temp:
+                path = Path(temp) / "trades.csv.gz"
+                with gzip.open(path, "wt", encoding="utf-8", newline="") as stream:
+                    stream.write(
+                        "timestamp,symbol,side,size,price,trdMatchID\n"
+                        + f"1.000,{symbol},Buy,0.1,100,t-invalid-symbol\n"
+                    )
+                with self.assertRaisesRegex(ValueError, "trade_archive_row_invalid"):
+                    scan_trades_inside_book_gaps(
+                        path, {"ts": (1000, 1000), "cts": (1000, 1000)}
+                    )
+
     def test_trade_archive_rejects_rows_with_missing_columns(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
