@@ -142,7 +142,6 @@ class BoundedEventWindowTests(unittest.TestCase):
         with self.assertRaises(json.JSONDecodeError):
             scan_orderbook_event_window(path, 1000, 100)
 
-
     def test_trade_timestamp_preserves_sub_millisecond_precision(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
@@ -159,6 +158,22 @@ class BoundedEventWindowTests(unittest.TestCase):
         self.assertEqual(result["ts"]["first_trade"]["timestamp_ms"], "1000.1")
         self.assertEqual(result["ts"]["last_trade"]["trdMatchID"], "t-precision")
 
+    def test_trade_timestamp_preserves_digits_beyond_decimal_context_precision(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        path = Path(temporary.name) / "trades.csv.gz"
+        exact_timestamp_ms = "1000.00000000000000000000000001"
+        with gzip.open(path, "wt", encoding="utf-8", newline="") as stream:
+            stream.write(
+                "timestamp,symbol,side,size,price,trdMatchID\n"
+                "1.00000000000000000000000000001,BTCUSDT,Buy,0.1,100,t-long-precision\n"
+            )
+        result = scan_trades_inside_book_gaps(
+            path, {"ts": (1000, 1001), "cts": (1000, 1001)}
+        )
+        self.assertEqual(result["ts"]["trade_count"], 1)
+        self.assertEqual(result["ts"]["first_trade"]["timestamp_ms"], exact_timestamp_ms)
+        self.assertEqual(result["cts"]["first_trade"]["timestamp_ms"], exact_timestamp_ms)
 
 
 if __name__ == "__main__":
