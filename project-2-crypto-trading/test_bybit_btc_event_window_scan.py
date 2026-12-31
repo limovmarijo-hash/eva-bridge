@@ -239,5 +239,19 @@ class BoundedEventWindowTests(unittest.TestCase):
         self.assertEqual(result["cts"]["first_trade"]["timestamp_ms"], exact_timestamp_ms)
 
 
+    def test_trade_archive_rejects_duplicate_csv_headers(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        path = Path(temporary.name) / "trades.csv.gz"
+        with gzip.open(path, "wt", encoding="utf-8", newline="") as stream:
+            stream.write(
+                "timestamp,symbol,side,size,price,trdMatchID,price\\n"
+                "1.000,BTCUSDT,Buy,0.1,100,t-duplicate,999\\n"
+            )
+        with self.assertRaisesRegex(ValueError, "trade_archive_schema_invalid"):
+            scan_trades_inside_book_gaps(
+                path, {"ts": (1000, 1000), "cts": (1000, 1000)}
+            )
+
 if __name__ == "__main__":
     unittest.main()
