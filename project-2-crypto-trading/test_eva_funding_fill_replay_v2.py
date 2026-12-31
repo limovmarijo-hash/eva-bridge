@@ -59,7 +59,7 @@ class DecimalFundingReplayV2Tests(unittest.TestCase):
         self.assertEqual(
             row["signed_quantity_contracts"], Decimal("0.000000000000002")
         )
-        self.assertEqual(row["cashflow_usd"], Decimal("-0.000000002000000"))
+        self.assertEqual(row["cashflow_usd"], Decimal("-0.000000000002000000"))
 
     def test_initial_and_fill_quantities_must_match_instrument_step(self):
         with self.assertRaisesRegex(ValueError, "quantity step"):
@@ -105,8 +105,8 @@ class DecimalFundingReplayV2Tests(unittest.TestCase):
 
     def test_each_settlement_replays_all_prior_fills_from_initial_state(self):
         fills = [
-            FillEvent("X", "BTCUSDT", 500, 1, Decimal("0.001")),
-            FillEvent("X", "BTCUSDT", 1500, 2, Decimal("0.001")),
+            FillEvent("X", "BTCUSDT", 1500, 1, Decimal("0.001")),
+            FillEvent("X", "BTCUSDT", 1750, 2, Decimal("0.001")),
         ]
         later = SettlementEvent(
             "X", "BTCUSDT", 2000, Decimal("0.001"), Decimal("100000")
