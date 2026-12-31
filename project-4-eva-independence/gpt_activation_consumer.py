@@ -288,6 +288,12 @@ class ActivationConsumer:
         return event
 
     def _publish_receipt(self, receipt: dict[str, Any]) -> None:
+        # Refresh the remote-tracking ref before conflict/idempotency checks.
+        # A stale ref can otherwise hide a receipt published by another writer.
+        _run([
+            "git", "-C", str(self.relay_repo), "fetch", "--no-tags", self.remote,
+            f"+refs/heads/{self.result_branch}:{self.remote_ref}",
+        ])
         event_id = receipt["event_id"]
         relative = f"activations/{event_id}.json"
         # Use the configured remote branch as the sole source of truth.
