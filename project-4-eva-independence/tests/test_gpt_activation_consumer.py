@@ -2444,19 +2444,19 @@ class ActivationConsumerTests(unittest.TestCase):
                 self.assertIn(expected_payload + "\n", saved)
             self.assertEqual(
                 git("status", "--porcelain", "--untracked-files=all").stdout,
-                " M baseline.txt\\nA  staged.txt\\n?? untracked.txt\\n",
+                " M baseline.txt\nA  staged.txt\n?? untracked.txt\n",
             )
             self.assertEqual(
                 (relay / "baseline.txt").read_text(encoding="utf-8"),
-                "baseline with unstaged work\\n",
+                "baseline with unstaged work\n",
             )
             self.assertEqual(
                 (relay / "staged.txt").read_text(encoding="utf-8"),
-                "receipt retry staged payload\\n",
+                "receipt retry staged payload\n",
             )
             self.assertEqual(
                 (relay / "untracked.txt").read_text(encoding="utf-8"),
-                "receipt retry untracked payload\\n",
+                "receipt retry untracked payload\n",
             )
             self.assertEqual(push_attempts, 1)
             self.assertEqual(stash_attempts, 1)
