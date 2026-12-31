@@ -121,6 +121,18 @@ class BoundedEventWindowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "trade_timestamp_invalid"):
             scan_trades_inside_book_gaps(path, {"ts": (1, 2), "cts": (1, 2)})
 
+    def test_trade_gap_context_rejects_missing_in_gap_numeric_fields(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        path = Path(temporary.name) / "trades.csv.gz"
+        with gzip.open(path, "wt", encoding="utf-8", newline="") as stream:
+            stream.write(
+                "timestamp,symbol,side,size,price,trdMatchID\n"
+                "1.000,BTCUSDT,Buy\n"
+            )
+        with self.assertRaisesRegex(ValueError, "trade_numeric_field_invalid_inside_gap"):
+            scan_trades_inside_book_gaps(path, {"ts": (1000, 1000), "cts": (1000, 1000)})
+
     def test_malformed_json_fails_closed(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
