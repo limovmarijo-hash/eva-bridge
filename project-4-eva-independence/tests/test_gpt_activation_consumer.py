@@ -1808,7 +1808,7 @@ class ActivationConsumerTests(unittest.TestCase):
             self.assertEqual(remaining_stashes, [preexisting_sha])
             self.assertEqual(
                 git("status", "--porcelain", "--untracked-files=all").stdout,
-                "A  staged.txt\\n?? untracked.txt\\n",
+                "A  staged.txt\n?? untracked.txt\n",
             )
             self.assertEqual(
                 (relay / "staged.txt").read_text(encoding="utf-8"),
