@@ -407,5 +407,52 @@ class DecimalFundingReplayV3Tests(unittest.TestCase):
 
 
 
+
+    def test_long_reduce_only_multiple_partial_fills_accumulate_across_settlements(self):
+        spec = InstrumentSpecV3("X", "BTCUSDT", "0.001", "0.01")
+        long = InitialPositionV3("X", "BTCUSDT", "1.000")
+        fills = [
+            FillEventV3("X", "BTCUSDT", 1100, 1, "-0.200", True),
+            FillEventV3("X", "BTCUSDT", 1500, 2, "-0.300", True),
+        ]
+        settlements = [
+            SettlementEventV3("X", "BTCUSDT", 2000, "0.001", "100000"),
+            SettlementEventV3("X", "BTCUSDT", 1200, "0.001", "100000"),
+            SettlementEventV3("X", "BTCUSDT", 1000, "0.001", "100000"),
+            SettlementEventV3("X", "BTCUSDT", 1600, "0.001", "100000"),
+        ]
+        rows = self.replay(
+            positions=[long],
+            fills=fills,
+            settlements=settlements,
+            specs=[spec],
+        )
+        self.assertEqual(
+            [row["settlement_ms"] for row in rows],
+            [1000, 1200, 1600, 2000],
+        )
+        self.assertEqual(
+            [row["signed_quantity_contracts"] for row in rows],
+            [Decimal("1.000"), Decimal("0.800"), Decimal("0.500"), Decimal("0.500")],
+        )
+        self.assertEqual(
+            [row["signed_quantity_base"] for row in rows],
+            [Decimal("0.01000"), Decimal("0.00800"), Decimal("0.00500"), Decimal("0.00500")],
+        )
+        self.assertEqual(
+            [row["cashflow_usd"] for row in rows],
+            [
+                Decimal("-1.00000000"),
+                Decimal("-0.80000000"),
+                Decimal("-0.50000000"),
+                Decimal("-0.50000000"),
+            ],
+        )
+        self.assertEqual(
+            [row["applied_fill_count"] for row in rows],
+            [0, 1, 2, 2],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
