@@ -550,6 +550,25 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
                 self.assertEqual(self.git.reads, [request_path])
 
 
+    def test_valid_surrogate_pair_in_stored_text_is_accepted(self):
+        request_path = ("requests-v2", f"tasks/{self.task_id}.json")
+        result_path = ("results-v2", f"results/{self.task_id}.json")
+        valid = self.relay._canonical(
+            self.task(
+                operation="desktop_action",
+                parameters={"action": "type_text", "text": "safe"},
+            )
+        )
+        # A valid escaped high/low pair decodes to one Unicode scalar value.
+        paired = valid.replace('"text": "safe"', r'"text": "\ud83d\ude00"', 1)
+        self.git.files[request_path] = paired
+
+        status = self.relay.get_status(self.task_id)
+
+        self.assertEqual(status, {"status": "queued", "task_id": self.task_id})
+        self.assertEqual(self.git.reads, [request_path, result_path])
+
+
 
 
 if __name__ == "__main__":
