@@ -12,6 +12,8 @@ from bybit_btc_daily_archive_audit import (
     audit_orderbook_archive,
     audit_orderbook_lines,
     audit_trade_archive,
+    audit_trade_event_context,
+    audit_orderbook_event_context,
     audit_trade_stream,
 )
 
@@ -165,6 +167,55 @@ class BybitBtcArchiveAuditTests(unittest.TestCase):
                     report["clock_alignment"]["cts"]["p50_preceding_message_age_ms"], 60
                 )
                 self.assertTrue(report["clock_alignment_valid"])
+
+    def test_trade_event_context_returns_bounded_exact_match_neighbors(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "trades.csv.gz"
+            with gzip.open(path, "wt", encoding="utf-8", newline="") as stream:
+                stream.write(
+                    "timestamp,symbol,side,size,price,trdMatchID\\n"
+                    "1.000,BTCUSDT,Buy,0.01,90000,id-1\\n"
+                    "1.001,BTCUSDT,Sell,0.02,90001,id-2\\n"
+                    "1.002,BTCUSDT,Buy,0.03,90002,target\\n"
+                    "1.003,BTCUSDT,Sell,0.04,90003,id-4\\n"
+                    "1.004,ETHUSDT,Buy,1,100,id-foreign\\n"
+                    "1.005,BTCUSDT,Buy,0.05,90005,id-5\\n"
+                )
+            context = audit_trade_event_context(path, "target", before=2, after=2)
+            self.assertEqual(context["target_trade"]["trdMatchID"], "target")
+            self.assertEqual([x["trdMatchID"] for x in context["preceding_trades"]], ["id-1", "id-2"])
+            self.assertEqual([x["trdMatchID"] for x in context["following_trades"]], ["id-4", "id-5"])
+
+    def test_orderbook_event_context_returns_neighbors_on_both_clocks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "book.data.zip"
+            messages = [
+                {"type": "snapshot", "ts": 1000, "cts": 990,
+                 "data": {"s": "BTCUSDT", "b": [["100", "1"]], "a": [["101", "1"]], "u": 1, "seq": 10}},
+                {"type": "delta", "ts": 1100, "cts": 1090,
+                 "data": {"s": "BTCUSDT", "b": [["100", "2"]], "a": [], "u": 2, "seq": 11}},
+                {"type": "delta", "ts": 1200, "cts": 1190,
+                 "data": {"s": "BTCUSDT", "b": [], "a": [["101", "2"]], "u": 3, "seq": 12}},
+            ]
+            with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("book.data", "".join(json.dumps(x) + "\\n" for x in messages))
+            context = audit_orderbook_event_context(path, 1100, before=2, after=2)
+            self.assertEqual(
+                [x["ts_ms"] for x in context["ts"]["events_before_or_at_trade"]],
+                [1000, 1100],
+            )
+            self.assertEqual(
+                [x["ts_ms"] for x in context["ts"]["events_after_trade"]],
+                [1200],
+            )
+            self.assertEqual(
+                [x["cts_ms"] for x in context["cts"]["events_before_or_at_trade"]],
+                [990, 1090],
+            )
+            self.assertEqual(
+                [x["cts_ms"] for x in context["cts"]["events_after_trade"]],
+                [1190],
+            )
 
     def test_trade_archive_streams_to_eof_and_checks_gzip_crc(self):
         with tempfile.TemporaryDirectory() as directory:
