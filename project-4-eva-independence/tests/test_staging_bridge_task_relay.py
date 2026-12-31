@@ -667,7 +667,7 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
         # NFC U+00E9 and NFD U+0065 U+0301 are distinct protocol strings.
         distinct = valid.replace(
             '"placeholder": "value"',
-            r'"\u00e9": "precomposed",' + "\n" + '    r'" + '"e\u0301": "decomposed"',
+            r'"\u00e9": "precomposed",' + "\n" + r'    "e\u0301": "decomposed"',
             1,
         )
         self.git.files[request_path] = distinct
