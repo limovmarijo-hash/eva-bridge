@@ -669,10 +669,6 @@ class DecimalFundingReplayV3Tests(unittest.TestCase):
                         ]
                     )
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 
     def test_arbitrary_precision_fill_sequences_keep_numeric_order(self):
         lower_sequence = 10 ** 200
@@ -688,3 +684,5 @@ if __name__ == "__main__":
         )[0]
         self.assertEqual(row["signed_quantity_contracts"], Decimal("0.001"))
         self.assertEqual(row["applied_fill_count"], 2)
+if __name__ == "__main__":
+    unittest.main()
