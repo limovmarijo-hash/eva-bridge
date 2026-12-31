@@ -25,6 +25,11 @@ def _integer(value: Any) -> int:
     return value
 
 
+def _reject_nonstandard_json_constant(value: str) -> None:
+    """Reject NaN and Infinity tokens, which are not valid JSON constants."""
+    raise ValueError("nonstandard_json_constant")
+
+
 def scan_orderbook_event_window(
     path: Path, target_trade_timestamp_ms: int, window_ms: int = 20_000
 ) -> dict[str, Any]:
@@ -49,7 +54,10 @@ def scan_orderbook_event_window(
                     for raw_line in stream:
                         if not raw_line.strip():
                             continue
-                        message = json.loads(raw_line)
+                        message = json.loads(
+                            raw_line,
+                            parse_constant=_reject_nonstandard_json_constant,
+                        )
                         if not isinstance(message, dict):
                             raise ValueError("book_event_object_required")
                         if message.get("type") not in ("snapshot", "delta"):
