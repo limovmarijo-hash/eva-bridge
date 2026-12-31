@@ -33,6 +33,32 @@ class ActivationConsumerTests(unittest.TestCase):
             )
             self.assertEqual(accepted.remote_ref, "refs/remotes/backup-remote_1/results")
 
+    def test_consumer_rejects_unsafe_git_result_branch_names(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            relay.mkdir()
+            (relay / ".git").mkdir()
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            for branch in (
+                "nested//results", "results/.hidden", "results/trailing.",
+                "results/cache.lock", "results/@{1}",
+            ):
+                with self.subTest(branch=branch):
+                    with self.assertRaisesRegex(BridgeError, "invalid_activation_result_branch"):
+                        ActivationConsumer(
+                            relay_repo=relay, state_file=root / "state.json",
+                            prompt_file=root / "prompt.txt", activation_script=script,
+                            result_branch=branch,
+                        )
+            accepted = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+                result_branch="archive/results-2026",
+            )
+            self.assertEqual(accepted.remote_ref, "refs/remotes/origin/archive/results-2026")
+
     def test_configure_logging_persists_consumer_status(self):
         with tempfile.TemporaryDirectory() as temp:
             log_file = configure_logging(Path(temp) / "consumer.log")
