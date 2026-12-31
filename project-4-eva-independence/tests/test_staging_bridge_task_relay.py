@@ -761,8 +761,8 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
 
     def test_canonically_equivalent_but_distinct_unicode_keys_are_not_normalized(self):
         request_path = ("requests-v2", f"tasks/{self.task_id}.json")
-        composed = "\\u00e9"
-        decomposed = "e\\u0301"
+        composed = "\u00e9"
+        decomposed = "e\u0301"
         self.assertNotEqual(composed, decomposed)
         task = self.task(
             parameters={composed: "composed", decomposed: "decomposed"}
