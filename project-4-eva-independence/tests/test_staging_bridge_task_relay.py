@@ -503,5 +503,28 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
         self.assertEqual(self.git.reads, [request_path, result_path])
 
 
+    def test_invalid_json_string_escape_and_raw_control_char_block_result_read(self):
+        request_path = ("requests-v2", f"tasks/{self.task_id}.json")
+        valid = self.relay._canonical(self.task())
+        invalid_escape = valid.replace(
+            '"operation": "health_check"',
+            '"operation": "health\\qcheck"',
+            1,
+        )
+        raw_control = valid.replace(
+            '"operation": "health_check"',
+            '"operation": "health' + chr(1) + '_check"',
+            1,
+        )
+
+        for raw in (invalid_escape, raw_control):
+            with self.subTest(raw=repr(raw)):
+                self.git.reads.clear()
+                self.git.files[request_path] = raw
+                with self.assertRaisesRegex(RelayProtocolError, "stored_task_invalid"):
+                    self.relay.get_status(self.task_id)
+                self.assertEqual(self.git.reads, [request_path])
+
+
 if __name__ == "__main__":
     unittest.main()
