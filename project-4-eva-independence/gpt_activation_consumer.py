@@ -115,6 +115,7 @@ def configure_logging(log_file: Path) -> Path:
     """Persist consumer diagnostics without replacing process-wide handlers."""
     path = Path(log_file).expanduser().resolve()
     path.parent.mkdir(parents=True, exist_ok=True)
+    logger.setLevel(logging.INFO)
     for existing in logger.handlers:
         if (
             isinstance(existing, logging.FileHandler)
