@@ -609,5 +609,29 @@ class DecimalFundingReplayV3Tests(unittest.TestCase):
             self.replay(fills=fills, settlements=[])
 
 
+    def test_same_fill_sequence_is_valid_at_distinct_timestamps_after_identity_normalization(self):
+        # Sequence numbers are unique per normalized instrument and event time,
+        # not globally across the instrument's entire history.
+        fills = [
+            FillEventV3(" x ", " btcusdt ", 1500, 1, "0.001"),
+            FillEventV3("X", "BTCUSDT", 500, 1, "-0.002"),
+        ]
+        settlements = [
+            SettlementEventV3("X", "BTCUSDT", 1000, "0.001", "100000"),
+            SettlementEventV3("X", "BTCUSDT", 2000, "0.001", "100000"),
+        ]
+        rows = self.replay(fills=fills, settlements=settlements)
+        self.assertEqual(
+            [(row["settlement_ms"], row["venue"], row["symbol"]) for row in rows],
+            [(1000, "X", "BTCUSDT"), (2000, "X", "BTCUSDT")],
+        )
+        self.assertEqual(
+            [row["signed_quantity_contracts"] for row in rows],
+            [Decimal("0.008"), Decimal("0.009")],
+        )
+        self.assertEqual([row["applied_fill_count"] for row in rows], [1, 2])
+
+
+
 if __name__ == "__main__":
     unittest.main()
