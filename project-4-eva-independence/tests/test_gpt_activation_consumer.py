@@ -2963,6 +2963,8 @@ class ActivationConsumerTests(unittest.TestCase):
             before_status = git("status", "--porcelain", "--untracked-files=all").stdout
             before_head = git("rev-parse", "HEAD").stdout.strip()
             before_staged = git("diff", "--cached", "--binary").stdout
+            before_tracked_staged = git("diff", "--cached", "--binary", "--", "tracked.txt").stdout
+            before_unrelated_staged = git("diff", "--cached", "--binary", "--", "unrelated.txt").stdout
             before_unstaged = git("diff", "--binary").stdout
             before_stashes = git("stash", "list", "--format=%H").stdout
             before_tracking = git("rev-parse", "origin/results-v2").stdout.strip()
@@ -4410,9 +4412,15 @@ class ActivationConsumerTests(unittest.TestCase):
                 set(before_status.splitlines()) | {f"A  {relative}"},
             )
             self.assertEqual(git("rev-parse", "HEAD").stdout.strip(), before_head)
+            self.assertTrue(git("diff", "--cached", "--name-only").stdout.splitlines().__contains__(relative))
+            self.assertTrue(git("diff", "--cached", "--binary", "--", relative).stdout)
             self.assertEqual(
-                git("diff", "--cached", "--binary", "--", relative).stdout,
-                git("diff", "--cached", "--binary", "--", relative).stdout,
+                git("diff", "--cached", "--binary", "--", "tracked.txt").stdout,
+                before_tracked_staged,
+            )
+            self.assertEqual(
+                git("diff", "--cached", "--binary", "--", "unrelated.txt").stdout,
+                before_unrelated_staged,
             )
             self.assertEqual(git("diff", "--binary").stdout, before_unstaged)
             self.assertEqual(git("stash", "list", "--format=%H").stdout, before_stashes)
