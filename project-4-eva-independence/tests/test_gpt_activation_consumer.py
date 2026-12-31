@@ -577,6 +577,11 @@ class ActivationConsumerTests(unittest.TestCase):
                  patch("gpt_activation_consumer._run", return_value=json.dumps(valid)):
                 self.assertTrue(consumer._receipt_exists(event_id))
 
+            minimized = {key: value for key, value in valid.items() if key != "response_text"}
+            with patch("gpt_activation_consumer.subprocess.run", return_value=listing), \
+                 patch("gpt_activation_consumer._run", return_value=json.dumps(minimized)):
+                self.assertTrue(consumer._receipt_exists(event_id))
+
             for case, raw in malformed:
                 with self.subTest(case=case):
                     with patch("gpt_activation_consumer.subprocess.run", return_value=listing), \\
