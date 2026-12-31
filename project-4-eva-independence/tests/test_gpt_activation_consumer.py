@@ -3268,5 +3268,116 @@ class ActivationConsumerTests(unittest.TestCase):
                 before_tracking,
             )
 
+    def test_receipt_push_timeout_is_idempotent_when_remote_acceptance_is_ambiguous(self):
+        import subprocess
+
+        # A timed-out push may have been accepted by the remote, or may not
+        # have reached it. A retry must resolve both cases without duplicating
+        # the receipt commit or consuming unrelated local work.
+        for remote_accepts_before_timeout in (False, True):
+            with self.subTest(remote_accepts_before_timeout=remote_accepts_before_timeout):
+                with tempfile.TemporaryDirectory() as temp:
+                    root = Path(temp)
+                    relay = root / "relay"
+                    remote = root / "remote.git"
+                    script = root / "activate.ps1"
+                    script.write_text("# test double", encoding="utf-8")
+                    subprocess.run(
+                        ["git", "init", "--bare", str(remote)],
+                        check=True, capture_output=True, text=True,
+                    )
+                    subprocess.run(
+                        ["git", "init", str(relay)],
+                        check=True, capture_output=True, text=True,
+                    )
+
+                    def git(*args):
+                        return subprocess.run(
+                            ["git", "-C", str(relay), *args],
+                            check=True, capture_output=True, text=True,
+                        )
+
+                    git("config", "user.name", "EVA test")
+                    git("config", "user.email", "eva-test@example.invalid")
+                    git("checkout", "-b", "results-v2")
+                    git("remote", "add", "origin", str(remote))
+                    (relay / "baseline.txt").write_text("baseline\\n", encoding="utf-8")
+                    git("add", "baseline.txt")
+                    git("commit", "-m", "baseline")
+                    git("push", "-u", "origin", "results-v2")
+                    git("fetch", "origin")
+
+                    staged = relay / "local-staged.txt"
+                    staged.write_text("keep staged\\n", encoding="utf-8")
+                    git("add", "local-staged.txt")
+                    untracked = relay / "local-untracked.txt"
+                    untracked.write_text("keep untracked\\n", encoding="utf-8")
+                    before_status = git(
+                        "status", "--porcelain", "--untracked-files=all"
+                    ).stdout
+
+                    consumer = ActivationConsumer(
+                        relay_repo=relay, state_file=root / "state.json",
+                        prompt_file=root / "prompt.txt", activation_script=script,
+                        result_branch="results-v2",
+                    )
+                    event_id = "6" * 32
+                    receipt = {
+                        "schema_version": 1,
+                        "event_id": event_id,
+                        "correlation_id": "00000000-0000-4000-8000-000000000310",
+                        "status": "failed",
+                        "recorded_at": "2026-12-31T23:00:00+00:00",
+                    }
+                    original_run = subprocess.run
+                    push_attempts = 0
+
+                    def timeout_ambiguous_push(args, **kwargs):
+                        nonlocal push_attempts
+                        if args and args[0] == "git" and "push" in args:
+                            push_attempts += 1
+                            if remote_accepts_before_timeout:
+                                result = original_run(args, **kwargs)
+                                if result.returncode == 0:
+                                    raise subprocess.TimeoutExpired(
+                                        args, timeout=kwargs.get("timeout", 20)
+                                    )
+                                return result
+                            raise subprocess.TimeoutExpired(
+                                args, timeout=kwargs.get("timeout", 20)
+                            )
+                        return original_run(args, **kwargs)
+
+                    with patch(
+                        "gpt_activation_consumer.subprocess.run",
+                        side_effect=timeout_ambiguous_push,
+                    ):
+                        with self.assertRaises(subprocess.TimeoutExpired):
+                            consumer._publish_receipt(receipt)
+
+                    self.assertEqual(push_attempts, 1)
+                    self.assertEqual(
+                        git("status", "--porcelain", "--untracked-files=all").stdout,
+                        before_status,
+                    )
+
+                    # The next attempt first checks the refreshed remote. If
+                    # the first push landed, it is a no-op; otherwise it pushes
+                    # the already-created local receipt commit.
+                    consumer._publish_receipt(receipt)
+                    git("fetch", "origin")
+                    published = git(
+                        "show", f"origin/results-v2:activations/{event_id}.json"
+                    )
+                    self.assertIn(event_id, published.stdout)
+                    self.assertEqual(
+                        git("rev-list", "--count", "origin/results-v2").stdout.strip(),
+                        "2",
+                    )
+                    self.assertEqual(
+                        git("status", "--porcelain", "--untracked-files=all").stdout,
+                        before_status,
+                    )
+
 if __name__ == "__main__":
     unittest.main()
