@@ -704,5 +704,14 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
                 self.assertEqual(self.git.reads, [request_path])
 
 
+    def test_valid_surrogate_pair_in_stored_request_object_key_is_accepted_by_decoder(self):
+        # A valid escaped UTF-16 pair is one Unicode scalar, including in keys.
+        decoded = self.relay._decode_object(
+            r'{"\ud83d\ude00": "value"}', "stored_task_invalid"
+        )
+        self.assertEqual(decoded, {"😀": "value"})
+
+
+
 if __name__ == "__main__":
     unittest.main()
