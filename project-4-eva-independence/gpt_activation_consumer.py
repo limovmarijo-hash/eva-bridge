@@ -392,7 +392,7 @@ class ActivationConsumer:
                     ):
                         output = "EVA_GPT_HANDOFF_SUBMITTED\\nEVA_GPT_HANDOFF_RESPONSE_RECEIVED"
                         recovered_response = True
-                        logging.warning(
+                        logger.warning(
                             "launcher_exit_after_correlated_response event=%s recovered=true error_type=%s",
                             event_id, type(exc).__name__,
                         )
@@ -558,7 +558,7 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 owner_pid = int(lock.read_text(encoding="ascii").strip())
                 os.kill(owner_pid, 0)
-                logging.warning("activation_consumer_already_running")
+                logger.warning("activation_consumer_already_running")
                 return 3
             except PermissionError:
                 return 3
@@ -573,11 +573,11 @@ def main(argv: list[str] | None = None) -> int:
         while True:
             try:
                 status = consumer.process_one()
-                logging.info("activation_consumer status=%s", status)
+                logger.info("activation_consumer status=%s", status)
                 if args.once or status != "idle":
                     return 0 if status in {"idle", "submitted_attempted", "response_received"} else 2
             except Exception as exc:
-                logging.warning("activation_consumer_failed type=%s", type(exc).__name__)
+                logger.warning("activation_consumer_failed type=%s", type(exc).__name__)
                 if args.once:
                     return 2
             time.sleep(max(15, min(int(config.get("poll_seconds", 30)), 300)))
