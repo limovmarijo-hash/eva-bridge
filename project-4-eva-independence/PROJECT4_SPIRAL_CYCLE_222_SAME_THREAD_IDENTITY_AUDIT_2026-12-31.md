@@ -9,7 +9,7 @@ Opseg: read-only revizija postojećeg UIA probea, potvrde thread identiteta i pu
 - PR #496 ostaje Draft/open/unmerged. Exact-head GitHub Actions: 6/6 uspješnih poslova (Python 3.10–3.14 i PowerShell).
 - PR #495 ostaje Draft/open/unmerged. Exact-head GitHub Actions: 6/6 uspješnih poslova.
 - Za Projekt 2 PR #494 exact-head `946c0a4db95d014793e1320cee9cac57be541894`: 48 check-runs, 44 success, 4 skipped, 0 failure; Windows i Python 3.10–3.14. Windows testni log potvrđuje 50/50 testova.
-- Zaštićena razvojna grana nije zamijenjena s `main`; `main` je ponovno dohvaćen na `24fddee8897894127caff9e29293e08325443023`. Nema mergea.
+- `main` je ponovno dohvaćen na `24fddee8897894127caff9e29293e08325443023`. GitHub API pritom izričito vraća `protected = false` i isključene obvezne statusne provjere. Zato se zabrana mergea u ovom radu provodi kao strogo operativno pravilo, a ne kao tehnički nametnuta branch protection postavka. Nema mergea.
 
 ## 2. Trenutačna granica read-only UIA probea
 
