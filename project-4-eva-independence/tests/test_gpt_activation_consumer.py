@@ -651,6 +651,23 @@ class ActivationConsumerTests(unittest.TestCase):
             self.assertNotIn("response_text", receipts[0])
             self.assertEqual(receipts[0]["response_sha256"], record["response_sha256"])
 
+            # Simulate a fresh consumer process after the writer has completed.
+            restarted = ActivationConsumer(
+                relay_repo=relay, state_file=state_file,
+                prompt_file=root / "prompt.txt", activation_script=script,
+            )
+            reloaded = restarted._state()
+            reloaded_record = reloaded["events"][event["event_id"]]
+            self.assertEqual(
+                reloaded_record["response_text"],
+                "Persist this verified response locally",
+            )
+            self.assertTrue(reloaded_record["response_verified"])
+            self.assertEqual(
+                reloaded_record["response_sha256"],
+                record["response_sha256"],
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
