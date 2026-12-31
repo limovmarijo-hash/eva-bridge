@@ -301,5 +301,41 @@ class DecimalFundingReplayV3Tests(unittest.TestCase):
         self.assertEqual(row["cashflow_usd"], Decimal("0.60000000"))
 
 
+    def test_short_reduce_only_fill_changes_only_later_funding_settlements(self):
+        spec = InstrumentSpecV3("X", "BTCUSDT", "0.001", "0.01")
+        short = InitialPositionV3("X", "BTCUSDT", "-1.000")
+        partial_close = FillEventV3("X", "BTCUSDT", 1500, 1, "0.400", True)
+        before_close = SettlementEventV3(
+            "X", "BTCUSDT", 1000, "0.001", "100000"
+        )
+        after_close = SettlementEventV3(
+            "X", "BTCUSDT", 2000, "0.001", "100000"
+        )
+        rows = self.replay(
+            positions=[short],
+            fills=[partial_close],
+            settlements=[after_close, before_close],
+            specs=[spec],
+        )
+        self.assertEqual(
+            [row["settlement_ms"] for row in rows], [1000, 2000]
+        )
+        self.assertEqual(
+            [row["signed_quantity_contracts"] for row in rows],
+            [Decimal("-1.000"), Decimal("-0.600")],
+        )
+        self.assertEqual(
+            [row["signed_quantity_base"] for row in rows],
+            [Decimal("-0.01000"), Decimal("-0.00600")],
+        )
+        self.assertEqual(
+            [row["cashflow_usd"] for row in rows],
+            [Decimal("1.00000000"), Decimal("0.60000000")],
+        )
+        self.assertEqual(
+            [row["applied_fill_count"] for row in rows], [0, 1]
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
