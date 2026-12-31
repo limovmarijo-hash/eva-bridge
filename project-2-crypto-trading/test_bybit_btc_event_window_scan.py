@@ -8,7 +8,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from bybit_btc_event_window_scan import _first_snapshot_markout, scan_orderbook_event_window, scan_trades_inside_book_gaps
+from bybit_btc_event_window_scan import _first_snapshot_after_trade, _first_snapshot_markout, scan_orderbook_event_window, scan_trades_inside_book_gaps
 
 
 def event(kind, ts, cts, symbol="BTCUSDT", update_id=1, sequence=10):
