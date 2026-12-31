@@ -169,6 +169,60 @@ class ActivationConsumerTests(unittest.TestCase):
             self.assertNotIn("response_text", state["events"][event["event_id"]])
             self.assertEqual(receipts[0]["status"], "submitted_attempted")
 
+    def test_response_rejects_boolean_schema_version_and_duplicate_json_keys(self):
+        for case in ("boolean_schema_version", "duplicate_correlation_key"):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as temp:
+                event = self.event()
+                root = Path(temp)
+                relay = root / "relay"
+                relay.mkdir()
+                (relay / ".git").mkdir()
+                script = root / "activate.ps1"
+                script.write_text("# test double", encoding="utf-8")
+                consumer = ActivationConsumer(
+                    relay_repo=relay, state_file=root / "state.json",
+                    prompt_file=root / "prompt.txt", activation_script=script,
+                )
+                state = {"schema_version": 1, "events": {}}
+                consumer._state = lambda: state
+                consumer._refresh = lambda: None
+                consumer._receipt_exists = lambda event_id: False
+                consumer._event_paths = lambda: [f"events/{event['event_id']}.json"]
+                consumer._read_event = lambda path: event
+                receipts = []
+                consumer._publish_receipt = receipts.append
+
+                def fake_activation(args, timeout=60):
+                    response_path = Path(args[args.index("-ResponseFile") + 1])
+                    correlation = args[args.index("-CorrelationId") + 1]
+                    captured = dt.datetime.now(dt.timezone.utc).isoformat()
+                    payload = {
+                        "schema_version": True if case == "boolean_schema_version" else 1,
+                        "correlation_id": correlation,
+                        "thread_id": "0123456789abcdef0123456789abcdef",
+                        "captured_at": captured,
+                        "response_text": "Must not be accepted",
+                    }
+                    if case == "duplicate_correlation_key":
+                        raw = (
+                            '{"schema_version":1,"correlation_id":"' + correlation
+                            + '","correlation_id":"' + correlation
+                            + '","thread_id":"0123456789abcdef0123456789abcdef",'
+                            + '"captured_at":"' + captured
+                            + '","response_text":"Must not be accepted"}'
+                        )
+                    else:
+                        raw = json.dumps(payload)
+                    response_path.write_text(raw, encoding="utf-8")
+                    return "EVA_GPT_HANDOFF_SUBMITTED\\nEVA_GPT_HANDOFF_RESPONSE_RECEIVED"
+
+                with patch("gpt_activation_consumer._run", side_effect=fake_activation):
+                    self.assertEqual(consumer.process_one(), "submitted_attempted")
+                record = state["events"][event["event_id"]]
+                self.assertFalse(record.get("response_verified", False))
+                self.assertNotIn("response_text", record)
+                self.assertEqual(receipts[0]["status"], "submitted_attempted")
+
     def test_claimed_event_is_not_replayed_after_uncertain_crash(self):
         event = self.event()
         with tempfile.TemporaryDirectory() as temp:

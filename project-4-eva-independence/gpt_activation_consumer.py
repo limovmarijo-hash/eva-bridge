@@ -25,6 +25,16 @@ EVENT_RE = re.compile(r"^events/([a-f0-9]{32})\.json$")
 THREAD_ID_RE = re.compile(r"^[A-Za-z0-9_-]{16,80}$")
 
 
+def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Reject ambiguous JSON objects instead of silently keeping the last key."""
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate_json_key")
+        result[key] = value
+    return result
+
+
 def _run(args: list[str], *, timeout: int = 60) -> str:
     result = subprocess.run(
         args, text=True, encoding="utf-8", errors="replace",
@@ -266,7 +276,7 @@ class ActivationConsumer:
                 # the PowerShell process exits nonzero afterward.
                 recovered_response = False
                 try:
-                    recovered = json.loads(response_file.read_text(encoding="utf-8"))
+                    recovered = json.loads(response_file.read_text(encoding="utf-8"), object_pairs_hook=_reject_duplicate_json_keys)
                     recovered_text = recovered.get("response_text") if isinstance(recovered, dict) else None
                     if (
                         isinstance(recovered, dict)
@@ -312,11 +322,12 @@ class ActivationConsumer:
                 return "failed"
 
             try:
-                payload = json.loads(response_file.read_text(encoding="utf-8"))
+                payload = json.loads(response_file.read_text(encoding="utf-8"), object_pairs_hook=_reject_duplicate_json_keys)
                 response_text = payload.get("response_text") if isinstance(payload, dict) else None
                 if (
                     "EVA_GPT_HANDOFF_RESPONSE_RECEIVED" not in output
                     or not isinstance(payload, dict)
+                    or type(payload.get("schema_version")) is not int
                     or payload.get("schema_version") != 1
                     or payload.get("correlation_id") != correlation_id
                     or not isinstance(payload.get("thread_id"), str)
