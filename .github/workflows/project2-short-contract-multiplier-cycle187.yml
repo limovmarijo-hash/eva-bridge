@@ -1,6 +1,14 @@
 name: Project 2 short funding contract multiplier cycle 187
 
 on:
+  push:
+    branches:
+      - research/project2-cycle186-short-contract-multiplier-cycle187-2026-12-31
+    paths:
+      - project-2-crypto-trading/eva_funding_fill_replay_v3.py
+      - project-2-crypto-trading/test_eva_funding_fill_replay_v3.py
+      - project-2-crypto-trading/cycle-187-short-contract-multiplier.md
+      - .github/workflows/project2-short-contract-multiplier-cycle187.yml
   pull_request:
     paths:
       - project-2-crypto-trading/eva_funding_fill_replay_v3.py
