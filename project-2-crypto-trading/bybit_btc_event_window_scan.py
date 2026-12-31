@@ -137,7 +137,6 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--date", required=True, help="UTC date, YYYY-MM-DD")
     parser.add_argument("--target-trade-timestamp-ms", required=True, type=int)
-    parser.add_argument("--trade-match-id", required=True)
     parser.add_argument("--window-ms", type=int, default=20_000)
     parser.add_argument("--timeout", type=float, default=180.0)
     parser.add_argument("--output", type=Path, required=True)
