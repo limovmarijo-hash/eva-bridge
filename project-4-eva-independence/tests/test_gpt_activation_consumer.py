@@ -2354,15 +2354,15 @@ class ActivationConsumerTests(unittest.TestCase):
             git("config", "user.email", "eva-test@example.invalid")
             git("checkout", "-b", "results-v2")
             git("remote", "add", "origin", str(remote))
-            (relay / "baseline.txt").write_text("baseline\\n", encoding="utf-8")
+            (relay / "baseline.txt").write_text("baseline\n", encoding="utf-8")
             git("add", "baseline.txt")
             git("commit", "-m", "baseline")
             git("push", "-u", "origin", "results-v2")
             git("fetch", "origin")
 
             for name, payload in (
-                ("preexisting-one.txt", "first pre-existing stash payload\\n"),
-                ("preexisting-two.txt", "second pre-existing stash payload\\n"),
+                ("preexisting-one.txt", "first pre-existing stash payload\n"),
+                ("preexisting-two.txt", "second pre-existing stash payload\n"),
             ):
                 (relay / name).write_text(payload, encoding="utf-8")
                 git("add", name)
@@ -2371,14 +2371,14 @@ class ActivationConsumerTests(unittest.TestCase):
             self.assertEqual(len(preexisting_stashes), 2)
 
             (relay / "baseline.txt").write_text(
-                "baseline with unstaged work\\n", encoding="utf-8"
+                "baseline with unstaged work\n", encoding="utf-8"
             )
             (relay / "staged.txt").write_text(
-                "receipt retry staged payload\\n", encoding="utf-8"
+                "receipt retry staged payload\n", encoding="utf-8"
             )
             git("add", "staged.txt")
             (relay / "untracked.txt").write_text(
-                "receipt retry untracked payload\\n", encoding="utf-8"
+                "receipt retry untracked payload\n", encoding="utf-8"
             )
 
             consumer = ActivationConsumer(
@@ -2429,7 +2429,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 "receipt retry staged payload",
                 "receipt retry untracked payload",
             ):
-                self.assertIn(expected_payload, recovery_payload)
+                self.assertIn(expected_payload + "\n", recovery_payload)
             for stash_ref, expected_payload in (
                 ("stash@{1}", "second pre-existing stash payload"),
                 ("stash@{2}", "first pre-existing stash payload"),
@@ -2437,7 +2437,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 saved = git(
                     "stash", "show", "-p", "--include-untracked", stash_ref
                 ).stdout
-                self.assertIn(expected_payload, saved)
+                self.assertIn(expected_payload + "\n", saved)
             self.assertEqual(
                 git("status", "--porcelain", "--untracked-files=all").stdout, ""
             )
