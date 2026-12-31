@@ -224,3 +224,32 @@
 - For these four samples only, the 29 rows are now directly supported as cross-UTC-boundary aggregate constituents. Do not assign them an unsupported special trade type, and do not generalize this result to all symbols/dates. The existing per-day coverage gate remains unchanged.
 - Detailed exact aggregate IDs/ranges and quantities: `PROJECT2_CROSSDAY_BOUNDARY_CONSTITUENT_EVIDENCE_CYCLE27_2026-12-29.md`.
 - Historical/PAPER-only. This is data-integrity evidence, not strategy, profitability, execution, or trading-readiness evidence. No live orders, funds, credentials, paid services, strategy changes, or main/stable-runtime changes.
+
+
+## Verified replay-engine checkpoint — 2026-12-31
+
+### Fill-sequence correctness (cycles 198–200)
+
+The funding-position replay v3 research branch has added and verified the following PAPER/historical software invariants:
+
+- Cycle 198: same-timestamp fills are ordered by integer sequence before applying a reduce-only close; the test uses reversed input order.
+- Cycle 199: sequence zero is accepted; negative integers, booleans, floats, numeric strings and null are rejected.
+- Cycle 200: arbitrary-precision integer sequence values above the 64-bit range retain numeric ordering; the lower sequence must be applied before the reduce-only close.
+- PR #661 corrects test discovery by placing the cycle-200 regression inside `DecimalFundingReplayV3Tests` and before the module-level `unittest.main()` guard.
+- GitHub Actions run 53043381935 passed all six jobs (Python 3.10–3.14 and Windows). The Python 3.10 log explicitly shows `test_arbitrary_precision_fill_sequences_keep_numeric_order` executed and passed. This is replay-engine software validation, not a market backtest.
+
+References:
+- PR #655: cycle 198 numeric ordering.
+- PR #657: cycle 199 input validation.
+- PR #660: cycle 200 arbitrary precision.
+- PR #661: cycle 200 test-discovery correction and six-job CI evidence.
+
+All changes remain Draft/unmerged and stacked on research branches. The `main` branch remains at `24fddee8897894127caff9e29293e08325443023`.
+
+### Research interpretation and next gate
+
+These cycles improve deterministic historical fill replay. They do not establish a profitable strategy, exchange-data completeness, realistic execution, or positive net expectancy.
+
+Do not continue adding near-duplicate sequence tests without a newly identified defect. The next material Project 2 milestone is the research-data gate already established above: obtain a bounded, checksum-verified, symbol-separated historical sample; bind it to a provenance manifest; validate timestamp units, IDs, chronology and coverage; then calculate causal signed aggressive-flow markouts with conservative latency and cost assumptions. Do not claim historical L2/OFI or microprice reconstruction from trade-only archives. Keep the final holdout locked until the design and selection rules are frozen.
+
+No live orders, funded activity, trading permissions, paid data, or strategy promotion. PAPER/historical only.
