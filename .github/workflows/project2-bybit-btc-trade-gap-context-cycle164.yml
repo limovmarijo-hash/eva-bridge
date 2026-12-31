@@ -40,7 +40,7 @@ jobs:
         run: python -m unittest -v test_bybit_btc_event_window_scan
 
   archive-scan:
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/project2-cycle165-decimal-context-exactness-cycle166-2026-12-31'
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/project2-cycle166-signed-flow-markout-cycle167-2026-12-31'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -61,7 +61,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: project2-trade-context-in-book-gaps-cycle166
+          name: project2-signed-flow-markout-cycle167
           path: event-window-*.json
           if-no-files-found: warn
           retention-days: 7

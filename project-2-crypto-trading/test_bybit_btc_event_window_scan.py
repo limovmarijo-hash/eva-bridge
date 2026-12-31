@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import gzip
 import json
+from decimal import Decimal
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
 
-from bybit_btc_event_window_scan import scan_orderbook_event_window, scan_trades_inside_book_gaps
+from bybit_btc_event_window_scan import _first_snapshot_markout, scan_orderbook_event_window, scan_trades_inside_book_gaps
 
 
 def event(kind, ts, cts, symbol="BTCUSDT", update_id=1, sequence=10):
@@ -106,6 +107,13 @@ class BoundedEventWindowTests(unittest.TestCase):
         self.assertEqual(result["cts"]["first_trade"]["trdMatchID"], "t-1")
         self.assertEqual(result["cts"]["last_trade"]["trdMatchID"], "t-3")
         self.assertEqual(result["ts"]["total_size_by_side"]["Sell"], "0.60")
+        self.assertEqual(result["ts"]["net_aggressive_size"], "-0.30")
+        self.assertAlmostEqual(float(result["ts"]["signed_size_imbalance"]), -1 / 3)
+        self.assertEqual(result["ts"]["first_to_last_price_change"], "2.0")
+        self.assertAlmostEqual(float(result["ts"]["first_to_last_return_bps"]), 20000 / 101)
+        self.assertEqual(result["cts"]["net_aggressive_size"], "0.20")
+        self.assertAlmostEqual(float(result["cts"]["signed_size_imbalance"]), 1 / 3)
+        self.assertEqual(result["cts"]["first_to_last_price_change"], "2.0")
 
     def test_trade_gap_context_rejects_invalid_interval_and_malformed_btc_timestamp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -132,6 +140,26 @@ class BoundedEventWindowTests(unittest.TestCase):
             )
         with self.assertRaisesRegex(ValueError, "trade_numeric_field_invalid_inside_gap"):
             scan_trades_inside_book_gaps(path, {"ts": (1000, 1000), "cts": (1000, 1000)})
+
+    def test_first_following_snapshot_markout_is_signed_by_net_aggressor_flow(self):
+        snapshot = {
+            "type": "snapshot",
+            "timestamp_ms": 2000,
+            "best_bid": [["101", "1"]],
+            "best_ask": [["103", "2"]],
+        }
+        last_trade = {"price": "100", "side": "Buy"}
+        buyer_flow = _first_snapshot_markout(snapshot, last_trade, Decimal("0.3"))
+        seller_flow = _first_snapshot_markout(snapshot, last_trade, Decimal("-0.3"))
+        self.assertEqual(buyer_flow["status"], "measured")
+        self.assertEqual(buyer_flow["mid_price"], "102")
+        self.assertEqual(buyer_flow["raw_markout_bps"], "200.00")
+        self.assertEqual(buyer_flow["net_flow_aligned_markout_bps"], "200.00")
+        self.assertEqual(seller_flow["net_flow_aligned_markout_bps"], "-200.00")
+        self.assertEqual(
+            _first_snapshot_markout(None, last_trade, Decimal("0.3"))["status"],
+            "unavailable_no_snapshot_or_trade",
+        )
 
     def test_malformed_json_fails_closed(self):
         temporary = tempfile.TemporaryDirectory()
