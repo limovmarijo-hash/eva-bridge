@@ -1,0 +1,44 @@
+name: Project 4 Spiral cycle 293 mixed stash restore failure
+
+on:
+  pull_request:
+    paths:
+      - project-4-eva-independence/gpt_activation_consumer.py
+      - project-4-eva-independence/tests/test_gpt_activation_consumer.py
+      - project-4-independent-core/PROJECT4_SPIRAL_CYCLE_293_MIXED_WORKTREE_STASH_RESTORE_FAILURE_2026-12-31.md
+      - .github/workflows/project4-spiral-cycle293-mixed-stash-restore-failure.yml
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'spiral/project4-cycle292-stash-mixed-work-cycle293-2026-12-31'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: \${{ matrix.python-version }}
+      - name: Compile consumer and tests
+        working-directory: project-4-eva-independence
+        run: python -m py_compile gpt_activation_consumer.py tests/test_gpt_activation_consumer.py
+      - name: Run consumer tests
+        working-directory: project-4-eva-independence
+        run: python -m unittest discover -s tests -p test_gpt_activation_consumer.py -v
+
+  windows-tests:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'spiral/project4-cycle292-stash-mixed-work-cycle293-2026-12-31'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run consumer tests on Windows
+        working-directory: project-4-eva-independence
+        run: python -m unittest discover -s tests -p test_gpt_activation_consumer.py -v
