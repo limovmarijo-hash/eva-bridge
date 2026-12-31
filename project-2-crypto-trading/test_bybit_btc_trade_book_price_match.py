@@ -1607,6 +1607,43 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
             [("delta", 6), ("delta", 7), ("delta", 8), ("delta", 9), ("delta", 10)],
         )
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+    def test_multiple_reset_snapshots_remain_in_later_gap_following_evidence(self):
+        # Multiple resets inside the following window remain observed evidence,
+        # without creating extra gaps or padding the exact five-event window.
+        messages = [
+            book_message("snapshot", 1000, 1000, 100, 10,
+                         [["100", "1"]], [["101", "1"]]),
+            book_message("delta", 1100, 1100, 101, 11, [], []),
+            book_message("snapshot", 1200, 1200, 105, 15,
+                         [["100", "1"]], [["101", "1"]]),
+            book_message("delta", 1300, 1300, 106, 16, [], []),
+            book_message("snapshot", 1400, 1400, 1, 17,
+                         [["99", "1"]], [["100", "1"]]),
+            book_message("delta", 1500, 1500, 2, 18, [], []),
+            book_message("snapshot", 1600, 1600, 1, 19,
+                         [["98", "1"]], [["99", "1"]]),
+            book_message("delta", 1700, 1700, 2, 20, [], []),
+            book_message("delta", 1800, 1800, 3, 21, [], []),
+        ]
+        report = match_trade_book_streams(
+            io.StringIO("timestamp,symbol,side,size,price,trdMatchID\n"),
+            [json.dumps(item) for item in messages],
+            depth=1,
+        )
+
+        book = report["book"]
+        contexts = book["snapshot_update_id_gap_contexts"]
+        self.assertEqual(book["reset_snapshots"], 2)
+        self.assertEqual(book["snapshot_update_id_gap_events"], 1)
+        self.assertEqual(book["snapshot_update_ids_skipped"], 3)
+        self.assertEqual(len(contexts), 1)
+        self.assertEqual(
+            [(event["type"], event["update_id"]) for event in contexts[0]["following_events"]],
+            [("delta", 106), ("snapshot", 1), ("delta", 2),
+             ("snapshot", 1), ("delta", 2)],
+        )
+        self.assertEqual(len(contexts[0]["following_events"]), 5)
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
 if __name__ == "__main__":
     unittest.main()
