@@ -2916,17 +2916,17 @@ class ActivationConsumerTests(unittest.TestCase):
             git("config", "user.email", "eva-test@example.invalid")
             git("checkout", "-b", "results-v2")
             git("remote", "add", "origin", str(remote))
-            (relay / "baseline.txt").write_text("baseline\\n", encoding="utf-8")
+            (relay / "baseline.txt").write_text("baseline\n", encoding="utf-8")
             git("add", "baseline.txt")
             git("commit", "-m", "baseline")
             git("push", "-u", "origin", "results-v2")
             git("fetch", "origin")
 
             # The relay now has a fresh tracking ref. Prepare mixed local work.
-            (relay / "baseline.txt").write_text("staged local work\\n", encoding="utf-8")
+            (relay / "baseline.txt").write_text("staged local work\n", encoding="utf-8")
             git("add", "baseline.txt")
-            (relay / "baseline.txt").write_text("unstaged local work\\n", encoding="utf-8")
-            (relay / "untracked.txt").write_text("untracked local work\\n", encoding="utf-8")
+            (relay / "baseline.txt").write_text("unstaged local work\n", encoding="utf-8")
+            (relay / "untracked.txt").write_text("untracked local work\n", encoding="utf-8")
 
             event_id = "3" * 32
             remote_receipt = {
@@ -2952,7 +2952,7 @@ class ActivationConsumerTests(unittest.TestCase):
             receipt_path = peer / "activations" / f"{event_id}.json"
             receipt_path.parent.mkdir(parents=True, exist_ok=True)
             receipt_path.write_text(
-                json.dumps(remote_receipt, sort_keys=True, indent=2) + "\\n",
+                json.dumps(remote_receipt, sort_keys=True, indent=2) + "\n",
                 encoding="utf-8",
             )
             peer_git("add", "--", f"activations/{event_id}.json")
@@ -2986,7 +2986,7 @@ class ActivationConsumerTests(unittest.TestCase):
             self.assertEqual(git("diff", "--cached", "--binary").stdout, before_staged)
             self.assertEqual(git("diff", "--binary").stdout, before_unstaged)
             self.assertEqual(git("stash", "list", "--format=%H").stdout, before_stashes)
-            self.assertEqual((relay / "untracked.txt").read_text(encoding="utf-8"), "untracked local work\\n")
+            self.assertEqual((relay / "untracked.txt").read_text(encoding="utf-8"), "untracked local work\n")
             self.assertFalse((relay / "activations" / f"{event_id}.json").exists())
             self.assertEqual(git("rev-parse", "origin/results-v2").stdout.strip(), peer_head)
             self.assertEqual(
