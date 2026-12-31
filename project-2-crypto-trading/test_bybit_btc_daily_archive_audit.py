@@ -8,6 +8,7 @@ from array import array
 from pathlib import Path
 
 from bybit_btc_daily_archive_audit import (
+    archive_urls,
     audit_orderbook_archive,
     audit_orderbook_lines,
     audit_trade_archive,
@@ -16,6 +17,24 @@ from bybit_btc_daily_archive_audit import (
 
 
 class BybitBtcArchiveAuditTests(unittest.TestCase):
+    def test_archive_urls_select_requested_utc_day(self):
+        trade_url, book_url = archive_urls("2026-12-15")
+        self.assertEqual(
+            trade_url,
+            "https://public.bybit.com/trading/BTCUSDT/2026-12-15.csv.gz",
+        )
+        self.assertEqual(
+            book_url,
+            "https://quote-saver.bycsi.com/orderbook/linear/BTCUSDT/2026-12-15_BTCUSDT_ob200.data.zip",
+        )
+        self.assertEqual(archive_urls("2026-12-17")[0].split("/")[-1], "2026-12-17.csv.gz")
+
+    def test_archive_urls_reject_non_iso_or_invalid_dates(self):
+        for value in ("2026-2-15", "2026-02-30", "../2026-12-15", ""):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(ValueError, "archive_date_must_be_iso_utc_date"):
+                    archive_urls(value)
+
     def test_trade_stream_counts_side_and_rpi_without_losing_rows(self):
         source = io.StringIO(
             "timestamp,symbol,side,size,price,trdMatchID,RPI\n"
