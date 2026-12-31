@@ -243,13 +243,13 @@ class BoundedEventWindowTests(unittest.TestCase):
         cases = (
             (
                 "extra_cell",
-                "timestamp,symbol,side,size,price,trdMatchID\\n"
-                "1.000,BTCUSDT,Buy,0.1,100,t-extra,unexpected\\n",
+                "timestamp,symbol,side,size,price,trdMatchID\n"
+                "1.000,BTCUSDT,Buy,0.1,100,t-extra,unexpected\n",
             ),
             (
                 "missing_foreign_symbol_cell",
-                "timestamp,symbol,side,size,price,trdMatchID\\n"
-                "1.000,ETHUSDT,Buy,1,100\\n",
+                "timestamp,symbol,side,size,price,trdMatchID\n"
+                "1.000,ETHUSDT,Buy,1,100\n",
             ),
         )
         for case, raw in cases:
