@@ -59,32 +59,33 @@ class ActivationConsumerTests(unittest.TestCase):
             )
             self.assertEqual(accepted.remote_ref, "refs/remotes/origin/archive/results-2026")
 
-    def test_configure_logging_preserves_existing_handlers_and_persists_status(self):
+    def test_configure_logging_isolates_consumer_logger_and_persists_status(self):
         import io
         import logging
 
         with tempfile.TemporaryDirectory() as temp:
             root_logger = logging.getLogger()
-            previous_level = root_logger.level
+            consumer_logger = logging.getLogger("gpt_activation_consumer")
+            previous_root_level = root_logger.level
+            previous_root_handlers = tuple(root_logger.handlers)
             sentinel_stream = io.StringIO()
             sentinel = logging.StreamHandler(sentinel_stream)
             root_logger.addHandler(sentinel)
             log_file = Path(temp) / "consumer.log"
-            owned_handlers = []
             try:
                 configure_logging(log_file)
                 owned_handlers = [
-                    handler for handler in root_logger.handlers
+                    handler for handler in consumer_logger.handlers
                     if isinstance(handler, logging.FileHandler)
                     and Path(handler.baseFilename).resolve() == log_file.resolve()
                 ]
                 self.assertEqual(len(owned_handlers), 1)
+                self.assertEqual(root_logger.level, previous_root_level)
+                self.assertEqual(tuple(root_logger.handlers), previous_root_handlers + (sentinel,))
                 self.assertIn(sentinel, root_logger.handlers)
                 self.assertFalse(sentinel_stream.closed)
 
-                logging.getLogger("gpt_activation_consumer").info(
-                    "activation_consumer status=response_received"
-                )
+                consumer_logger.info("activation_consumer status=response_received")
                 for handler in owned_handlers:
                     handler.flush()
                 self.assertTrue(log_file.is_file())
@@ -95,26 +96,26 @@ class ActivationConsumerTests(unittest.TestCase):
 
                 configure_logging(log_file)
                 matching_handlers = [
-                    handler for handler in root_logger.handlers
+                    handler for handler in consumer_logger.handlers
                     if isinstance(handler, logging.FileHandler)
                     and Path(handler.baseFilename).resolve() == log_file.resolve()
                 ]
                 self.assertEqual(len(matching_handlers), 1)
-                self.assertIn(sentinel, root_logger.handlers)
+                self.assertEqual(root_logger.level, previous_root_level)
+                self.assertEqual(tuple(root_logger.handlers), previous_root_handlers + (sentinel,))
                 self.assertFalse(sentinel_stream.closed)
             finally:
                 # Close only the file handler owned by this test.
-                for handler in tuple(root_logger.handlers):
+                for handler in tuple(consumer_logger.handlers):
                     if (
                         isinstance(handler, logging.FileHandler)
                         and Path(handler.baseFilename).resolve() == log_file.resolve()
                     ):
-                        root_logger.removeHandler(handler)
+                        consumer_logger.removeHandler(handler)
                         handler.close()
                 root_logger.removeHandler(sentinel)
                 sentinel.close()
                 sentinel_stream.close()
-                root_logger.setLevel(previous_level)
 
     def test_consumer_config_rejects_ambiguous_and_nonstandard_json(self):
         cases = (
