@@ -320,7 +320,7 @@ class ActivationConsumer:
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         if staged.returncode == 1:
-            _run(["git", "-C", str(self.relay_repo), "commit", "-m", f"Record GPT activation handoff {event_id}"])
+            _run(["git", "-C", str(self.relay_repo), "commit", "--only", "-m", f"Record GPT activation handoff {event_id}", "--", relative])
         elif staged.returncode != 0:
             raise BridgeError("activation_receipt_stage_failed")
         try:

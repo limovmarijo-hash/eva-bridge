@@ -801,6 +801,63 @@ class ActivationConsumerTests(unittest.TestCase):
             self.assertTrue(any(command[-1] == "HEAD:results-v2" for command in commands))
             self.assertTrue(any("origin/results-v2" in command for command in subprocess_commands))
 
+    def test_publish_receipt_commits_only_receipt_and_preserves_unrelated_staged_changes(self):
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            relay = root / "relay"
+            remote = root / "remote.git"
+            script = root / "activate.ps1"
+            script.write_text("# test double", encoding="utf-8")
+            subprocess.run(["git", "init", "--bare", str(remote)], check=True, capture_output=True, text=True)
+            subprocess.run(["git", "init", str(relay)], check=True, capture_output=True, text=True)
+
+            def git(*args):
+                return subprocess.run(
+                    ["git", "-C", str(relay), *args],
+                    check=True, capture_output=True, text=True,
+                )
+
+            git("config", "user.name", "EVA test")
+            git("config", "user.email", "eva-test@example.invalid")
+            git("checkout", "-b", "results-v2")
+            git("remote", "add", "origin", str(remote))
+            (relay / "tracked.txt").write_text("baseline\\n", encoding="utf-8")
+            git("add", "tracked.txt")
+            git("commit", "-m", "baseline")
+            git("push", "-u", "origin", "results-v2")
+            git("fetch", "origin")
+
+            unrelated = relay / "unrelated.txt"
+            unrelated.write_text("must remain staged and unpublished\\n", encoding="utf-8")
+            git("add", "unrelated.txt")
+
+            consumer = ActivationConsumer(
+                relay_repo=relay, state_file=root / "state.json",
+                prompt_file=root / "prompt.txt", activation_script=script,
+                result_branch="results-v2",
+            )
+            event_id = "a" * 32
+            receipt = {
+                "schema_version": 1, "event_id": event_id,
+                "correlation_id": "00000000-0000-4000-8000-000000000001",
+                "status": "failed",
+                "recorded_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+            }
+            consumer._publish_receipt(receipt)
+
+            published = git("show", f"origin/results-v2:activations/{event_id}.json")
+            self.assertIn(event_id, published.stdout)
+            self.assertNotEqual(
+                subprocess.run(
+                    ["git", "-C", str(relay), "show", "origin/results-v2:unrelated.txt"],
+                    capture_output=True, text=True,
+                ).returncode,
+                0,
+            )
+            self.assertEqual(git("diff", "--cached", "--name-only").stdout.strip(), "unrelated.txt")
+
     def test_expired_relay_event_is_persisted_as_expired_without_repeated_rejection(self):
         event = self.event()
         event["created_at"] = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=2)).isoformat()
