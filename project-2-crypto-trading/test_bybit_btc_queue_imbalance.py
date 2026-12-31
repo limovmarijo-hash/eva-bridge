@@ -68,6 +68,31 @@ class QueueImbalanceStatisticsTests(unittest.TestCase):
         self.assertGreater(first["horizons"]["1s"]["high_minus_low_bps"], 0.5)
         self.assertGreater(first["horizons"]["1s"]["block_bootstrap_95pct_ci"][0], 0)
 
+    def test_incomplete_paired_block_bootstrap_fails_closed(self):
+        rows = []
+        for block_index in range(10):
+            qi = 0.7 if block_index == 0 else -0.7 if block_index == 1 else 0.0
+            rows.append({
+                "block_10m": f"block-{block_index}",
+                "qi": qi,
+                "return_1s_bps": 1.0 if qi >= 0.5 else -1.0,
+                "return_5s_bps": 2.0 if qi >= 0.5 else -2.0,
+                "return_30s_bps": 3.0 if qi >= 0.5 else -3.0,
+            })
+
+        report = summarize_queue_imbalance_samples(
+            rows, min_total_samples=10, min_group_samples=1,
+            bootstrap_replicates=1000, random_seed=20270101,
+        )
+        self.assertTrue(report["sample_gates"]["passed"])
+        self.assertEqual(report["status"], "BOOTSTRAP_INCOMPLETE")
+        self.assertFalse(report["primary_signal_criterion"]["supported"])
+        for horizon in ("1s", "5s", "30s"):
+            self.assertLess(
+                report["horizons"][horizon]["bootstrap_replicates_completed"],
+                report["bootstrap_replicates_requested"],
+            )
+
     def test_rejects_boolean_and_nonfinite_sample_values(self):
         base = {"block_10m": "b0", "qi": 0.7, "return_1s_bps": 1, "return_5s_bps": 2, "return_30s_bps": 3}
         for field, value in (("qi", True), ("return_1s_bps", float("nan")), ("return_5s_bps", float("inf"))):
