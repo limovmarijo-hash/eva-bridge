@@ -33,6 +33,31 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         ]
         return [json.dumps(item) for item in messages]
 
+    def test_trade_uses_cts_not_ts_when_book_event_clocks_diverge(self):
+        # The exchange event's cts is the book-availability clock. A later
+        # transport ts must not delay application of the already-effective delta.
+        messages = [
+            book_message("snapshot", 1000, 1000, 1, 10,
+                         [["100", "1"]], [["101", "1"]]),
+            book_message("delta", 1300, 1100, 2, 11,
+                         [], [["101", "0"], ["102", "1"]]),
+        ]
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.150,BTCUSDT,Buy,0.1,102,id-cts-before-ts\n"
+        )
+        report = match_trade_book_streams(
+            trades, [json.dumps(item) for item in messages], depth=1
+        )
+
+        buy = report["trade"]["by_side"]["Buy"]
+        self.assertEqual(report["trade"]["trades_before_first_book"], 0)
+        self.assertEqual(report["trade"]["trades_with_preceding_book"], 1)
+        self.assertEqual(buy["trades"], 1)
+        self.assertEqual(buy["price_in_opposite_book"], 1)
+        self.assertEqual(buy["quote_age_ms_sum"], 50)
+        self.assertEqual(report["overall_status"], "TRADE_BOOK_MATCH_AUDIT_OK")
+
     def test_matches_buy_and_sell_prices_to_preceding_opposite_book(self):
         trades = io.StringIO(
             "timestamp,symbol,side,size,price,trdMatchID,RPI\n"
