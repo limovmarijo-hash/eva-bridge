@@ -569,6 +569,35 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
         self.assertEqual(self.git.reads, [request_path, result_path])
 
 
+    def test_unpaired_surrogates_in_stored_result_values_and_keys_are_rejected(self):
+        self.relay.submit(self.task())
+        request_path = ("requests-v2", f"tasks/{self.task_id}.json")
+        result_path = ("results-v2", f"results/{self.task_id}.json")
+        valid = self.result()
+        malformed = [
+            valid.replace('"passed": true', r'"passed": true, "text": "\ud800"', 1),
+            valid.replace('"passed": true', r'"passed": true, "text": "\udfff"', 1),
+            valid.replace('"passed": true', r'"passed": true, "\ud800": "value"', 1),
+            valid.replace('"passed": true', r'"passed": true, "\udfff": "value"', 1),
+        ]
+
+        for raw in malformed:
+            with self.subTest(raw=repr(raw)):
+                self.git.reads.clear()
+                self.git.files[result_path] = raw
+                with self.assertRaisesRegex(RelayProtocolError, "invalid_result_json"):
+                    self.relay.get_status(self.task_id)
+                self.assertEqual(self.git.reads, [request_path, result_path])
+
+        # A valid escaped pair must remain accepted and decode to one scalar.
+        self.git.reads.clear()
+        paired = valid.replace('"passed": true', r'"passed": true, "text": "\ud83d\ude00"', 1)
+        self.git.files[result_path] = paired
+        status = self.relay.get_status(self.task_id)
+        self.assertEqual(status["result"]["text"], "😀")
+        self.assertEqual(self.git.reads, [request_path, result_path])
+
+
 
 
 if __name__ == "__main__":

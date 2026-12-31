@@ -133,7 +133,13 @@ class StagingBridgeTaskRelay:
             if isinstance(current, float):
                 if not math.isfinite(current):
                     raise RelayProtocolError(error_code)
+            elif isinstance(current, str):
+                try:
+                    current.encode("utf-8")
+                except UnicodeEncodeError:
+                    raise RelayProtocolError(error_code) from None
             elif isinstance(current, dict):
+                pending.extend(current.keys())
                 pending.extend(current.values())
             elif isinstance(current, list):
                 pending.extend(current)
