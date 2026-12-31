@@ -144,57 +144,65 @@ def scan_trades_inside_book_gaps(
         }
 
     with gzip.open(path, "rt", encoding="utf-8", newline="") as stream:
-        reader = csv.DictReader(stream)
-        fieldnames = reader.fieldnames or []
+        reader = csv.DictReader(stream, strict=True)
+        try:
+            fieldnames = reader.fieldnames or []
+        except csv.Error:
+            raise ValueError("trade_archive_row_invalid") from None
         required = {"timestamp", "symbol", "side", "size", "price", "trdMatchID"}
         if len(fieldnames) != len(set(fieldnames)) or not required.issubset(set(fieldnames)):
             raise ValueError("trade_archive_schema_invalid")
-        for row in reader:
-            # DictReader stores surplus columns under the None key; do not silently discard them.
-            if None in row or None in row.values():
-                raise ValueError("trade_archive_row_invalid")
-            symbol = row.get("symbol")
-            if not isinstance(symbol, str) or not symbol.strip() or symbol != symbol.strip():
-                raise ValueError("trade_archive_row_invalid")
-            if symbol != SYMBOL:
-                continue
-            timestamp = _trade_timestamp_ms(row.get("timestamp"))
-            for clock, (lower, upper) in intervals.items():
-                if not lower <= timestamp <= upper:
+        try:
+            for row in reader:
+                # DictReader stores surplus columns under the None key; do not silently discard them.
+                if None in row or None in row.values():
+                    raise ValueError("trade_archive_row_invalid")
+                symbol = row.get("symbol")
+                if not isinstance(symbol, str) or not symbol.strip() or symbol != symbol.strip():
+                    raise ValueError("trade_archive_row_invalid")
+                if symbol != SYMBOL:
                     continue
-                previous = last_timestamp[clock]
-                if previous is not None and timestamp < previous:
-                    raise ValueError("trade_timestamp_regression_inside_gap")
-                last_timestamp[clock] = timestamp
-                side = row.get("side")
-                if side not in ("Buy", "Sell"):
-                    raise ValueError("trade_side_invalid_inside_gap")
-                try:
-                    price = Decimal(row["price"])
-                    size = Decimal(row["size"])
-                except (KeyError, InvalidOperation, TypeError):
-                    raise ValueError("trade_numeric_field_invalid_inside_gap") from None
-                if not price.is_finite() or not size.is_finite() or price <= 0 or size <= 0:
-                    raise ValueError("trade_numeric_field_invalid_inside_gap")
-                match_id = row.get("trdMatchID")
-                if not isinstance(match_id, str) or not match_id.strip():
-                    raise ValueError("trade_match_id_missing_inside_gap")
-                item = summaries[clock]
-                trade = {
-                    "timestamp_ms": format(timestamp, "f"),
-                    "trdMatchID": match_id,
-                    "side": side,
-                    "price": str(price),
-                    "size": str(size),
-                }
-                item["trade_count"] += 1
-                item["side_counts"][side] += 1
-                item["total_size_by_side"][side] += size
-                item["price_min"] = price if item["price_min"] is None else min(item["price_min"], price)
-                item["price_max"] = price if item["price_max"] is None else max(item["price_max"], price)
-                if item["first_trade"] is None:
-                    item["first_trade"] = trade
-                item["last_trade"] = trade
+                timestamp = _trade_timestamp_ms(row.get("timestamp"))
+                for clock, (lower, upper) in intervals.items():
+                    if not lower <= timestamp <= upper:
+                        continue
+                    previous = last_timestamp[clock]
+                    if previous is not None and timestamp < previous:
+                        raise ValueError("trade_timestamp_regression_inside_gap")
+                    last_timestamp[clock] = timestamp
+                    side = row.get("side")
+                    if side not in ("Buy", "Sell"):
+                        raise ValueError("trade_side_invalid_inside_gap")
+                    try:
+                        price = Decimal(row["price"])
+                        size = Decimal(row["size"])
+                    except (KeyError, InvalidOperation, TypeError):
+                        raise ValueError("trade_numeric_field_invalid_inside_gap") from None
+                    if not price.is_finite() or not size.is_finite() or price <= 0 or size <= 0:
+                        raise ValueError("trade_numeric_field_invalid_inside_gap")
+                    match_id = row.get("trdMatchID")
+                    if not isinstance(match_id, str) or not match_id.strip():
+                        raise ValueError("trade_match_id_missing_inside_gap")
+                    item = summaries[clock]
+                    trade = {
+                        "timestamp_ms": format(timestamp, "f"),
+                        "trdMatchID": match_id,
+                        "side": side,
+                        "price": str(price),
+                        "size": str(size),
+                    }
+                    item["trade_count"] += 1
+                    item["side_counts"][side] += 1
+                    item["total_size_by_side"][side] += size
+                    item["price_min"] = price if item["price_min"] is None else min(item["price_min"], price)
+                    item["price_max"] = price if item["price_max"] is None else max(item["price_max"], price)
+                    if item["first_trade"] is None:
+                        item["first_trade"] = trade
+                    item["last_trade"] = trade
+    
+
+        except csv.Error:
+            raise ValueError("trade_archive_row_invalid") from None
 
     for item in summaries.values():
         buy_size = item["total_size_by_side"]["Buy"]
