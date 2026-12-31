@@ -204,6 +204,73 @@ class ActivationConsumerTests(unittest.TestCase):
                 consumer_logger.setLevel(previous_level)
                 consumer_logger.propagate = previous_propagate
 
+    def test_configure_logging_does_not_reuse_host_file_handler_at_same_path(self):
+        import logging
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            consumer_logger = logging.getLogger("gpt_activation_consumer")
+            previous_level = consumer_logger.level
+            previous_propagate = consumer_logger.propagate
+            previous_handlers = tuple(consumer_logger.handlers)
+            shared_path = root / "shared.log"
+            rotated_path = root / "rotated.log"
+            host_handler = logging.FileHandler(shared_path, encoding="utf-8")
+            host_handler.setLevel(logging.WARNING)
+            consumer_logger.addHandler(host_handler)
+            owned_handler = None
+            rotated_handler = None
+            try:
+                configure_logging(shared_path)
+                owned = [
+                    handler for handler in consumer_logger.handlers
+                    if isinstance(handler, _ConsumerFileHandler)
+                ]
+                self.assertEqual(len(owned), 1)
+                owned_handler = owned[0]
+                self.assertIsNot(owned_handler, host_handler)
+                self.assertIn(host_handler, consumer_logger.handlers)
+                self.assertIsNotNone(host_handler.stream)
+                self.assertEqual(host_handler.level, logging.WARNING)
+
+                configure_logging(shared_path)
+                owned = [
+                    handler for handler in consumer_logger.handlers
+                    if isinstance(handler, _ConsumerFileHandler)
+                ]
+                self.assertEqual(owned, [owned_handler])
+
+                configure_logging(rotated_path)
+                self.assertNotIn(owned_handler, consumer_logger.handlers)
+                self.assertIsNone(owned_handler.stream)
+                self.assertIn(host_handler, consumer_logger.handlers)
+                self.assertIsNotNone(host_handler.stream)
+                self.assertEqual(host_handler.level, logging.WARNING)
+
+                rotated = [
+                    handler for handler in consumer_logger.handlers
+                    if isinstance(handler, _ConsumerFileHandler)
+                ]
+                self.assertEqual(len(rotated), 1)
+                rotated_handler = rotated[0]
+                consumer_logger.info("consumer_owned_handler_writes_after_rotation")
+                rotated_handler.flush()
+                self.assertEqual(shared_path.read_text(encoding="utf-8"), "")
+                self.assertIn(
+                    "consumer_owned_handler_writes_after_rotation",
+                    rotated_path.read_text(encoding="utf-8"),
+                )
+            finally:
+                for handler in tuple(consumer_logger.handlers):
+                    if handler not in previous_handlers:
+                        consumer_logger.removeHandler(handler)
+                        handler.close()
+                if host_handler in consumer_logger.handlers:
+                    consumer_logger.removeHandler(host_handler)
+                host_handler.close()
+                consumer_logger.setLevel(previous_level)
+                consumer_logger.propagate = previous_propagate
+
     def test_consumer_config_rejects_ambiguous_and_nonstandard_json(self):
         cases = (
             ("duplicate_root_key", '{"relay_repo":"one","relay_repo":"two","state_file":"state","prompt_file":"prompt","activation_script":"activate"}'),
