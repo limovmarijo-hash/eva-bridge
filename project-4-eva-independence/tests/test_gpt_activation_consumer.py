@@ -3301,17 +3301,17 @@ class ActivationConsumerTests(unittest.TestCase):
                     git("config", "user.email", "eva-test@example.invalid")
                     git("checkout", "-b", "results-v2")
                     git("remote", "add", "origin", str(remote))
-                    (relay / "baseline.txt").write_text("baseline\\n", encoding="utf-8")
+                    (relay / "baseline.txt").write_text("baseline\n", encoding="utf-8")
                     git("add", "baseline.txt")
                     git("commit", "-m", "baseline")
                     git("push", "-u", "origin", "results-v2")
                     git("fetch", "origin")
 
                     staged = relay / "local-staged.txt"
-                    staged.write_text("keep staged\\n", encoding="utf-8")
+                    staged.write_text("keep staged\n", encoding="utf-8")
                     git("add", "local-staged.txt")
                     untracked = relay / "local-untracked.txt"
-                    untracked.write_text("keep untracked\\n", encoding="utf-8")
+                    untracked.write_text("keep untracked\n", encoding="utf-8")
                     before_status = git(
                         "status", "--porcelain", "--untracked-files=all"
                     ).stdout
