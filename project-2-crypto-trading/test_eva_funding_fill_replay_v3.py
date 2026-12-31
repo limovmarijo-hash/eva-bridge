@@ -213,5 +213,34 @@ class DecimalFundingReplayV3Tests(unittest.TestCase):
         self.assertEqual([row["applied_fill_count"] for row in rows], [0, 2])
 
 
+    def test_fill_replay_is_independent_of_input_iteration_order(self):
+        spec = InstrumentSpecV3("X", "BTCUSDT", "1E-100", "1E-50")
+        initial = InitialPositionV3("X", "BTCUSDT", "1E+50")
+        settlement = SettlementEventV3(
+            "X", "BTCUSDT", 1000, "1E-50", "1E+50"
+        )
+        # Sequence 1 must be applied before sequence 2 even when the iterable
+        # presents the events in reverse order.
+        first = FillEventV3("X", "BTCUSDT", 500, 1, "-1E+50")
+        second = FillEventV3("X", "BTCUSDT", 500, 2, "1E-50")
+        ordered = self.replay(
+            positions=[initial], fills=[first, second],
+            settlements=[settlement], specs=[spec],
+        )[0]
+        reversed_input = self.replay(
+            positions=[initial], fills=[second, first],
+            settlements=[settlement], specs=[spec],
+        )[0]
+        self.assertEqual(
+            reversed_input["signed_quantity_contracts"],
+            Decimal("1E-50"),
+        )
+        self.assertEqual(
+            reversed_input["signed_quantity_base"], Decimal("1E-100")
+        )
+        self.assertEqual(reversed_input["cashflow_usd"], Decimal("-1E-100"))
+        self.assertEqual(reversed_input, ordered)
+
+
 if __name__ == "__main__":
     unittest.main()
