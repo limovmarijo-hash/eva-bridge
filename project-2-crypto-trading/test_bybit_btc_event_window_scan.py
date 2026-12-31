@@ -106,6 +106,13 @@ class BoundedEventWindowTests(unittest.TestCase):
         self.assertEqual(result["cts"]["first_trade"]["trdMatchID"], "t-1")
         self.assertEqual(result["cts"]["last_trade"]["trdMatchID"], "t-3")
         self.assertEqual(result["ts"]["total_size_by_side"]["Sell"], "0.60")
+        self.assertEqual(result["ts"]["net_aggressive_size"], "-0.30")
+        self.assertAlmostEqual(float(result["ts"]["signed_size_imbalance"]), -1 / 3)
+        self.assertEqual(result["ts"]["first_to_last_price_change"], "2.0")
+        self.assertAlmostEqual(float(result["ts"]["first_to_last_return_bps"]), 20000 / 101)
+        self.assertEqual(result["cts"]["net_aggressive_size"], "0.20")
+        self.assertAlmostEqual(float(result["cts"]["signed_size_imbalance"]), 1 / 3)
+        self.assertEqual(result["cts"]["first_to_last_price_change"], "2.0")
 
     def test_trade_gap_context_rejects_invalid_interval_and_malformed_btc_timestamp(self):
         temporary = tempfile.TemporaryDirectory()
