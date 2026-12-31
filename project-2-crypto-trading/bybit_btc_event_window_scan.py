@@ -163,7 +163,7 @@ def scan_trades_inside_book_gaps(
                     raise ValueError("trade_match_id_missing_inside_gap")
                 item = summaries[clock]
                 trade = {
-                    "timestamp_ms": timestamp,
+                    "timestamp_ms": format(timestamp.normalize(), "f"),
                     "trdMatchID": match_id,
                     "side": side,
                     "price": str(price),
