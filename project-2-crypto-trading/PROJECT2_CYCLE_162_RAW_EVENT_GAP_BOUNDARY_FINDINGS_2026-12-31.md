@@ -16,7 +16,7 @@ For both days and both clocks, the first retained event after the target trade i
 - 2026-12-15: preceding update ID 22,476,075; following snapshot update ID 1. Sequence advances from 871,600,196,119 to 871,600,268,832 (+72,713). The snapshot is an update-ID reset boundary.
 - 2026-12-17: preceding update ID 1,763,661; following snapshot update ID 1,763,700 (+39). Sequence advances from 873,621,608,987 to 873,621,634,102 (+25,115). The snapshot does not reset the update ID.
 
-The exact maximum-age trade match ID is identical between ts and cts on each day. The two clocks therefore identify the same target trade, while their preceding book timestamps differ by only 2 ms on each day.
+Boundary best-quote observations also differ across the gap: on 2026-12-15 the last delta reports bid 44,166.60 × 0.001 and ask 44,174.00 × 0, while the following snapshot reports bid 44,159.90 × 8.565 and ask 44,160.00 × 27.124. On 2026-12-17 the last delta reports bid 45,104.00 × 12.316 and ask 45,104.10 × 0.619, while the following snapshot reports bid 45,107.40 × 0.274 and ask 45,107.50 × 8.740. These are boundary snapshots, not a reconstruction of every intermediate book state.\n\nThe exact maximum-age trade match ID is identical between ts and cts on each day. The two clocks therefore identify the same target trade, while their preceding book timestamps differ by only 2 ms on each day.
 
 ## Interpretation limits
 
