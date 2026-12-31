@@ -671,3 +671,20 @@ class DecimalFundingReplayV3Tests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+    def test_arbitrary_precision_fill_sequences_keep_numeric_order(self):
+        lower_sequence = 10 ** 200
+        higher_sequence = lower_sequence + 1
+        row = self.replay(
+            positions=[InitialPositionV3("X", "BTCUSDT", "0.001")],
+            fills=[
+                # Deliberately reverse input order: numeric ordering must apply
+                # the add before the reduce-only close, even above 64-bit range.
+                FillEventV3("X", "BTCUSDT", 500, higher_sequence, "-0.001", True),
+                FillEventV3("X", "BTCUSDT", 500, lower_sequence, "0.001"),
+            ],
+        )[0]
+        self.assertEqual(row["signed_quantity_contracts"], Decimal("0.001"))
+        self.assertEqual(row["applied_fill_count"], 2)
