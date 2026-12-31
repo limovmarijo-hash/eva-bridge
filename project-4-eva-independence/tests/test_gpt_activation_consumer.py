@@ -824,11 +824,15 @@ class ActivationConsumerTests(unittest.TestCase):
             git("checkout", "-b", "results-v2")
             git("remote", "add", "origin", str(remote))
             (relay / "tracked.txt").write_text("baseline\\n", encoding="utf-8")
-            git("add", "tracked.txt")
+            (relay / "deleted.txt").write_text("baseline deletion target\\n", encoding="utf-8")
+            git("add", "tracked.txt", "deleted.txt")
             git("commit", "-m", "baseline")
             git("push", "-u", "origin", "results-v2")
             git("fetch", "origin")
 
+            deleted = relay / "deleted.txt"
+            deleted.unlink()
+            git("rm", "deleted.txt")
             tracked = relay / "tracked.txt"
             tracked.write_text("local staged modification must remain unpublished\\n", encoding="utf-8")
             git("add", "tracked.txt")
@@ -853,6 +857,7 @@ class ActivationConsumerTests(unittest.TestCase):
             published = git("show", f"origin/results-v2:activations/{event_id}.json")
             self.assertIn(event_id, published.stdout)
             self.assertEqual(git("show", "origin/results-v2:tracked.txt").stdout, "baseline\\n")
+            self.assertEqual(git("show", "origin/results-v2:deleted.txt").stdout, "baseline deletion target\\n")
             self.assertNotEqual(
                 subprocess.run(
                     ["git", "-C", str(relay), "show", "origin/results-v2:unrelated.txt"],
@@ -862,7 +867,7 @@ class ActivationConsumerTests(unittest.TestCase):
             )
             self.assertEqual(
                 git("diff", "--cached", "--name-only").stdout.splitlines(),
-                ["tracked.txt", "unrelated.txt"],
+                ["deleted.txt", "tracked.txt", "unrelated.txt"],
             )
 
     def test_expired_relay_event_is_persisted_as_expired_without_repeated_rejection(self):
