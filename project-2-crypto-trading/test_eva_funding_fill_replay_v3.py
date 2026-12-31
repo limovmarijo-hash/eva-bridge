@@ -97,6 +97,7 @@ class DecimalFundingReplayV3Tests(unittest.TestCase):
         initial = InitialPositionV3("X", "BTCUSDT", "1E+50")
         fill = FillEventV3("X", "BTCUSDT", 500, 1, "1E-50")
         settlement = SettlementEventV3("X", "BTCUSDT", 1000, "1E-50", "1E+50")
+        expected_quantity = Decimal("1." + "0" * 99 + "1E+50")
         expected_cashflow = Decimal("-1." + "0" * 99 + "1")
         with localcontext() as context:
             context.prec = 6
@@ -106,7 +107,7 @@ class DecimalFundingReplayV3Tests(unittest.TestCase):
                 positions=[initial], fills=[fill], specs=[spec],
                 settlements=[settlement],
             )[0]
-            self.assertEqual(row["signed_quantity_contracts"], Decimal("1E+50") + Decimal("1E-50"))
+            self.assertEqual(row["signed_quantity_contracts"], expected_quantity)
             self.assertEqual(row["cashflow_usd"], expected_cashflow)
             self.assertEqual(context.prec, 6)
             self.assertEqual(context.Emax, 10)
