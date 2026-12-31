@@ -245,8 +245,8 @@ class BoundedEventWindowTests(unittest.TestCase):
         path = Path(temporary.name) / "trades.csv.gz"
         with gzip.open(path, "wt", encoding="utf-8", newline="") as stream:
             stream.write(
-                "timestamp,symbol,side,size,price,trdMatchID,price\\n"
-                "1.000,BTCUSDT,Buy,0.1,100,t-duplicate,999\\n"
+                "timestamp,symbol,side,size,price,trdMatchID,price\n"
+                "1.000,BTCUSDT,Buy,0.1,100,t-duplicate,999\n"
             )
         with self.assertRaisesRegex(ValueError, "trade_archive_schema_invalid"):
             scan_trades_inside_book_gaps(
