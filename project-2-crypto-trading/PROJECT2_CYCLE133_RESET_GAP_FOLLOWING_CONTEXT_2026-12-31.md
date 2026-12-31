@@ -23,3 +23,8 @@ PAPER/research test-only. Nema live tradinga, računa, naloga, sredstava, tajni,
 ## Ciklus 134 — reset snapshot u prethodnom prozoru kasnijeg jaza
 
 Dodana je izolirana regresija za simetričnu granicu prethodnog konteksta: reset snapshot nakon ranijeg jaza ostaje stvarni kronološki događaj u prethodnom prozoru sljedećeg ne-reset jaza. Test zahtijeva točan slijed prethodnih događaja, dva stvarna gap događaja, pet preskočenih ID-jeva, jedan zasebno evidentiran reset i status REVIEW_REQUIRED. Nema promjena produkcijskog replaya ni PAPER granica.
+
+
+### Ciklus 134 — korekcija testnog CSV zaglavlja
+
+Neovisna provjera izvornog sadržaja otkrila je da je novi testni CSV header sadržavao doslovni backslash-n umjesto newline znaka. Ispravljen je prije prihvaćanja ciklusa; produkcijski kod nije mijenjan. Exact-head CI ponovno se pokreće na ispravljenom commitu.
