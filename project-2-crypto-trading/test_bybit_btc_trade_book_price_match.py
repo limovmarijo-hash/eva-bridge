@@ -2033,6 +2033,46 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(sell["quote_age_ms_sum"], 0)
         self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
+    def test_buy_trades_at_multiple_reset_cts_use_replacement_books_before_transport_ts(self):
+        # BUY mirrors the SELL multi-reset case: replacement asks are effective
+        # by exchange cts even though their transport timestamps are later.
+        messages = [
+            book_message("snapshot", 1000, 1000, 100, 10,
+                         [["100", "1"]], [["101", "1"]]),
+            book_message("delta", 2100, 1100, 101, 11,
+                         [["100", "0"], ["99", "1"]], []),
+            book_message("snapshot", 2200, 1200, 1, 12,
+                         [["99", "3"]], [["100", "4"]]),
+            book_message("delta", 2300, 1300, 2, 13,
+                         [["99", "5"]], [["100", "0"], ["101", "6"]]),
+            book_message("snapshot", 2400, 1400, 1, 14,
+                         [["98", "7"]], [["99", "8"]]),
+            book_message("delta", 2500, 1500, 2, 15,
+                         [["98", "9"]], [["99", "0"], ["100", "10"]]),
+            book_message("snapshot", 2600, 1600, 3, 16,
+                         [["98", "9"]], [["100", "10"]]),
+        ]
+        trades = io.StringIO(
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.199,BTCUSDT,Buy,0.1,100,id-buy-before-first-reset\n"
+            "1.200,BTCUSDT,Buy,0.1,100,id-buy-at-first-reset\n"
+            "1.399,BTCUSDT,Buy,0.1,101,id-buy-before-second-reset\n"
+            "1.400,BTCUSDT,Buy,0.1,99,id-buy-at-second-reset\n"
+        )
+        report = match_trade_book_streams(
+            trades, [json.dumps(item) for item in messages], depth=1
+        )
+
+        buy = report["trade"]["by_side"]["Buy"]
+        self.assertEqual(report["book"]["reset_snapshots"], 2)
+        self.assertEqual(report["trade"]["trades_before_snapshot_replacement"], 2)
+        # Only the two exact-boundary trades have a proven preceding replacement book.
+        self.assertEqual(report["trade"]["trades_with_preceding_book"], 2)
+        self.assertEqual(buy["trades"], 2)
+        self.assertEqual(buy["price_in_opposite_book"], 2)
+        self.assertEqual(buy["quote_age_ms_sum"], 0)
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
+
     def test_sell_trade_uses_cts_not_future_transport_ts(self):
         # A future transport ts must not delay a delta already effective at cts.
         messages = [
