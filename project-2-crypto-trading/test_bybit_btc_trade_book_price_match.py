@@ -2013,11 +2013,11 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
                          [["98", "9"]], [["100", "10"]]),
         ]
         trades = io.StringIO(
-            "timestamp,symbol,side,size,price,trdMatchID\\n"
-            "1.199,BTCUSDT,Sell,0.1,100,id-sell-before-first-reset\\n"
-            "1.200,BTCUSDT,Sell,0.1,99,id-sell-at-first-reset\\n"
-            "1.399,BTCUSDT,Sell,0.1,99,id-sell-before-second-reset\\n"
-            "1.400,BTCUSDT,Sell,0.1,98,id-sell-at-second-reset\\n"
+            "timestamp,symbol,side,size,price,trdMatchID\n"
+            "1.199,BTCUSDT,Sell,0.1,100,id-sell-before-first-reset\n"
+            "1.200,BTCUSDT,Sell,0.1,99,id-sell-at-first-reset\n"
+            "1.399,BTCUSDT,Sell,0.1,99,id-sell-before-second-reset\n"
+            "1.400,BTCUSDT,Sell,0.1,98,id-sell-at-second-reset\n"
         )
         report = match_trade_book_streams(
             trades, [json.dumps(item) for item in messages], depth=1
