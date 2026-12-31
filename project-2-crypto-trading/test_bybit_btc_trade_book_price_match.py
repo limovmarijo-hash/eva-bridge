@@ -56,7 +56,9 @@ class BybitBtcTradeBookPriceMatchTests(unittest.TestCase):
         self.assertEqual(buy["trades"], 1)
         self.assertEqual(buy["price_in_opposite_book"], 1)
         self.assertEqual(buy["quote_age_ms_sum"], 50)
-        self.assertEqual(report["overall_status"], "TRADE_BOOK_MATCH_AUDIT_OK")
+                # One initial snapshot is intentionally insufficient for the full audit
+        # completeness gate; this focused test proves only cts-based attribution.
+        self.assertEqual(report["overall_status"], "REVIEW_REQUIRED")
 
     def test_matches_buy_and_sell_prices_to_preceding_opposite_book(self):
         trades = io.StringIO(
