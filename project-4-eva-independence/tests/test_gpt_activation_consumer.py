@@ -3065,7 +3065,11 @@ class ActivationConsumerTests(unittest.TestCase):
             ) as run:
                 with self.assertRaisesRegex(RuntimeError, "git_or_activation_command_failed"):
                     consumer._publish_receipt(receipt)
-            run.assert_called_once_with(fetch_command)
+            run.assert_called_once()
+            actual_fetch_command = run.call_args.args[0]
+            self.assertEqual(actual_fetch_command[:2], ["git", "-C"])
+            self.assertTrue(Path(actual_fetch_command[2]).samefile(relay))
+            self.assertEqual(actual_fetch_command[3:], fetch_command[3:])
 
             self.assertEqual(
                 git("status", "--porcelain", "--untracked-files=all").stdout,
