@@ -1,0 +1,76 @@
+name: Project 2 Bybit BTC snapshot delta replay
+
+on:
+  push:
+    branches:
+      - research/project2-bybit-btc-snapshot-delta-replay-cycle41-2026-12-29
+      - research/project2-replay-duplicate-json-guard-cycle71-2026-12-30
+      - research/project2-reject-nonstandard-json-constants-cycle72-2026-12-30
+    paths:
+      - project-2-crypto-trading/bybit_btc_orderbook_snapshot_delta_replay.py
+      - project-2-crypto-trading/test_bybit_btc_orderbook_snapshot_delta_replay.py
+      - .github/workflows/project2-bybit-btc-snapshot-delta-replay-cycle41.yml
+  pull_request:
+    paths:
+      - project-2-crypto-trading/bybit_btc_orderbook_snapshot_delta_replay.py
+      - project-2-crypto-trading/test_bybit_btc_orderbook_snapshot_delta_replay.py
+      - .github/workflows/project2-bybit-btc-snapshot-delta-replay-cycle41.yml
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile replay and tests
+        run: python -m py_compile project-2-crypto-trading/bybit_btc_orderbook_snapshot_delta_replay.py project-2-crypto-trading/test_bybit_btc_orderbook_snapshot_delta_replay.py
+      - name: Run snapshot/delta replay tests
+        working-directory: project-2-crypto-trading
+        run: python -m unittest -v test_bybit_btc_orderbook_snapshot_delta_replay
+
+  windows-tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run replay tests on Windows
+        working-directory: project-2-crypto-trading
+        run: python -m unittest -v test_bybit_btc_orderbook_snapshot_delta_replay
+
+  book-replay:
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Rebuild the BTCUSDT L2 book and compare the next full snapshot
+        id: replay
+        continue-on-error: true
+        run: |
+          python project-2-crypto-trading/bybit_btc_orderbook_snapshot_delta_replay.py \
+            --timeout 180 --output bybit-btc-book-replay.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bybit-btc-book-replay-cycle41
+          path: bybit-btc-book-replay.json
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Require exact next-snapshot reconciliation
+        if: always()
+        run: |
+          python -c "import json,sys; p='bybit-btc-book-replay.json'; d=json.load(open(p,encoding='utf-8')); print(d.get('overall_status')); sys.exit(0 if d.get('overall_status') == 'BOOK_REPLAY_OK' else 1)"
