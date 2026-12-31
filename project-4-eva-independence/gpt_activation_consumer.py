@@ -469,7 +469,7 @@ def _load_config(path: Path) -> dict[str, Any]:
             object_pairs_hook=_reject_duplicate_json_keys,
             parse_constant=_reject_nonstandard_json_constant,
         )
-    except (OSError, UnicodeError, ValueError, TypeError):
+    except (OSError, UnicodeError, ValueError, TypeError, RecursionError):
         raise BridgeError("activation_config_invalid") from None
     if not isinstance(value, dict):
         raise BridgeError("activation_config_invalid")
