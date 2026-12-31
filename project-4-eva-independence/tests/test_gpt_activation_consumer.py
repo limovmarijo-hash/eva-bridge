@@ -18,7 +18,7 @@ class ActivationConsumerTests(unittest.TestCase):
             (relay / ".git").mkdir()
             script = root / "activate.ps1"
             script.write_text("# test double", encoding="utf-8")
-            for remote in ("--upload-pack=bad", "bad remote", "../origin", ".hidden", "trailing."):
+            for remote in ("--upload-pack=bad", "bad remote", "../origin", ".hidden", "trailing.", "origin.lock"):
                 with self.subTest(remote=remote):
                     with self.assertRaisesRegex(BridgeError, "invalid_activation_remote"):
                         ActivationConsumer(
