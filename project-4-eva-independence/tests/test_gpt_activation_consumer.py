@@ -2632,7 +2632,7 @@ class ActivationConsumerTests(unittest.TestCase):
             git("config", "user.email", "eva-test@example.invalid")
             git("checkout", "-b", "results-v2")
             git("remote", "add", "origin", str(remote))
-            (relay / "baseline.txt").write_text("baseline\\n", encoding="utf-8")
+            (relay / "baseline.txt").write_text("baseline\n", encoding="utf-8")
             git("add", "baseline.txt")
             git("commit", "-m", "baseline")
             git("push", "-u", "origin", "results-v2")
@@ -2649,7 +2649,7 @@ class ActivationConsumerTests(unittest.TestCase):
             receipt_path = relay / "activations" / f"{event_id}.json"
             receipt_path.parent.mkdir(parents=True, exist_ok=True)
             receipt_path.write_text(
-                json.dumps(receipt, sort_keys=True, indent=2) + "\\n",
+                json.dumps(receipt, sort_keys=True, indent=2) + "\n",
                 encoding="utf-8",
             )
             git("add", "--", f"activations/{event_id}.json")
@@ -2659,14 +2659,14 @@ class ActivationConsumerTests(unittest.TestCase):
             # Model the state left by cycle 302: work was restored after
             # stash apply, but the recovery stash was intentionally retained.
             (relay / "baseline.txt").write_text(
-                "baseline with unstaged retry work\\n", encoding="utf-8"
+                "baseline with unstaged retry work\n", encoding="utf-8"
             )
             (relay / "staged.txt").write_text(
-                "staged retry payload\\n", encoding="utf-8"
+                "staged retry payload\n", encoding="utf-8"
             )
             git("add", "staged.txt")
             (relay / "untracked.txt").write_text(
-                "untracked retry payload\\n", encoding="utf-8"
+                "untracked retry payload\n", encoding="utf-8"
             )
             git("stash", "push", "--include-untracked", "-m", "prior recovery stash")
             recovery_stash = git("stash", "list", "--format=%H").stdout.splitlines()
@@ -2685,7 +2685,7 @@ class ActivationConsumerTests(unittest.TestCase):
                  "origin/results-v2", "--", f"activations/{event_id}.json"],
                 check=True, capture_output=True, text=True,
             ).stdout
-            self.assertEqual(remote_receipt, f"activations/{event_id}.json\\n")
+            self.assertEqual(remote_receipt, f"activations/{event_id}.json\n")
             self.assertEqual(
                 git("stash", "list", "--format=%H").stdout.splitlines(),
                 recovery_stash,
@@ -2698,22 +2698,22 @@ class ActivationConsumerTests(unittest.TestCase):
                 "staged retry payload",
                 "untracked retry payload",
             ):
-                self.assertIn(expected_payload + "\\n", saved)
+                self.assertIn(expected_payload + "\n", saved)
             self.assertEqual(
                 git("status", "--porcelain", "--untracked-files=all").stdout,
-                " M baseline.txt\\nA  staged.txt\\n?? untracked.txt\\n",
+                " M baseline.txt\nA  staged.txt\n?? untracked.txt\n",
             )
             self.assertEqual(
                 (relay / "baseline.txt").read_text(encoding="utf-8"),
-                "baseline with unstaged retry work\\n",
+                "baseline with unstaged retry work\n",
             )
             self.assertEqual(
                 (relay / "staged.txt").read_text(encoding="utf-8"),
-                "staged retry payload\\n",
+                "staged retry payload\n",
             )
             self.assertEqual(
                 (relay / "untracked.txt").read_text(encoding="utf-8"),
-                "untracked retry payload\\n",
+                "untracked retry payload\n",
             )
 
 
