@@ -4,11 +4,6 @@ on:
   push:
     branches:
       - spiral/project4-cycle301-post-apply-wrapper-failure-cycle302-2026-12-31
-    paths:
-      - project-4-eva-independence/gpt_activation_consumer.py
-      - project-4-eva-independence/tests/test_gpt_activation_consumer.py
-      - project-4-independent-core/PROJECT4_SPIRAL_CYCLE_302_POST_APPLY_FAILURE_2026-12-31.md
-      - .github/workflows/project4-spiral-cycle302-post-apply-failure.yml
 
 permissions:
   contents: read
