@@ -491,7 +491,10 @@ class StagingBridgeTaskRelayTests(unittest.TestCase):
         result_path = ("results-v2", f"results/{self.task_id}.json")
         text_value = 'literal brackets [ { ] } plus quote " and slash \\'
         self.git.files[request_path] = self.relay._canonical(
-            self.task(parameters={"text": text_value})
+            self.task(
+                operation="desktop_action",
+                parameters={"action": "type_text", "text": text_value},
+            )
         )
 
         status = self.relay.get_status(self.task_id)
