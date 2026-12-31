@@ -1,0 +1,67 @@
+name: Project 2 snapshot-after-last-trade archive verification
+
+on:
+  pull_request:
+    paths:
+      - project-2-crypto-trading/bybit_btc_event_window_scan.py
+      - project-2-crypto-trading/test_bybit_btc_event_window_scan.py
+      - .github/workflows/.github/workflows/project2-bybit-btc-snapshot-after-last-trade-cycle169.yml
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile scanner and tests
+        run: python -m py_compile project-2-crypto-trading/bybit_btc_event_window_scan.py project-2-crypto-trading/test_bybit_btc_event_window_scan.py
+      - name: Run bounded scanner tests
+        working-directory: project-2-crypto-trading
+        run: python -m unittest -v test_bybit_btc_event_window_scan
+
+  windows-tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run bounded scanner tests on Windows
+        working-directory: project-2-crypto-trading
+        run: python -m unittest -v test_bybit_btc_event_window_scan
+
+  archive-scan:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/project2-cycle168-snapshot-after-last-trade-cycle169-2026-12-31'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Correlate trades inside the 2026-12-15 book gap
+        run: |
+          python project-2-crypto-trading/bybit_btc_event_window_scan.py \
+            --date 2026-12-15 --target-trade-timestamp-ms 1797321270468 \
+            --window-ms 20000 --timeout 180 --output event-window-2026-12-15.json
+      - name: Correlate trades inside the 2026-12-17 book gap
+        run: |
+          python project-2-crypto-trading/bybit_btc_event_window_scan.py \
+            --date 2026-12-17 --target-trade-timestamp-ms 1797497789029 \
+            --window-ms 20000 --timeout 180 --output event-window-2026-12-17.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: project2-snapshot-after-last-trade-cycle169
+          path: event-window-*.json
+          if-no-files-found: warn
+          retention-days: 7
