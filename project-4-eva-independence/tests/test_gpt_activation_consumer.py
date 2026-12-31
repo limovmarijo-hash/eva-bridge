@@ -427,7 +427,7 @@ class ActivationConsumerTests(unittest.TestCase):
                     "captured_at": dt.datetime.now(dt.timezone.utc).isoformat(),
                     "response_text": "Verified test response",
                 }), encoding="utf-8")
-                return "EVA_GPT_HANDOFF_SUBMITTED\\nEVA_GPT_HANDOFF_RESPONSE_RECEIVED"
+                return "EVA_GPT_HANDOFF_SUBMITTED\nEVA_GPT_HANDOFF_RESPONSE_RECEIVED"
 
             with patch("gpt_activation_consumer._run", side_effect=fake_activation):
                 self.assertEqual(consumer.process_one(), "response_received")
@@ -566,7 +566,7 @@ class ActivationConsumerTests(unittest.TestCase):
                     "correlation_id": "wrong-correlation",
                     "response_text": "Not this event's answer",
                 }), encoding="utf-8")
-                return "EVA_GPT_HANDOFF_SUBMITTED\\nEVA_GPT_HANDOFF_RESPONSE_RECEIVED"
+                return "EVA_GPT_HANDOFF_SUBMITTED\nEVA_GPT_HANDOFF_RESPONSE_RECEIVED"
 
             with patch("gpt_activation_consumer._run", side_effect=fake_activation):
                 self.assertEqual(consumer.process_one(), "submitted_attempted")
@@ -631,7 +631,7 @@ class ActivationConsumerTests(unittest.TestCase):
                     else:
                         raw = json.dumps(payload)
                     response_path.write_text(raw, encoding="utf-8")
-                    return "EVA_GPT_HANDOFF_SUBMITTED\\nEVA_GPT_HANDOFF_RESPONSE_RECEIVED"
+                    return "EVA_GPT_HANDOFF_SUBMITTED\nEVA_GPT_HANDOFF_RESPONSE_RECEIVED"
 
                 with patch("gpt_activation_consumer._run", side_effect=fake_activation):
                     self.assertEqual(consumer.process_one(), "submitted_attempted")
@@ -823,8 +823,8 @@ class ActivationConsumerTests(unittest.TestCase):
             git("config", "user.email", "eva-test@example.invalid")
             git("checkout", "-b", "results-v2")
             git("remote", "add", "origin", str(remote))
-            (relay / "tracked.txt").write_text("baseline\\n", encoding="utf-8")
-            (relay / "deleted.txt").write_text("baseline deletion target\\n", encoding="utf-8")
+            (relay / "tracked.txt").write_text("baseline\n", encoding="utf-8")
+            (relay / "deleted.txt").write_text("baseline deletion target\n", encoding="utf-8")
             git("add", "tracked.txt", "deleted.txt")
             git("commit", "-m", "baseline")
             git("push", "-u", "origin", "results-v2")
@@ -834,10 +834,10 @@ class ActivationConsumerTests(unittest.TestCase):
             deleted.unlink()
             git("rm", "deleted.txt")
             tracked = relay / "tracked.txt"
-            tracked.write_text("local staged modification must remain unpublished\\n", encoding="utf-8")
+            tracked.write_text("local staged modification must remain unpublished\n", encoding="utf-8")
             git("add", "tracked.txt")
             unrelated = relay / "unrelated.txt"
-            unrelated.write_text("must remain staged and unpublished\\n", encoding="utf-8")
+            unrelated.write_text("must remain staged and unpublished\n", encoding="utf-8")
             git("add", "unrelated.txt")
 
             consumer = ActivationConsumer(
@@ -856,8 +856,8 @@ class ActivationConsumerTests(unittest.TestCase):
 
             published = git("show", f"origin/results-v2:activations/{event_id}.json")
             self.assertIn(event_id, published.stdout)
-            self.assertEqual(git("show", "origin/results-v2:tracked.txt").stdout, "baseline\\n")
-            self.assertEqual(git("show", "origin/results-v2:deleted.txt").stdout, "baseline deletion target\\n")
+            self.assertEqual(git("show", "origin/results-v2:tracked.txt").stdout, "baseline\n")
+            self.assertEqual(git("show", "origin/results-v2:deleted.txt").stdout, "baseline deletion target\n")
             self.assertNotEqual(
                 subprocess.run(
                     ["git", "-C", str(relay), "show", "origin/results-v2:unrelated.txt"],
@@ -901,9 +901,9 @@ class ActivationConsumerTests(unittest.TestCase):
             git("checkout", "-b", "results-v2")
             git("remote", "add", "origin", str(remote))
             for name, value in (
-                ("tracked.txt", "baseline\\n"),
-                ("deleted.txt", "baseline deletion target\\n"),
-                ("unstaged.txt", "baseline unstaged\\n"),
+                ("tracked.txt", "baseline\n"),
+                ("deleted.txt", "baseline deletion target\n"),
+                ("unstaged.txt", "baseline unstaged\n"),
             ):
                 (relay / name).write_text(value, encoding="utf-8")
             git("add", "tracked.txt", "deleted.txt", "unstaged.txt")
@@ -924,7 +924,7 @@ class ActivationConsumerTests(unittest.TestCase):
 
             peer_git("config", "user.name", "Concurrent writer")
             peer_git("config", "user.email", "peer@example.invalid")
-            (peer / "remote.txt").write_text("concurrent remote commit\\n", encoding="utf-8")
+            (peer / "remote.txt").write_text("concurrent remote commit\n", encoding="utf-8")
             peer_git("add", "remote.txt")
             peer_git("commit", "-m", "concurrent remote advance")
             peer_git("push", "origin", "results-v2")
@@ -934,18 +934,18 @@ class ActivationConsumerTests(unittest.TestCase):
             deleted.unlink()
             git("rm", "deleted.txt")
             (relay / "tracked.txt").write_text(
-                "local staged modification\\n", encoding="utf-8"
+                "local staged modification\n", encoding="utf-8"
             )
             git("add", "tracked.txt")
             (relay / "unrelated.txt").write_text(
-                "local staged addition\\n", encoding="utf-8"
+                "local staged addition\n", encoding="utf-8"
             )
             git("add", "unrelated.txt")
             (relay / "unstaged.txt").write_text(
-                "local unstaged modification\\n", encoding="utf-8"
+                "local unstaged modification\n", encoding="utf-8"
             )
             (relay / "untracked.txt").write_text(
-                "local untracked addition\\n", encoding="utf-8"
+                "local untracked addition\n", encoding="utf-8"
             )
 
             consumer = ActivationConsumer(
@@ -967,18 +967,18 @@ class ActivationConsumerTests(unittest.TestCase):
             self.assertIn(event_id, published.stdout)
             self.assertEqual(
                 git("show", "origin/results-v2:remote.txt").stdout,
-                "concurrent remote commit\\n",
+                "concurrent remote commit\n",
             )
             self.assertEqual(
-                git("show", "origin/results-v2:tracked.txt").stdout, "baseline\\n"
+                git("show", "origin/results-v2:tracked.txt").stdout, "baseline\n"
             )
             self.assertEqual(
                 git("show", "origin/results-v2:deleted.txt").stdout,
-                "baseline deletion target\\n",
+                "baseline deletion target\n",
             )
             self.assertEqual(
                 git("show", "origin/results-v2:unstaged.txt").stdout,
-                "baseline unstaged\\n",
+                "baseline unstaged\n",
             )
             self.assertNotEqual(
                 subprocess.run(
@@ -1062,7 +1062,7 @@ class ActivationConsumerTests(unittest.TestCase):
                     if thread_id is not None:
                         payload["thread_id"] = thread_id
                     response_path.write_text(json.dumps(payload), encoding="utf-8")
-                    return "EVA_GPT_HANDOFF_SUBMITTED\\nEVA_GPT_HANDOFF_RESPONSE_RECEIVED"
+                    return "EVA_GPT_HANDOFF_SUBMITTED\nEVA_GPT_HANDOFF_RESPONSE_RECEIVED"
 
                 with patch("gpt_activation_consumer._run", side_effect=fake_activation):
                     self.assertEqual(consumer.process_one(), "submitted_attempted")
@@ -1196,7 +1196,7 @@ class ActivationConsumerTests(unittest.TestCase):
             )
             listing = subprocess.CompletedProcess(
                 ["git"], 0,
-                stdout=f"100644 blob {'c' * 40}\\tactivations/{event_id}.json\\n",
+                stdout=f"100644 blob {'c' * 40}\\tactivations/{event_id}.json\n",
                 stderr="",
             )
             with (
@@ -1280,7 +1280,7 @@ class ActivationConsumerTests(unittest.TestCase):
                     "captured_at": dt.datetime.now(dt.timezone.utc).isoformat(),
                     "response_text": "Persist this verified response locally",
                 }), encoding="utf-8")
-                return "EVA_GPT_HANDOFF_SUBMITTED\\nEVA_GPT_HANDOFF_RESPONSE_RECEIVED"
+                return "EVA_GPT_HANDOFF_SUBMITTED\nEVA_GPT_HANDOFF_RESPONSE_RECEIVED"
 
             with patch("gpt_activation_consumer._run", side_effect=fake_activation):
                 self.assertEqual(consumer.process_one(), "response_received")
@@ -1350,17 +1350,17 @@ class ActivationConsumerTests(unittest.TestCase):
             git("config", "user.email", "eva-test@example.invalid")
             git("checkout", "-b", "results-v2")
             git("remote", "add", "origin", str(remote))
-            (relay / "baseline.txt").write_text("baseline\\n", encoding="utf-8")
+            (relay / "baseline.txt").write_text("baseline\n", encoding="utf-8")
             git("add", "baseline.txt")
             git("commit", "-m", "baseline")
             git("push", "-u", "origin", "results-v2")
             git("fetch", "origin")
 
             staged = relay / "staged.txt"
-            staged.write_text("valuable staged work\\n", encoding="utf-8")
+            staged.write_text("valuable staged work\n", encoding="utf-8")
             git("add", "staged.txt")
             untracked = relay / "untracked.txt"
-            untracked.write_text("valuable untracked work\\n", encoding="utf-8")
+            untracked.write_text("valuable untracked work\n", encoding="utf-8")
 
             consumer = ActivationConsumer(
                 relay_repo=relay, state_file=root / "state.json",
@@ -1443,17 +1443,17 @@ class ActivationConsumerTests(unittest.TestCase):
             git("config", "user.email", "eva-test@example.invalid")
             git("checkout", "-b", "results-v2")
             git("remote", "add", "origin", str(remote))
-            (relay / "baseline.txt").write_text("baseline\\n", encoding="utf-8")
+            (relay / "baseline.txt").write_text("baseline\n", encoding="utf-8")
             git("add", "baseline.txt")
             git("commit", "-m", "baseline")
             git("push", "-u", "origin", "results-v2")
             git("fetch", "origin")
 
             staged = relay / "staged.txt"
-            staged.write_text("valuable staged work\\n", encoding="utf-8")
+            staged.write_text("valuable staged work\n", encoding="utf-8")
             git("add", "staged.txt")
             untracked = relay / "untracked.txt"
-            untracked.write_text("valuable untracked work\\n", encoding="utf-8")
+            untracked.write_text("valuable untracked work\n", encoding="utf-8")
 
             consumer = ActivationConsumer(
                 relay_repo=relay, state_file=root / "state.json",
@@ -1751,7 +1751,7 @@ class ActivationConsumerTests(unittest.TestCase):
             git("config", "user.email", "eva-test@example.invalid")
             git("checkout", "-b", "results-v2")
             git("remote", "add", "origin", str(remote))
-            (relay / "baseline.txt").write_text("baseline\\n", encoding="utf-8")
+            (relay / "baseline.txt").write_text("baseline\n", encoding="utf-8")
             git("add", "baseline.txt")
             git("commit", "-m", "baseline")
             git("push", "-u", "origin", "results-v2")
@@ -1759,7 +1759,7 @@ class ActivationConsumerTests(unittest.TestCase):
 
             # An unrelated stash predating this receipt retry must survive.
             (relay / "preexisting.txt").write_text(
-                "preexisting stash payload\\n", encoding="utf-8"
+                "preexisting stash payload\n", encoding="utf-8"
             )
             git("add", "preexisting.txt")
             git("stash", "push", "--include-untracked", "-m", "preexisting user work")
@@ -1770,10 +1770,10 @@ class ActivationConsumerTests(unittest.TestCase):
             preexisting_sha = preexisting_stashes[0]
 
             staged = relay / "staged.txt"
-            staged.write_text("receipt retry staged payload\\n", encoding="utf-8")
+            staged.write_text("receipt retry staged payload\n", encoding="utf-8")
             git("add", "staged.txt")
             untracked = relay / "untracked.txt"
-            untracked.write_text("receipt retry untracked payload\\n", encoding="utf-8")
+            untracked.write_text("receipt retry untracked payload\n", encoding="utf-8")
 
             consumer = ActivationConsumer(
                 relay_repo=relay, state_file=root / "state.json",
@@ -1812,11 +1812,11 @@ class ActivationConsumerTests(unittest.TestCase):
             )
             self.assertEqual(
                 (relay / "staged.txt").read_text(encoding="utf-8"),
-                "receipt retry staged payload\\n",
+                "receipt retry staged payload\n",
             )
             self.assertEqual(
                 (relay / "untracked.txt").read_text(encoding="utf-8"),
-                "receipt retry untracked payload\\n",
+                "receipt retry untracked payload\n",
             )
             self.assertEqual(push_attempts, 2)
             git("fetch", "origin")
@@ -3027,18 +3027,18 @@ if __name__ == "__main__":
             git("config", "user.email", "eva-test@example.invalid")
             git("checkout", "-b", "results-v2")
             git("remote", "add", "origin", str(remote))
-            (relay / "baseline.txt").write_text("baseline\\n", encoding="utf-8")
+            (relay / "baseline.txt").write_text("baseline\n", encoding="utf-8")
             git("add", "baseline.txt")
             git("commit", "-m", "baseline")
             git("push", "-u", "origin", "results-v2")
             git("fetch", "origin")
 
             tracked = relay / "baseline.txt"
-            tracked.write_text("staged local work\\n", encoding="utf-8")
+            tracked.write_text("staged local work\n", encoding="utf-8")
             git("add", "baseline.txt")
-            tracked.write_text("unstaged local work\\n", encoding="utf-8")
+            tracked.write_text("unstaged local work\n", encoding="utf-8")
             untracked = relay / "untracked.txt"
-            untracked.write_text("untracked local work\\n", encoding="utf-8")
+            untracked.write_text("untracked local work\n", encoding="utf-8")
 
             before_status = git("status", "--porcelain", "--untracked-files=all").stdout
             before_head = git("rev-parse", "HEAD").stdout.strip()
@@ -3079,7 +3079,7 @@ if __name__ == "__main__":
             self.assertEqual(git("diff", "--cached", "--binary").stdout, before_staged)
             self.assertEqual(git("diff", "--binary").stdout, before_unstaged)
             self.assertEqual(git("stash", "list", "--format=%H").stdout, before_stashes)
-            self.assertEqual(untracked.read_text(encoding="utf-8"), "untracked local work\\n")
+            self.assertEqual(untracked.read_text(encoding="utf-8"), "untracked local work\n")
             self.assertFalse((relay / "activations" / f"{receipt['event_id']}.json").exists())
             self.assertEqual(
                 git("rev-parse", "origin/results-v2").stdout.strip(),
