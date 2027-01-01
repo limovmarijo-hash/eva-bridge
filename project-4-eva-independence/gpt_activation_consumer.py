@@ -349,8 +349,12 @@ class ActivationConsumer:
                 raise BridgeError("activation_receipt_conflict")
             return
         target = self.relay_repo / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        _atomic_json(target, receipt)
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            _atomic_json(target, receipt)
+        except OSError:
+            # No receipt was safely staged; leave Git untouched for a clean retry.
+            raise BridgeError("activation_receipt_stage_failed") from None
         try:
             _run(["git", "-C", str(self.relay_repo), "add", "--", relative])
         except OSError:
