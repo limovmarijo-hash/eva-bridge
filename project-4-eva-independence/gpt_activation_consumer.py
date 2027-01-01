@@ -189,6 +189,48 @@ def _missing_stash_records_are_prefix(
     """
     return expected_records[:len(missing_records)] == missing_records
 
+def _restore_missing_stash_prefix(
+    relay_repo: Path,
+    expected_records: list[tuple[str, str]],
+    missing_records: list[tuple[str, str]],
+) -> bool:
+    """Restore a missing stash prefix and reconcile ambiguous command outcomes.
+
+    A store command can complete its side effect before the wrapper reports an
+    error. Always re-read the complete inventory after the first store error;
+    return False when a command errored even if the exact inventory was restored.
+    """
+    if not _missing_stash_records_are_prefix(expected_records, missing_records):
+        raise BridgeError("activation_receipt_stash_failed")
+
+    store_command_failed = False
+    for missing_sha, missing_subject in reversed(missing_records):
+        try:
+            _run([
+                "git", "-C", str(relay_repo), "stash", "store",
+                "-m", missing_subject, missing_sha,
+            ])
+        except (OSError, RuntimeError, subprocess.TimeoutExpired):
+            store_command_failed = True
+            break
+
+    try:
+        repaired_entries = _run([
+            "git", "-C", str(relay_repo), "stash", "list", "--format=%H%x09%gs",
+        ]).splitlines()
+    except (OSError, RuntimeError, subprocess.TimeoutExpired):
+        raise BridgeError("activation_receipt_stash_failed") from None
+
+    repaired_records = []
+    for entry in repaired_entries:
+        stash_entry_sha, separator, stash_subject = entry.partition("\t")
+        if not separator or not stash_entry_sha or not stash_subject:
+            raise BridgeError("activation_receipt_stash_failed")
+        repaired_records.append((stash_entry_sha, stash_subject))
+    if repaired_records != expected_records:
+        raise BridgeError("activation_receipt_stash_failed")
+    return not store_command_failed
+
 
 class ActivationConsumer:
     def __init__(
@@ -569,31 +611,17 @@ class ActivationConsumer:
                         # stash store can only insert at the top. Rebuilding a missing
                         # middle/suffix entry there would silently reorder user stashes.
                         raise BridgeError("activation_receipt_stash_failed")
+                    # Reconcile the complete inventory even when stash store reports
+                    # an error after its side effect. Never retry an ambiguous store.
                     try:
-                        # Reinsert a missing prefix in reverse order to reconstruct
-                        # the original newest-to-oldest inventory exactly.
-                        for missing_sha, missing_subject in reversed(missing_records):
-                            _run([
-                                "git", "-C", str(self.relay_repo), "stash", "store",
-                                "-m", missing_subject, missing_sha,
-                            ])
-                    except (OSError, RuntimeError, subprocess.TimeoutExpired):
-                        raise BridgeError("activation_receipt_stash_failed") from None
-                    try:
-                        repaired_entries = _run([
-                            "git", "-C", str(self.relay_repo), "stash", "list", "--format=%H%x09%gs",
-                        ]).splitlines()
-                    except (OSError, RuntimeError, subprocess.TimeoutExpired):
-                        raise BridgeError("activation_receipt_stash_failed") from None
-                    repaired_records = []
-                    for entry in repaired_entries:
-                        stash_entry_sha, separator, stash_subject = entry.partition("\t")
-                        if not separator or not stash_entry_sha or not stash_subject:
-                            raise BridgeError("activation_receipt_stash_failed")
-                        repaired_records.append((stash_entry_sha, stash_subject))
-                    if repaired_records != expected_remaining_records:
-                        raise BridgeError("activation_receipt_stash_failed")
-                    # Restore data, but do not publish after detecting a concurrent mutation.
+                        _restore_missing_stash_prefix(
+                            self.relay_repo,
+                            expected_remaining_records,
+                            missing_records,
+                        )
+                    except BridgeError:
+                        raise
+                    # Even a verified repair follows a concurrent mutation; do not publish.
                     raise BridgeError("activation_receipt_stash_failed")
             try:
                 _run(["git", "-C", str(self.relay_repo), "push", self.remote, f"HEAD:{self.result_branch}"])
