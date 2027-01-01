@@ -30,6 +30,10 @@ Each nested archive's SHA-256 was independently recomputed and matched its offic
 | 2026-12-28 | `276777330975bcd2712b5d9a90c99ad61ce4fad31e1e5868f5c60606deb76a54` | `8cd009d2119fa456994e1d75ab6b25cfaaa29df19bb36bb837c0b884481fb573` |
 | 2026-12-29 | `aa78ce1948c83d22f83fa763c469d24ffc458d0d4095feed046a611bd50b29d1` | `f87ec5fc20b7639bcef3e9450e7462e2d436da1eaa243557f0f5b7f176970512` |
 
+## Relation to the primary cycle-231 screen
+
+The exact-decimal cycle-231 screen in PR #743 is the primary one-second directional-bucket reference. Its reference-price convention and unweighted bucket-mean statistic differ from the notional-weighted event-level and second-netted calculations below. The numerical results are therefore not directly comparable. This supplement is intentionally a sensitivity check, not a replacement or correction of the primary screen.
+
 ## Method
 
 The Binance `is_buyer_maker` flag determines the aggressor side for this proxy:
@@ -116,9 +120,9 @@ The earlier Project 2 source audit checked the **Bybit Spot** directories, which
 A fresh check of the public Bybit linear order-book directory listings found matching `ob200` filenames for BTCUSDT and SOLUSDT on 2026-12-26, 2026-12-27, 2026-12-28, 2026-12-29 and 2026-12-30:
 - [BTCUSDT linear order-book directory](https://quote-saver.bycsi.com/orderbook/linear/BTCUSDT/)
 - [SOLUSDT linear order-book directory](https://quote-saver.bycsi.com/orderbook/linear/SOLUSDT/)
-- [Bybit historical-data page](https://www.bybit.com/en/derivative-activity/history-data)
+- [Bybit historical-data page](https://www.bybit.com/derivatives/en/history-data)
 
-Independent technical documentation describes the linear archive format as daily ZIP files containing JSONL snapshots and incremental deltas, with up to 200 levels per side after 2025-08-21 and approximately 100 ms update cadence ([archive format and example](https://www.bybit.com/en/derivative-activity/history-data); [technical format reference](https://www.cryptohftdata.com/exchanges/bybit)). This is a promising no-cost route to actual L2 evidence, unlike Binance's discontinued historical L2/bookTicker export.
+Independent technical documentation describes the linear archive format as daily ZIP files containing JSONL snapshots and incremental deltas, with up to 200 levels per side after 2025-08-21 and approximately 100 ms update cadence ([archive format and example](https://www.bybit.com/en/derivative-activity/history-data); [technical format reference](https://github-wiki-see.page/m/sbOogway/sbt2/wiki/Source-Bybit and https://github.com/MaxGnesi/systematic-trading-notes/blob/master/lectures/extended/24-the-order-book/lecture.md)). This is a promising no-cost route to actual L2 evidence, unlike Binance's discontinued historical L2/bookTicker export.
 
 **Verification boundary:** this check established directory-listing presence only. The ZIP bytes were not downloaded in this execution environment; archive CRC, snapshot/delta continuity, update-ID sequence, timestamp monotonicity, full-day coverage, and matching Bybit trade coverage are still unverified. Do not treat the listing as validated market data. The older Bybit Spot listing result and this Linear Futures result refer to different market categories.
 
