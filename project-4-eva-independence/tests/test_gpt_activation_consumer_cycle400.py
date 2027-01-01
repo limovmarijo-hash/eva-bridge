@@ -91,6 +91,7 @@ class IndependentStashInventoryTests(unittest.TestCase):
                         independent_stash_sha = git("stash", "list", "--format=%H").stdout.splitlines()[0]
                         injected_independent_stash = True
                     return original_run(args, timeout=timeout)
+                return original_run(args, timeout=timeout)
 
             with patch("gpt_activation_consumer._run", side_effect=inject_independent_stash):
                 consumer._publish_receipt(receipt)
