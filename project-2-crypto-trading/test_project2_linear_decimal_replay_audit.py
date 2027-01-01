@@ -64,6 +64,36 @@ class DecimalReplayAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ReplayAuditError, "book_replay_rejected"):
             replay_jsonl(io.StringIO(json.dumps(row)), "BTCUSDT")
 
+    def test_rejects_duplicate_top_level_json_key(self):
+        raw = (
+            '{"topic":"orderbook.200.BTCUSDT","topic":"orderbook.200.SOLUSDT",'
+            '"type":"snapshot","ts":1000,"cts":1000,'
+            '"data":{"s":"BTCUSDT","u":10,"seq":100,'
+            '"b":[["100","2"]],"a":[["101","3"]]}}'
+        )
+        with self.assertRaisesRegex(ReplayAuditError, "duplicate_json_key_at_line:1"):
+            replay_jsonl(io.StringIO(raw), "BTCUSDT")
+
+    def test_rejects_duplicate_nested_key(self):
+        raw = (
+            '{"topic":"orderbook.200.BTCUSDT","type":"snapshot",'
+            '"ts":1000,"cts":1000,'
+            '"data":{"s":"BTCUSDT","s":"SOLUSDT","u":10,"seq":100,'
+            '"b":[["100","2"]],"a":[["101","3"]]}}'
+        )
+        with self.assertRaisesRegex(ReplayAuditError, "duplicate_json_key_at_line:1"):
+            replay_jsonl(io.StringIO(raw), "BTCUSDT")
+
+    def test_rejects_escaped_duplicate_key_alias(self):
+        raw = (
+            '{"topic":"orderbook.200.BTCUSDT","type":"snapshot",'
+            '"ts":1000,"cts":1000,'
+            '"data":{"s":"BTCUSDT","\\u0073":"SOLUSDT","u":10,"seq":100,'
+            '"b":[["100","2"]],"a":[["101","3"]]}}'
+        )
+        with self.assertRaisesRegex(ReplayAuditError, "duplicate_json_key_at_line:1"):
+            replay_jsonl(io.StringIO(raw), "BTCUSDT")
+
 
 if __name__ == "__main__":
     unittest.main()
