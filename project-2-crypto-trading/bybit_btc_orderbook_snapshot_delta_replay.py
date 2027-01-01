@@ -338,16 +338,21 @@ def book_integrity_passed(replay: dict[str, Any]) -> bool:
         "deletion_misses",
         "invalid_top_of_book_events",
     )
-    if replay.get("message_count", 0) <= 0:
+    message_count = replay.get("message_count")
+    snapshot_count = replay.get("snapshot_count")
+    if type(message_count) is not int or message_count <= 0:
+        return False
+    if type(snapshot_count) is not int or snapshot_count < 2:
         return False
     if any(replay.get(name) != 0 for name in required_zero_counters):
         return False
     depths = replay.get("snapshot_depths")
     comparisons = replay.get("snapshot_comparisons")
     return (
-        replay.get("snapshot_count", 0) >= 2
-        and isinstance(depths, list)
-        and bool(depths)
+        isinstance(depths, list)
+        and len(depths) == snapshot_count
+        and isinstance(comparisons, list)
+        and len(comparisons) == snapshot_count - 1
         and replay.get("zip_crc_checked") is True
         and all(
             isinstance(item, dict)
