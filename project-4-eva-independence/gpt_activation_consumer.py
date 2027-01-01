@@ -297,13 +297,16 @@ class ActivationConsumer:
         event_id = receipt["event_id"]
         relative = f"activations/{event_id}.json"
         # Use the configured remote branch as the sole source of truth.
-        existing = subprocess.run(
-            ["git", "-C", str(self.relay_repo), "ls-tree", "-r", "--name-only",
-             self.remote_branch_ref, "--", relative],
-            text=True, encoding="utf-8", errors="replace",
-            capture_output=True, timeout=20, check=False,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
+        try:
+            existing = subprocess.run(
+                ["git", "-C", str(self.relay_repo), "ls-tree", "-r", "--name-only",
+                 self.remote_branch_ref, "--", relative],
+                text=True, encoding="utf-8", errors="replace",
+                capture_output=True, timeout=20, check=False,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            raise BridgeError("activation_receipt_lookup_failed") from None
         if existing.returncode != 0:
             raise BridgeError("activation_receipt_lookup_failed")
         if relative in existing.stdout.splitlines():
