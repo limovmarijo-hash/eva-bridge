@@ -51,10 +51,30 @@ class BinanceArchiveValidationTests(unittest.TestCase):
         result = self.validate(payload)
         self.assertEqual(result["row_count"], 2)
         self.assertEqual(result["schema"], "aggTrades-7-columns")
+        self.assertFalse(result["header_present"])
         self.assertEqual(result["market"], "BINANCE_USDM")
         self.assertEqual(result["first_aggregate_trade_id"], 1)
         self.assertEqual(result["last_aggregate_trade_id"], 2)
         self.assertEqual(result["archive_sha256"], hashlib.sha256(payload).hexdigest())
+
+    def test_exact_optional_header_is_accepted_and_recorded(self):
+        header = [
+            "agg_trade_id", "price", "quantity", "first_trade_id",
+            "last_trade_id", "transact_time", "is_buyer_maker",
+        ]
+        payload = self.archive([header] + self.valid_rows())
+        result = self.validate(payload)
+        self.assertEqual(result["row_count"], 2)
+        self.assertTrue(result["header_present"])
+
+    def test_unrecognized_header_is_rejected(self):
+        header = [
+            "agg_trade_id", "price", "quantity", "first_trade_id",
+            "last_trade_id", "transact_time", "is_best_match",
+        ]
+        payload = self.archive([header] + self.valid_rows())
+        with self.assertRaisesRegex(ValueError, "unexpected USD-M aggTrades CSV header"):
+            self.validate(payload)
 
     def test_checksum_mismatch_rejected(self):
         payload = self.archive(self.valid_rows())
