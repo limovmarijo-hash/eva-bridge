@@ -334,6 +334,7 @@ def book_integrity_passed(replay: dict[str, Any]) -> bool:
         "update_id_regressions",
         "reset_snapshots",
         "update_id_gap_events",
+        "update_ids_skipped",
         "sequence_regressions",
         "deletion_misses",
         "invalid_top_of_book_events",
