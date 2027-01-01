@@ -77,6 +77,13 @@ def analyze_jsonl(stream, symbol):
         "seq_non_increasing": 0, "seq_jumps_gt_one": 0,
         "ts_regressions": 0, "cts_regressions": 0,
         "duplicate_consecutive_u_seq": 0,
+        "snapshot_after_first": 0,
+        "snapshot_following_delta": 0,
+        "u_non_increasing_snapshot_to_delta": 0,
+        "u_non_increasing_delta_to_delta": 0,
+        "seq_non_increasing_snapshot_to_delta": 0,
+        "seq_non_increasing_delta_to_delta": 0,
+        "first_non_increasing_transition": None,
         "first_event_type": None, "last_event_type": None,
         "min_ts": None, "max_ts": None, "min_cts": None, "max_cts": None,
         "min_u": None, "max_u": None, "min_seq": None, "max_seq": None,
@@ -126,19 +133,45 @@ def analyze_jsonl(stream, symbol):
             stats[high_key] = value if stats[high_key] is None else max(stats[high_key], value)
 
         if previous is not None:
-            for field, counter in (("u", "u_non_increasing"), ("seq", "seq_non_increasing")):
-                delta = (update_id if field == "u" else sequence) - previous[field]
-                if delta <= 0:
-                    stats[counter] += 1
-                    if delta == 0 and update_id == previous["u"] and sequence == previous["seq"]:
-                        stats["duplicate_consecutive_u_seq"] += 1
-                elif delta > 1:
-                    stats["u_jumps_gt_one" if field == "u" else "seq_jumps_gt_one"] += 1
+            u_delta = update_id - previous["u"]
+            seq_delta = sequence - previous["seq"]
+            if u_delta <= 0:
+                stats["u_non_increasing"] += 1
+                if previous["type"] == "snapshot" and event_type == "delta":
+                    stats["u_non_increasing_snapshot_to_delta"] += 1
+                elif previous["type"] == "delta" and event_type == "delta":
+                    stats["u_non_increasing_delta_to_delta"] += 1
+                if stats["first_non_increasing_transition"] is None:
+                    stats["first_non_increasing_transition"] = {
+                        "from_type": previous["type"], "to_type": event_type,
+                        "previous_u": previous["u"], "current_u": update_id,
+                        "previous_seq": previous["seq"], "current_seq": sequence,
+                        "delta_u": u_delta, "delta_seq": seq_delta,
+                    }
+            elif u_delta > 1:
+                stats["u_jumps_gt_one"] += 1
+            if seq_delta <= 0:
+                stats["seq_non_increasing"] += 1
+                if previous["type"] == "snapshot" and event_type == "delta":
+                    stats["seq_non_increasing_snapshot_to_delta"] += 1
+                elif previous["type"] == "delta" and event_type == "delta":
+                    stats["seq_non_increasing_delta_to_delta"] += 1
+            elif seq_delta > 1:
+                stats["seq_jumps_gt_one"] += 1
+            if u_delta == 0 and seq_delta == 0:
+                stats["duplicate_consecutive_u_seq"] += 1
             if ts < previous["ts"]:
                 stats["ts_regressions"] += 1
             if cts < previous["cts"]:
                 stats["cts_regressions"] += 1
-        previous = {"u": update_id, "seq": sequence, "ts": ts, "cts": cts}
+        if event_type == "snapshot" and stats["records"] > 1:
+            stats["snapshot_after_first"] += 1
+            if previous is not None and previous["type"] == "delta":
+                stats["snapshot_following_delta"] += 1
+        previous = {
+            "u": update_id, "seq": sequence, "ts": ts, "cts": cts,
+            "type": event_type,
+        }
 
         for side, total_key, max_key in (
             ("b", "bid_levels_total", "max_bid_levels"),
