@@ -15,7 +15,7 @@ Five same-venue Bybit Linear BTCUSDT/SOLUSDT daily trade + ob200 archives (2026-
 - The quote is the latest validated Bybit matching-engine `cts` book state at or before the target time. No future quote is selected. Quote age must be at most 250 ms.
 - Horizons are 1 s, 5 s and 30 s from entry. Successive decisions are 60 s apart, so the maximum horizon does not overlap the next decision window.
 - Longs enter at ask and exit at bid; shorts enter at bid and exit at ask. Observed spread is therefore embedded in the entry/exit prices.
-- A fixed 100 USDT top-of-book depth gate requires both bid and ask displayed notional to support the size at entry and exit, making signal/random/always-long controls use identical eligible samples.
+- A fixed 100 USDT top-of-book depth gate requires both bid and ask displayed notional to support the size at entry, making signal/random/always-long controls use identical eligible samples. Exit-side depth sufficiency is reported separately and never used to filter future outcomes.
 - The conservative 24 bp round-trip fee-plus-assumed-slippage hurdle is deducted from gross quote markout. It is not a full fill model.
 - A deterministic SHA-256 random-direction control and an always-long control are evaluated on the same eligible minutes. No signal threshold or parameter optimization is used.
 
