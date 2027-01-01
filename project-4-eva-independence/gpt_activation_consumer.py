@@ -426,10 +426,14 @@ class ActivationConsumer:
             # A path-limited receipt commit intentionally leaves unrelated index
             # changes untouched. Preserve the complete local worktree/index while
             # rebasing that receipt after a concurrent remote update.
-            local_changes = _run([
-                "git", "-C", str(self.relay_repo), "status", "--porcelain",
-                "--untracked-files=all",
-            ])
+            try:
+                local_changes = _run([
+                    "git", "-C", str(self.relay_repo), "status", "--porcelain",
+                    "--untracked-files=all",
+                ])
+            except OSError:
+                # The recovery preflight never started; retain the receipt and all local work.
+                raise BridgeError("activation_receipt_stash_failed") from None
             stash_sha = None
             if local_changes.strip():
                 prior_stashes = set(_run([
