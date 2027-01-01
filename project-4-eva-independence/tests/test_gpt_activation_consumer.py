@@ -1396,7 +1396,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 "gpt_activation_consumer._run",
                 side_effect=fail_publication_recovery,
             ):
-                with self.assertRaisesRegex(RuntimeError, "rebase recovery failure"):
+                with self.assertRaisesRegex(BridgeError, "activation_receipt_refresh_failed"):
                     consumer._publish_receipt(receipt)
 
             stash_ids = git("stash", "list", "--format=%H").stdout.splitlines()
