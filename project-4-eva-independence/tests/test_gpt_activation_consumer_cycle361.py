@@ -40,7 +40,7 @@ class ReceiptRecoveryPostStashInventoryCommandRejectionTests(unittest.TestCase):
             git("config", "user.email", "eva-test@example.invalid")
             git("checkout", "-b", "results-v2")
             git("remote", "add", "origin", str(remote))
-            (relay / "tracked.txt").write_text("baseline\\n", encoding="utf-8")
+            (relay / "tracked.txt").write_text("baseline\n", encoding="utf-8")
             git("add", "tracked.txt")
             git("commit", "-m", "baseline")
             git("push", "-u", "origin", "results-v2")
@@ -48,11 +48,11 @@ class ReceiptRecoveryPostStashInventoryCommandRejectionTests(unittest.TestCase):
             remote_baseline = git("rev-parse", "origin/results-v2").stdout.strip()
 
             (relay / "tracked.txt").write_text(
-                "valuable staged modification\\n", encoding="utf-8"
+                "valuable staged modification\n", encoding="utf-8"
             )
             git("add", "tracked.txt")
             (relay / "untracked.txt").write_text(
-                "valuable untracked work\\n", encoding="utf-8"
+                "valuable untracked work\n", encoding="utf-8"
             )
 
             consumer = ActivationConsumer(
@@ -149,15 +149,15 @@ class ReceiptRecoveryPostStashInventoryCommandRejectionTests(unittest.TestCase):
             git("stash", "apply", "--index", stash_sha)
             self.assertEqual(
                 (relay / "tracked.txt").read_text(encoding="utf-8"),
-                "valuable staged modification\\n",
+                "valuable staged modification\n",
             )
             self.assertEqual(
                 (relay / "untracked.txt").read_text(encoding="utf-8"),
-                "valuable untracked work\\n",
+                "valuable untracked work\n",
             )
             self.assertEqual(
                 git("status", "--porcelain", "--untracked-files=all").stdout,
-                "M  tracked.txt\\n?? untracked.txt\\n",
+                "M  tracked.txt\n?? untracked.txt\n",
             )
 
 
