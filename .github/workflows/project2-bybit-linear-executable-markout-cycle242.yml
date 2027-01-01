@@ -29,7 +29,7 @@ jobs:
         working-directory: project-2-crypto-trading
         run: |
           python -m compileall -q .
-          python -m unittest -v test_bybit_linear_executable_markout_v1
+          python -m unittest discover -s . -p "test_*bybit*.py" -v
   windows-tests:
     runs-on: windows-latest
     steps:
@@ -41,7 +41,7 @@ jobs:
         working-directory: project-2-crypto-trading
         run: |
           python -m compileall -q .
-          python -m unittest -v test_bybit_linear_executable_markout_v1
+          python -m unittest discover -s . -p "test_*bybit*.py" -v
   archive-markout:
     runs-on: ubuntu-latest
     timeout-minutes: 90
