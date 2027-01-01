@@ -88,7 +88,9 @@ class ReceiptAddTimeoutRecoveryTests(unittest.TestCase):
             self.assertEqual(git("rev-parse", "origin/results-v2").stdout.strip(), before_tracking)
             self.assertEqual(len(add_calls), 1)
             self.assertEqual(pushes, [])
-            self.assertEqual(git("diff", "--cached", "--binary").stdout.count(relative), 1)
+            staged_after_timeout = git("diff", "--cached", "--binary").stdout
+            self.assertIn(relative, git("diff", "--cached", "--name-only").stdout.splitlines())
+            self.assertIn(before_staged, staged_after_timeout)
             self.assertEqual(git("diff", "--binary").stdout, before_unstaged)
             self.assertEqual(git("stash", "list", "--format=%H").stdout, before_stashes)
             self.assertTrue((relay / relative).is_file())
