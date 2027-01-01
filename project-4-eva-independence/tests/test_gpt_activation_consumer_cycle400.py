@@ -84,7 +84,7 @@ class IndependentStashInventoryTests(unittest.TestCase):
                         # Inject a separate writer after EVA's pre-operation inventory
                         # but immediately before EVA creates its own recovery stash.
                         (relay / "independent.txt").write_text(
-                            "independent concurrent stash payload\\n", encoding="utf-8"
+                            "independent concurrent stash payload\n", encoding="utf-8"
                         )
                         git("add", "independent.txt")
                         git("stash", "push", "-m", "independent concurrent stash")
