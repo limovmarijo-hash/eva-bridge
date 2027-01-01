@@ -51,7 +51,7 @@ class DecimalStandardBook:
             price_text, size_text = item
             if not isinstance(price_text, str) or not isinstance(size_text, str):
                 raise DecimalBookReplayError(f"{field} price and size must be decimal strings")
-            decimal_pattern = r"[0-9]+(?:\\.[0-9]+)?"
+            decimal_pattern = r"[0-9]+(?:\.[0-9]+)?"
             if not re.fullmatch(decimal_pattern, price_text) or not re.fullmatch(decimal_pattern, size_text):
                 raise DecimalBookReplayError(f"{field} values must be plain decimal strings")
             try:
