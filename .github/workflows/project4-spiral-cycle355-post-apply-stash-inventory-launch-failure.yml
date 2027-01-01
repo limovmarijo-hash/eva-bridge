@@ -61,6 +61,7 @@ jobs:
           python -m unittest -v tests.test_gpt_activation_consumer_cycle351
           python -m unittest -v tests.test_gpt_activation_consumer_cycle352
           python -m unittest -v tests.test_gpt_activation_consumer_cycle353
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle354
           python -m unittest -v tests.test_gpt_activation_consumer_cycle355
 
   windows-tests:
@@ -88,4 +89,5 @@ jobs:
           python -m unittest -v tests.test_gpt_activation_consumer_cycle351
           python -m unittest -v tests.test_gpt_activation_consumer_cycle352
           python -m unittest -v tests.test_gpt_activation_consumer_cycle353
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle354
           python -m unittest -v tests.test_gpt_activation_consumer_cycle355
