@@ -484,6 +484,13 @@ def audit_orderbook_archive(path: Path, symbol: str = SYMBOL) -> dict[str, Any]:
             "max_delta_bid_entries": max((item["max_delta_bid_entries"] for item in reports), default=0),
             "max_delta_ask_entries": max((item["max_delta_ask_entries"] for item in reports), default=0),
             "snapshot_depths": [depth for item in reports for depth in item["snapshot_depths"]],
+            # Preserve strict replay outcomes when combining archive members;
+            # otherwise the final gate sees missing fields and cannot prove sync.
+            "book_replay_applied": sum(item["book_replay_applied"] for item in reports),
+            "book_replay_errors": sum(item["book_replay_errors"] for item in reports),
+            "book_replay_synced": bool(reports) and all(item["book_replay_synced"] for item in reports),
+            "book_replay_first_error": next((item["book_replay_first_error"] for item in reports if item["book_replay_first_error"] is not None), None),
+            "book_replay_final": next((item["book_replay_final"] for item in reversed(reports) if item["book_replay_final"] is not None), None),
             "_clock_ts_values": array("Q"),
             "_clock_cts_values": array("Q"),
         }
