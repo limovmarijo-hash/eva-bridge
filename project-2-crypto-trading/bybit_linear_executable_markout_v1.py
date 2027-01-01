@@ -280,11 +280,12 @@ def compute_markouts(
             "fixed_top_of_book_notional_usdt": str(notional_usdt),
             "fee_plus_assumed_slippage_round_trip_bp": str(ROUND_TRIP_FEE_SLIPPAGE_BP),
             "quote_clock": "Bybit matching-engine cts; latest validated state at or before target",
-            "entry_exit": "long enters ask/exits bid; short enters bid/exits ask",
+            "entry_exit": "long enters ask/exits bid; short enters bid/exits ask; observed spread is already embedded in both quotes",
             "signal": "sign of exact-Decimal net signed quote notional in prior UTC minute; no threshold",
             "controls": "deterministic SHA-256 random direction and always-long on identical eligible samples",
             "sample_overlap": "one decision per UTC minute; maximum horizon 30 seconds; no overlapping decision windows",
             "depth_gate": "both top bid and ask must each display at least the fixed notional at entry and exit",
+            "quote_numeric_representation": "book states come from the existing float-based replay guard; Decimal calculations use shortest round-trip string values, so this remains a diagnostic rather than exact-decimal accounting",
             "limitations": "top-of-book displayed size is not a fill guarantee; no queue, market impact, or actual fill simulation",
         },
         "counts": {
