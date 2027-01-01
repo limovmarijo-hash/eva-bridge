@@ -93,6 +93,41 @@ class QueueImbalanceStatisticsTests(unittest.TestCase):
                 report["bootstrap_replicates_requested"],
             )
 
+    def test_block_bootstrap_pairs_the_same_draws_across_horizons(self):
+        rows = []
+        for block_index in range(8):
+            high_return = 1.0 + block_index / 10
+            low_return = -1.0 - block_index / 10
+            rows.extend((
+                {
+                    "block_10m": f"block-{block_index}",
+                    "qi": 0.7,
+                    "return_1s_bps": high_return,
+                    "return_5s_bps": 2 * high_return,
+                    "return_30s_bps": 3 * high_return,
+                },
+                {
+                    "block_10m": f"block-{block_index}",
+                    "qi": -0.7,
+                    "return_1s_bps": low_return,
+                    "return_5s_bps": 2 * low_return,
+                    "return_30s_bps": 3 * low_return,
+                },
+            ))
+
+        report = summarize_queue_imbalance_samples(
+            rows, min_total_samples=10, min_group_samples=5,
+            bootstrap_replicates=500, random_seed=20270101,
+        )
+        self.assertEqual(report["status"], "PRIMARY_CRITERION_MET")
+        ci_1s = report["horizons"]["1s"]["block_bootstrap_95pct_ci"]
+        ci_5s = report["horizons"]["5s"]["block_bootstrap_95pct_ci"]
+        ci_30s = report["horizons"]["30s"]["block_bootstrap_95pct_ci"]
+        for lower, upper in zip(ci_1s, ci_5s):
+            self.assertAlmostEqual(upper, 2 * lower, places=12)
+        for lower, upper in zip(ci_1s, ci_30s):
+            self.assertAlmostEqual(upper, 3 * lower, places=12)
+
     def test_rejects_boolean_and_nonfinite_sample_values(self):
         base = {"block_10m": "b0", "qi": 0.7, "return_1s_bps": 1, "return_5s_bps": 2, "return_30s_bps": 3}
         for field, value in (("qi", True), ("return_1s_bps", float("nan")), ("return_5s_bps", float("inf"))):
