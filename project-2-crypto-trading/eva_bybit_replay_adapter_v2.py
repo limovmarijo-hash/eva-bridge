@@ -2,7 +2,7 @@
 """Strict Bybit public trade/book feature adapter, PAPER research only."""
 from __future__ import annotations
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, localcontext
 from typing import Sequence
 import math
 
@@ -112,7 +112,13 @@ class ArchiveTrade:
     @property
     def signed_quote_notional(self) -> Decimal:
         sign = Decimal(1) if self.taker_side == "Buy" else Decimal(-1)
-        return sign * self.price * self.size
+        with localcontext() as context:
+            context.prec = max(
+                28,
+                len(self.price.as_tuple().digits)
+                + len(self.size.as_tuple().digits) + 1,
+            )
+            return sign * self.price * self.size
 
 
 def parse_bybit_archive_trade(row: dict, expected_symbol: str | None = None) -> ArchiveTrade:
