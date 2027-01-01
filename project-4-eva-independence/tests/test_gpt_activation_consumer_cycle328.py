@@ -117,7 +117,7 @@ class ReceiptShowFailureTests(unittest.TestCase):
                 git("rev-list", "--count", "origin/results-v2").stdout.strip(), "2"
             )
             self.assertEqual(
-                git("show", f"origin/results-v2:{relative}").stdout,
+                git("show", f"origin/results-v2:{relative}").stdout.encode("utf-8"),
                 target.read_bytes(),
             )
             self.assertEqual(
