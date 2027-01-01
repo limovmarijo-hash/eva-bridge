@@ -6,6 +6,7 @@ standard-channel update-ID jumps, model queue position, or claim executable fill
 from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation
+import re
 from typing import Any
 
 from eva_bybit_decimal_book_v1 import DecimalBookLevel, DecimalBookSnapshot
@@ -50,6 +51,9 @@ class DecimalStandardBook:
             price_text, size_text = item
             if not isinstance(price_text, str) or not isinstance(size_text, str):
                 raise DecimalBookReplayError(f"{field} price and size must be decimal strings")
+            decimal_pattern = r"[0-9]+(?:\\.[0-9]+)?"
+            if not re.fullmatch(decimal_pattern, price_text) or not re.fullmatch(decimal_pattern, size_text):
+                raise DecimalBookReplayError(f"{field} values must be plain decimal strings")
             try:
                 price, size = Decimal(price_text), Decimal(size_text)
             except InvalidOperation:
@@ -104,43 +108,48 @@ class DecimalStandardBook:
         if not isinstance(data, dict) or data.get("s") != self.expected_symbol:
             raise DecimalBookReplayError("missing or mismatched order-book symbol")
 
-        ts = self._integer(event.get("ts"), "ts")
-        cts = self._integer(event.get("cts"), "cts")
-        update_id = self._integer(data.get("u"), "u")
-        sequence = self._integer(data.get("seq"), "seq", allow_zero=True)
-        bids = self._level_rows(data.get("b"), "bids", allow_zero_size=event_type == "delta")
-        asks = self._level_rows(data.get("a"), "asks", allow_zero_size=event_type == "delta")
+        try:
+            ts = self._integer(event.get("ts"), "ts")
+            cts = self._integer(event.get("cts"), "cts")
+            update_id = self._integer(data.get("u"), "u")
+            sequence = self._integer(data.get("seq"), "seq", allow_zero=True)
+            bids = self._level_rows(data.get("b"), "bids", allow_zero_size=event_type == "delta")
+            asks = self._level_rows(data.get("a"), "asks", allow_zero_size=event_type == "delta")
 
-        if event_type == "snapshot":
-            self._ordered(bids, "bids", descending=True)
-            self._ordered(asks, "asks", descending=False)
-            new_bids = {price: size for price, size in bids if size > 0}
-            new_asks = {price: size for price, size in asks if size > 0}
-            snapshot = self._make_snapshot(new_bids, new_asks, ts, cts, update_id, sequence)
-        else:
-            if self._snapshot is None:
-                raise DecimalBookReplayError("delta before valid snapshot")
-            previous = self._snapshot
-            if update_id <= previous.update_id:
-                raise DecimalBookReplayError("stale or duplicate update ID")
-            if sequence < previous.sequence:
-                raise DecimalBookReplayError("cross-sequence regressed")
-            if ts < previous.ts_ms or cts < previous.cts_ms:
-                raise DecimalBookReplayError("system or matching-engine timestamp regressed")
-            if update_id == 1:
-                raise DecimalBookReplayError("update-ID reset requires a snapshot event")
-            new_bids, new_asks = dict(self._bids), dict(self._asks)
-            for price, size in bids:
-                if size == 0:
-                    new_bids.pop(price, None)
-                else:
-                    new_bids[price] = size
-            for price, size in asks:
-                if size == 0:
-                    new_asks.pop(price, None)
-                else:
-                    new_asks[price] = size
-            snapshot = self._make_snapshot(new_bids, new_asks, ts, cts, update_id, sequence)
+            if event_type == "snapshot":
+                self._ordered(bids, "bids", descending=True)
+                self._ordered(asks, "asks", descending=False)
+                new_bids = {price: size for price, size in bids if size > 0}
+                new_asks = {price: size for price, size in asks if size > 0}
+                snapshot = self._make_snapshot(new_bids, new_asks, ts, cts, update_id, sequence)
+            else:
+                if self._snapshot is None:
+                    raise DecimalBookReplayError("delta before valid snapshot")
+                previous = self._snapshot
+                if update_id <= previous.update_id:
+                    raise DecimalBookReplayError("stale or duplicate update ID")
+                if sequence < previous.sequence:
+                    raise DecimalBookReplayError("cross-sequence regressed")
+                if ts < previous.ts_ms or cts < previous.cts_ms:
+                    raise DecimalBookReplayError("system or matching-engine timestamp regressed")
+                new_bids, new_asks = dict(self._bids), dict(self._asks)
+                for price, size in bids:
+                    if size == 0:
+                        new_bids.pop(price, None)
+                    else:
+                        new_bids[price] = size
+                for price, size in asks:
+                    if size == 0:
+                        new_asks.pop(price, None)
+                    else:
+                        new_asks[price] = size
+                snapshot = self._make_snapshot(new_bids, new_asks, ts, cts, update_id, sequence)
+        except DecimalBookReplayError:
+            if event_type == "delta":
+                self._bids = {}
+                self._asks = {}
+                self._snapshot = None
+            raise
 
         self._bids = {level.price: level.size for level in snapshot.bids}
         self._asks = {level.price: level.size for level in snapshot.asks}
