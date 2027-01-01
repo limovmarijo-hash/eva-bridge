@@ -22,9 +22,7 @@ class TradeActivityBoundsTests(unittest.TestCase):
             "first_timestamp": str(
                 Decimal(self.start_us) / Decimal(1_000_000) + Decimal("0.0356")
             ),
-            "last_timestamp": str(
-                Decimal(self.end_us + 1) / Decimal(1_000_000) - Decimal("13.554899")
-            ),
+            "last_timestamp": str(Decimal(self.end_us - 13_554_899) / Decimal(1_000_000)),
         }
         coverage = audit.audit_day_coverage("2026-12-26", trades, {})
 
