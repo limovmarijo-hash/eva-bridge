@@ -477,10 +477,14 @@ class ActivationConsumer:
             if stash_sha is not None:
                 # --index restores staged additions, modifications and deletions
                 # as staged, while also restoring any originally unstaged files.
-                _run([
-                    "git", "-C", str(self.relay_repo), "stash", "apply",
-                    "--index", stash_sha,
-                ])
+                try:
+                    _run([
+                        "git", "-C", str(self.relay_repo), "stash", "apply",
+                        "--index", stash_sha,
+                    ])
+                except OSError:
+                    # Keep the original stash; restoration never started.
+                    raise BridgeError("activation_receipt_stash_failed") from None
                 stash_entries = _run([
                     "git", "-C", str(self.relay_repo), "stash", "list", "--format=%H",
                 ]).splitlines()
