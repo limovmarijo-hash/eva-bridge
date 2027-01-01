@@ -35,3 +35,6 @@ Historical/PAPER-only. No API credentials, private account data, live orders, fu
 
 ## Exact-head verification
 The dedicated workflow runs the new unit tests across Windows and Python 3.10–3.14, then executes all eight allowlisted date/symbol archive slices. The cycle remains unverified until every test and all eight data reports are inspected on the final head.
+
+
+The exact-head CI also compiles the full Project 2 directory and runs every discovered `test_*bybit*.py` regression on Windows and Python 3.10–3.14 before the eight archive slices.
