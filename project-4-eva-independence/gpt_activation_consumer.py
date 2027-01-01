@@ -443,14 +443,17 @@ class ActivationConsumer:
                 except (OSError, RuntimeError):
                     # Stash discovery never completed; leave the index and worktree untouched.
                     raise BridgeError("activation_receipt_stash_failed") from None
+                stash_push_error = None
                 try:
                     _run([
                         "git", "-C", str(self.relay_repo), "stash", "push",
                         "--include-untracked", "-m", f"EVA receipt retry {event_id}",
                     ])
-                except (OSError, RuntimeError):
-                    # Retain local work when recovery stash creation fails or is rejected.
-                    raise BridgeError("activation_receipt_stash_failed") from None
+                except (OSError, RuntimeError) as exc:
+                    # The wrapper may report failure after Git has already created the stash.
+                    # Reconcile against the pre-command inventory before deciding whether work
+                    # remains only in the worktree or is safely retained in the new stash.
+                    stash_push_error = exc
                 try:
                     current_stashes = _run([
                         "git", "-C", str(self.relay_repo), "stash", "list", "--format=%H",
