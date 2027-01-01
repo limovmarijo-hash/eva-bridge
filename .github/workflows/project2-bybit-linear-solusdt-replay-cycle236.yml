@@ -29,7 +29,8 @@ jobs:
         run: python -m py_compile bybit_btc_daily_archive_audit.py eva_bybit_book_replay_guard_v6.py eva_bybit_book_replay_guard_v7.py test_bybit_btc_daily_archive_audit_cycle235.py test_bybit_btc_daily_archive_audit_cycle236.py
       - name: Test strict snapshot/delta replay and UTC-day coverage
         working-directory: project-2-crypto-trading
-        run: python -m unittest -v test_bybit_btc_daily_archive_audit_cycle235
+        run: |
+          python -m unittest -v test_bybit_btc_daily_archive_audit_cycle235
           python -m unittest -v test_bybit_btc_daily_archive_audit_cycle236
       - name: Download and replay 2026-12-26 SOLUSDT Linear trade and ob200 book archives
         working-directory: project-2-crypto-trading
