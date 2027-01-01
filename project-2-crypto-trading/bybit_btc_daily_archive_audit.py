@@ -19,7 +19,7 @@ from collections import Counter, deque
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, TextIO
-from eva_bybit_book_replay_guard_v3 import BookSyncError, BybitStandardBook
+from eva_bybit_book_replay_guard_v7 import BookSyncError, BybitIdentityBoundBook
 
 
 DATE = "2026-12-20"
@@ -273,7 +273,7 @@ def audit_orderbook_lines(
     snapshot_depths = []
     ts_values = array("Q")
     cts_values = array("Q")
-    replay_book = BybitStandardBook(max_levels=200)
+    replay_book = BybitIdentityBoundBook(symbol=symbol, depth=200, max_levels=200)
     replay_applied = 0
     replay_errors = 0
     replay_first_error = None
