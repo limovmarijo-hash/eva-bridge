@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - project-4-eva-independence/gpt_activation_consumer.py
+      - project-4-eva-independence/tests/test_gpt_activation_consumer.py
       - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle377.py
       - .github/workflows/project4-spiral-cycle377-recovery-push-timeout.yml
       - project-4-eva-independence/PROJECT4_SPIRAL_CYCLE377_RECOVERY_PUSH_TIMEOUT.md
