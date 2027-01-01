@@ -1,0 +1,69 @@
+import io
+import json
+import unittest
+
+from project2_linear_decimal_replay_audit import ReplayAuditError, replay_jsonl
+
+
+def event(kind, update_id, sequence, ts, bids=None, asks=None):
+    return {
+        "topic": "orderbook.200.BTCUSDT",
+        "type": kind,
+        "ts": ts,
+        "cts": ts,
+        "data": {
+            "s": "BTCUSDT",
+            "u": update_id,
+            "seq": sequence,
+            "b": bids if bids is not None else [["100", "2"], ["99", "3"]],
+            "a": asks if asks is not None else [["101", "4"], ["102", "5"]],
+        },
+    }
+
+
+class DecimalReplayAuditTests(unittest.TestCase):
+    def test_replays_snapshot_delta_and_terminal_snapshot(self):
+        rows = [
+            event("snapshot", 10, 100, 1000),
+            event("delta", 14, 105, 1001, [["100", "1"], ["99", "0"]], []),
+            event("snapshot", 14, 105, 1002, [["100", "1"]], [["101", "4"]]),
+        ]
+        report = replay_jsonl(
+            io.StringIO("\n".join(json.dumps(row) for row in rows)),
+            "BTCUSDT",
+        )
+        self.assertEqual(report["events"], 3)
+        self.assertEqual(report["applied_events"], 3)
+        self.assertEqual(report["snapshots"], 2)
+        self.assertEqual(report["deltas"], 1)
+        self.assertEqual(report["snapshots_after_first"], 1)
+        self.assertEqual(report["snapshot_same_u_seq_as_previous"], 1)
+        self.assertEqual(report["last_update_id"], 14)
+        self.assertEqual(report["last_sequence"], 105)
+        self.assertEqual(report["final_bid_levels"], 1)
+        self.assertEqual(report["final_ask_levels"], 1)
+
+    def test_rejects_delta_before_initial_snapshot(self):
+        row = event("delta", 11, 101, 1001, [], [])
+        with self.assertRaisesRegex(ReplayAuditError, "book_replay_rejected"):
+            replay_jsonl(io.StringIO(json.dumps(row)), "BTCUSDT")
+
+    def test_rejects_malformed_json_fail_closed(self):
+        with self.assertRaisesRegex(ReplayAuditError, "invalid_json_at_line:2"):
+            replay_jsonl(
+                io.StringIO(json.dumps(event("snapshot", 10, 100, 1000)) + "\nnot-json"),
+                "BTCUSDT",
+            )
+
+    def test_rejects_non_object_event_fail_closed(self):
+        with self.assertRaisesRegex(ReplayAuditError, "non_object_event_at_line:1"):
+            replay_jsonl(io.StringIO("[]"), "BTCUSDT")
+
+    def test_rejects_unknown_event_type_fail_closed(self):
+        row = event("unknown", 10, 100, 1000)
+        with self.assertRaisesRegex(ReplayAuditError, "book_replay_rejected"):
+            replay_jsonl(io.StringIO(json.dumps(row)), "BTCUSDT")
+
+
+if __name__ == "__main__":
+    unittest.main()
