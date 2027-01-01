@@ -3845,7 +3845,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 "gpt_activation_consumer._run",
                 side_effect=timeout_retry_fetch,
             ):
-                with self.assertRaises(subprocess.TimeoutExpired):
+                with self.assertRaisesRegex(BridgeError, "activation_receipt_refresh_failed"):
                     consumer._publish_receipt(receipt)
 
             # The remote already owns the receipt. A timeout while refreshing
