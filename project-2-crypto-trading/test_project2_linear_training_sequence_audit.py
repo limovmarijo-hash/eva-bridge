@@ -47,6 +47,40 @@ class SequenceInventoryTests(unittest.TestCase):
         self.assertEqual(stats["topic_mismatches"], 1)
         self.assertEqual(stats["symbol_mismatches"], 1)
 
+    def test_duplicate_pair_is_counted_once_and_transition_is_identified(self):
+        rows = [
+            event("snapshot", 7, 70, 1000),
+            event("delta", 7, 70, 1001),
+        ]
+        stats = analyze_jsonl(io.StringIO("\n".join(json.dumps(row) for row in rows)), "BTCUSDT")
+        self.assertEqual(stats["u_non_increasing"], 1)
+        self.assertEqual(stats["seq_non_increasing"], 1)
+        self.assertEqual(stats["duplicate_consecutive_u_seq"], 1)
+        self.assertEqual(stats["u_non_increasing_snapshot_to_delta"], 1)
+        self.assertEqual(stats["seq_non_increasing_snapshot_to_delta"], 1)
+        self.assertEqual(
+            stats["first_non_increasing_transition"],
+            {
+                "from_type": "snapshot", "to_type": "delta",
+                "previous_u": 7, "current_u": 7,
+                "previous_seq": 70, "current_seq": 70,
+                "delta_u": 0, "delta_seq": 0,
+            },
+        )
+
+    def test_snapshot_u_one_after_delta_is_classified_as_reset(self):
+        rows = [
+            event("snapshot", 10, 100, 1000),
+            event("delta", 11, 101, 1001),
+            event("snapshot", 1, 102, 1002),
+        ]
+        stats = analyze_jsonl(io.StringIO("\n".join(json.dumps(row) for row in rows)), "BTCUSDT")
+        self.assertEqual(stats["snapshot_after_first"], 1)
+        self.assertEqual(stats["snapshot_following_delta"], 1)
+        self.assertEqual(stats["snapshot_reset_to_one"], 1)
+        self.assertEqual(stats["u_non_increasing"], 1)
+        self.assertEqual(stats["u_non_increasing_delta_to_delta"], 0)
+
     def test_invalid_json_and_nonpositive_levels_are_counted(self):
         row = event("delta", 2, 2, 1001, bids=[["100", "-1"]])
         stats = analyze_jsonl(io.StringIO("not-json\n" + json.dumps(row)), "BTCUSDT")
