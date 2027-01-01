@@ -431,7 +431,7 @@ class ActivationConsumer:
                     "git", "-C", str(self.relay_repo), "status", "--porcelain",
                     "--untracked-files=all",
                 ])
-            except (OSError, RuntimeError):
+            except (OSError, RuntimeError, subprocess.TimeoutExpired):
                 # The recovery preflight did not complete; retain the receipt and all local work.
                 raise BridgeError("activation_receipt_stash_failed") from None
             stash_sha = None
