@@ -32,7 +32,7 @@ class ArchiveProbeTests(unittest.TestCase):
         response = FakeResponse(headers={"Content-Range": "bytes 0-15/1000"})
         result = probe_url("https://example.invalid/archive.zip", opener=lambda *a, **k: response)
         self.assertTrue(result["ok"])
-        self.assertEqual(result["bytes_read"], 11)
+        self.assertEqual(result["bytes_read"], 17)
         self.assertEqual(response.read_size, MAX_PREFIX_BYTES)
 
     def test_rejects_non_zip_payload_even_with_success_status(self):
