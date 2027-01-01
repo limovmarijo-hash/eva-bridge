@@ -22,8 +22,8 @@ class IntegrityEvidenceTypeTests(unittest.TestCase):
             "invalid_top_of_book_events": 0,
             "snapshot_count": 2,
             "snapshot_depths": [
-                {"bid_levels": 200, "ask_levels": 200},
-                {"bid_levels": 200, "ask_levels": 200},
+                {"ts": 1000, "cts": 1001, "update_id": 1, "bid_levels": 200, "ask_levels": 200},
+                {"ts": 1002, "cts": 1003, "update_id": 2, "bid_levels": 200, "ask_levels": 200},
             ],
             "snapshot_comparisons": [{"matches": True}],
             "final_snapshot_matches": True,
