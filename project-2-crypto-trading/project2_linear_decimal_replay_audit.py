@@ -1,4 +1,4 @@
-""""Full replay of pinned Bybit Linear training archives using exact Decimal state."""
+"""Full replay of pinned Bybit Linear training archives using exact Decimal state."""
 from __future__ import annotations
 
 import hashlib
