@@ -80,5 +80,29 @@ class L1NotionalImbalanceTests(unittest.TestCase):
             compute_imbalance_markouts("2026-12-30", "BTCUSDT", *arrays)
 
 
+    def test_first_utc_minute_boundary_is_included(self):
+        start = day_start()
+        arrays = (
+            [start, start + 100, start + 1_000, start + 5_100, start + 30_100],
+            [100, 100, 100.5, 100.5, 101],
+            [101, 101, 101.5, 101.5, 102],
+            [2, 2, 2, 2, 2],
+            [1, 1, 1, 1, 1],
+        )
+        report = self.compute(arrays)
+        scenario = report["latency_scenarios"]["100ms"]
+        self.assertEqual(scenario["eligible_decisions"], 1)
+        self.assertEqual(scenario["horizons"]["1000ms"]["signal"]["samples"], 1)
+
+    def test_next_day_midnight_is_not_a_decision_boundary(self):
+        start = day_start()
+        day_end = start + 86_400_000
+        arrays = ([day_end], [100], [101], [2], [2])
+        report = self.compute(arrays)
+        scenario = report["latency_scenarios"]["100ms"]
+        self.assertEqual(scenario["decision_quote_rejected"], 1440)
+        self.assertEqual(scenario["entry_target_outside_utc_day"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()
