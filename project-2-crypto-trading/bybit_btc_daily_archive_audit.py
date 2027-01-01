@@ -246,7 +246,8 @@ def audit_trade_stream(
 
 
 def audit_orderbook_lines(
-    lines, symbol: str = SYMBOL, collect_clocks: bool = False
+    lines, symbol: str = SYMBOL, collect_clocks: bool = False,
+    collect_quotes: bool = False,
 ) -> dict[str, Any]:
     message_count = 0
     parse_errors = 0
@@ -277,6 +278,10 @@ def audit_orderbook_lines(
     snapshot_depths = []
     ts_values = array("Q")
     cts_values = array("Q")
+    best_bid_values = array("d")
+    best_ask_values = array("d")
+    best_bid_size_values = array("d")
+    best_ask_size_values = array("d")
     replay_book = BybitIdentityBoundBook(symbol=symbol, depth=200, max_levels=200)
     replay_applied = 0
     replay_errors = 0
@@ -380,6 +385,12 @@ def audit_orderbook_lines(
         try:
             replay_book.apply(message)
             replay_applied += 1
+            if collect_quotes:
+                state = replay_book.state()
+                best_bid_values.append(state.bids[0][0])
+                best_bid_size_values.append(state.bids[0][1])
+                best_ask_values.append(state.asks[0][0])
+                best_ask_size_values.append(state.asks[0][1])
         except (BookSyncError, KeyError, TypeError, ValueError) as exc:
             replay_errors += 1
             if replay_first_error is None:
@@ -438,6 +449,11 @@ def audit_orderbook_lines(
     if collect_clocks:
         report["_clock_ts_values"] = ts_values
         report["_clock_cts_values"] = cts_values
+    if collect_quotes:
+        report["_best_bid_values"] = best_bid_values
+        report["_best_ask_values"] = best_ask_values
+        report["_best_bid_size_values"] = best_bid_size_values
+        report["_best_ask_size_values"] = best_ask_size_values
     return report
 
 
@@ -451,7 +467,9 @@ def audit_trade_archive(
         return audit_trade_stream(stream, symbol, book_ts_values, book_cts_values)
 
 
-def audit_orderbook_archive(path: Path, symbol: str = SYMBOL) -> dict[str, Any]:
+def audit_orderbook_archive(
+    path: Path, symbol: str = SYMBOL, collect_quotes: bool = False
+) -> dict[str, Any]:
     with zipfile.ZipFile(path, "r") as archive:
         members = [item for item in archive.infolist() if not item.is_dir()]
         if not members:
@@ -461,7 +479,9 @@ def audit_orderbook_archive(path: Path, symbol: str = SYMBOL) -> dict[str, Any]:
             with archive.open(member, "r") as raw:
                 import io
                 with io.TextIOWrapper(raw, encoding="utf-8") as stream:
-                    reports.append(audit_orderbook_lines(stream, symbol, collect_clocks=True))
+                    reports.append(audit_orderbook_lines(
+                        stream, symbol, collect_clocks=True, collect_quotes=collect_quotes
+                    ))
         aggregate = {
             "member_names": [item.filename for item in members],
             "member_count": len(members),
@@ -501,6 +521,16 @@ def audit_orderbook_archive(path: Path, symbol: str = SYMBOL) -> dict[str, Any]:
         for item in reports:
             aggregate["_clock_ts_values"].extend(item["_clock_ts_values"])
             aggregate["_clock_cts_values"].extend(item["_clock_cts_values"])
+        if collect_quotes:
+            aggregate["_best_bid_values"] = array("d")
+            aggregate["_best_ask_values"] = array("d")
+            aggregate["_best_bid_size_values"] = array("d")
+            aggregate["_best_ask_size_values"] = array("d")
+            for item in reports:
+                aggregate["_best_bid_values"].extend(item["_best_bid_values"])
+                aggregate["_best_ask_values"].extend(item["_best_ask_values"])
+                aggregate["_best_bid_size_values"].extend(item["_best_bid_size_values"])
+                aggregate["_best_ask_size_values"].extend(item["_best_ask_size_values"])
         aggregate["zip_crc_checked"] = True
         aggregate["schema_observed"] = aggregate["message_count"] > 0 and aggregate["parse_errors"] == 0
         return aggregate
