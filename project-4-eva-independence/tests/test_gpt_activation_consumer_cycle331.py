@@ -62,7 +62,7 @@ class PostCommitReceiptReadFailureTests(unittest.TestCase):
             original_helper = gpt_activation_consumer._run
 
             def fail_target_read_once(path):
-                if path == target and not read_failures:
+                if path.resolve() == target.resolve() and not read_failures:
                     read_failures.append(path)
                     raise PermissionError("synthetic receipt read denial")
                 return real_read_bytes(path)
