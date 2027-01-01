@@ -482,8 +482,8 @@ class ActivationConsumer:
                         "git", "-C", str(self.relay_repo), "stash", "apply",
                         "--index", stash_sha,
                     ])
-                except OSError:
-                    # Keep the original stash; restoration never started.
+                except (OSError, RuntimeError):
+                    # Keep the original stash when restoration fails or is rejected.
                     raise BridgeError("activation_receipt_stash_failed") from None
                 try:
                     stash_entries = _run([
