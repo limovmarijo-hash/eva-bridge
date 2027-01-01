@@ -1,4 +1,4 @@
-"""Spiral cycle 355: normalize recovery stash-apply process-launch failure."""
+"""Spiral cycle 355: normalize post-apply stash inventory launch failure."""
 
 import json
 import subprocess
@@ -12,8 +12,8 @@ from eva_local_bridge import BridgeError
 from gpt_activation_consumer import ActivationConsumer
 
 
-class ReceiptRecoveryStashApplyLaunchFailureTests(unittest.TestCase):
-    def test_recovery_stash_apply_launch_failure_keeps_work_recoverable_and_retry_publishes_once(self):
+class ReceiptRecoveryPostApplyStashInventoryLaunchFailureTests(unittest.TestCase):
+    def test_post_apply_stash_inventory_launch_failure_preserves_work_and_retry_publishes_once(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             relay = root / "relay"
@@ -120,7 +120,8 @@ class ReceiptRecoveryStashApplyLaunchFailureTests(unittest.TestCase):
                 remote_baseline,
             )
             self.assertEqual(
-                git("status", "--porcelain", "--untracked-files=all").stdout, ""
+                git("status", "--porcelain", "--untracked-files=all").stdout,
+                "M  tracked.txt\\n?? untracked.txt\\n",
             )
             stashes = git("stash", "list", "--format=%H").stdout.splitlines()
             self.assertEqual(len(stashes), 1)
@@ -174,7 +175,6 @@ class ReceiptRecoveryStashApplyLaunchFailureTests(unittest.TestCase):
                 [stash_sha],
             )
 
-            git("stash", "apply", "--index", stash_sha)
             self.assertEqual(
                 (relay / "tracked.txt").read_text(encoding="utf-8"),
                 "valuable staged modification\n",
