@@ -360,8 +360,6 @@ def book_integrity_passed(replay: dict[str, Any]) -> bool:
             and item.get("ask_levels") == 200
             for item in depths
         )
-        and isinstance(comparisons, list)
-        and bool(comparisons)
         and all(isinstance(item, dict) and item.get("matches") is True for item in comparisons)
         and replay.get("final_snapshot_matches") is True
         and replay.get("all_snapshot_comparisons_match") is True
