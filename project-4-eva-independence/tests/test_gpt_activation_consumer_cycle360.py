@@ -30,16 +30,16 @@ class PriorStashInventoryCommandRejectionTests(unittest.TestCase):
             git("config", "user.email", "eva-test@example.invalid")
             git("checkout", "-b", "results-v2")
             git("remote", "add", "origin", str(remote))
-            (relay / "tracked.txt").write_text("baseline\\n", encoding="utf-8")
+            (relay / "tracked.txt").write_text("baseline\n", encoding="utf-8")
             git("add", "tracked.txt")
             git("commit", "-m", "baseline")
             git("push", "-u", "origin", "results-v2")
             baseline = git("rev-parse", "HEAD").stdout.strip()
             remote_baseline = git("rev-parse", "origin/results-v2").stdout.strip()
 
-            (relay / "tracked.txt").write_text("valuable staged modification\\n", encoding="utf-8")
+            (relay / "tracked.txt").write_text("valuable staged modification\n", encoding="utf-8")
             git("add", "tracked.txt")
-            (relay / "untracked.txt").write_text("valuable untracked work\\n", encoding="utf-8")
+            (relay / "untracked.txt").write_text("valuable untracked work\n", encoding="utf-8")
             consumer = ActivationConsumer(
                 relay_repo=relay, state_file=root / "state.json",
                 prompt_file=root / "prompt.txt", activation_script=script,
@@ -81,7 +81,7 @@ class PriorStashInventoryCommandRejectionTests(unittest.TestCase):
             self.assertEqual(stash_list_calls, 1)
             self.assertEqual(stash_push_calls, 0)
             self.assertEqual(git("stash", "list", "--format=%H").stdout, "")
-            expected_work = "M  tracked.txt\\n?? untracked.txt\\n"
+            expected_work = "M  tracked.txt\n?? untracked.txt\n"
             self.assertEqual(git("status", "--porcelain", "--untracked-files=all").stdout, expected_work)
 
             retry_pushes = []
