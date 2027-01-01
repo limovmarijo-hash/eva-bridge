@@ -235,13 +235,70 @@ def acquire_common_date(
     return manifest
 
 
+
+def acquire_available_dates(
+    dates: list[str],
+    symbols: list[str],
+    output_dir: Path,
+) -> dict[str, Any]:
+    """Acquire every candidate date available for all requested symbols.
+
+    Each date keeps its own manifest while archives retain the existing
+    date/symbol directory layout. The top-level manifest is an index only.
+    """
+    if len(set(dates)) != len(dates):
+        raise ValueError("candidate dates must be unique")
+    if not dates:
+        raise ValueError("at least one candidate date is required")
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    available_dates = []
+    unavailable_dates = []
+    date_manifests = {}
+    for date in dates:
+        result = acquire_common_date([date], symbols, output_dir)
+        manifest_name = f"manifest-{date}.json"
+        (output_dir / manifest_name).write_text(
+            json.dumps(result, indent=2, sort_keys=True) + "\\n",
+            encoding="utf-8",
+        )
+        date_manifests[date] = manifest_name
+        if result.get("available") is True:
+            available_dates.append(date)
+        else:
+            unavailable_dates.append(date)
+
+    manifest = {
+        "available": bool(available_dates),
+        "mode": "all_common_dates",
+        "requested_dates_utc": dates,
+        "available_dates_utc": available_dates,
+        "unavailable_dates_utc": unavailable_dates,
+        "date_manifests": date_manifests,
+        "retrieved_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "source": "https://data.binance.vision",
+        "symbols": symbols,
+    }
+    (output_dir / "manifest.json").write_text(
+        json.dumps(manifest, indent=2, sort_keys=True) + "\\n",
+        encoding="utf-8",
+    )
+    return manifest
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dates", nargs="+", required=True, help="Candidate UTC dates, newest first")
     parser.add_argument("--symbols", nargs="+", default=["BTCUSDT", "SOLUSDT"])
     parser.add_argument("--output-dir", type=Path, default=Path("artifacts/binance-usdm-aggtrades"))
+    parser.add_argument(
+        "--all-common-dates", action="store_true",
+        help="Acquire every candidate date jointly available for all symbols",
+    )
     args = parser.parse_args()
-    manifest = acquire_common_date(args.dates, args.symbols, args.output_dir)
+    if args.all_common_dates:
+        manifest = acquire_available_dates(args.dates, args.symbols, args.output_dir)
+    else:
+        manifest = acquire_common_date(args.dates, args.symbols, args.output_dir)
     print(json.dumps(manifest, indent=2, sort_keys=True))
     return 0
 
