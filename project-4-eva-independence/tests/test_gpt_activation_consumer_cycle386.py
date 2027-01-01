@@ -104,7 +104,7 @@ class CompletedInitialPushRuntimeErrorTests(unittest.TestCase):
             self.assertEqual(git("diff", "--cached", "--binary").stdout, original_staged)
             self.assertEqual(git("diff", "--binary").stdout, original_unstaged)
             self.assertEqual(git("rev-list", "--count", "origin/results-v2").stdout.strip(), "2")
-            self.assertEqual(stash_commands, ["list", "push", "list", "apply", "list", "drop"])
+            self.assertEqual(stash_commands, ["list", "push", "list", "apply", "list", "drop", "list"])
 
             retry_pushes = []
             retry_stash_operations = []
