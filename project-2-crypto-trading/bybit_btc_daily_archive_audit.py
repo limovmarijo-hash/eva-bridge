@@ -520,10 +520,10 @@ def audit_orderbook_event_context(
                             continue
                         try:
                             message = json.loads(
-                raw_line,
-                object_pairs_hook=_reject_duplicate_json_keys,
-                parse_constant=_reject_nonstandard_json_constant,
-            )
+                                raw_line,
+                                object_pairs_hook=_reject_duplicate_json_keys,
+                                parse_constant=_reject_nonstandard_json_constant,
+                            )
                             if not isinstance(message, dict) or message.get("type") not in ("snapshot", "delta"):
                                 continue
                             data = message.get("data")
