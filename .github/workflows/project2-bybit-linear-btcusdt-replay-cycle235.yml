@@ -7,7 +7,8 @@ on:
     paths:
       - project-2-crypto-trading/bybit_btc_daily_archive_audit.py
       - project-2-crypto-trading/test_bybit_btc_daily_archive_audit_cycle235.py
-      - project-2-crypto-trading/eva_bybit_book_replay_guard_v3.py
+      - project-2-crypto-trading/eva_bybit_book_replay_guard_v6.py
+      - project-2-crypto-trading/eva_bybit_book_replay_guard_v7.py
       - .github/workflows/project2-bybit-linear-btcusdt-replay-cycle235.yml
 
 permissions:
@@ -24,7 +25,8 @@ jobs:
           python-version: "3.12"
       - name: Compile the historical archive audit
         working-directory: project-2-crypto-trading
-        run: python -m py_compile bybit_btc_daily_archive_audit.py eva_bybit_book_replay_guard_v3.py test_bybit_btc_daily_archive_audit_cycle235.py
+        run: python -m py_compile bybit_btc_daily_archive_audit.py eva_bybit_book_replay_guard_v6.py
+      - project-2-crypto-trading/eva_bybit_book_replay_guard_v7.py test_bybit_btc_daily_archive_audit_cycle235.py
       - name: Test strict snapshot/delta replay and UTC-day coverage
         working-directory: project-2-crypto-trading
         run: python -m unittest -v test_bybit_btc_daily_archive_audit_cycle235
