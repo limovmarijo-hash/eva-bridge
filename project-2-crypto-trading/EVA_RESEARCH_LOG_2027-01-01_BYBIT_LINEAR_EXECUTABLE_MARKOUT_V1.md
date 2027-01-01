@@ -12,7 +12,7 @@ Five same-venue Bybit Linear BTCUSDT/SOLUSDT daily trade + ob200 archives (2026-
 ## Fixed descriptive method
 - Exact-Decimal signed quote notional is netted into non-overlapping UTC-minute buckets; positive flow means aggressive buying and negative flow means aggressive selling.
 - The Bybit public-trade schema defines `side` as the taker side (`Buy`/`Sell`); the signed-flow mapping follows that definition ([official Bybit documentation](https://bybit-exchange.github.io/docs/v5/market/recent-trade)).
-- One decision is made at each minute boundary; entry is delayed by 100 ms.
+- One decision is made at each minute boundary; entry latency is stress-tested at three predeclared values: 100 ms, 250 ms and 500 ms. No latency is selected after seeing the results.
 - The quote is the latest validated Bybit matching-engine `cts` book state at or before the target time. No future quote is selected. Quote age must be at most 250 ms.
 - Horizons are 1 s, 5 s and 30 s from entry. Successive decisions are 60 s apart, so the maximum horizon does not overlap the next decision window.
 - Longs enter at ask and exit at bid; shorts enter at bid and exit at ask. Observed spread is therefore embedded in the entry/exit prices.
