@@ -448,7 +448,7 @@ class ActivationConsumer:
                         "git", "-C", str(self.relay_repo), "stash", "push",
                         "--include-untracked", "-m", f"EVA receipt retry {event_id}",
                     ])
-                except (OSError, RuntimeError):
+                except (OSError, RuntimeError, subprocess.TimeoutExpired):
                     # The wrapper may report failure after Git has already created the stash.
                     # Reconcile against the pre-command inventory before deciding whether work
                     # remains only in the worktree or is safely retained in the new stash.
