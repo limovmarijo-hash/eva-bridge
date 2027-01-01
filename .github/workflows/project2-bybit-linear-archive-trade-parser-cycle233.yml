@@ -2,7 +2,7 @@ name: Project 2 Bybit Linear archive trade parser cycle 233
 on:
   push:
     branches:
-      - research/project2-bybit-linear-archive-trade-parser-cycle233-2027-01-01
+      - research/project2-bybit-linear-archive-trade-parser-cycle233-rebased-2027-01-01
   pull_request:
     paths:
       - project-2-crypto-trading/eva_bybit_replay_adapter_v2.py
