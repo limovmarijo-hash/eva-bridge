@@ -503,7 +503,12 @@ class ActivationConsumer:
                     except OSError:
                         # The work has been restored; keep the recovery stash if cleanup cannot start.
                         raise BridgeError("activation_receipt_stash_failed") from None
-            _run(["git", "-C", str(self.relay_repo), "push", self.remote, f"HEAD:{self.result_branch}"])
+            try:
+                _run(["git", "-C", str(self.relay_repo), "push", self.remote, f"HEAD:{self.result_branch}"])
+            except (OSError, RuntimeError):
+                # The recovery push did not complete; keep the local receipt commit
+                # and restored worktree/index intact for an idempotent retry.
+                raise BridgeError("activation_receipt_push_failed") from None
 
     def process_one(self) -> str:
         self._refresh()
