@@ -131,6 +131,28 @@ class BybitLinearExecutableMarkoutTests(unittest.TestCase):
         bucket = start * 1000 // 60000 * 60000
         self.assertEqual(flows[bucket], Decimal("10.0"))
 
+    def test_minute_flow_rejects_empty_or_whitespace_match_ids(self):
+        start = int(datetime(2026, 12, 26, tzinfo=timezone.utc).timestamp())
+        for match_id in ("", "   ", "\\t"):
+            with self.subTest(match_id=repr(match_id)), tempfile.TemporaryDirectory() as temp:
+                path = Path(temp) / "trades.csv.gz"
+                with gzip.open(path, "wt", encoding="utf-8", newline="") as stream:
+                    writer = csv.DictWriter(
+                        stream, fieldnames=["timestamp", "symbol", "side", "size", "price", "trdMatchID"]
+                    )
+                    writer.writeheader()
+                    writer.writerow({
+                        "timestamp": str(start + 1), "symbol": "BTCUSDT",
+                        "side": "Buy", "size": "0.2", "price": "100", "trdMatchID": match_id,
+                    })
+                    # A foreign-symbol row is excluded before validating its identifier.
+                    writer.writerow({
+                        "timestamp": str(start + 2), "symbol": "ETHUSDT",
+                        "side": "Buy", "size": "0.2", "price": "100", "trdMatchID": "",
+                    })
+                with self.assertRaisesRegex(ValueError, "invalid_trade_match_id_during_markout"):
+                    aggregate_minute_flows(path, "BTCUSDT")
+
     def test_future_exit_depth_is_reported_not_used_to_filter_samples(self):
         start = int(datetime(2026, 12, 26, tzinfo=timezone.utc).timestamp() * 1000)
         cts = array("Q", [start + 60_100, start + 61_100, start + 65_100, start + 90_100])
