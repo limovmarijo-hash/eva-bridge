@@ -13,6 +13,7 @@ This cycle is strictly a **data-source feasibility and integrity audit**. It doe
 - Public archive layout: `https://public.bybit.com/trading/{SYMBOL}/{SYMBOL}{YYYY-MM-DD}.csv.gz`.
 - Eight expected trade archives, one per symbol/date, matching the eight already pinned cycle-255 order-book training archives.
 - Public directory listings expose all eight corresponding BTCUSDT and SOLUSDT daily files. Actual archive bytes, schema, compressed checksums and row-level time coverage are not considered verified until this cycle's exact-head CI finishes.
+- The Bybit Linear CSV schema includes the trailing `RPI` flag in these recent archives; the audit requires it and reports aggregate RPI/non-RPI counts.
 - The 2026-12-30 candidate holdout remains locked. The 2026-12-31 archive remains data-quality-only and is not accessed.
 
 ## Audit contract
@@ -22,12 +23,13 @@ The streaming auditor:
 1. Constructs URLs only from the fixed symbol/date allowlist.
 2. Downloads each compressed archive with a strict 250 MB compressed-size ceiling and computes SHA-256 over the exact compressed bytes.
 3. Streams the gzip CSV to EOF, thereby checking gzip integrity, without retaining trade rows or writing raw data to the repository.
-4. Requires the exact public trade CSV header and validates symbol, taker side, positive Decimal price/size, nonempty trade-match ID and timestamp inside the UTC day.
-5. Parses timestamps directly as `Decimal` seconds; binary floating-point conversion is prohibited.
-6. Reports row count, Buy/Sell taker counts, minimum/maximum timestamp, timestamp fractional precision, and adjacent increasing/decreasing/equal timestamp counts. It measures source order rather than assuming chronological order.
-7. Emits only aggregate archive metadata, byte size and SHA-256. No raw trade rows, prices, sizes, account data or credentials are uploaded.
+4. Requires the exact public trade CSV header, including the trailing `RPI` field, and validates symbol, taker side, positive Decimal price/size, nonempty trade-match ID and timestamp inside the UTC day.
+5. Requires the `RPI` flag to be the documented binary representation `0` or `1`, then reports only aggregate counts for both values.
+6. Parses timestamps directly as `Decimal` seconds; binary floating-point conversion is prohibited.
+7. Reports row count, Buy/Sell taker counts, RPI/non-RPI counts, minimum/maximum timestamp, timestamp fractional precision, and adjacent increasing/decreasing/equal timestamp counts. It measures source order rather than assuming chronological order.
+8. Emits only aggregate archive metadata, byte size and SHA-256. No raw trade rows, prices, sizes, account data or credentials are uploaded.
 
-Synthetic tests cover exact allowlists, Decimal timestamp precision, same-time trades, newest-first ordering, malformed headers, symbol/side/price errors, date-boundary rejection, gzip streaming and compressed-byte SHA-256.
+Synthetic tests cover exact allowlists, Decimal timestamp precision, same-time trades, newest-first ordering, RPI flag counts and invalid values, malformed headers, symbol/side/price errors, date-boundary rejection, gzip streaming and compressed-byte SHA-256.
 
 ## Synchronization and interpretation limits
 
