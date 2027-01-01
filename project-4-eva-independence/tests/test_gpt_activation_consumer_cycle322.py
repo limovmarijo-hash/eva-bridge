@@ -83,7 +83,7 @@ class ReceiptDiffProbeTimeoutRecoveryTests(unittest.TestCase):
                 return original_run(args, **kwargs)
 
             with patch("gpt_activation_consumer.subprocess.run", side_effect=diff_then_timeout):
-                with self.assertRaises(subprocess.TimeoutExpired):
+                with self.assertRaisesRegex(gpt_activation_consumer.BridgeError, "activation_receipt_stage_failed"):
                     consumer._publish_receipt(receipt)
 
             relative = f"activations/{receipt['event_id']}.json"
