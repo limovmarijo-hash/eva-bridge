@@ -43,6 +43,23 @@ class DecimalReplayAuditTests(unittest.TestCase):
         self.assertEqual(report["final_bid_levels"], 1)
         self.assertEqual(report["final_ask_levels"], 1)
 
+    def test_rejects_invalid_utf8_from_stream_iterator_with_line_number(self):
+        class InvalidUTF8AfterValidLine:
+            def __init__(self):
+                self.lines = iter([json.dumps(event("snapshot", 10, 100, 1000))])
+
+            def __iter__(self):
+                return self
+
+            def __next__(self):
+                try:
+                    return next(self.lines)
+                except StopIteration:
+                    raise UnicodeDecodeError("utf-8", b"\\xff", 0, 1, "invalid start byte")
+
+        with self.assertRaisesRegex(ReplayAuditError, "invalid_utf8_at_line:2"):
+            replay_jsonl(InvalidUTF8AfterValidLine(), "BTCUSDT")
+
     def test_rejects_delta_before_initial_snapshot(self):
         row = event("delta", 11, 101, 1001, [], [])
         with self.assertRaisesRegex(ReplayAuditError, "book_replay_rejected"):
