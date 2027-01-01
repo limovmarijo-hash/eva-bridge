@@ -6,6 +6,7 @@ execution simulation. Trade rows are never retained in the aggregate report.
 from __future__ import annotations
 
 import argparse
+import argparse
 import csv
 import datetime as dt
 import gzip
@@ -189,11 +190,19 @@ def inspect_archive(
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, help="optional aggregate JSON report path")
+    args = parser.parse_args()
     reports = []
     for spec in archive_specs():
         report = inspect_archive(spec)
         reports.append(report)
         print(json.dumps(report, sort_keys=True))
+    if args.output is not None:
+        args.output.write_text(
+            json.dumps({"archives": reports}, sort_keys=True, indent=2) + "\\n",
+            encoding="utf-8",
+        )
     print(f"bybit_linear_trade_archives_validated={len(reports)}/8")
     return 0 if len(reports) == 8 else 1
 
