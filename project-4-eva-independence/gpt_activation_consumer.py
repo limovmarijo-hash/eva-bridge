@@ -236,14 +236,25 @@ class ActivationConsumer:
         return value
 
     def _refresh(self) -> None:
-        _run(["git", "-C", str(self.relay_repo), "fetch", "--no-tags", self.remote,
-              f"+refs/heads/{self.result_branch}:{self.remote_ref}"])
+        try:
+            _run(["git", "-C", str(self.relay_repo), "fetch", "--no-tags", self.remote,
+                  f"+refs/heads/{self.result_branch}:{self.remote_ref}"])
+        except (OSError, RuntimeError, subprocess.TimeoutExpired):
+            raise BridgeError("activation_refresh_failed") from None
         try:
             _run(["git", "-C", str(self.relay_repo), "switch", self.result_branch])
         except RuntimeError:
-            _run(["git", "-C", str(self.relay_repo), "switch", "-c", self.result_branch,
-                  "--track", self.remote_branch_ref])
-        _run(["git", "-C", str(self.relay_repo), "pull", "--ff-only", self.remote, self.result_branch])
+            try:
+                _run(["git", "-C", str(self.relay_repo), "switch", "-c", self.result_branch,
+                      "--track", self.remote_branch_ref])
+            except (OSError, RuntimeError, subprocess.TimeoutExpired):
+                raise BridgeError("activation_refresh_failed") from None
+        except (OSError, subprocess.TimeoutExpired):
+            raise BridgeError("activation_refresh_failed") from None
+        try:
+            _run(["git", "-C", str(self.relay_repo), "pull", "--ff-only", self.remote, self.result_branch])
+        except (OSError, RuntimeError, subprocess.TimeoutExpired):
+            raise BridgeError("activation_refresh_failed") from None
 
     def _event_paths(self) -> list[str]:
         listing = _run(["git", "-C", str(self.relay_repo), "ls-tree", "-r", "--name-only", self.remote_branch_ref])
