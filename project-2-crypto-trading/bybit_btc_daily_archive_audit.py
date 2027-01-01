@@ -36,6 +36,21 @@ def archive_urls(date_utc: str = DATE) -> tuple[str, str]:
     )
 
 
+def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Reject ambiguous JSON objects at every nesting depth."""
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate_json_key")
+        result[key] = value
+    return result
+
+
+def _reject_nonstandard_json_constant(value: str) -> None:
+    """Reject NaN and Infinity tokens, which are not valid JSON constants."""
+    raise ValueError("nonstandard_json_constant")
+
+
 def _required_json_integer(value: Any) -> int:
     # bool is an int subclass; JSON schema fields here must be actual integers.
     if type(value) is not int:
@@ -262,8 +277,12 @@ def audit_orderbook_lines(
         if not raw_line.strip():
             continue
         try:
-            message = json.loads(raw_line)
-        except (json.JSONDecodeError, UnicodeDecodeError):
+            message = json.loads(
+                raw_line,
+                object_pairs_hook=_reject_duplicate_json_keys,
+                parse_constant=_reject_nonstandard_json_constant,
+            )
+        except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
             parse_errors += 1
             continue
         if not isinstance(message, dict):
@@ -500,7 +519,11 @@ def audit_orderbook_event_context(
                         if not raw_line.strip():
                             continue
                         try:
-                            message = json.loads(raw_line)
+                            message = json.loads(
+                raw_line,
+                object_pairs_hook=_reject_duplicate_json_keys,
+                parse_constant=_reject_nonstandard_json_constant,
+            )
                             if not isinstance(message, dict) or message.get("type") not in ("snapshot", "delta"):
                                 continue
                             data = message.get("data")
