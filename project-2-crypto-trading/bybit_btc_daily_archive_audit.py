@@ -19,6 +19,7 @@ from collections import Counter, deque
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, TextIO
+from eva_bybit_book_replay_guard_v3 import BookSyncError, BybitStandardBook
 
 
 DATE = "2026-12-20"
@@ -272,6 +273,10 @@ def audit_orderbook_lines(
     snapshot_depths = []
     ts_values = array("Q")
     cts_values = array("Q")
+    replay_book = BybitStandardBook(max_levels=200)
+    replay_applied = 0
+    replay_errors = 0
+    replay_first_error = None
 
     for raw_line in lines:
         if not raw_line.strip():
@@ -368,6 +373,17 @@ def audit_orderbook_lines(
             max_delta_bid_entries = max(max_delta_bid_entries, len(bids))
             max_delta_ask_entries = max(max_delta_ask_entries, len(asks))
 
+        try:
+            replay_book.apply(message)
+            replay_applied += 1
+        except (BookSyncError, KeyError, TypeError, ValueError) as exc:
+            replay_errors += 1
+            if replay_first_error is None:
+                replay_first_error = {
+                    "message_index": message_count,
+                    "error": f"{type(exc).__name__}:{exc}",
+                }
+
     report = {
         "message_count": message_count,
         "parse_errors": parse_errors,
@@ -393,6 +409,28 @@ def audit_orderbook_lines(
         "max_delta_ask_entries": max_delta_ask_entries,
         "snapshot_depths": snapshot_depths,
     }
+    replay_final = None
+    if replay_book.synced:
+        state = replay_book.state()
+        best_bid = state.bids[0]
+        best_ask = state.asks[0]
+        replay_final = {
+            "update_id": state.update_id,
+            "sequence": state.seq,
+            "ts_ms": state.ts_ms,
+            "cts_ms": state.cts_ms,
+            "best_bid": [str(best_bid[0]), str(best_bid[1])],
+            "best_ask": [str(best_ask[0]), str(best_ask[1])],
+            "bid_levels": len(state.bids),
+            "ask_levels": len(state.asks),
+        }
+    report.update({
+        "book_replay_applied": replay_applied,
+        "book_replay_errors": replay_errors,
+        "book_replay_synced": replay_book.synced,
+        "book_replay_first_error": replay_first_error,
+        "book_replay_final": replay_final,
+    })
     if collect_clocks:
         report["_clock_ts_values"] = ts_values
         report["_clock_cts_values"] = cts_values
@@ -588,13 +626,89 @@ def audit_max_age_event_contexts(
     return contexts
 
 
+def audit_day_coverage(date_utc: str, trades: dict[str, Any], book: dict[str, Any]) -> dict[str, Any]:
+    """Check UTC-day endpoints with explicit venue-specific tolerances."""
+    try:
+        day = dt.date.fromisoformat(date_utc)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("archive_date_must_be_iso_utc_date") from exc
+    if day.isoformat() != date_utc:
+        raise ValueError("archive_date_must_be_iso_utc_date")
+    start = dt.datetime.combine(day, dt.time.min, tzinfo=dt.timezone.utc)
+    start_ms = int(start.timestamp() * 1000)
+    end_ms = start_ms + 86_400_000 - 1
+
+    def trade_us(value):
+        if value is None:
+            return None
+        try:
+            return int(_decimal(value) * Decimal(1_000_000))
+        except (TypeError, ValueError, InvalidOperation):
+            return None
+
+    trade_first_us = trade_us(trades.get("first_timestamp"))
+    trade_last_us = trade_us(trades.get("last_timestamp"))
+    start_us = start_ms * 1000
+    end_us = end_ms * 1000
+    trade_start_lag_us = trade_first_us - start_us if trade_first_us is not None else None
+    trade_end_gap_us = end_us - trade_last_us if trade_last_us is not None else None
+
+    def book_int(key):
+        value = book.get(key)
+        try:
+            return int(value) if value is not None else None
+        except (TypeError, ValueError):
+            return None
+
+    book_first_ts = book_int("first_timestamp")
+    book_last_ts = book_int("last_timestamp")
+    book_first_cts = book_int("first_cts")
+    book_last_cts = book_int("last_cts")
+    book_start_lag_ms = book_first_ts - start_ms if book_first_ts is not None else None
+    book_end_overhang_ms = book_last_ts - end_ms if book_last_ts is not None else None
+    book_cts_start_lag_ms = book_first_cts - start_ms if book_first_cts is not None else None
+    book_cts_end_overhang_ms = book_last_cts - end_ms if book_last_cts is not None else None
+
+    trade_ok = (
+        trade_start_lag_us is not None and 0 <= trade_start_lag_us <= 1_000_000
+        and trade_end_gap_us is not None and 0 <= trade_end_gap_us <= 1_000_000
+    )
+    book_ts_ok = (
+        book_start_lag_ms is not None and 0 <= book_start_lag_ms <= 2_000
+        and book_end_overhang_ms is not None and 0 <= book_end_overhang_ms <= 2_000
+    )
+    book_cts_ok = (
+        book_cts_start_lag_ms is not None and 0 <= book_cts_start_lag_ms <= 2_000
+        and book_cts_end_overhang_ms is not None and 0 <= book_cts_end_overhang_ms <= 2_000
+    )
+    return {
+        "expected_start_ms": start_ms,
+        "expected_end_ms": end_ms,
+        "trade_first_timestamp_us": trade_first_us,
+        "trade_last_timestamp_us": trade_last_us,
+        "trade_start_lag_us": trade_start_lag_us,
+        "trade_end_gap_us": trade_end_gap_us,
+        "trade_coverage_ok": trade_ok,
+        "book_first_ts_ms": book_first_ts,
+        "book_last_ts_ms": book_last_ts,
+        "book_start_lag_ms": book_start_lag_ms,
+        "book_end_overhang_ms": book_end_overhang_ms,
+        "book_ts_coverage_ok": book_ts_ok,
+        "book_first_cts_ms": book_first_cts,
+        "book_last_cts_ms": book_last_cts,
+        "book_cts_start_lag_ms": book_cts_start_lag_ms,
+        "book_cts_end_overhang_ms": book_cts_end_overhang_ms,
+        "book_cts_coverage_ok": book_cts_ok,
+    }
+
+
 def run_audit(timeout: float = 60.0, date_utc: str = DATE) -> dict[str, Any]:
     trade_url, book_url = archive_urls(date_utc)
     report: dict[str, Any] = {
         "schema_version": 2,
         "date_utc": date_utc,
         "symbol": SYMBOL,
-        "scope": "one-day public trade + linear orderbook archive; integrity, schema and clock alignment",
+        "scope": "one-day public trade + linear orderbook archive; integrity, schema, strict book replay, UTC-day endpoint coverage and clock alignment",
         "archives": {},
         "overall_status": "REVIEW_REQUIRED",
     }
@@ -628,6 +742,8 @@ def run_audit(timeout: float = 60.0, date_utc: str = DATE) -> dict[str, Any]:
     trades = report["archives"].get("trades_audit", {})
     book = report["archives"].get("orderbook_audit", {})
     alignment = trades.get("clock_alignment", {})
+    coverage = audit_day_coverage(date_utc, trades, book)
+    report["day_coverage"] = coverage
     alignment_ok = (
         trades.get("clock_alignment_valid") is True
         and alignment.get("ts", {}).get("matched_trades", 0) > 0
@@ -640,6 +756,7 @@ def run_audit(timeout: float = 60.0, date_utc: str = DATE) -> dict[str, Any]:
         and trades.get("symbol_mismatches", 0) == 0
         and trades.get("timestamp_regressions", 0) == 0
         and alignment_ok
+        and coverage.get("trade_coverage_ok") is True
     )
     book_ok = (
         book.get("schema_observed") is True
@@ -653,8 +770,13 @@ def run_audit(timeout: float = 60.0, date_utc: str = DATE) -> dict[str, Any]:
         and book.get("sequence_regressions", 0) == 0
         and book.get("message_types", {}).get("snapshot", 0) > 0
         and book.get("message_types", {}).get("delta", 0) > 0
+        and book.get("book_replay_errors", 0) == 0
+        and book.get("book_replay_applied", 0) == book.get("message_count", 0)
+        and book.get("book_replay_synced") is True
+        and coverage.get("book_ts_coverage_ok") is True
+        and coverage.get("book_cts_coverage_ok") is True
     )
-    report["overall_status"] = "ARCHIVE_CLOCK_AUDIT_OK" if trade_ok and book_ok else "REVIEW_REQUIRED"
+    report["overall_status"] = "ARCHIVE_REPLAY_AND_COVERAGE_OK" if trade_ok and book_ok else "REVIEW_REQUIRED"
     report["trade_stream_basic_checks_passed"] = trade_ok
     report["orderbook_stream_basic_checks_passed"] = book_ok
     report["retained_archive_bytes"] = 0
@@ -678,7 +800,7 @@ def main() -> int:
     with args.output.open("x", encoding="utf-8", newline="\n") as stream:
         stream.write(rendered)
     print(rendered, end="")
-    return 0 if report["overall_status"] == "ARCHIVE_CLOCK_AUDIT_OK" else 2
+    return 0 if report["overall_status"] == "ARCHIVE_REPLAY_AND_COVERAGE_OK" else 2
 
 
 if __name__ == "__main__":
