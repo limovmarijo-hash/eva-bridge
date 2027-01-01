@@ -140,10 +140,10 @@ class BybitLinearExecutableMarkoutTests(unittest.TestCase):
         ask_size = array("d", [2, 0.1, 0.1, 0.1])
         result = compute_markouts(
             "2026-12-26", "BTCUSDT", {start: Decimal("500")},
-            cts, bid, ask, bid_size, ask_size,
+            cts, bid, ask, bid_size, ask_size, latency_scenarios_ms=(100,),
         )
         for horizon in ("1000ms", "5000ms", "30000ms"):
-            row = result["horizons"][horizon]
+            row = result["latency_scenarios"]["100ms"]["horizons"][horizon]
             self.assertEqual(row["signal"]["samples"], 1)
             self.assertEqual(row["exit_top_level_depth_sufficient_share"], 0)
 
@@ -160,10 +160,22 @@ class BybitLinearExecutableMarkoutTests(unittest.TestCase):
             "2026-12-26", "BTCUSDT", {last_minute: Decimal("500")},
             cts, bid, ask, bid_size, ask_size,
         )
-        self.assertEqual(result["counts"]["nonzero_flow_minutes"], 1)
-        self.assertEqual(result["counts"]["entry_quote_and_depth_eligible_minutes"], 0)
-        for horizon in ("1000ms", "5000ms", "30000ms"):
-            self.assertEqual(result["horizons"][horizon]["signal"]["samples"], 0)
+        for latency in ("100ms", "250ms", "500ms"):
+            scenario = result["latency_scenarios"][latency]
+            self.assertEqual(scenario["counts"]["nonzero_flow_minutes"], 1)
+            self.assertEqual(scenario["counts"]["entry_quote_and_depth_eligible_minutes"], 0)
+            for horizon in ("1000ms", "5000ms", "30000ms"):
+                self.assertEqual(scenario["horizons"][horizon]["signal"]["samples"], 0)
+
+    def test_predeclared_latency_stress_scenarios_are_reported(self):
+        empty_u64 = array("Q")
+        empty_double = array("d")
+        result = compute_markouts(
+            "2026-12-26", "BTCUSDT", {},
+            empty_u64, empty_double, empty_double, empty_double, empty_double,
+        )
+        self.assertEqual(result["method"]["latency_stress_scenarios_ms"], [100, 250, 500])
+        self.assertEqual(list(result["latency_scenarios"]), ["100ms", "250ms", "500ms"])
 
     def test_compute_markouts_uses_minute_decisions_and_cost_hurdle(self):
         start = int(datetime(2026, 12, 26, tzinfo=timezone.utc).timestamp() * 1000)
@@ -176,12 +188,13 @@ class BybitLinearExecutableMarkoutTests(unittest.TestCase):
         ask_size = array("d", [2, 2, 2, 2])
         result = compute_markouts(
             "2026-12-26", "BTCUSDT", {start: Decimal("500")},
-            cts, bid, ask, bid_size, ask_size,
+            cts, bid, ask, bid_size, ask_size, latency_scenarios_ms=(100,),
         )
-        self.assertEqual(result["counts"]["nonzero_flow_minutes"], 1)
-        self.assertEqual(result["counts"]["entry_quote_and_depth_eligible_minutes"], 1)
+        scenario = result["latency_scenarios"]["100ms"]
+        self.assertEqual(scenario["counts"]["nonzero_flow_minutes"], 1)
+        self.assertEqual(scenario["counts"]["entry_quote_and_depth_eligible_minutes"], 1)
         for horizon in ("1000ms", "5000ms", "30000ms"):
-            row = result["horizons"][horizon]
+            row = scenario["horizons"][horizon]
             self.assertEqual(row["signal"]["samples"], 1)
             self.assertEqual(row["always_long_control"]["samples"], 1)
             self.assertEqual(
