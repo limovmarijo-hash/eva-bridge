@@ -36,6 +36,17 @@ class DecimalBookSnapshotTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             DecimalBookSnapshot.from_bybit_event(bad, expected_symbol="BTCUSDT")
 
+    def test_expected_symbol_requires_uppercase_ascii_alphanumeric_wire_text(self):
+        for symbol in ("", " ", " BTCUSDT", "BTCUSDT ", "BTC USDT", "BTC/USDT", "BTC_USDT", "btcusdt", "ＢＴＣＵＳＤＴ"):
+            with self.subTest(symbol=symbol), self.assertRaises(ValueError):
+                DecimalBookSnapshot.from_bybit_event(event(), expected_symbol=symbol)
+
+    def test_numeric_leading_symbol_is_accepted(self):
+        book = DecimalBookSnapshot.from_bybit_event(
+            event(symbol="1000PEPEUSDT"), expected_symbol="1000PEPEUSDT"
+        )
+        self.assertEqual(book.symbol, "1000PEPEUSDT")
+
     def test_delta_is_not_accepted_as_snapshot(self):
         bad = event()
         bad["type"] = "delta"
