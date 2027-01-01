@@ -246,8 +246,7 @@ class ActivationConsumer:
         except RuntimeError:
             try:
                 _run(["git", "-C", str(self.relay_repo), "switch", "-c", self.result_branch,
-                      "--track", self.remote_branch_ref])
-            except (OSError, RuntimeError, subprocess.TimeoutExpired):
+                      "--track", self.remote_branch_ref])            except (OSError, RuntimeError, subprocess.TimeoutExpired):
                 raise BridgeError("activation_refresh_failed") from None
         except (OSError, subprocess.TimeoutExpired):
             raise BridgeError("activation_refresh_failed") from None
@@ -503,7 +502,12 @@ class ActivationConsumer:
                     except OSError:
                         # The work has been restored; keep the recovery stash if cleanup cannot start.
                         raise BridgeError("activation_receipt_stash_failed") from None
-            _run(["git", "-C", str(self.relay_repo), "push", self.remote, f"HEAD:{self.result_branch}"])
+            try:
+                _run(["git", "-C", str(self.relay_repo), "push", self.remote, f"HEAD:{self.result_branch}"])
+            except (OSError, RuntimeError):
+                # The recovery push did not complete; keep the local receipt commit
+                # and restored worktree/index intact for an idempotent retry.
+                raise BridgeError("activation_receipt_push_failed") from None
 
     def process_one(self) -> str:
         self._refresh()
@@ -557,8 +561,7 @@ class ActivationConsumer:
             try:
                 output = _run([
                     "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
-                    "-File", str(self.activation_script),
-                    "-PromptFile", str(self.prompt_file),
+                    "-File", str(self.activation_script),                    "-PromptFile", str(self.prompt_file),
                     "-ResponseFile", str(response_file),
                     "-CorrelationId", correlation_id,
                     "-WaitTimeoutSeconds", "600",
