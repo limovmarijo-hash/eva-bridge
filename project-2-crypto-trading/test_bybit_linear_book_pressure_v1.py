@@ -31,6 +31,16 @@ class BookPressureFeatureContractTests(unittest.TestCase):
         self.assertEqual(result["levels_used"], 5)
         self.assertIsInstance(result["microprice_displacement_bps"], Decimal)
         self.assertIsInstance(result["depth_imbalance"], Decimal)
+        self.assertEqual(result["mid"], Decimal("100.5"))
+        self.assertEqual(result["microprice"], Decimal("100.75"))
+        self.assertEqual(
+            result["microprice_displacement_bps"],
+            Decimal("24.875621890547263681592039800995024875621890547264"),
+        )
+        self.assertEqual(
+            result["depth_imbalance"],
+            Decimal("0.28571428571428571428571428571428571428571428571429"),
+        )
         self.assertEqual(result["microprice_direction"], 1)
         self.assertEqual(result["depth_direction"], 1)
 
