@@ -1,5 +1,4 @@
 """Spiral cycle 334: normalize receipt verification timeouts before and after commit."""
-"""Spiral cycle 334: normalize receipt show timeouts"""
 import json
 import subprocess
 import tempfile
@@ -197,7 +196,7 @@ class PostCommitReceiptVerificationFailureTests(unittest.TestCase):
                 ):
                     show_calls.append(command)
                     if len(show_calls) == 1:
-                    raise subprocess.TimeoutExpired(command, timeout=20)
+                        raise subprocess.TimeoutExpired(command, timeout=20)
                 return real_run(args, **kwargs)
 
             def track_push(args, *, timeout=60):
