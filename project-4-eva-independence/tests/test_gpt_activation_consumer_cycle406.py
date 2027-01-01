@@ -159,7 +159,7 @@ class RecoveryStashInventoryPreservationTests(unittest.TestCase):
             self.assertEqual(remaining_stashes, prior_stashes)
             self.assertNotIn(recovery_stash_sha, remaining_stashes)
             restored_payload = git("show", f"{prior_stashes[0]}:prior-two.txt")
-            self.assertEqual(restored_payload.stdout, "second prior stash\\n")
+            self.assertEqual(restored_payload.stdout, "second prior stash\n")
             local_receipt = git("show", f"HEAD:activations/{event_id}.json")
             self.assertEqual(json.loads(local_receipt.stdout), receipt)
             self.assertEqual(
