@@ -1,0 +1,90 @@
+name: Project 4 Spiral cycle 354 recovery stash-apply process-launch failure
+on:
+  push:
+    branches:
+      - spiral/project4-normalize-recovery-stash-apply-launch-failure-cycle354-2027-01-01
+  pull_request:
+    paths:
+      - project-4-eva-independence/gpt_activation_consumer.py
+      - project-4-eva-independence/tests/test_gpt_activation_consumer.py
+      - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle340.py
+      - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle341.py
+      - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle342.py
+      - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle343.py
+      - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle345.py
+      - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle346.py
+      - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle347.py
+      - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle348.py
+      - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle349.py
+      - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle350.py
+      - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle351.py
+      - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle352.py
+      - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle353.py
+      - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle354.py
+      - .github/workflows/project4-spiral-cycle352-recovery-post-stash-inventory-launch-failure.yml
+      - .github/workflows/project4-spiral-cycle353-recovery-pull-rebase-launch-failure.yml
+      - .github/workflows/project4-spiral-cycle354-recovery-stash-apply-launch-failure.yml
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile consumer and Spiral 340–354 regressions
+        working-directory: project-4-eva-independence
+        run: python -m py_compile gpt_activation_consumer.py tests/test_gpt_activation_consumer.py tests/test_gpt_activation_consumer_cycle340.py tests/test_gpt_activation_consumer_cycle341.py tests/test_gpt_activation_consumer_cycle342.py tests/test_gpt_activation_consumer_cycle343.py tests/test_gpt_activation_consumer_cycle345.py tests/test_gpt_activation_consumer_cycle346.py tests/test_gpt_activation_consumer_cycle347.py tests/test_gpt_activation_consumer_cycle348.py tests/test_gpt_activation_consumer_cycle349.py tests/test_gpt_activation_consumer_cycle350.py tests/test_gpt_activation_consumer_cycle351.py tests/test_gpt_activation_consumer_cycle352.py tests/test_gpt_activation_consumer_cycle353.py tests/test_gpt_activation_consumer_cycle354.py
+      - name: Run full consumer suite and Spiral regressions
+        working-directory: project-4-eva-independence
+        run: |
+          python -m unittest -v tests.test_gpt_activation_consumer
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle340
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle341
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle342
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle343
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle345
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle346
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle347
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle348
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle349
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle350
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle351
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle352
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle353
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle354
+
+  windows-tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile and run consumer and Spiral regressions on Windows
+        working-directory: project-4-eva-independence
+        run: |
+          python -m py_compile gpt_activation_consumer.py tests/test_gpt_activation_consumer.py tests/test_gpt_activation_consumer_cycle340.py tests/test_gpt_activation_consumer_cycle341.py tests/test_gpt_activation_consumer_cycle342.py tests/test_gpt_activation_consumer_cycle343.py tests/test_gpt_activation_consumer_cycle345.py tests/test_gpt_activation_consumer_cycle346.py tests/test_gpt_activation_consumer_cycle347.py tests/test_gpt_activation_consumer_cycle348.py tests/test_gpt_activation_consumer_cycle349.py tests/test_gpt_activation_consumer_cycle350.py tests/test_gpt_activation_consumer_cycle351.py tests/test_gpt_activation_consumer_cycle352.py tests/test_gpt_activation_consumer_cycle353.py tests/test_gpt_activation_consumer_cycle354.py
+          python -m unittest -v tests.test_gpt_activation_consumer
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle340
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle341
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle342
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle343
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle345
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle346
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle347
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle348
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle349
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle350
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle351
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle352
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle353
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle354
