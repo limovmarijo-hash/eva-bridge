@@ -99,7 +99,7 @@ class PostCommitReceiptVerificationFailureTests(unittest.TestCase):
             self.assertEqual(len(show_calls), 1)
             self.assertEqual(
                 git("show", f"HEAD:{relative}").stdout,
-                target.read_text(encoding="utf-8") + "\\n",
+                target.read_bytes().decode("utf-8"),
             )
             self.assertEqual(json.loads(target.read_text(encoding="utf-8")), receipt)
 
