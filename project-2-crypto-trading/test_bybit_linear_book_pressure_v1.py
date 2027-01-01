@@ -6,8 +6,8 @@ from bybit_linear_book_pressure_v1 import compute_book_pressure
 
 
 def event(*, bid_sizes=("3", "2", "2", "1", "1"), ask_sizes=("1", "1", "1", "1", "1")):
-    bids = [["100", size] for size in bid_sizes]
-    asks = [["101", size] for size in ask_sizes]
+    bids = [[str(100 - index), size] for index, size in enumerate(bid_sizes)]
+    asks = [[str(101 + index), size] for index, size in enumerate(ask_sizes)]
     return {
         "topic": "orderbook.200.BTCUSDT",
         "type": "snapshot",
