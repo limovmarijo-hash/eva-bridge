@@ -77,7 +77,7 @@ class RecoveryStashApplyTimeoutTests(unittest.TestCase):
                     push_attempts += 1
                     if push_attempts == 1:
                         raise RuntimeError("synthetic initial receipt push rejection")
-                if len(args) > 3 and args[3] == "apply":
+                if len(args) > 4 and args[4] == "apply":
                     apply_attempts += 1
                     result = original_run(args, timeout=timeout)
                     if apply_attempts == 1:
