@@ -436,9 +436,13 @@ class ActivationConsumer:
                 raise BridgeError("activation_receipt_stash_failed") from None
             stash_sha = None
             if local_changes.strip():
-                prior_stashes = set(_run([
-                    "git", "-C", str(self.relay_repo), "stash", "list", "--format=%H",
-                ]).splitlines())
+                try:
+                    prior_stashes = set(_run([
+                        "git", "-C", str(self.relay_repo), "stash", "list", "--format=%H",
+                    ]).splitlines())
+                except OSError:
+                    # Stash discovery never started; leave the index and worktree untouched.
+                    raise BridgeError("activation_receipt_stash_failed") from None
                 _run([
                     "git", "-C", str(self.relay_repo), "stash", "push",
                     "--include-untracked", "-m", f"EVA receipt retry {event_id}",
