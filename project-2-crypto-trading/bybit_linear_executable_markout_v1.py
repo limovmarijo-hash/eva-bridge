@@ -204,6 +204,10 @@ def compute_markouts(
         nonzero_flow_minutes += 1
         decision_ms = bucket_start + DECISION_INTERVAL_MS
         entry_target_ms = decision_ms + latency_ms
+        # Never use the archive's permitted post-midnight book overhang for
+        # a prior-day entry, even when the quote-age gate would otherwise pass.
+        if entry_target_ms >= day_end:
+            continue
         entry = select_quote(
             cts_values, best_bid_values, best_ask_values,
             best_bid_size_values, best_ask_size_values,
