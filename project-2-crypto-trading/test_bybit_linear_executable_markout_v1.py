@@ -95,6 +95,24 @@ class BybitLinearExecutableMarkoutTests(unittest.TestCase):
         bucket = start * 1000 // 60000 * 60000
         self.assertEqual(flows[bucket], Decimal("10.0"))
 
+    def test_last_minute_cannot_use_next_day_book_overhang(self):
+        start = int(datetime(2026, 12, 26, tzinfo=timezone.utc).timestamp() * 1000)
+        day_end = start + 86_400_000
+        cts = array("Q", [day_end + 100])
+        bid = array("d", [100])
+        ask = array("d", [101])
+        bid_size = array("d", [2])
+        ask_size = array("d", [2])
+        last_minute = day_end - 60_000
+        result = compute_markouts(
+            "2026-12-26", "BTCUSDT", {last_minute: Decimal("500")},
+            cts, bid, ask, bid_size, ask_size,
+        )
+        self.assertEqual(result["counts"]["nonzero_flow_minutes"], 1)
+        self.assertEqual(result["counts"]["entry_quote_and_depth_eligible_minutes"], 0)
+        for horizon in ("1000ms", "5000ms", "30000ms"):
+            self.assertEqual(result["horizons"][horizon]["signal"]["samples"], 0)
+
     def test_compute_markouts_uses_minute_decisions_and_cost_hurdle(self):
         start = int(datetime(2026, 12, 26, tzinfo=timezone.utc).timestamp() * 1000)
         cts = array("Q", [
