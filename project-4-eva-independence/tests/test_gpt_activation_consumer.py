@@ -3623,8 +3623,9 @@ class ActivationConsumerTests(unittest.TestCase):
                 "gpt_activation_consumer._run",
                 side_effect=timeout_second_push,
             ):
-                with self.assertRaises(subprocess.TimeoutExpired):
+                with self.assertRaises(BridgeError) as caught:
                     consumer._publish_receipt(receipt)
+            self.assertEqual(str(caught.exception), "activation_receipt_push_failed")
 
             # The first push really failed because the peer advanced the remote.
             # Recovery rebased the receipt commit, restored the user's work, and
@@ -3792,8 +3793,9 @@ class ActivationConsumerTests(unittest.TestCase):
                 "gpt_activation_consumer._run",
                 side_effect=timeout_second_push,
             ):
-                with self.assertRaises(subprocess.TimeoutExpired):
+                with self.assertRaises(BridgeError) as caught:
                     consumer._publish_receipt(receipt)
+            self.assertEqual(str(caught.exception), "activation_receipt_push_failed")
 
             # The first push really failed because the peer advanced the remote.
             # Recovery rebased the receipt commit, restored the user's work, and
@@ -3994,8 +3996,9 @@ class ActivationConsumerTests(unittest.TestCase):
                 "gpt_activation_consumer._run",
                 side_effect=timeout_second_push,
             ):
-                with self.assertRaises(subprocess.TimeoutExpired):
+                with self.assertRaises(BridgeError) as caught:
                     consumer._publish_receipt(receipt)
+            self.assertEqual(str(caught.exception), "activation_receipt_push_failed")
 
             # The first push really failed because the peer advanced the remote.
             # Recovery rebased the receipt commit, restored the user's work, and
