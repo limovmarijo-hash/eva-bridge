@@ -90,9 +90,10 @@ def compute_imbalance_markouts(
         eligible_decisions = 0
         feature_values: list[Decimal] = []
 
-        # One decision per UTC minute; all horizons are <=30s, so windows do not overlap.
-        for bucket_start in range(day_start, day_end, DECISION_INTERVAL_MS):
-            decision_ms = bucket_start + DECISION_INTERVAL_MS
+        # Evaluate UTC-minute boundaries in [day_start, day_end): include 00:00,
+        # exclude the next day's 00:00, and keep every target inside this UTC day.
+        for decision_ms in range(day_start, day_end, DECISION_INTERVAL_MS):
+            bucket_start = decision_ms
             decision_quote = markout.select_quote(
                 cts_values, best_bid_values, best_ask_values,
                 best_bid_size_values, best_ask_size_values,
