@@ -127,9 +127,9 @@ class FinalRecoveryPushFailureTests(unittest.TestCase):
                 result_branch="results-v2",
             )
             receipt = {
-                "schema_version": 1, "event_id": "e" * 32,
-                "correlation_id": "00000000-0000-4000-8000-000000000357",
-                "status": "failed", "recorded_at": "2027-01-01T07:40:00+00:00",
+                "schema_version": 1, "event_id": "f" * 32,
+                "correlation_id": "00000000-0000-4000-8000-000000000358",
+                "status": "failed", "recorded_at": "2027-01-01T07:50:00+00:00",
             }
             original_run = gpt_activation_consumer._run
             pushes = 0
