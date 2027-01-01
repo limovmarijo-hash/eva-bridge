@@ -468,7 +468,7 @@ class ActivationConsumer:
                 expected_subject = f"EVA receipt retry {event_id}"
                 created_stashes = []
                 for entry in current_stashes:
-                    stash_sha_candidate, separator, subject = entry.partition("\\t")
+                    stash_sha_candidate, separator, subject = entry.partition("\t")
                     if (
                         separator
                         and stash_sha_candidate
