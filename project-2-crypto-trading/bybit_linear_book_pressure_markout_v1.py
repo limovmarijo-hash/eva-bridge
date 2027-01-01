@@ -10,6 +10,7 @@ import argparse
 import datetime as dt
 import io
 import json
+import hashlib
 import tempfile
 import urllib.request
 import zipfile
