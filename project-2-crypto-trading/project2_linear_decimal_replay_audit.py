@@ -31,7 +31,10 @@ def _unique_json_object(pairs):
 
 def _iter_jsonl_lines(stream):
     """Yield numbered lines and normalize decoding failures at the stream boundary."""
-    iterator = iter(stream)
+    try:
+        iterator = iter(stream)
+    except UnicodeDecodeError:
+        raise ReplayAuditError("invalid_utf8_at_line:1") from None
     line_number = 0
     while True:
         try:
