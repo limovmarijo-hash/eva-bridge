@@ -495,10 +495,14 @@ class ActivationConsumer:
                     raise BridgeError("activation_receipt_stash_failed") from None
                 if stash_sha in stash_entries:
                     stash_index = stash_entries.index(stash_sha)
-                    _run([
-                        "git", "-C", str(self.relay_repo), "stash", "drop",
-                        f"stash@{{{stash_index}}}",
-                    ])
+                    try:
+                        _run([
+                            "git", "-C", str(self.relay_repo), "stash", "drop",
+                            f"stash@{{{stash_index}}}",
+                        ])
+                    except OSError:
+                        # The work has been restored; keep the recovery stash if cleanup cannot start.
+                        raise BridgeError("activation_receipt_stash_failed") from None
             _run(["git", "-C", str(self.relay_repo), "push", self.remote, f"HEAD:{self.result_branch}"])
 
     def process_one(self) -> str:
