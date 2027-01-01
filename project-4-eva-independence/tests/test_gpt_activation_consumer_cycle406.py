@@ -170,3 +170,14 @@ class RecoveryStashInventoryPreservationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RecoveryStashRepairOrderingTests(unittest.TestCase):
+    def test_only_missing_prefix_can_be_reinserted_at_stash_top(self):
+        from gpt_activation_consumer import _missing_stash_records_are_prefix
+
+        expected = [("newest", "newest subject"), ("middle", "middle subject"), ("oldest", "oldest subject")]
+        self.assertTrue(_missing_stash_records_are_prefix(expected, expected[:2]))
+        self.assertTrue(_missing_stash_records_are_prefix(expected, []))
+        self.assertFalse(_missing_stash_records_are_prefix(expected, [expected[1]]))
+        self.assertFalse(_missing_stash_records_are_prefix(expected, [expected[2]]))
