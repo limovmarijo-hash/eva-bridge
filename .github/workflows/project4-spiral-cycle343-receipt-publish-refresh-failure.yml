@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - project-4-eva-independence/gpt_activation_consumer.py
+      - project-4-eva-independence/tests/test_gpt_activation_consumer.py
       - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle343.py
       - .github/workflows/project4-spiral-cycle343-receipt-publish-refresh-failure.yml
 
