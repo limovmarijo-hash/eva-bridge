@@ -520,6 +520,16 @@ class ActivationConsumer:
                 except (OSError, RuntimeError, subprocess.TimeoutExpired):
                     # The drop may have completed before timeout; restored work remains in place.
                     raise BridgeError("activation_receipt_stash_failed") from None
+                try:
+                    remaining_stashes = _run([
+                        "git", "-C", str(self.relay_repo), "stash", "list", "--format=%H",
+                    ]).splitlines()
+                except (OSError, RuntimeError, subprocess.TimeoutExpired):
+                    # A successful drop command is not proof that the stash disappeared.
+                    raise BridgeError("activation_receipt_stash_failed") from None
+                if stash_sha in remaining_stashes:
+                    # Fail closed if Git reported success but retained the recovery stash.
+                    raise BridgeError("activation_receipt_stash_failed")
             try:
                 _run(["git", "-C", str(self.relay_repo), "push", self.remote, f"HEAD:{self.result_branch}"])
             except (OSError, RuntimeError, subprocess.TimeoutExpired):
