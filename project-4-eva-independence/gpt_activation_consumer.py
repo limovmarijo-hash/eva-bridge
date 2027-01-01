@@ -507,9 +507,9 @@ class ActivationConsumer:
                         raise BridgeError("activation_receipt_stash_failed") from None
             try:
                 _run(["git", "-C", str(self.relay_repo), "push", self.remote, f"HEAD:{self.result_branch}"])
-            except (OSError, RuntimeError):
-                # The recovery push did not complete; keep the local receipt commit
-                # and restored worktree/index intact for an idempotent retry.
+            except (OSError, RuntimeError, subprocess.TimeoutExpired):
+                # The recovery push may have completed before timeout; a retry first
+                # checks the remote receipt and therefore remains idempotent.
                 raise BridgeError("activation_receipt_push_failed") from None
 
     def process_one(self) -> str:
