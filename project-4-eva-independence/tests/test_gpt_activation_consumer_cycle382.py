@@ -35,6 +35,12 @@ class CompletedCommitRuntimeErrorTests(unittest.TestCase):
             git("push", "-u", "origin", "results-v2")
             git("fetch", "origin")
 
+            # Seed two pre-existing stash identities before creating unrelated work.
+            (relay / "baseline.txt").write_text("pre-existing stash one\\n", encoding="utf-8")
+            git("stash", "push", "-m", "pre-existing-one")
+            (relay / "baseline.txt").write_text("pre-existing stash two\\n", encoding="utf-8")
+            git("stash", "push", "-m", "pre-existing-two")
+
             (relay / "baseline.txt").write_text("baseline staged work\n", encoding="utf-8")
             git("add", "baseline.txt")
             (relay / "baseline.txt").write_text("baseline staged plus unstaged work\n", encoding="utf-8")
@@ -45,6 +51,7 @@ class CompletedCommitRuntimeErrorTests(unittest.TestCase):
             before_staged = git("diff", "--cached", "--binary").stdout
             before_unstaged = git("diff", "--binary").stdout
             before_stashes = git("stash", "list", "--format=%H").stdout
+            self.assertEqual(len(before_stashes.splitlines()), 2)
             before_head = git("rev-parse", "HEAD").stdout.strip()
 
             receipt = {
