@@ -30,7 +30,7 @@ def probe_url(url: str, *, opener=urllib.request.urlopen) -> dict[str, object]:
     )
     try:
         with opener(request, timeout=30) as response:
-            status = getattr(response, "status", response.getcode())
+            status = response.status if hasattr(response, "status") else response.getcode()
             prefix = response.read(MAX_PREFIX_BYTES)
             content_range = response.headers.get("Content-Range")
             content_length = response.headers.get("Content-Length")
