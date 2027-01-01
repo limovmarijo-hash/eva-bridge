@@ -177,6 +177,32 @@ class BybitLinearExecutableMarkoutTests(unittest.TestCase):
         self.assertEqual(result["method"]["latency_stress_scenarios_ms"], [100, 250, 500])
         self.assertEqual(list(result["latency_scenarios"]), ["100ms", "250ms", "500ms"])
 
+    def test_all_latency_stress_scenarios_get_same_synthetic_sample(self):
+        start = int(datetime(2026, 12, 26, tzinfo=timezone.utc).timestamp() * 1000)
+        latencies = (100, 250, 500)
+        horizons = (1_000, 5_000, 30_000)
+        offsets = sorted({
+            60_000 + latency + extra
+            for latency in latencies
+            for extra in (0, *horizons)
+        })
+        cts = array("Q", [start + offset for offset in offsets])
+        bid = array("d", [100 + index * 0.01 for index in range(len(offsets))])
+        ask = array("d", [value + 0.1 for value in bid])
+        bid_size = array("d", [2] * len(offsets))
+        ask_size = array("d", [2] * len(offsets))
+        result = compute_markouts(
+            "2026-12-26", "BTCUSDT", {start: Decimal("500")},
+            cts, bid, ask, bid_size, ask_size,
+        )
+        for latency in ("100ms", "250ms", "500ms"):
+            scenario = result["latency_scenarios"][latency]
+            self.assertEqual(scenario["counts"]["entry_quote_and_depth_eligible_minutes"], 1)
+            for horizon in ("1000ms", "5000ms", "30000ms"):
+                row = scenario["horizons"][horizon]
+                self.assertEqual(row["signal"]["samples"], 1)
+                self.assertEqual(row["exit_quote_rejected_for_staleness_or_absence"], 0)
+
     def test_compute_markouts_uses_minute_decisions_and_cost_hurdle(self):
         start = int(datetime(2026, 12, 26, tzinfo=timezone.utc).timestamp() * 1000)
         cts = array("Q", [
