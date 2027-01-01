@@ -2,19 +2,23 @@
 
 This module parses one identity-bound STANDARD order-book snapshot. It does not
 replay deltas, model queue position, or establish executable fills. Inputs must
-retain the exchange's decimal strings; float inputs are rejected to avoid
+retain the exchange's plain decimal strings; float inputs are rejected to avoid
 silently preserving already-rounded binary values.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation, localcontext
 from typing import Any
 
 
+_DECIMAL_WIRE_PATTERN = re.compile(r"[0-9]+(?:\.[0-9]+)?", re.ASCII)
+
+
 def _positive_decimal(value: Any, field: str) -> Decimal:
-    if not isinstance(value, str) or not value:
-        raise ValueError(f"{field} must be a non-empty decimal string")
+    if not isinstance(value, str) or not _DECIMAL_WIRE_PATTERN.fullmatch(value):
+        raise ValueError(f"{field} must be a plain decimal string")
     try:
         result = Decimal(value)
     except (InvalidOperation, ValueError):
