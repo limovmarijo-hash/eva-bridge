@@ -113,10 +113,6 @@ class PostStashInventoryTimeoutTests(unittest.TestCase):
             self.assertEqual(
                 git("status", "--porcelain", "--untracked-files=all").stdout, ""
             )
-            self.assertEqual(
-                git("rev-parse", "HEAD").stdout.strip(),
-                git("show", "-s", "--format=%H", "HEAD").stdout.strip(),
-            )
             local_receipt = git(
                 "show", f"HEAD:activations/{receipt['event_id']}.json"
             )
