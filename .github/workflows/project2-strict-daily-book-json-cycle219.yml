@@ -1,12 +1,14 @@
-name: Project 2 strict daily book JSON cycle 219
+name: Project 2 strict daily book JSON regressions (cycles 219–220)
 on:
   push:
     branches:
       - research/project2-strict-daily-book-json-cycle219-2027-01-01
+      - research/project2-event-context-json-regressions-cycle220-2027-01-01
   pull_request:
     paths:
       - project-2-crypto-trading/bybit_btc_daily_archive_audit.py
-      - project-2-crypto-trading/test_bybit_btc_daily_archive_audit_cycle219.py
+      - project-2-crypto-trading/test_bybit_btc_daily_archive_audit_cycle219.py test_bybit_btc_daily_archive_audit_cycle220.py
+      - project-2-crypto-trading/test_bybit_btc_daily_archive_audit_cycle220.py
       - .github/workflows/project2-strict-daily-book-json-cycle219.yml
 
 permissions:
@@ -32,6 +34,7 @@ jobs:
         run: |
           python -m unittest -v test_bybit_btc_daily_archive_audit
           python -m unittest -v test_bybit_btc_daily_archive_audit_cycle219
+          python -m unittest -v test_bybit_btc_daily_archive_audit_cycle220
 
   windows-tests:
     runs-on: windows-latest
