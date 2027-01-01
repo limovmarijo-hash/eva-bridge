@@ -2,7 +2,7 @@ name: Project 4 Spiral cycle 355 post-apply stash inventory process-launch failu
 on:
   push:
     branches:
-      - spiral/project4-normalize-recovery-stash-apply-launch-failure-cycle355-2027-01-01
+      - spiral/project4-normalize-post-apply-stash-inventory-launch-failure-cycle355-2027-01-01
   pull_request:
     paths:
       - project-4-eva-independence/gpt_activation_consumer.py
@@ -20,10 +20,10 @@ on:
       - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle351.py
       - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle352.py
       - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle353.py
-      - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle355.py
+      - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle354.py\n      - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle355.py
       - .github/workflows/project4-spiral-cycle352-recovery-post-stash-inventory-launch-failure.yml
       - .github/workflows/project4-spiral-cycle353-recovery-pull-rebase-launch-failure.yml
-      - .github/workflows/project4-spiral-cycle355-recovery-stash-apply-launch-failure.yml
+      - .github/workflows/project4-spiral-cycle355-post-apply-stash-inventory-launch-failure.yml
 
 permissions:
   contents: read
@@ -40,7 +40,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Compile consumer and Spiral 340–354 regressions
+      - name: Compile consumer and Spiral 340–355 regressions
         working-directory: project-4-eva-independence
         run: python -m py_compile gpt_activation_consumer.py tests/test_gpt_activation_consumer.py tests/test_gpt_activation_consumer_cycle340.py tests/test_gpt_activation_consumer_cycle341.py tests/test_gpt_activation_consumer_cycle342.py tests/test_gpt_activation_consumer_cycle343.py tests/test_gpt_activation_consumer_cycle345.py tests/test_gpt_activation_consumer_cycle346.py tests/test_gpt_activation_consumer_cycle347.py tests/test_gpt_activation_consumer_cycle348.py tests/test_gpt_activation_consumer_cycle349.py tests/test_gpt_activation_consumer_cycle350.py tests/test_gpt_activation_consumer_cycle351.py tests/test_gpt_activation_consumer_cycle352.py tests/test_gpt_activation_consumer_cycle353.py tests/test_gpt_activation_consumer_cycle355.py
       - name: Run full consumer suite and Spiral regressions
