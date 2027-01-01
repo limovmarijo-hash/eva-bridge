@@ -87,7 +87,7 @@ class IndependentStashInventoryTests(unittest.TestCase):
                             "independent concurrent stash payload\n", encoding="utf-8"
                         )
                         git("add", "independent.txt")
-                        git("stash", "push", "-m", "independent concurrent stash")
+                        git("stash", "push", "-m", "independent concurrent stash", "--", "independent.txt")
                         independent_stash_sha = git("stash", "list", "--format=%H").stdout.splitlines()[0]
                         injected_independent_stash = True
                     return original_run(args, timeout=timeout)
