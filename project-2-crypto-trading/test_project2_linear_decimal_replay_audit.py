@@ -101,5 +101,12 @@ class DecimalReplayAuditTests(unittest.TestCase):
             replay_jsonl(io.StringIO(raw), "BTCUSDT")
 
 
+    def test_rejects_truncated_utf8_after_blank_crlf_line_with_exact_line_number(self):
+        valid_snapshot = json.dumps(event("snapshot", 10, 100, 1000)).encode("utf-8")
+        stream = io.BytesIO(valid_snapshot + b"\r\n" + b"\r\n" + b"\xf0\x9f\n")
+        with self.assertRaisesRegex(ReplayAuditError, "invalid_utf8_at_line:3"):
+            replay_jsonl(stream, "BTCUSDT")
+
+
 if __name__ == "__main__":
     unittest.main()
