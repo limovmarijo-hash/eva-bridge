@@ -1,0 +1,53 @@
+name: Project 2 Decimal book-pressure markout cycle 268
+on:
+  push:
+    branches:
+      - research/project2-book-pressure-markout-cycle268-2027-01-01
+  pull_request:
+    paths:
+      - project-2-crypto-trading/bybit_linear_book_pressure_markout_v1.py
+      - project-2-crypto-trading/test_bybit_linear_book_pressure_markout_v1.py
+      - project-2-crypto-trading/PROJECT2_CYCLE268_DECIMAL_BOOK_PRESSURE_MARKOUT.md
+      - .github/workflows/project2-book-pressure-markout-cycle268.yml
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile Project 2 and run the complete regression suite
+        working-directory: project-2-crypto-trading
+        run: |
+          python -m compileall -q .
+          python -m unittest discover -v
+
+  full-training-book-pressure-markout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Replay eight pinned training archives and evaluate fixed Decimal book-pressure cells
+        working-directory: project-2-crypto-trading
+        run: python bybit_linear_book_pressure_markout_v1.py --output project2-cycle268-book-pressure-report.json
+      - name: Upload aggregate report only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: project2-cycle268-book-pressure-report
+          path: project-2-crypto-trading/project2-cycle268-book-pressure-report.json
+          if-no-files-found: warn
+          retention-days: 7
