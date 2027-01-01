@@ -1,4 +1,4 @@
-"""Spiral cycle 356: normalize post-apply stash inventory launch failure."""
+"""Spiral cycle 356: normalize recovery stash-drop launch failure."""
 
 import json
 import subprocess
@@ -12,7 +12,7 @@ from eva_local_bridge import BridgeError
 from gpt_activation_consumer import ActivationConsumer
 
 
-class ReceiptRecoveryRecoveryStashDropLaunchFailureTests(unittest.TestCase):
+class ReceiptRecoveryStashDropLaunchFailureTests(unittest.TestCase):
     def test_recovery_stash_drop_launch_failure_preserves_work_and_retry_publishes_once(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -94,8 +94,6 @@ class ReceiptRecoveryRecoveryStashDropLaunchFailureTests(unittest.TestCase):
                 if len(args) > 4 and args[3] == "stash" and args[4] == "apply":
                     stash_apply_attempts += 1
                     return original_run(args, timeout=timeout)
-                if len(args) > 4 and args[3] == "stash" and args[4] == "list" and stash_apply_attempts == 1 and stash_apply_attempts == 1:
-                    raise OSError("synthetic post-apply stash drop process launch failure")
                 if len(args) > 4 and args[3] == "stash" and args[4] == "drop":
                     stash_drop_attempts += 1
                     raise OSError("synthetic stash drop process launch failure")
