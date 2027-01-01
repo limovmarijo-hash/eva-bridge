@@ -89,7 +89,7 @@ class ReceiptCommitTimeoutRecoveryTests(unittest.TestCase):
                 "gpt_activation_consumer._run",
                 side_effect=commit_then_timeout,
             ):
-                with self.assertRaises(subprocess.TimeoutExpired):
+                with self.assertRaisesRegex(gpt_activation_consumer.BridgeError, "activation_receipt_commit_failed"):
                     consumer._publish_receipt(receipt)
 
             relative = f"activations/{receipt['event_id']}.json"
