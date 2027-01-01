@@ -1,0 +1,48 @@
+name: Project 4 Spiral cycle 337 legacy timeout contract
+on:
+  push:
+    branches:
+      - spiral/project4-legacy-timeout-contract-cycle337-2027-01-01
+  pull_request:
+    paths:
+      - project-4-eva-independence/tests/test_gpt_activation_consumer.py
+      - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle322.py
+      - .github/workflows/project4-spiral-cycle337-legacy-timeout-contract.yml
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile consumer and legacy timeout regressions
+        working-directory: project-4-eva-independence
+        run: python -m py_compile gpt_activation_consumer.py tests/test_gpt_activation_consumer.py tests/test_gpt_activation_consumer_cycle322.py
+      - name: Run full consumer suite and cycle 322 recovery regression
+        working-directory: project-4-eva-independence
+        run: |
+          python -m unittest -v tests.test_gpt_activation_consumer
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle322
+
+  windows-tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile and run consumer regressions on Windows
+        working-directory: project-4-eva-independence
+        run: |
+          python -m py_compile gpt_activation_consumer.py tests/test_gpt_activation_consumer.py tests/test_gpt_activation_consumer_cycle322.py
+          python -m unittest -v tests.test_gpt_activation_consumer
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle322
