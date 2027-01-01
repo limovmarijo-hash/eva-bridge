@@ -451,9 +451,13 @@ class ActivationConsumer:
                 except OSError:
                     # Stash creation never started; retain the complete local worktree/index.
                     raise BridgeError("activation_receipt_stash_failed") from None
-                current_stashes = _run([
-                    "git", "-C", str(self.relay_repo), "stash", "list", "--format=%H",
-                ]).splitlines()
+                try:
+                    current_stashes = _run([
+                        "git", "-C", str(self.relay_repo), "stash", "list", "--format=%H",
+                    ]).splitlines()
+                except OSError:
+                    # Stash creation already succeeded; the work is safely retained in Git's stash.
+                    raise BridgeError("activation_receipt_stash_failed") from None
                 created_stashes = [
                     value for value in current_stashes
                     if value and value not in prior_stashes
