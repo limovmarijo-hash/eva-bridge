@@ -257,7 +257,13 @@ class ActivationConsumer:
             raise BridgeError("activation_refresh_failed") from None
 
     def _event_paths(self) -> list[str]:
-        listing = _run(["git", "-C", str(self.relay_repo), "ls-tree", "-r", "--name-only", self.remote_branch_ref])
+        try:
+            listing = _run([
+                "git", "-C", str(self.relay_repo), "ls-tree", "-r",
+                "--name-only", self.remote_branch_ref,
+            ])
+        except (OSError, RuntimeError, subprocess.TimeoutExpired):
+            raise BridgeError("activation_event_list_failed") from None
         return sorted(line for line in listing.splitlines() if EVENT_RE.fullmatch(line))
 
     def _read_receipt(self, event_id: str) -> dict[str, Any]:
@@ -295,7 +301,13 @@ class ActivationConsumer:
         return True
 
     def _read_event(self, path: str) -> dict[str, Any]:
-        raw = _run(["git", "-C", str(self.relay_repo), "show", f"{self.remote_branch_ref}:{path}"])
+        try:
+            raw = _run([
+                "git", "-C", str(self.relay_repo), "show",
+                f"{self.remote_branch_ref}:{path}",
+            ])
+        except (OSError, RuntimeError, subprocess.TimeoutExpired):
+            raise BridgeError("activation_event_read_failed") from None
         event = validate_handoff_event(raw, allow_expired=True)
         if path != f"events/{event['event_id']}.json":
             raise BridgeError("handoff_path_mismatch")
