@@ -1,0 +1,45 @@
+name: Project 2 Linear training sequence audit cycle 257
+on:
+  push:
+    branches:
+      - research/project2-linear-training-sequence-audit-cycle257-2027-01-01
+  pull_request:
+    paths:
+      - project-2-crypto-trading/project2_linear_training_sequence_audit.py
+      - project-2-crypto-trading/test_project2_linear_training_sequence_audit.py
+      - project-2-crypto-trading/PROJECT2_CYCLE257_LINEAR_TRAINING_SEQUENCE_AUDIT.md
+      - .github/workflows/project2-linear-training-sequence-audit-cycle257.yml
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile Project 2 and run sequence-audit regressions
+        working-directory: project-2-crypto-trading
+        run: |
+          python -m compileall -q .
+          python -m unittest -v test_project2_linear_training_sequence_audit
+
+  full-training-inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Stream all eight SHA-pinned training archives and inventory records
+        working-directory: project-2-crypto-trading
+        run: python project2_linear_training_sequence_audit.py
