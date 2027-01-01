@@ -246,7 +246,8 @@ class ActivationConsumer:
         except RuntimeError:
             try:
                 _run(["git", "-C", str(self.relay_repo), "switch", "-c", self.result_branch,
-                      "--track", self.remote_branch_ref])            except (OSError, RuntimeError, subprocess.TimeoutExpired):
+                      "--track", self.remote_branch_ref])
+            except (OSError, RuntimeError, subprocess.TimeoutExpired):
                 raise BridgeError("activation_refresh_failed") from None
         except (OSError, subprocess.TimeoutExpired):
             raise BridgeError("activation_refresh_failed") from None
