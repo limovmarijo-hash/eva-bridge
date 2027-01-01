@@ -327,7 +327,17 @@ class ActivationConsumer:
         )
         if staged.returncode == 1:
             _run(["git", "-C", str(self.relay_repo), "commit", "--only", "-m", f"Record GPT activation handoff {event_id}", "--", relative])
-        elif staged.returncode != 0:
+        elif staged.returncode == 0:
+            # No staged delta is safe only when HEAD already contains these exact
+            # receipt bytes (for example, retrying an ambiguous completed commit).
+            committed = subprocess.run(
+                ["git", "-C", str(self.relay_repo), "show", f"HEAD:{relative}"],
+                capture_output=True, timeout=20, check=False,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            if committed.returncode != 0 or committed.stdout != target.read_bytes():
+                raise BridgeError("activation_receipt_stage_failed")
+        else:
             raise BridgeError("activation_receipt_stage_failed")
         try:
             _run(["git", "-C", str(self.relay_repo), "push", self.remote, f"HEAD:{self.result_branch}"])
