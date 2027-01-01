@@ -41,4 +41,4 @@ Only after all eight archives pass integrity and schema checks may a subsequent 
 
 Historical/PAPER only. No live orders, account endpoints, credentials, paid data, new dependencies, strategy tuning or local runtime changes. The unchanged 24 bp round-trip fee-plus-assumed-slippage hurdle remains in force for later economic diagnostics. No holdout access and no main-branch merge.
 
-Draft/unmerged; stacked directly on Project 2 cycle 270 (#847). Do not mark the audit complete until all ten exact-head CI jobs pass and the eight aggregate archive reports are independently reviewed.
+Draft/unmerged; stacked directly on Project 2 cycle 270 (#847). Do not mark the audit complete until all eleven exact-head CI jobs pass and the eight aggregate archive reports are independently reviewed.
