@@ -448,8 +448,8 @@ class ActivationConsumer:
                         "git", "-C", str(self.relay_repo), "stash", "push",
                         "--include-untracked", "-m", f"EVA receipt retry {event_id}",
                     ])
-                except OSError:
-                    # Stash creation never started; retain the complete local worktree/index.
+                except (OSError, RuntimeError):
+                    # Retain local work when recovery stash creation fails or is rejected.
                     raise BridgeError("activation_receipt_stash_failed") from None
                 try:
                     current_stashes = _run([
