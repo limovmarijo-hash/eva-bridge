@@ -115,10 +115,10 @@ class ReplayIntegrityGateTests(unittest.TestCase):
     def test_crossed_book_event_is_counted_even_if_later_snapshot_matches(self):
         messages = [
             message("snapshot", 1000, 998, 1, 10,
-                    [["102", "1"], ["100", "2"]],
-                    [["101", "1"], ["103", "2"]]),
+                    [["102", "1"], ["100", "2"], ["99", "1"]],
+                    [["101", "1"], ["103", "2"], ["104", "1"]]),
             message("delta", 1100, 1098, 2, 11,
-                    [["102", "0"]], []),
+                    [["102", "0"]], [["103", "0"], ["102", "2"]]),
             message("snapshot", 1200, 1198, 3, 12,
                     [["100", "2"], ["99", "1"]],
                     [["101", "1"], ["102", "2"]]),
