@@ -351,7 +351,10 @@ class ActivationConsumer:
         target = self.relay_repo / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         _atomic_json(target, receipt)
-        _run(["git", "-C", str(self.relay_repo), "add", "--", relative])
+        try:
+            _run(["git", "-C", str(self.relay_repo), "add", "--", relative])
+        except (OSError, RuntimeError, subprocess.TimeoutExpired):
+            raise BridgeError("activation_receipt_stage_failed") from None
         try:
             staged = subprocess.run(
                 ["git", "-C", str(self.relay_repo), "diff", "--cached", "--quiet", "--", relative],
