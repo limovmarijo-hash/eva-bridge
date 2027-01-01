@@ -46,7 +46,7 @@ class BybitLinearExecutableMarkoutTests(unittest.TestCase):
         long_bp = executable_markout_bp(1, entry, exit_quote)
         short_bp = executable_markout_bp(-1, entry, exit_quote)
         self.assertGreater(long_bp, 0)
-        self.assertGreater(short_bp, 0)
+        self.assertLess(short_bp, 0)
         self.assertAlmostEqual(float(long_bp), float((Decimal("100.2") / Decimal("100.1") - 1) * 10000), places=8)
         self.assertAlmostEqual(float(short_bp), float((Decimal("99.9") / Decimal("100.4") - 1) * 10000), places=8)
         with self.assertRaisesRegex(ValueError, "direction_must_be_minus_one_or_plus_one"):
