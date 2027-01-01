@@ -133,7 +133,7 @@ class BybitLinearExecutableMarkoutTests(unittest.TestCase):
 
     def test_minute_flow_rejects_empty_or_whitespace_match_ids(self):
         start = int(datetime(2026, 12, 26, tzinfo=timezone.utc).timestamp())
-        for match_id in ("", "   ", "\\t"):
+        for match_id in ("", "   ", "\t"):
             with self.subTest(match_id=repr(match_id)), tempfile.TemporaryDirectory() as temp:
                 path = Path(temp) / "trades.csv.gz"
                 with gzip.open(path, "wt", encoding="utf-8", newline="") as stream:
