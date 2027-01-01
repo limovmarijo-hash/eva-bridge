@@ -45,10 +45,11 @@ class DecimalStandardBookReplayTests(unittest.TestCase):
                          [(Decimal("102"), Decimal("5")), (Decimal("103"), Decimal("8"))])
         self.assertEqual(updated.update_id, 14)
 
-    def test_standard_channel_accepts_update_id_jump_greater_than_one(self):
+    def test_standard_channel_accepts_update_and_cross_sequence_jumps(self):
         self.book.apply(snapshot())
-        state = self.book.apply(event("delta", 20, 101, 1001, [], []))
+        state = self.book.apply(event("delta", 20, 9000, 1001, [], []))
         self.assertEqual(state.update_id, 20)
+        self.assertEqual(state.sequence, 9000)
 
     def test_delta_before_snapshot_is_rejected(self):
         with self.assertRaisesRegex(DecimalBookReplayError, "delta before valid snapshot"):
