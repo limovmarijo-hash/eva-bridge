@@ -141,6 +141,7 @@ def replay_orderbook_lines(lines, symbol: str = SYMBOL, depth: int = 200) -> dic
     delta_price_updates = 0
     zero_size_deletions = 0
     deletion_misses = 0
+    invalid_top_of_book_events = 0
     message_types: Counter[str] = Counter()
     snapshot_depths = []
     snapshot_comparisons = []
@@ -261,6 +262,9 @@ def replay_orderbook_lines(lines, symbol: str = SYMBOL, depth: int = 200) -> dic
                 else:
                     asks[price] = size
 
+        if initialized and (not bids or not asks or max(bids) >= min(asks)):
+            invalid_top_of_book_events += 1
+
         max_book_bid_levels = max(max_book_bid_levels, len(bids))
         max_book_ask_levels = max(max_book_ask_levels, len(asks))
 
@@ -294,13 +298,14 @@ def replay_orderbook_lines(lines, symbol: str = SYMBOL, depth: int = 200) -> dic
         "delta_price_updates": delta_price_updates,
         "zero_size_deletions": zero_size_deletions,
         "deletion_misses": deletion_misses,
+        "invalid_top_of_book_events": invalid_top_of_book_events,
         "max_book_bid_levels_before_snapshot_trim": max_book_bid_levels,
         "max_book_ask_levels_before_snapshot_trim": max_book_ask_levels,
         "first_ts": first_ts,
         "last_ts": last_ts,
         "first_cts": first_cts,
         "last_cts": last_cts,
-        "zip_crc_checked": True,
+        "zip_crc_checked": False,
     }
 
 
@@ -316,6 +321,46 @@ def replay_orderbook_archive(path: Path, symbol: str = SYMBOL, depth: int = 200)
         report["member_name"] = members[0].filename
         report["zip_crc_checked"] = True
         return report
+
+
+def book_integrity_passed(replay: dict[str, Any]) -> bool:
+    """Fail closed on every integrity defect prohibited by cycle-205 pre-registration."""
+    required_zero_counters = (
+        "parse_errors",
+        "missing_fields",
+        "symbol_mismatches",
+        "timestamp_regressions",
+        "cts_regressions",
+        "update_id_regressions",
+        "reset_snapshots",
+        "update_id_gap_events",
+        "sequence_regressions",
+        "deletion_misses",
+        "invalid_top_of_book_events",
+    )
+    if replay.get("message_count", 0) <= 0:
+        return False
+    if any(replay.get(name) != 0 for name in required_zero_counters):
+        return False
+    depths = replay.get("snapshot_depths")
+    comparisons = replay.get("snapshot_comparisons")
+    return (
+        replay.get("snapshot_count", 0) >= 2
+        and isinstance(depths, list)
+        and bool(depths)
+        and replay.get("zip_crc_checked") is True
+        and all(
+            isinstance(item, dict)
+            and item.get("bid_levels") == 200
+            and item.get("ask_levels") == 200
+            for item in depths
+        )
+        and isinstance(comparisons, list)
+        and bool(comparisons)
+        and all(isinstance(item, dict) and item.get("matches") is True for item in comparisons)
+        and replay.get("final_snapshot_matches") is True
+        and replay.get("all_snapshot_comparisons_match") is True
+    )
 
 
 def run_replay(timeout: float = 180.0) -> dict[str, Any]:
@@ -337,22 +382,7 @@ def run_replay(timeout: float = 180.0) -> dict[str, Any]:
             report["error"] = f"{type(exc).__name__}:{exc}"
 
     replay = report.get("replay", {})
-    ok = (
-        replay.get("message_count", 0) > 0
-        and replay.get("parse_errors", 0) == 0
-        and replay.get("missing_fields", 0) == 0
-        and replay.get("symbol_mismatches", 0) == 0
-        and replay.get("timestamp_regressions", 0) == 0
-        and replay.get("cts_regressions", 0) == 0
-        and replay.get("update_id_regressions", 0) == 0
-        and replay.get("sequence_regressions", 0) == 0
-        and replay.get("snapshot_count", 0) >= 2
-        and replay.get("snapshot_comparisons", [])
-        and replay.get("final_snapshot_matches") is True
-        and replay.get("all_snapshot_comparisons_match") is True
-        and all(item["bid_levels"] == 200 and item["ask_levels"] == 200
-                for item in replay.get("snapshot_depths", []))
-    )
+    ok = book_integrity_passed(replay)
     report["overall_status"] = "BOOK_REPLAY_OK" if ok else "REVIEW_REQUIRED"
     report["book_replay_passed"] = bool(ok)
     report["retained_archive_bytes"] = 0
