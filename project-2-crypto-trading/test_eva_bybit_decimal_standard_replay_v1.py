@@ -108,6 +108,17 @@ class DecimalStandardBookReplayTests(unittest.TestCase):
         with self.assertRaisesRegex(DecimalBookReplayError, "plain decimal strings"):
             self.book.apply(malformed)
 
+    def test_malformed_replacement_snapshot_invalidates_prior_state(self):
+        self.book.apply(snapshot())
+        crossed = event(
+            "snapshot", 1, 200, 2000,
+            [["101", "1"]], [["101", "2"]],
+        )
+        with self.assertRaisesRegex(DecimalBookReplayError, "crossed or locked"):
+            self.book.apply(crossed)
+        with self.assertRaisesRegex(DecimalBookReplayError, "book is not synchronized"):
+            self.book.state()
+
     def test_wrong_identity_is_rejected(self):
         with self.assertRaisesRegex(DecimalBookReplayError, "mismatched order-book topic"):
             self.book.apply(event("snapshot", 10, 100, 1000, [["100", "1"]], [["101", "1"]], symbol="SOLUSDT"))
