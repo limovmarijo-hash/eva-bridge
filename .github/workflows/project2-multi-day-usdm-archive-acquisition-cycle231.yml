@@ -1,0 +1,52 @@
+name: Project 2 multi-day verified USD-M archive acquisition
+on:
+  push:
+    branches:
+      - research/project2-multi-day-usdm-archive-acquisition-cycle231-2027-01-01
+  pull_request:
+    paths:
+      - project-2-crypto-trading/acquire_binance_um_aggtrades.py
+      - project-2-crypto-trading/test_acquire_binance_um_aggtrades.py
+      - project-2-crypto-trading/eva_tick_causal_flow_v4.py
+      - .github/workflows/project2-multi-day-usdm-archive-acquisition-cycle231.yml
+
+permissions:
+  contents: read
+
+jobs:
+  archive-acquisition:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile and run offline acquisition-integrity tests
+        working-directory: project-2-crypto-trading
+        run: |
+          python -m py_compile eva_tick_causal_flow_v4.py acquire_binance_um_aggtrades.py test_acquire_binance_um_aggtrades.py
+          python -m unittest -v test_acquire_binance_um_aggtrades
+
+      - name: Acquire all common BTCUSDT and SOLUSDT USD-M archive dates
+        working-directory: project-2-crypto-trading
+        run: |
+          python acquire_binance_um_aggtrades.py --dates 2026-12-30 2026-12-29 2026-12-28 2026-12-27 2026-12-26 --symbols BTCUSDT SOLUSDT --all-common-dates --output-dir artifacts/binance-usdm-aggtrades
+      - uses: actions/upload-artifact@v4
+        with:
+          name: project2-verified-usdm-multi-day-aggtrades
+          path: project-2-crypto-trading/artifacts/binance-usdm-aggtrades/
+          if-no-files-found: error
+          retention-days: 7
+
+  cross-platform-tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile and run offline acquisition-integrity tests on Windows
+        working-directory: project-2-crypto-trading
+        run: |
+          python -m py_compile eva_tick_causal_flow_v4.py acquire_binance_um_aggtrades.py test_acquire_binance_um_aggtrades.py
+          python -m unittest -v test_acquire_binance_um_aggtrades
