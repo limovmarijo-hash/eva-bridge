@@ -649,7 +649,7 @@ def audit_day_coverage(date_utc: str, trades: dict[str, Any], book: dict[str, An
     trade_first_us = trade_us(trades.get("first_timestamp"))
     trade_last_us = trade_us(trades.get("last_timestamp"))
     start_us = start_ms * 1000
-    end_us = end_ms * 1000
+    end_us = (start_ms + 86_400_000) * 1000 - 1
     trade_start_lag_us = trade_first_us - start_us if trade_first_us is not None else None
     trade_end_gap_us = end_us - trade_last_us if trade_last_us is not None else None
 
