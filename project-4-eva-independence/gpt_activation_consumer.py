@@ -507,16 +507,19 @@ class ActivationConsumer:
                     # Stash application already succeeded; keep the original stash
                     # because its identity cannot be safely re-resolved.
                     raise BridgeError("activation_receipt_stash_failed") from None
-                if stash_sha in stash_entries:
-                    stash_index = stash_entries.index(stash_sha)
-                    try:
-                        _run([
-                            "git", "-C", str(self.relay_repo), "stash", "drop",
-                            f"stash@{{{stash_index}}}",
-                        ])
-                    except (OSError, RuntimeError, subprocess.TimeoutExpired):
-                        # The drop may have completed before timeout; restored work remains in place.
-                        raise BridgeError("activation_receipt_stash_failed") from None
+                if stash_sha not in stash_entries:
+                    # A successful but incomplete inventory is not proof that the
+                    # recovery stash was removed. Do not silently continue to push.
+                    raise BridgeError("activation_receipt_stash_failed") from None
+                stash_index = stash_entries.index(stash_sha)
+                try:
+                    _run([
+                        "git", "-C", str(self.relay_repo), "stash", "drop",
+                        f"stash@{{{stash_index}}}",
+                    ])
+                except (OSError, RuntimeError, subprocess.TimeoutExpired):
+                    # The drop may have completed before timeout; restored work remains in place.
+                    raise BridgeError("activation_receipt_stash_failed") from None
             try:
                 _run(["git", "-C", str(self.relay_repo), "push", self.remote, f"HEAD:{self.result_branch}"])
             except (OSError, RuntimeError, subprocess.TimeoutExpired):
