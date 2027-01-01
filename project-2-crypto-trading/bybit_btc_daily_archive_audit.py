@@ -52,9 +52,13 @@ def _reject_nonstandard_json_constant(value: str) -> None:
 
 
 def _required_json_integer(value: Any) -> int:
-    # bool is an int subclass; JSON schema fields here must be actual integers.
+    # bool is an int subclass; these fields must be bounded, nonnegative integers.
+    # The signed 64-bit bound also prevents malformed JSON integers from
+    # overflowing the fixed-width clock arrays used by the audit.
     if type(value) is not int:
         raise ValueError("book_event_integer_field_required")
+    if value < 0 or value > (1 << 63) - 1:
+        raise ValueError("book_event_integer_out_of_range")
     return value
 
 
