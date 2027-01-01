@@ -52,7 +52,7 @@ class SequenceInventoryTests(unittest.TestCase):
             event("snapshot", 7, 70, 1000),
             event("delta", 7, 70, 1001),
         ]
-        stats = analyze_jsonl(io.StringIO("\\n".join(json.dumps(row) for row in rows)), "BTCUSDT")
+        stats = analyze_jsonl(io.StringIO("\n".join(json.dumps(row) for row in rows)), "BTCUSDT")
         self.assertEqual(stats["u_non_increasing"], 1)
         self.assertEqual(stats["seq_non_increasing"], 1)
         self.assertEqual(stats["duplicate_consecutive_u_seq"], 1)
@@ -74,7 +74,7 @@ class SequenceInventoryTests(unittest.TestCase):
             event("delta", 11, 101, 1001),
             event("snapshot", 1, 102, 1002),
         ]
-        stats = analyze_jsonl(io.StringIO("\\n".join(json.dumps(row) for row in rows)), "BTCUSDT")
+        stats = analyze_jsonl(io.StringIO("\n".join(json.dumps(row) for row in rows)), "BTCUSDT")
         self.assertEqual(stats["snapshot_after_first"], 1)
         self.assertEqual(stats["snapshot_following_delta"], 1)
         self.assertEqual(stats["snapshot_reset_to_one"], 1)
