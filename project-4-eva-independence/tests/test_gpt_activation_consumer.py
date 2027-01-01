@@ -795,7 +795,7 @@ class ActivationConsumerTests(unittest.TestCase):
                     return subprocess.CompletedProcess(args, 1, stdout="", stderr="")
                 if "show" in args and args[-1].startswith("HEAD:activations/"):
                     expected = (
-                        json.dumps(receipt, ensure_ascii=False, sort_keys=True, indent=2) + "\\n"
+                        json.dumps(receipt, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
                     ).encode("utf-8")
                     return subprocess.CompletedProcess(args, 0, stdout=expected, stderr=b"")
                 raise AssertionError(args)
