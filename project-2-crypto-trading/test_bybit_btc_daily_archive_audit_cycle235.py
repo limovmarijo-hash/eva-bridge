@@ -43,6 +43,23 @@ class BybitArchiveReplayTests(unittest.TestCase):
         self.assertEqual(report["book_replay_final"]["bid_levels"], 1)
         self.assertEqual(report["book_replay_final"]["ask_levels"], 1)
 
+    def test_topic_mismatch_is_rejected_by_identity_bound_guard(self):
+        snapshot = {
+            "topic": "orderbook.50.BTCUSDT",
+            "type": "snapshot",
+            "ts": 1000,
+            "cts": 999,
+            "data": {
+                "s": "BTCUSDT", "u": 100, "seq": 500,
+                "b": [["100", "1"]], "a": [["101", "1"]],
+            },
+        }
+        report = audit.audit_orderbook_lines([json.dumps(snapshot)], symbol="BTCUSDT")
+        self.assertEqual(report["book_replay_applied"], 0)
+        self.assertEqual(report["book_replay_errors"], 1)
+        self.assertFalse(report["book_replay_synced"])
+        self.assertIn("mismatched order-book topic", report["book_replay_first_error"]["error"])
+
     def test_delta_before_snapshot_is_rejected_by_replay_guard(self):
         delta = {
             "topic": "orderbook.200.BTCUSDT",
