@@ -466,10 +466,14 @@ class ActivationConsumer:
                     raise BridgeError("activation_receipt_stash_failed")
                 stash_sha = created_stashes[0]
 
-            _run([
-                "git", "-C", str(self.relay_repo), "pull", "--rebase",
-                self.remote, self.result_branch,
-            ])
+            try:
+                _run([
+                    "git", "-C", str(self.relay_repo), "pull", "--rebase",
+                    self.remote, self.result_branch,
+                ])
+            except OSError:
+                # The recovery stash is safe; the remote refresh never started.
+                raise BridgeError("activation_receipt_refresh_failed") from None
             if stash_sha is not None:
                 # --index restores staged additions, modifications and deletions
                 # as staged, while also restoring any originally unstaged files.
