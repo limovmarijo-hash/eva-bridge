@@ -500,8 +500,8 @@ class ActivationConsumer:
                             "git", "-C", str(self.relay_repo), "stash", "drop",
                             f"stash@{{{stash_index}}}",
                         ])
-                    except OSError:
-                        # The work has been restored; keep the recovery stash if cleanup cannot start.
+                    except (OSError, RuntimeError):
+                        # The work has been restored; keep the recovery stash if cleanup fails.
                         raise BridgeError("activation_receipt_stash_failed") from None
             try:
                 _run(["git", "-C", str(self.relay_repo), "push", self.remote, f"HEAD:{self.result_branch}"])
