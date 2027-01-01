@@ -64,7 +64,7 @@ class ReceiptRecoveryStashApplyLaunchFailureTests(unittest.TestCase):
             )
             receipt = {
                 "schema_version": 1,
-                "event_id": "f" * 32,
+                "event_id": "e" * 32,
                 "correlation_id": "00000000-0000-4000-8000-000000000354",
                 "status": "failed",
                 "recorded_at": "2027-01-01T07:20:00+00:00",
@@ -103,7 +103,7 @@ class ReceiptRecoveryStashApplyLaunchFailureTests(unittest.TestCase):
 
             with patch(
                 "gpt_activation_consumer._run",
-                side_effect=fail_recovery_pull_once,
+                side_effect=fail_recovery_stash_apply_once,
             ):
                 with self.assertRaisesRegex(
                     BridgeError, "activation_receipt_stash_failed"
