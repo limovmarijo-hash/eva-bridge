@@ -178,6 +178,18 @@ def build_activation_prompt(event: dict[str, Any], correlation_id: str) -> str:
     )
 
 
+def _missing_stash_records_are_prefix(
+    expected_records: list[tuple[str, str]],
+    missing_records: list[tuple[str, str]],
+) -> bool:
+    """Whether stash-store can restore missing entries without changing order.
+
+    git stash store always inserts at stash@{0}; therefore only a missing
+    prefix can be reconstructed by storing those records in reverse order.
+    """
+    return expected_records[:len(missing_records)] == missing_records
+
+
 class ActivationConsumer:
     def __init__(
         self, *, relay_repo: Path, state_file: Path, prompt_file: Path,
@@ -313,19 +325,7 @@ class ActivationConsumer:
             raise BridgeError("handoff_path_mismatch")
         return event
 
-    def _missing_stash_records_are_prefix(
-    expected_records: list[tuple[str, str]],
-    missing_records: list[tuple[str, str]],
-) -> bool:
-    """Whether stash-store can restore missing entries without changing order.
-
-    git stash store always inserts at stash@{0}; therefore only a missing
-    prefix can be reconstructed by storing those records in reverse order.
-    """
-    return expected_records[:len(missing_records)] == missing_records
-
-
-def _publish_receipt(self, receipt: dict[str, Any]) -> None:
+    def _publish_receipt(self, receipt: dict[str, Any]) -> None:
         # Refresh the remote-tracking ref before conflict/idempotency checks.
         # A stale ref can otherwise hide a receipt published by another writer.
         try:
