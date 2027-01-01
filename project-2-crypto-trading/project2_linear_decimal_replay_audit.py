@@ -30,6 +30,21 @@ def _unique_json_object(pairs):
     return result
 
 
+def _iter_jsonl_lines(stream):
+    """Yield numbered lines and normalize decoding failures at the stream boundary."""
+    iterator = iter(stream)
+    line_number = 0
+    while True:
+        try:
+            raw = next(iterator)
+        except StopIteration:
+            return
+        except UnicodeDecodeError:
+            raise ReplayAuditError(f"invalid_utf8_at_line:{line_number + 1}") from None
+        line_number += 1
+        yield line_number, raw
+
+
 def replay_jsonl(stream, symbol: str) -> dict:
     book = DecimalStandardBook(expected_symbol=symbol, depth=200, max_levels=200)
     stats = {
@@ -58,7 +73,7 @@ def replay_jsonl(stream, symbol: str) -> dict:
     previous_update_id = None
     previous_sequence = None
 
-    for line_number, raw in enumerate(stream, start=1):
+    for line_number, raw in _iter_jsonl_lines(stream):
         if not raw.strip():
             stats["blank_lines"] += 1
             continue
