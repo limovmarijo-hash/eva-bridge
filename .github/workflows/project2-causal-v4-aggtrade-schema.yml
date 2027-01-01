@@ -1,0 +1,45 @@
+name: Project 2 causal v4 Binance aggTrades schema
+on:
+  push:
+    branches:
+      - research/project2-binance-aggtrade-eight-field-schema-cycle226-2027-01-01
+  pull_request:
+    paths:
+      - project-2-crypto-trading/eva_tick_causal_flow_v4.py
+      - project-2-crypto-trading/test_eva_tick_causal_flow_v4.py
+      - .github/workflows/project2-causal-v4-aggtrade-schema.yml
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile causal flow and schema regressions
+        working-directory: project-2-crypto-trading
+        run: python -m py_compile eva_tick_causal_flow_v4.py test_eva_tick_causal_flow_v4.py
+      - name: Run causal flow and schema regressions
+        working-directory: project-2-crypto-trading
+        run: python -m unittest -v test_eva_tick_causal_flow_v4
+
+  windows-tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile and run causal flow and schema regressions on Windows
+        working-directory: project-2-crypto-trading
+        run: |
+          python -m py_compile eva_tick_causal_flow_v4.py test_eva_tick_causal_flow_v4.py
+          python -m unittest -v test_eva_tick_causal_flow_v4
