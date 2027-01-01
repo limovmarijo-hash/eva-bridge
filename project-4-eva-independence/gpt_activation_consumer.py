@@ -266,13 +266,16 @@ class ActivationConsumer:
             raise BridgeError("activation_receipt_invalid") from None
 
     def _receipt_exists(self, event_id: str) -> bool:
-        result = subprocess.run(
-            ["git", "-C", str(self.relay_repo), "ls-tree", self.remote_branch_ref, "--",
-             f"activations/{event_id}.json"],
-            text=True, encoding="utf-8", errors="replace",
-            capture_output=True, timeout=20, check=False,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
+        try:
+            result = subprocess.run(
+                ["git", "-C", str(self.relay_repo), "ls-tree", self.remote_branch_ref, "--",
+                 f"activations/{event_id}.json"],
+                text=True, encoding="utf-8", errors="replace",
+                capture_output=True, timeout=20, check=False,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            raise BridgeError("activation_receipt_lookup_failed") from None
         if result.returncode != 0:
             raise BridgeError("activation_receipt_lookup_failed")
         if not result.stdout.strip():
