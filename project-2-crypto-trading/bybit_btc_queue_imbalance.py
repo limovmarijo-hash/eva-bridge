@@ -152,27 +152,36 @@ def summarize_queue_imbalance_samples(
         result["horizons"] = {}
         return result
 
+    # Draw each 10-minute block sample once per replicate and reuse it for
+    # every horizon. This preserves the paired cross-horizon bootstrap design.
     block_ids = sorted(blocks)
-    horizon_results: dict[str, Any] = {}
+    distributions: dict[str, list[float]] = {horizon: [] for horizon in HORIZONS}
     rng = random.Random(random_seed)
+    for _ in range(bootstrap_replicates):
+        high_n = low_n = 0
+        high_sums = {horizon: 0.0 for horizon in HORIZONS}
+        low_sums = {horizon: 0.0 for horizon in HORIZONS}
+        for _ in range(len(block_ids)):
+            block = blocks[block_ids[rng.randrange(len(block_ids))]]
+            high = block["high"]
+            low = block["low"]
+            high_n += high["count"]
+            low_n += low["count"]
+            for horizon in HORIZONS:
+                high_sums[horizon] += high["sums"][horizon]
+                low_sums[horizon] += low["sums"][horizon]
+        if high_n and low_n:
+            for horizon in HORIZONS:
+                distributions[horizon].append(
+                    high_sums[horizon] / high_n - low_sums[horizon] / low_n
+                )
+
+    horizon_results: dict[str, Any] = {}
     for horizon in HORIZONS:
         high_mean = all_sums[horizon]["high"] / high_count
         low_mean = all_sums[horizon]["low"] / low_count
         observed = high_mean - low_mean
-        distribution: list[float] = []
-        for _ in range(bootstrap_replicates):
-            high_n = low_n = 0
-            high_sum = low_sum = 0.0
-            for _ in range(len(block_ids)):
-                block = blocks[block_ids[rng.randrange(len(block_ids))]]
-                high = block["high"]
-                low = block["low"]
-                high_n += high["count"]
-                low_n += low["count"]
-                high_sum += high["sums"][horizon]
-                low_sum += low["sums"][horizon]
-            if high_n and low_n:
-                distribution.append(high_sum / high_n - low_sum / low_n)
+        distribution = distributions[horizon]
         distribution.sort()
         if not distribution:
             lower = upper = None
