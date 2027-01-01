@@ -42,7 +42,7 @@ class BybitLinearExecutableMarkoutTests(unittest.TestCase):
                 },
             },
         ]
-        lines = io.StringIO("".join(json.dumps(item) + "\\n" for item in messages))
+        lines = io.StringIO("".join(json.dumps(item) + "\n" for item in messages))
         report = audit_orderbook_lines(
             lines, "BTCUSDT", collect_clocks=True, collect_quotes=True
         )
