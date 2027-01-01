@@ -96,7 +96,7 @@ class PriorStashInventoryTimeoutTests(unittest.TestCase):
                 remote_before,
             )
 
-            consumer._publish_receipt(receipt)
+                consumer._publish_receipt(receipt)
             git("fetch", "origin")
             published = git("show", f"origin/results-v2:activations/{receipt['event_id']}.json")
             self.assertEqual(json.loads(published.stdout), receipt)
