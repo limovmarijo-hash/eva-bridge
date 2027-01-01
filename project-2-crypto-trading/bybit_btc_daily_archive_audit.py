@@ -132,6 +132,7 @@ def audit_trade_stream(
 
     row_count = 0
     invalid_rows = 0
+    missing_trade_match_ids = 0
     symbol_mismatches = 0
     timestamp_regressions = 0
     side_counts: Counter[str] = Counter()
@@ -176,6 +177,10 @@ def audit_trade_stream(
                 # Preserve the mismatch count, but never let another or
                 # unidentified market affect BTC time, side, RPI, or clock metrics.
                 continue
+            match_id = row.get("trdMatchID")
+            if not isinstance(match_id, str) or not match_id.strip():
+                missing_trade_match_ids += 1
+                raise ValueError("trade_match_id_missing")
             if previous_timestamp is not None and timestamp < previous_timestamp:
                 timestamp_regressions += 1
             if first_timestamp is None:
@@ -213,6 +218,7 @@ def audit_trade_stream(
         "header": header,
         "row_count": row_count,
         "invalid_rows": invalid_rows,
+        "missing_trade_match_ids": missing_trade_match_ids,
         "symbol_mismatches": symbol_mismatches,
         "timestamp_regressions": timestamp_regressions,
         "first_timestamp": first_timestamp,
