@@ -153,3 +153,11 @@
 - Tried 2026-12-23 Binance USD-M daily BTCUSDT/SOLUSDT aggTrades ZIPs and checksum sidecars. Web retrieval returned inaccessible/internal errors; direct container request failed DNS resolution. No bytes/checksum/market rows, markouts, backtest or PnL obtained.
 - Detailed source register: EVA_RESEARCH_LOG_2026-12-24.md. Commit: 351ff65cdb49fac68294220ff7f832566bdc2381.
 - H1/M1/F1/TICK/RISING/MICRO MOVEMENT/copy research remain separate and unproven. PAPER/historical only.
+
+## Research run — 2027-01-01 (supplemental trade-flow and Bybit Linear source audit)
+
+- Cycle 231's five-day Binance USD-M archive acquisition and provenance remain the source of truth: the manifest records ten validated BTCUSDT/SOLUSDT archives, checksums, ZIP CRC, schema, timestamp order and trade-ID continuity. Four days (2026-12-26 through 2026-12-29) were used for exploratory analysis; 2026-12-30 remains untouched as the candidate holdout.
+- The primary exact-decimal signed-flow screen remains in `EVA_RESEARCH_LOG_2027-01-01_USDM_TRADE_PRICE_MARKOUT_SCREEN.md`. A supplementary floating-point pass adds event-level quote-notional-weighted trade-price markouts, second-netted sensitivity and minute-imbalance correlations. The aggregation methods differ materially; preserve both as descriptive diagnostics and do not infer an edge or executable markout.
+- Bybit Linear BTCUSDT/SOLUSDT `ob200` directory-index availability through 2026-12-30 is already recorded in Project 2 cycle 221 (PR #718). This is filename evidence only: the four candidate 2026-12-30 book ZIP attempts failed DNS before HTTP response; no archive bytes, checksums, continuity or synchronization were verified. Do not duplicate the index check or assume the files are downloadable.
+- Next useful gate: obtain a same-venue Bybit Linear trade + book sample for 2026-12-26 through 2026-12-29, validate ZIP/JSONL integrity, initial snapshots, delta/update-ID sequence, timestamps and full-day coverage with the existing strict replay guard. Keep 2026-12-30 locked and do not mix Binance trade prints with Bybit book events.
+- PAPER/historical only. No live orders, funded activity, credentials, paid data, strategy promotion, or local runtime changes.
