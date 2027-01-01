@@ -104,7 +104,7 @@ class ReceiptRecoveryPostApplyStashInventoryCommandRejectionTests(unittest.TestC
 
             with patch(
                 "gpt_activation_consumer._run",
-                side_effect=fail_post_apply_stash_inventory_once,
+                side_effect=reject_post_apply_stash_inventory_once,
             ):
                 with self.assertRaisesRegex(
                     BridgeError, "activation_receipt_stash_failed"
