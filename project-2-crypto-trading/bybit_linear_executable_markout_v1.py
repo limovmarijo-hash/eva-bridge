@@ -122,6 +122,9 @@ def aggregate_minute_flows(path: Path, symbol: str) -> dict[int, Decimal]:
         for row in reader:
             if row.get("symbol") != symbol:
                 continue
+            match_id = row.get("trdMatchID")
+            if not isinstance(match_id, str) or not match_id.strip():
+                raise ValueError("invalid_trade_match_id_during_markout")
             timestamp = _decimal(row.get("timestamp"))
             price = _decimal(row.get("price"))
             size = _decimal(row.get("size"))
