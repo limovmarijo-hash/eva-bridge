@@ -14,6 +14,7 @@ from typing import Any
 
 
 _DECIMAL_WIRE_PATTERN = re.compile(r"[0-9]+(?:\.[0-9]+)?", re.ASCII)
+_SYMBOL_WIRE_PATTERN = re.compile(r"[A-Z0-9]+", re.ASCII)
 
 
 def _positive_decimal(value: Any, field: str) -> Decimal:
@@ -55,8 +56,8 @@ class DecimalBookSnapshot:
     def from_bybit_event(
         cls, event: dict[str, Any], *, expected_symbol: str, expected_depth: int = 200
     ) -> "DecimalBookSnapshot":
-        if not isinstance(expected_symbol, str) or not expected_symbol or expected_symbol != expected_symbol.upper():
-            raise ValueError("expected_symbol must be non-empty uppercase text")
+        if not isinstance(expected_symbol, str) or not _SYMBOL_WIRE_PATTERN.fullmatch(expected_symbol):
+            raise ValueError("expected_symbol must be non-empty uppercase ASCII alphanumeric text")
         if type(expected_depth) is not int or expected_depth not in (1, 50, 200, 1000):
             raise ValueError("unsupported standard order-book depth")
         if not isinstance(event, dict) or event.get("type") != "snapshot":
