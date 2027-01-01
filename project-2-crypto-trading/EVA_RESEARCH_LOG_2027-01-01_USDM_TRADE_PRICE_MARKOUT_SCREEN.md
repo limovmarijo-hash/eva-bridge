@@ -45,6 +45,60 @@ The calculations use exact decimal price/quantity values. The reported samples c
 - No random-entry/time-aligned control, significance test, parameter threshold, stop/exit rule, walk-forward selection or PnL simulation was performed. The overlapping observations must not be treated as independent samples.
 - The results do not reject all possible selective order-flow strategies. They do show that the broad, unfiltered sign of one-second aggressive quote flow is not, by itself, promising enough to justify a profitability claim.
 
+
+## Supplemental aggregation-sensitivity diagnostics — 2027-01-01
+
+A separate exploratory pass checked whether the broad result changes under alternative trade-price aggregation conventions. It used the same four dates (2026-12-26 through 2026-12-29) and left 2026-12-30 untouched. Unlike the primary screen above, this supplemental pass used floating-point aggregates; it is descriptive only and is not a replacement for the exact-decimal primary result.
+
+### Event-level quote-notional-weighted trade-price markout
+
+Each aggTrade was retained independently. For a trade at time (t), the future reference is the first subsequent trade with timestamp at or after (t+h). The weighted statistic is `sum(signed_quote_notional × log(future_trade_price / current_trade_price)) / sum(abs(signed_quote_notional)) × 10,000`. The same-direction share is an unweighted fraction of trades whose signed direction agrees with the subsequent trade-price change.
+
+| Symbol | Horizon | Weighted markout (bp) | Unweighted same-direction share | Valid trades |
+|---|---:|---:|---:|---:|
+| BTCUSDT | 1s | +0.653 | 64.4% | 6,012,587 |
+| BTCUSDT | 5s | +0.579 | 59.8% | 6,012,427 |
+| BTCUSDT | 30s | +0.323 | 53.7% | 6,011,433 |
+| BTCUSDT | 60s | +0.313 | 52.3% | 6,010,262 |
+| SOLUSDT | 1s | +0.477 | 10.9% | 683,331 |
+| SOLUSDT | 5s | +0.582 | 22.0% | 683,295 |
+| SOLUSDT | 30s | +0.450 | 37.0% | 683,090 |
+| SOLUSDT | 60s | +0.347 | 40.4% | 682,904 |
+
+The quote-notional-weighted event-level means were positive on each of the four dates for both symbols at all horizons. That does not imply broad directional accuracy: SOLUSDT's unweighted same-direction share is very low at short horizons, so a small number of larger prints can dominate the notional-weighted mean.
+
+### Second-netted quote-flow sensitivity
+
+A separate calculation first netted signed quote notional within each Unix-aligned second, then weighted the subsequent trade-price log return by the absolute net flow. The current reference is the last trade price in that second; the future reference is the first active second at or after the horizon.
+
+| Symbol | Horizon | Weighted markout (bp) | Same-direction active-second share | Valid seconds |
+|---|---:|---:|---:|---:|
+| BTCUSDT | 1s | -0.151 | 31.1% | 332,570 |
+| BTCUSDT | 5s | -0.170 | 44.0% | 332,555 |
+| BTCUSDT | 30s | -0.491 | 49.7% | 332,459 |
+| BTCUSDT | 60s | -0.502 | 49.7% | 332,351 |
+| SOLUSDT | 1s | +0.021 | 15.0% | 274,944 |
+| SOLUSDT | 5s | +0.150 | 24.6% | 274,930 |
+| SOLUSDT | 30s | -0.002 | 38.3% | 274,849 |
+| SOLUSDT | 60s | -0.124 | 41.4% | 274,759 |
+
+The event-level and second-netted estimates differ materially, including sign changes. This is aggregation sensitivity, not a basis for selecting the more favorable statistic. Within-second netting suppresses offsetting flow; event-level notional weighting can be dominated by a few large prints. Neither is an executable-side markout.
+
+### Minute imbalance versus forward trade-price return
+
+For each minute, signed quote-notional imbalance (`signed / total`) was correlated with the forward log return from the last trade price in that minute to the last trade price in the first active minute at or after the stated horizon.
+
+| Symbol | Forward horizon | Pearson correlation | Observations |
+|---|---:|---:|---:|
+| BTCUSDT | 1 min | -0.0036 | 5,756 |
+| BTCUSDT | 5 min | -0.0130 | 5,740 |
+| BTCUSDT | 30 min | -0.0436 | 5,640 |
+| SOLUSDT | 1 min | -0.0033 | 5,756 |
+| SOLUSDT | 5 min | -0.0051 | 5,740 |
+| SOLUSDT | 30 min | -0.0097 | 5,640 |
+
+These pooled linear correlations are small. The sample is only four consecutive dates; observations overlap and are serially dependent. No significance test, time-aligned random-direction control, strategy threshold, transaction-cost simulation, or PnL calculation was performed. All results remain trade-price-only and cannot establish predictive edge or profitability.
+
 ## Historical order-book source audit
 
 The free historical-data path has an important limitation:
