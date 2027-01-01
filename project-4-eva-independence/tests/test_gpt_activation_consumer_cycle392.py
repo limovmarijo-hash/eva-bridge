@@ -86,7 +86,7 @@ class RecoveryStashApplyOSErrorTests(unittest.TestCase):
                     return result
                 return original_run(args, timeout=timeout)
 
-            with patch("gpt_activation_consumer._run", side_effect=runtime_error_after_completed_apply):
+            with patch("gpt_activation_consumer._run", side_effect=oserror_after_completed_apply):
                 with self.assertRaises(BridgeError) as caught:
                     consumer._publish_receipt(receipt)
                 self.assertEqual(str(caught.exception), "activation_receipt_stash_failed")
