@@ -1,0 +1,82 @@
+name: Project 2 Bybit Linear executable markout cycle 242
+on:
+  push:
+    branches:
+      - research/project2-bybit-linear-executable-markout-cycle242-2027-01-01
+  pull_request:
+    paths:
+      - project-2-crypto-trading/bybit_btc_daily_archive_audit.py
+      - project-2-crypto-trading/bybit_linear_executable_markout_v1.py
+      - project-2-crypto-trading/test_bybit_linear_executable_markout_v1.py
+      - .github/workflows/project2-bybit-linear-executable-markout-cycle242.yml
+
+permissions:
+  contents: read
+
+jobs:
+  python-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "${{ matrix.python-version }}"
+      - name: Compile Project 2 and run markout regression tests
+        working-directory: project-2-crypto-trading
+        run: |
+          python -m compileall -q .
+          python -m unittest -v test_bybit_linear_executable_markout_v1
+  windows-tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile Project 2 and run markout regression tests
+        working-directory: project-2-crypto-trading
+        run: |
+          python -m compileall -q .
+          python -m unittest -v test_bybit_linear_executable_markout_v1
+  archive-markout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - date: "2026-12-26"
+            symbol: BTCUSDT
+          - date: "2026-12-26"
+            symbol: SOLUSDT
+          - date: "2026-12-27"
+            symbol: BTCUSDT
+          - date: "2026-12-27"
+            symbol: SOLUSDT
+          - date: "2026-12-28"
+            symbol: BTCUSDT
+          - date: "2026-12-28"
+            symbol: SOLUSDT
+          - date: "2026-12-29"
+            symbol: BTCUSDT
+          - date: "2026-12-29"
+            symbol: SOLUSDT
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download, validate and calculate training-only markouts
+        working-directory: project-2-crypto-trading
+        run: |
+          python bybit_linear_executable_markout_v1.py --date "${{ matrix.date }}" --symbol "${{ matrix.symbol }}" --timeout 180 --output markout.json
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('project-2-crypto-trading/markout.json') != ''
+        with:
+          name: bybit-linear-${{ matrix.symbol }}-${{ matrix.date }}-executable-markout
+          path: project-2-crypto-trading/markout.json
+          if-no-files-found: ignore
