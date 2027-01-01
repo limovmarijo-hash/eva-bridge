@@ -207,11 +207,12 @@ def replay_orderbook_lines(lines, symbol: str = SYMBOL, depth: int = 200) -> dic
             timestamp_regressions += 1
         if previous_cts is not None and cts < previous_cts:
             cts_regressions += 1
-        if previous_u is not None and update_id < previous_u:
-            if message_type == "snapshot" and update_id == 1:
-                reset_snapshots += 1
-            else:
-                update_id_regressions += 1
+        if previous_u is not None and message_type == "snapshot" and update_id == 1:
+            # u=1 is an explicit service-restart marker, even when the prior
+            # update ID was also 1; count every subsequent reset snapshot.
+            reset_snapshots += 1
+        elif previous_u is not None and update_id < previous_u:
+            update_id_regressions += 1
         elif previous_u is not None and message_type == "delta" and update_id > previous_u + 1:
             update_id_gap_events += 1
             update_ids_skipped += update_id - previous_u - 1
