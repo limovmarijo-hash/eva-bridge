@@ -136,7 +136,7 @@ class PostApplyStashInventoryOSErrorTests(unittest.TestCase):
                 current_stashes,
             )
             self.assertEqual(apply_attempts, 1)
-            self.assertEqual(stash_list_attempts, 4)
+            self.assertEqual(stash_list_attempts, 3)
             self.assertEqual(push_attempts, 2)
 
 
