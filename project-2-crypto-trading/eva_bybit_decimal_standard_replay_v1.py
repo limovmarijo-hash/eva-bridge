@@ -145,10 +145,10 @@ class DecimalStandardBook:
                         new_asks[price] = size
                 snapshot = self._make_snapshot(new_bids, new_asks, ts, cts, update_id, sequence)
         except DecimalBookReplayError:
-            if event_type == "delta":
-                self._bids = {}
-                self._asks = {}
-                self._snapshot = None
+            # A malformed event for this stream invalidates the replay baseline.
+            self._bids = {}
+            self._asks = {}
+            self._snapshot = None
             raise
 
         self._bids = {level.price: level.size for level in snapshot.bids}
