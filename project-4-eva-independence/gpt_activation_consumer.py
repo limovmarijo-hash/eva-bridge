@@ -527,8 +527,12 @@ class ActivationConsumer:
                 except (OSError, RuntimeError, subprocess.TimeoutExpired):
                     # A successful drop command is not proof that the stash disappeared.
                     raise BridgeError("activation_receipt_stash_failed") from None
-                if stash_sha in remaining_stashes:
-                    # Fail closed if Git reported success but retained the recovery stash.
+                if (
+                    stash_sha in remaining_stashes
+                    or any(prior_sha not in remaining_stashes for prior_sha in prior_stashes)
+                ):
+                    # A successful but incomplete inventory must not hide a retained
+                    # recovery stash or the loss of any pre-existing user stash.
                     raise BridgeError("activation_receipt_stash_failed")
             try:
                 _run(["git", "-C", str(self.relay_repo), "push", self.remote, f"HEAD:{self.result_branch}"])
