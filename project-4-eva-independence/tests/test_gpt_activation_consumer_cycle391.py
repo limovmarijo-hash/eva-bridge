@@ -71,7 +71,7 @@ class InitialReceiptPushOSErrorTests(unittest.TestCase):
             original_run = gpt_activation_consumer._run
             push_attempts = 0
 
-            def complete_then_timeout(args, *, timeout=60):
+            def complete_then_oserror(args, *, timeout=60):
                 nonlocal push_attempts
                 if len(args) > 3 and args[3] == "push":
                     push_attempts += 1
@@ -80,7 +80,7 @@ class InitialReceiptPushOSErrorTests(unittest.TestCase):
                         raise OSError("synthetic_oserror_after_completed_initial_push")
                 return original_run(args, timeout=timeout)
 
-            with patch("gpt_activation_consumer._run", side_effect=complete_then_timeout):
+            with patch("gpt_activation_consumer._run", side_effect=complete_then_oserror):
                 with self.assertRaises(BridgeError) as caught:
                     consumer._publish_receipt(receipt)
             self.assertEqual(str(caught.exception), "activation_receipt_push_failed")
