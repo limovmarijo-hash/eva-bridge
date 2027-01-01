@@ -1489,7 +1489,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 "gpt_activation_consumer._run",
                 side_effect=fail_restore_apply,
             ):
-                with self.assertRaisesRegex(RuntimeError, "stash restore failure"):
+                with self.assertRaisesRegex(BridgeError, "activation_receipt_stash_failed"):
                     consumer._publish_receipt(receipt)
 
             stash_ids = git("stash", "list", "--format=%H").stdout.splitlines()
@@ -1600,7 +1600,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 "gpt_activation_consumer._run",
                 side_effect=fail_restore_apply,
             ):
-                with self.assertRaisesRegex(RuntimeError, "stash restore failure"):
+                with self.assertRaisesRegex(BridgeError, "activation_receipt_stash_failed"):
                     consumer._publish_receipt(receipt)
 
             stash_ids = git("stash", "list", "--format=%H").stdout.splitlines()
@@ -2553,7 +2553,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 side_effect=fail_after_stash_apply,
             ):
                 with self.assertRaisesRegex(
-                    RuntimeError, "wrapper failure after stash apply"
+                    BridgeError, "activation_receipt_stash_failed"
                 ):
                     consumer._publish_receipt(receipt)
 
