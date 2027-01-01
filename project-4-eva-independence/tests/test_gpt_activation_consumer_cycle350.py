@@ -110,7 +110,7 @@ class ReceiptRecoveryStashListLaunchFailureTests(unittest.TestCase):
             )
             self.assertEqual(
                 git("status", "--porcelain", "--untracked-files=all").stdout,
-                "M  tracked.txt\\n?? untracked.txt\\n",
+                "M  tracked.txt\n?? untracked.txt\n",
             )
             self.assertEqual(git("stash", "list", "--format=%H").stdout, "")
             remote_listing = subprocess.run(
@@ -147,7 +147,7 @@ class ReceiptRecoveryStashListLaunchFailureTests(unittest.TestCase):
             self.assertEqual(json.loads(published.stdout), receipt)
             self.assertEqual(
                 git("status", "--porcelain", "--untracked-files=all").stdout,
-                "M  tracked.txt\\n?? untracked.txt\\n",
+                "M  tracked.txt\n?? untracked.txt\n",
             )
             self.assertEqual(git("stash", "list", "--format=%H").stdout, "")
 
