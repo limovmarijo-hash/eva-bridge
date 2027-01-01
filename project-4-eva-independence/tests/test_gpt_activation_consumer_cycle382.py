@@ -36,9 +36,9 @@ class CompletedCommitRuntimeErrorTests(unittest.TestCase):
             git("fetch", "origin")
 
             # Seed two pre-existing stash identities before creating unrelated work.
-            (relay / "baseline.txt").write_text("pre-existing stash one\\n", encoding="utf-8")
+            (relay / "baseline.txt").write_text("pre-existing stash one", encoding="utf-8")
             git("stash", "push", "-m", "pre-existing-one")
-            (relay / "baseline.txt").write_text("pre-existing stash two\\n", encoding="utf-8")
+            (relay / "baseline.txt").write_text("pre-existing stash two", encoding="utf-8")
             git("stash", "push", "-m", "pre-existing-two")
 
             (relay / "baseline.txt").write_text("baseline staged work\n", encoding="utf-8")
