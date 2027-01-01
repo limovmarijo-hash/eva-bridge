@@ -24,7 +24,6 @@ from project2_linear_decimal_replay_audit import (
     DuplicateJSONKeyError,
     ReplayAuditError,
     _iter_jsonl_lines,
-    _reject_nonstandard_json_constant,
     _unique_json_object,
 )
 from project2_linear_training_sequence_audit import (
@@ -42,6 +41,10 @@ MAX_QUOTE_AGE_MS = 250
 MIN_TOP_NOTIONAL_USDT = Decimal("100")
 ROUND_TRIP_FEE_SLIPPAGE_BP = Decimal("24")
 LEVELS_USED = 5
+
+
+def _reject_nonstandard_json_constant(value: str) -> None:
+    raise ValueError("nonstandard_json_constant")
 
 
 def validate_training_date(date_utc: str) -> dt.date:
