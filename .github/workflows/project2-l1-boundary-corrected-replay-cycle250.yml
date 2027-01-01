@@ -1,0 +1,84 @@
+name: Project 2 corrected L1 boundary archive replay cycle 250
+on:
+  push:
+    branches:
+      - research/project2-l1-boundary-corrected-replay-cycle250-2027-01-01
+  pull_request:
+    paths:
+      - project-2-crypto-trading/bybit_linear_l1_notional_imbalance_v1.py
+      - project-2-crypto-trading/test_bybit_linear_l1_notional_imbalance_v1.py
+      - .github/workflows/project2-l1-boundary-corrected-replay-cycle250.yml
+      - project-2-crypto-trading/PROJECT2_CYCLE250_CORRECTED_L1_BOUNDARY_REPLAY.md
+
+permissions:
+  contents: read
+
+jobs:
+  python-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "${{ matrix.python-version }}"
+      - name: Compile Project 2 and run full regression suite
+        working-directory: project-2-crypto-trading
+        run: |
+          python -m compileall -q .
+          python -m unittest discover -s . -p "test_*.py" -v
+
+  windows-tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile Project 2 and run full regression suite
+        working-directory: project-2-crypto-trading
+        run: |
+          python -m compileall -q .
+          python -m unittest discover -s . -p "test_*.py" -v
+
+  corrected-archive-diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - date: "2026-12-26"
+            symbol: BTCUSDT
+          - date: "2026-12-26"
+            symbol: SOLUSDT
+          - date: "2026-12-27"
+            symbol: BTCUSDT
+          - date: "2026-12-27"
+            symbol: SOLUSDT
+          - date: "2026-12-28"
+            symbol: BTCUSDT
+          - date: "2026-12-28"
+            symbol: SOLUSDT
+          - date: "2026-12-29"
+            symbol: BTCUSDT
+          - date: "2026-12-29"
+            symbol: SOLUSDT
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate archive and rerun corrected training-only L1 diagnostic
+        working-directory: project-2-crypto-trading
+        run: |
+          python bybit_linear_l1_notional_imbalance_v1.py --date "${{ matrix.date }}" --symbol "${{ matrix.symbol }}" --timeout 180 --output l1_imbalance.json
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('project-2-crypto-trading/l1_imbalance.json') != ''
+        with:
+          name: bybit-linear-${{ matrix.symbol }}-${{ matrix.date }}-corrected-l1-cycle250
+          path: project-2-crypto-trading/l1_imbalance.json
+          if-no-files-found: ignore
