@@ -82,10 +82,11 @@ class BybitArchiveDayCoverageTests(unittest.TestCase):
     def test_actual_sample_endpoint_offsets_fit_declared_tolerances(self):
         day = dt.date(2026, 12, 26)
         start = int(dt.datetime.combine(day, dt.time.min, tzinfo=dt.timezone.utc).timestamp() * 1000)
-        end = start + 86_400_000 - 1
+        end_exclusive = start + 86_400_000
+        end = end_exclusive - 1
         trades = {
             "first_timestamp": str(Decimal(start) / Decimal(1000) + Decimal("0.2398")),
-            "last_timestamp": str(Decimal(end) / Decimal(1000) - Decimal("0.6279")),
+            "last_timestamp": str(Decimal(end_exclusive) / Decimal(1000) - Decimal("0.6279")),
         }
         book = {
             "first_timestamp": start + 1284,
@@ -99,14 +100,17 @@ class BybitArchiveDayCoverageTests(unittest.TestCase):
         self.assertTrue(coverage["book_cts_coverage_ok"])
         self.assertEqual(coverage["book_start_lag_ms"], 1284)
         self.assertEqual(coverage["book_end_overhang_ms"], 1285)
+        self.assertEqual(coverage["trade_start_lag_us"], 239800)
+        self.assertEqual(coverage["trade_end_gap_us"], 627899)
 
     def test_late_or_short_archive_endpoints_fail_coverage(self):
         day = dt.date(2026, 12, 26)
         start = int(dt.datetime.combine(day, dt.time.min, tzinfo=dt.timezone.utc).timestamp() * 1000)
-        end = start + 86_400_000 - 1
+        end_exclusive = start + 86_400_000
+        end = end_exclusive - 1
         trades = {
             "first_timestamp": str(Decimal(start) / Decimal(1000) + Decimal("2.0")),
-            "last_timestamp": str(Decimal(end) / Decimal(1000) - Decimal("2.0")),
+            "last_timestamp": str(Decimal(end_exclusive) / Decimal(1000) - Decimal("2.0")),
         }
         book = {
             "first_timestamp": start + 3000,
