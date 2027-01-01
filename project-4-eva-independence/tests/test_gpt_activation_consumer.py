@@ -793,6 +793,11 @@ class ActivationConsumerTests(unittest.TestCase):
                     return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
                 if "diff" in args:
                     return subprocess.CompletedProcess(args, 1, stdout="", stderr="")
+                if "show" in args and args[-1].startswith("HEAD:activations/"):
+                    expected = (
+                        json.dumps(receipt, ensure_ascii=False, sort_keys=True, indent=2) + "\\n"
+                    ).encode("utf-8")
+                    return subprocess.CompletedProcess(args, 0, stdout=expected, stderr=b"")
                 raise AssertionError(args)
             with patch("gpt_activation_consumer.subprocess.run", side_effect=fake_subprocess), \
                  patch("gpt_activation_consumer._run", return_value="") as run:
