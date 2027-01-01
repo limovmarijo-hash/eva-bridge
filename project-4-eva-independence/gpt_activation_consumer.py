@@ -418,7 +418,7 @@ class ActivationConsumer:
 
         try:
             _run(["git", "-C", str(self.relay_repo), "push", self.remote, f"HEAD:{self.result_branch}"])
-        except (OSError, RuntimeError, subprocess.TimeoutExpired):
+        except (OSError, subprocess.TimeoutExpired):
             # The initial push may have completed before timeout; retry refreshes
             # the remote ref and detects the exact receipt before attempting a push.
             raise BridgeError("activation_receipt_push_failed") from None
