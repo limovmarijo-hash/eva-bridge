@@ -64,7 +64,7 @@ class BybitArchiveReplayTests(unittest.TestCase):
             with zipfile.ZipFile(archive_path, "w") as archive:
                 archive.writestr(
                     "book.data",
-                    json.dumps(snapshot) + "\\n" + json.dumps(delta) + "\\n",
+                    json.dumps(snapshot) + "\n" + json.dumps(delta) + "\n",
                 )
             report = audit.audit_orderbook_archive(archive_path)
         self.assertEqual(report["book_replay_applied"], 2)
