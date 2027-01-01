@@ -95,6 +95,22 @@ class BybitLinearExecutableMarkoutTests(unittest.TestCase):
         bucket = start * 1000 // 60000 * 60000
         self.assertEqual(flows[bucket], Decimal("10.0"))
 
+    def test_future_exit_depth_is_reported_not_used_to_filter_samples(self):
+        start = int(datetime(2026, 12, 26, tzinfo=timezone.utc).timestamp() * 1000)
+        cts = array("Q", [start + 60_100, start + 61_100, start + 65_100, start + 90_100])
+        bid = array("d", [100, 102, 103, 104])
+        ask = array("d", [101, 103, 104, 105])
+        bid_size = array("d", [2, 0.1, 0.1, 0.1])
+        ask_size = array("d", [2, 0.1, 0.1, 0.1])
+        result = compute_markouts(
+            "2026-12-26", "BTCUSDT", {start: Decimal("500")},
+            cts, bid, ask, bid_size, ask_size,
+        )
+        for horizon in ("1000ms", "5000ms", "30000ms"):
+            row = result["horizons"][horizon]
+            self.assertEqual(row["signal"]["samples"], 1)
+            self.assertEqual(row["exit_top_level_depth_sufficient_share"], 0)
+
     def test_last_minute_cannot_use_next_day_book_overhang(self):
         start = int(datetime(2026, 12, 26, tzinfo=timezone.utc).timestamp() * 1000)
         day_end = start + 86_400_000
