@@ -683,6 +683,8 @@ class BybitBtcArchiveAuditTests(unittest.TestCase):
         invalid_fields = (
             ("ts", -1),
             ("cts", -1),
+            ("u", -1),
+            ("seq", -1),
             ("ts", 1 << 63),
             ("cts", 1 << 63),
             ("u", 1 << 63),
