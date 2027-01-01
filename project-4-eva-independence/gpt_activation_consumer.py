@@ -485,9 +485,14 @@ class ActivationConsumer:
                 except OSError:
                     # Keep the original stash; restoration never started.
                     raise BridgeError("activation_receipt_stash_failed") from None
-                stash_entries = _run([
-                    "git", "-C", str(self.relay_repo), "stash", "list", "--format=%H",
-                ]).splitlines()
+                try:
+                    stash_entries = _run([
+                        "git", "-C", str(self.relay_repo), "stash", "list", "--format=%H",
+                    ]).splitlines()
+                except OSError:
+                    # Stash application already succeeded; keep the original stash
+                    # because its identity cannot be safely re-resolved.
+                    raise BridgeError("activation_receipt_stash_failed") from None
                 if stash_sha in stash_entries:
                     stash_index = stash_entries.index(stash_sha)
                     _run([
