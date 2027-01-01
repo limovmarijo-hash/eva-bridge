@@ -93,10 +93,11 @@ class ReceiptNoOpStageRecoveryTests(unittest.TestCase):
             self.assertEqual(git("diff", "--binary").stdout, before_unstaged)
             self.assertEqual(git("stash", "list", "--format=%H").stdout, before_stashes)
             self.assertTrue((relay / relative).is_file())
-            self.assertEqual(
-                git("status", "--porcelain", "--untracked-files=all").stdout,
-                before_status + f"?? {relative}\n",
+            status_after_noop = set(
+                git("status", "--porcelain", "--untracked-files=all").stdout.splitlines()
             )
+            expected_status_after_noop = set(before_status.splitlines()) | {f"?? {relative}"}
+            self.assertEqual(status_after_noop, expected_status_after_noop)
 
             retry_pushes = []
 
