@@ -93,7 +93,7 @@ class ReceiptStageLaunchFailureTests(unittest.TestCase):
                 git("rev-parse", "origin/results-v2").stdout.strip(),
                 remote_baseline,
             )
-            self.assertEqual(git("status", "--porcelain").stdout.splitlines(), [f"?? {relative}"])
+            self.assertEqual(git("status", "--porcelain", "--untracked-files=all").stdout.splitlines(), [f"?? {relative}"])
 
             retry_pushes = []
 
