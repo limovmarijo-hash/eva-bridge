@@ -178,6 +178,18 @@ def build_activation_prompt(event: dict[str, Any], correlation_id: str) -> str:
     )
 
 
+def _missing_stash_records_are_prefix(
+    expected_records: list[tuple[str, str]],
+    missing_records: list[tuple[str, str]],
+) -> bool:
+    """Whether stash-store can restore missing entries without changing order.
+
+    git stash store always inserts at stash@{0}; therefore only a missing
+    prefix can be reconstructed by storing those records in reverse order.
+    """
+    return expected_records[:len(missing_records)] == missing_records
+
+
 class ActivationConsumer:
     def __init__(
         self, *, relay_repo: Path, state_file: Path, prompt_file: Path,
@@ -551,9 +563,15 @@ class ActivationConsumer:
                         entry for entry in expected_remaining_records
                         if entry[0] not in remaining_shas
                     ]
+                    if not _missing_stash_records_are_prefix(
+                        expected_remaining_records, missing_records
+                    ):
+                        # stash store can only insert at the top. Rebuilding a missing
+                        # middle/suffix entry there would silently reorder user stashes.
+                        raise BridgeError("activation_receipt_stash_failed")
                     try:
-                        # Reinsert in reverse order so stash store reconstructs the
-                        # original newest-to-oldest ordering.
+                        # Reinsert a missing prefix in reverse order to reconstruct
+                        # the original newest-to-oldest inventory exactly.
                         for missing_sha, missing_subject in reversed(missing_records):
                             _run([
                                 "git", "-C", str(self.relay_repo), "stash", "store",
