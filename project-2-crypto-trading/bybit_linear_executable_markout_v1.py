@@ -203,6 +203,7 @@ def compute_markouts(
         eligible_minutes = 0
         depth_rejected_minutes = 0
         quote_rejected_minutes = 0
+        entry_target_outside_utc_day = 0
 
         # Decisions occur only at minute boundaries. A 60-second interval makes
         # every tested horizon (<=30s) non-overlapping across successive decisions.
@@ -216,6 +217,7 @@ def compute_markouts(
             # Never use the archive's permitted post-midnight book overhang for
             # a prior-day entry, even when the quote-age gate would otherwise pass.
             if entry_target_ms >= day_end:
+                entry_target_outside_utc_day += 1
                 continue
             entry = select_quote(
                 cts_values, best_bid_values, best_ask_values,
@@ -303,6 +305,7 @@ def compute_markouts(
                 "entry_quote_and_depth_eligible_minutes": eligible_minutes,
                 "entry_quote_rejected_minutes": quote_rejected_minutes,
                 "entry_depth_rejected_minutes": depth_rejected_minutes,
+                "entry_target_outside_utc_day": entry_target_outside_utc_day,
             },
             "horizons": horizon_report,
         }
