@@ -607,5 +607,78 @@ class BybitBtcArchiveAuditTests(unittest.TestCase):
                 )
 
 
+    def test_orderbook_rejects_malformed_price_size_levels_atomically(self):
+        invalid_levels = (
+            ["100", "1", "extra"],
+            ["100"],
+            "not-a-level",
+            [None, "1"],
+            ["NaN", "1"],
+            ["100", "-1"],
+            ["0", "1"],
+        )
+        for invalid_level in invalid_levels:
+            with self.subTest(invalid_level=invalid_level):
+                messages = [
+                    {"type": "snapshot", "ts": 1000, "cts": 995,
+                     "data": {"s": "BTCUSDT", "b": [["100", "1"]],
+                              "a": [["101", "1"]], "u": 1, "seq": 10}},
+                    {"type": "delta", "ts": 9000, "cts": 8995,
+                     "data": {"s": "BTCUSDT", "b": [invalid_level], "a": [],
+                              "u": 90, "seq": 900}},
+                    {"type": "delta", "ts": 1100, "cts": 1095,
+                     "data": {"s": "BTCUSDT", "b": [["100", "2"]], "a": [],
+                              "u": 2, "seq": 11}},
+                ]
+                report = audit_orderbook_lines(
+                    [json.dumps(item) for item in messages], collect_clocks=True
+                )
+                self.assertEqual(report["missing_fields"], 1)
+                self.assertEqual(report["timestamp_regressions"], 0)
+                self.assertEqual(report["cts_regressions"], 0)
+                self.assertEqual(report["update_id_regressions"], 0)
+                self.assertEqual(report["sequence_regressions"], 0)
+                self.assertEqual(list(report["_clock_ts_values"]), [1000, 1100])
+                self.assertEqual(list(report["_clock_cts_values"]), [995, 1095])
+                self.assertEqual(report["max_delta_bid_entries"], 1)
+
+    def test_zero_size_delta_level_remains_valid(self):
+        message = {
+            "type": "delta", "ts": 1100, "cts": 1095,
+            "data": {"s": "BTCUSDT", "b": [["100", "0"]], "a": [],
+                     "u": 2, "seq": 11},
+        }
+        report = audit_orderbook_lines([json.dumps(message)], collect_clocks=True)
+        self.assertEqual(report["missing_fields"], 0)
+        self.assertEqual(list(report["_clock_ts_values"]), [1100])
+
+    def test_orderbook_event_context_excludes_malformed_levels(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "book.data.zip"
+            messages = [
+                {"type": "snapshot", "ts": 1000, "cts": 995,
+                 "data": {"s": "BTCUSDT", "b": [["100", "1"]],
+                          "a": [["101", "1"]], "u": 1, "seq": 10}},
+                {"type": "delta", "ts": 1100, "cts": 1095,
+                 "data": {"s": "BTCUSDT", "b": [["100", "1", "extra"]],
+                          "a": [], "u": 2, "seq": 11}},
+                {"type": "delta", "ts": 1200, "cts": 1195,
+                 "data": {"s": "BTCUSDT", "b": [["100", "2"]], "a": [],
+                          "u": 3, "seq": 12}},
+            ]
+            with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("book.data", "".join(json.dumps(x) + "\n" for x in messages))
+            context = audit_orderbook_event_context(path, 1100, before=5, after=5)
+            self.assertEqual(
+                [x["ts_ms"] for x in context["ts"]["events_before_or_at_trade"]],
+                [1000],
+            )
+            self.assertEqual(
+                [x["ts_ms"] for x in context["ts"]["events_after_trade"]],
+                [1200],
+            )
+
+
+
 if __name__ == "__main__":
     unittest.main()
