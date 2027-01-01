@@ -727,5 +727,43 @@ class BybitBtcArchiveAuditTests(unittest.TestCase):
 
 
 
+
+    def test_orderbook_rejects_boolean_and_float_integer_fields_atomically(self):
+        invalid_values = (True, 1.0)
+        for field in ("ts", "cts", "u", "seq"):
+            for invalid_value in invalid_values:
+                with self.subTest(field=field, invalid_value=invalid_value):
+                    valid_before = {
+                        "type": "snapshot", "ts": 1000, "cts": 995,
+                        "data": {"s": "BTCUSDT", "b": [["100", "1"]],
+                                 "a": [["101", "1"]], "u": 1, "seq": 10},
+                    }
+                    invalid = {
+                        "type": "delta", "ts": 1050, "cts": 1045,
+                        "data": {"s": "BTCUSDT", "b": [["100", "2"]],
+                                 "a": [], "u": 2, "seq": 11},
+                    }
+                    if field in ("ts", "cts"):
+                        invalid[field] = invalid_value
+                    else:
+                        invalid["data"][field] = invalid_value
+                    valid_after = {
+                        "type": "delta", "ts": 1100, "cts": 1095,
+                        "data": {"s": "BTCUSDT", "b": [["100", "3"]],
+                                 "a": [], "u": 3, "seq": 12},
+                    }
+                    report = audit_orderbook_lines(
+                        [json.dumps(item) for item in (valid_before, invalid, valid_after)],
+                        collect_clocks=True,
+                    )
+                    self.assertEqual(report["missing_fields"], 1)
+                    self.assertEqual(report["timestamp_regressions"], 0)
+                    self.assertEqual(report["cts_regressions"], 0)
+                    self.assertEqual(report["update_id_regressions"], 0)
+                    self.assertEqual(report["sequence_regressions"], 0)
+                    self.assertEqual(list(report["_clock_ts_values"]), [1000, 1100])
+                    self.assertEqual(list(report["_clock_cts_values"]), [995, 1095])
+                    self.assertEqual(report["max_delta_bid_entries"], 1)
+
 if __name__ == "__main__":
     unittest.main()
