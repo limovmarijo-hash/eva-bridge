@@ -82,8 +82,8 @@ def select_quote(
 
 
 def quote_supports_notional(quote: dict[str, Any], notional_usdt: Decimal) -> bool:
-    if notional_usdt <= 0:
-        raise ValueError("notional_must_be_positive")
+    if not isinstance(notional_usdt, Decimal) or not notional_usdt.is_finite() or notional_usdt <= 0:
+        raise ValueError("notional_must_be_positive_decimal")
     bid, ask = quote["best_bid"], quote["best_ask"]
     bid_size, ask_size = quote["best_bid_size"], quote["best_ask_size"]
     if not all(x.is_finite() and x > 0 for x in (bid, ask, bid_size, ask_size)):
@@ -99,7 +99,7 @@ def executable_markout_bp(
     direction: int, entry: dict[str, Any], exit_quote: dict[str, Any]
 ) -> Decimal:
     """Gross top-of-book round-trip return, including the observed spread."""
-    if direction not in (-1, 1):
+    if isinstance(direction, bool) or direction not in (-1, 1):
         raise ValueError("direction_must_be_minus_one_or_plus_one")
     if direction == 1:
         return (exit_quote["best_bid"] / entry["best_ask"] - 1) * Decimal(10_000)
@@ -177,6 +177,8 @@ def compute_markouts(
         raise ValueError("latency_ms_must_be_nonnegative_integer")
     if type(max_quote_age_ms) is not int or max_quote_age_ms < 0:
         raise ValueError("max_quote_age_ms_must_be_nonnegative_integer")
+    if not isinstance(notional_usdt, Decimal) or not notional_usdt.is_finite() or notional_usdt <= 0:
+        raise ValueError("notional_must_be_positive_decimal")
     day_start = int(dt.datetime.combine(
         dt.date.fromisoformat(date_utc), dt.time.min, tzinfo=dt.timezone.utc
     ).timestamp() * 1000)
@@ -286,6 +288,7 @@ def compute_markouts(
             "sample_overlap": "one decision per UTC minute; maximum horizon 30 seconds; no overlapping decision windows",
             "depth_gate": "both top bid and ask must each display at least the fixed notional at entry and exit",
             "quote_numeric_representation": "book states come from the existing float-based replay guard; Decimal calculations use shortest round-trip string values, so this remains a diagnostic rather than exact-decimal accounting",
+            "cost_interpretation": "24 bp is the conservative round-trip fee plus assumed slippage floor; observed bid/ask crossing already embeds the spread, so no separate spread deduction is added",
             "limitations": "top-of-book displayed size is not a fill guarantee; no queue, market impact, or actual fill simulation",
         },
         "counts": {
@@ -335,8 +338,8 @@ def run_markout(
             and alignment.get("cts", {}).get("matched_trades", 0) > 0
         )
         trade_ok = (
-            trades.get("schema_ok") is True and trades.get("row_count", 0) > 0
-            and trades.get("invalid_rows", 0) == 0
+            trades.get("schema_ok") is True and trades.get("gzip_crc_checked") is True
+            and trades.get("row_count", 0) > 0 and trades.get("invalid_rows", 0) == 0
             and trades.get("symbol_mismatches", 0) == 0
             and trades.get("timestamp_regressions", 0) == 0
             and alignment_ok
@@ -355,7 +358,8 @@ def run_markout(
             == len(best_bid_size) == len(best_ask_size)
         )
         book_ok = (
-            book.get("schema_observed") is True and book.get("message_count", 0) > 0
+            book.get("schema_observed") is True and book.get("zip_crc_checked") is True
+            and book.get("message_count", 0) > 0
             and book.get("parse_errors", 0) == 0
             and book.get("symbol_mismatches", 0) == 0
             and book.get("missing_fields", 0) == 0
