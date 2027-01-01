@@ -1,0 +1,60 @@
+name: Project 4 Spiral cycle 313 post-rebase accepted push timeout acknowledgement
+
+on:
+  push:
+    branches:
+      - spiral/project4-cycle306-fetch-failure-preserves-local-work-cycle307-2026-12-31
+      - spiral/project4-cycle307-test-discovery-fix-2026-12-31
+      - spiral/project4-cycle307-fetch-timeout-preserves-local-work-cycle308-2026-12-31
+      - spiral/project4-cycle308-receipt-lookup-timeout-cycle309-2026-12-31
+      - spiral/project4-cycle309-push-timeout-idempotent-cycle310-2026-12-31
+      - spiral/project4-cycle310-push-timeout-before-acceptance-cycle311-2026-12-31
+      - spiral/project4-cycle311-rebase-retry-push-timeout-cycle312-2026-12-31
+      - spiral/project4-cycle312-rebase-accepted-timeout-cycle313-2026-12-31
+  pull_request:
+    paths:
+      - project-4-eva-independence/gpt_activation_consumer.py
+      - project-4-eva-independence/tests/test_gpt_activation_consumer.py
+      - project-4-independent-core/PROJECT4_SPIRAL_CYCLE_307_FETCH_FAILURE_PRESERVES_LOCAL_WORK_2026-12-31.md
+      - project-4-independent-core/PROJECT4_SPIRAL_CYCLE_308_FETCH_TIMEOUT_PRESERVES_LOCAL_WORK_2026-12-31.md
+      - project-4-independent-core/PROJECT4_SPIRAL_CYCLE_309_RECEIPT_LOOKUP_TIMEOUT_PRESERVES_LOCAL_WORK_2026-12-31.md
+      - project-4-independent-core/PROJECT4_SPIRAL_CYCLE_310_PUSH_TIMEOUT_IDEMPOTENT_RETRY_2026-12-31.md
+      - project-4-independent-core/PROJECT4_SPIRAL_CYCLE_311_PUSH_TIMEOUT_BEFORE_ACCEPTANCE_RETRIES_SAME_COMMIT_2026-12-31.md
+      - project-4-independent-core/PROJECT4_SPIRAL_CYCLE_312_POST_REBASE_PUSH_TIMEOUT_RETRIES_EXISTING_COMMIT_2026-12-31.md
+      - project-4-independent-core/PROJECT4_SPIRAL_CYCLE_313_POST_REBASE_ACCEPTED_PUSH_TIMEOUT_ACKNOWLEDGED_2026-12-31.md
+      - .github/workflows/project4-spiral-cycle307-receipt-fetch-failure.yml
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    if: (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'spiral/project4-cycle306-fetch-failure-preserves-local-work-cycle307-2026-12-31' || github.event.pull_request.head.ref == 'spiral/project4-cycle307-test-discovery-fix-2026-12-31' || github.event.pull_request.head.ref == 'spiral/project4-cycle307-fetch-timeout-preserves-local-work-cycle308-2026-12-31' || github.event.pull_request.head.ref == 'spiral/project4-cycle308-receipt-lookup-timeout-cycle309-2026-12-31' || github.event.pull_request.head.ref == 'spiral/project4-cycle309-push-timeout-idempotent-cycle310-2026-12-31' || github.event.pull_request.head.ref == 'spiral/project4-cycle310-push-timeout-before-acceptance-cycle311-2026-12-31' || github.event.pull_request.head.ref == 'spiral/project4-cycle311-rebase-retry-push-timeout-cycle312-2026-12-31' || github.event.pull_request.head.ref == 'spiral/project4-cycle312-rebase-accepted-timeout-cycle313-2026-12-31')) || (github.event_name == 'push' && (github.ref == 'refs/heads/spiral/project4-cycle306-fetch-failure-preserves-local-work-cycle307-2026-12-31' || github.ref == 'refs/heads/spiral/project4-cycle307-test-discovery-fix-2026-12-31' || github.ref == 'refs/heads/spiral/project4-cycle307-fetch-timeout-preserves-local-work-cycle308-2026-12-31' || github.ref == 'refs/heads/spiral/project4-cycle308-receipt-lookup-timeout-cycle309-2026-12-31' || github.ref == 'refs/heads/spiral/project4-cycle309-push-timeout-idempotent-cycle310-2026-12-31' || github.ref == 'refs/heads/spiral/project4-cycle310-push-timeout-before-acceptance-cycle311-2026-12-31' || github.ref == 'refs/heads/spiral/project4-cycle311-rebase-retry-push-timeout-cycle312-2026-12-31' || github.ref == 'refs/heads/spiral/project4-cycle312-rebase-accepted-timeout-cycle313-2026-12-31'))
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile consumer and tests
+        working-directory: project-4-eva-independence
+        run: python -m py_compile gpt_activation_consumer.py tests/test_gpt_activation_consumer.py
+      - name: Run consumer tests
+        working-directory: project-4-eva-independence
+        run: python -m unittest discover -s tests -p test_gpt_activation_consumer.py -v
+
+  windows-tests:
+    if: (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'spiral/project4-cycle306-fetch-failure-preserves-local-work-cycle307-2026-12-31' || github.event.pull_request.head.ref == 'spiral/project4-cycle307-test-discovery-fix-2026-12-31' || github.event.pull_request.head.ref == 'spiral/project4-cycle307-fetch-timeout-preserves-local-work-cycle308-2026-12-31' || github.event.pull_request.head.ref == 'spiral/project4-cycle308-receipt-lookup-timeout-cycle309-2026-12-31' || github.event.pull_request.head.ref == 'spiral/project4-cycle309-push-timeout-idempotent-cycle310-2026-12-31' || github.event.pull_request.head.ref == 'spiral/project4-cycle310-push-timeout-before-acceptance-cycle311-2026-12-31' || github.event.pull_request.head.ref == 'spiral/project4-cycle311-rebase-retry-push-timeout-cycle312-2026-12-31' || github.event.pull_request.head.ref == 'spiral/project4-cycle312-rebase-accepted-timeout-cycle313-2026-12-31')) || (github.event_name == 'push' && (github.ref == 'refs/heads/spiral/project4-cycle306-fetch-failure-preserves-local-work-cycle307-2026-12-31' || github.ref == 'refs/heads/spiral/project4-cycle307-test-discovery-fix-2026-12-31' || github.ref == 'refs/heads/spiral/project4-cycle307-fetch-timeout-preserves-local-work-cycle308-2026-12-31' || github.ref == 'refs/heads/spiral/project4-cycle308-receipt-lookup-timeout-cycle309-2026-12-31' || github.ref == 'refs/heads/spiral/project4-cycle309-push-timeout-idempotent-cycle310-2026-12-31' || github.ref == 'refs/heads/spiral/project4-cycle310-push-timeout-before-acceptance-cycle311-2026-12-31' || github.ref == 'refs/heads/spiral/project4-cycle311-rebase-retry-push-timeout-cycle312-2026-12-31' || github.ref == 'refs/heads/spiral/project4-cycle312-rebase-accepted-timeout-cycle313-2026-12-31'))
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run consumer tests on Windows
+        working-directory: project-4-eva-independence
+        run: python -m unittest discover -s tests -p test_gpt_activation_consumer.py -v

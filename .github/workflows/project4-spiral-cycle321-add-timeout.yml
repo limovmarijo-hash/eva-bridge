@@ -1,0 +1,48 @@
+name: Project 4 Spiral cycle 321 receipt add timeout recovery
+
+on:
+  push:
+    branches:
+      - spiral/project4-cycle320-add-timeout-recovery-cycle321-2027-01-01
+  pull_request:
+    paths:
+      - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle321.py
+      - project-4-independent-core/PROJECT4_SPIRAL_CYCLE_321_ADD_TIMEOUT_RECOVERY_2027-01-01.md
+      - .github/workflows/project4-spiral-cycle321-add-timeout.yml
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'spiral/project4-cycle320-add-timeout-recovery-cycle321-2027-01-01') || (github.event_name == 'push' && github.ref == 'refs/heads/spiral/project4-cycle320-add-timeout-recovery-cycle321-2027-01-01')
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile consumer and cycle 321 regression
+        working-directory: project-4-eva-independence
+        run: python -m py_compile gpt_activation_consumer.py tests/test_gpt_activation_consumer_cycle321.py
+      - name: Run full consumer suite including cycle 321
+        working-directory: project-4-eva-independence
+        run: python -m unittest discover -s tests -p "test_gpt_activation_consumer*.py" -v
+
+  windows-tests:
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'spiral/project4-cycle320-add-timeout-recovery-cycle321-2027-01-01') || (github.event_name == 'push' && github.ref == 'refs/heads/spiral/project4-cycle320-add-timeout-recovery-cycle321-2027-01-01')
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile consumer and run full suite on Windows
+        working-directory: project-4-eva-independence
+        run: |
+          python -m py_compile gpt_activation_consumer.py tests/test_gpt_activation_consumer_cycle321.py
+          python -m unittest discover -s tests -p "test_gpt_activation_consumer*.py" -v
