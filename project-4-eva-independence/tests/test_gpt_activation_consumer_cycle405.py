@@ -114,7 +114,7 @@ class RecoveryStashDropNoOpTests(unittest.TestCase):
                     and len(args) > 5
                     and args[3] == "stash"
                     and args[4] == "list"
-                    and args[5] == "--format=%H"
+                    and args[5] == "--format=%H%x09%gs"
                 ):
                     if drop_attempted:
                         post_drop_inventory_attempts += 1
@@ -140,7 +140,7 @@ class RecoveryStashDropNoOpTests(unittest.TestCase):
             self.assertEqual(recovery_stash_attempts, 1)
             self.assertEqual(post_apply_inventory_attempts, 1)
             self.assertEqual(stash_drop_attempts, 1)
-            self.assertEqual(post_drop_inventory_attempts, 1)
+            self.assertEqual(post_drop_inventory_attempts, 2)
             self.assertTrue(stash_applied)
             self.assertTrue(drop_attempted)
             self.assertEqual(forbidden_operations, [])
