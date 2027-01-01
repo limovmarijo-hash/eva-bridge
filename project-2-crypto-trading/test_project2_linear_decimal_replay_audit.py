@@ -162,5 +162,14 @@ class DecimalReplayAuditTests(unittest.TestCase):
             replay_jsonl(FailingTextIterator(), "BTCUSDT")
 
 
+    def test_iterator_construction_utf8_error_reports_line_one(self):
+        class FailingIteratorConstruction:
+            def __iter__(self):
+                raise UnicodeDecodeError("utf-8", b"\\xff", 0, 1, "invalid start byte")
+
+        with self.assertRaisesRegex(ReplayAuditError, "invalid_utf8_at_line:1"):
+            replay_jsonl(FailingIteratorConstruction(), "BTCUSDT")
+
+
 if __name__ == "__main__":
     unittest.main()
