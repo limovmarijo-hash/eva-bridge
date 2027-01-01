@@ -103,8 +103,9 @@ class PostStashInventoryTimeoutTests(unittest.TestCase):
                 "gpt_activation_consumer._run",
                 side_effect=timeout_after_stash_inventory,
             ):
-                with self.assertRaises(BridgeError):
+                with self.assertRaises(BridgeError) as caught:
                     consumer._publish_receipt(receipt)
+            self.assertEqual(str(caught.exception), "activation_receipt_stash_failed")
 
             stash_entries = git("stash", "list", "--format=%H").stdout.splitlines()
             self.assertEqual(len(stash_entries), 3)
