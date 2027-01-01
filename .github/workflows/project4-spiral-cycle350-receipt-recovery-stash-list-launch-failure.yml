@@ -18,6 +18,7 @@ on:
       - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle349.py
       - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle350.py
       - .github/workflows/project4-spiral-cycle349-receipt-recovery-status-launch-failure.yml
+      - .github/workflows/project4-spiral-cycle350-receipt-recovery-stash-list-launch-failure.yml
 
 permissions:
   contents: read
