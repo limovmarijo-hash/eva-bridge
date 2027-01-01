@@ -344,7 +344,10 @@ def book_integrity_passed(replay: dict[str, Any]) -> bool:
         return False
     if type(snapshot_count) is not int or snapshot_count < 2:
         return False
-    if any(replay.get(name) != 0 for name in required_zero_counters):
+    if any(
+        type(replay.get(name)) is not int or replay[name] != 0
+        for name in required_zero_counters
+    ):
         return False
     depths = replay.get("snapshot_depths")
     comparisons = replay.get("snapshot_comparisons")
@@ -356,8 +359,10 @@ def book_integrity_passed(replay: dict[str, Any]) -> bool:
         and replay.get("zip_crc_checked") is True
         and all(
             isinstance(item, dict)
-            and item.get("bid_levels") == 200
-            and item.get("ask_levels") == 200
+            and type(item.get("bid_levels")) is int
+            and item["bid_levels"] == 200
+            and type(item.get("ask_levels")) is int
+            and item["ask_levels"] == 200
             for item in depths
         )
         and all(isinstance(item, dict) and item.get("matches") is True for item in comparisons)
