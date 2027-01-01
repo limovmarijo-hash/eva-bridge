@@ -117,7 +117,7 @@ class ReceiptRecoveryStashPushCommandRejectionTests(unittest.TestCase):
             ).stdout
             self.assertEqual(remote_listing, "")
             self.assertEqual(push_attempts, 1)
-            self.assertEqual(stash_list_attempts, 1)
+            self.assertEqual(stash_list_attempts, 2)
             self.assertEqual(stash_push_attempts, 1)
 
             retry_pushes = []

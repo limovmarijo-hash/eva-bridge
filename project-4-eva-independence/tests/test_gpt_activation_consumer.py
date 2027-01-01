@@ -2152,7 +2152,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 side_effect=fail_recovery_stash_creation,
             ):
                 with self.assertRaisesRegex(
-                    RuntimeError, "recovery stash creation failure"
+                    BridgeError, "activation_receipt_stash_failed"
                 ):
                     consumer._publish_receipt(receipt)
 
@@ -2283,7 +2283,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 side_effect=fail_recovery_stash_creation,
             ):
                 with self.assertRaisesRegex(
-                    RuntimeError, "recovery stash creation failure"
+                    BridgeError, "activation_receipt_stash_failed"
                 ):
                     consumer._publish_receipt(receipt)
 
@@ -2418,46 +2418,43 @@ class ActivationConsumerTests(unittest.TestCase):
                 "gpt_activation_consumer._run",
                 side_effect=fail_after_recovery_stash_creation,
             ):
-                with self.assertRaisesRegex(
-                    RuntimeError, "wrapper failure after stash creation"
-                ):
-                    consumer._publish_receipt(receipt)
+                consumer._publish_receipt(receipt)
 
+            git("fetch", "origin")
             remaining_stashes = git("stash", "list", "--format=%H").stdout.splitlines()
-            self.assertEqual(len(remaining_stashes), 3)
-            self.assertEqual(remaining_stashes[1:], preexisting_stashes)
-            recovery_payload = git(
-                "stash", "show", "-p", "--include-untracked", "stash@{0}"
-            ).stdout
-            for expected_payload in (
-                "baseline with unstaged work",
-                "receipt retry staged payload",
-                "receipt retry untracked payload",
-            ):
-                self.assertIn(expected_payload + "\n", recovery_payload)
+            self.assertEqual(remaining_stashes, preexisting_stashes)
+            self.assertEqual(
+                git("status", "--porcelain", "--untracked-files=all").stdout,
+                " M baseline.txt\nA  staged.txt\n?? untracked.txt\n",
+            )
+            self.assertEqual(
+                (relay / "baseline.txt").read_text(encoding="utf-8"),
+                "baseline with unstaged work\n",
+            )
+            self.assertEqual(
+                (relay / "staged.txt").read_text(encoding="utf-8"),
+                "receipt retry staged payload\n",
+            )
+            self.assertEqual(
+                (relay / "untracked.txt").read_text(encoding="utf-8"),
+                "receipt retry untracked payload\n",
+            )
+            self.assertEqual(push_attempts, 2)
+            self.assertEqual(stash_attempts, 1)
+            self.assertEqual(
+                git("rev-parse", "HEAD").stdout.strip(),
+                git("rev-parse", "origin/results-v2").stdout.strip(),
+            )
+            published = git("show", f"origin/results-v2:activations/{event_id}.json")
+            self.assertEqual(json.loads(published.stdout), receipt)
             for stash_ref, expected_payload in (
-                ("stash@{1}", "second pre-existing stash payload"),
-                ("stash@{2}", "first pre-existing stash payload"),
+                ("stash@{0}", "second pre-existing stash payload"),
+                ("stash@{1}", "first pre-existing stash payload"),
             ):
                 saved = git(
                     "stash", "show", "-p", "--include-untracked", stash_ref
                 ).stdout
                 self.assertIn(expected_payload + "\n", saved)
-            self.assertEqual(
-                git("status", "--porcelain", "--untracked-files=all").stdout, ""
-            )
-            self.assertEqual(push_attempts, 1)
-            self.assertEqual(stash_attempts, 1)
-            self.assertIn(
-                event_id,
-                git("show", f"HEAD:activations/{event_id}.json").stdout,
-            )
-            remote_receipt = subprocess.run(
-                ["git", "-C", str(relay), "ls-tree", "-r", "--name-only",
-                 "origin/results-v2", "--", f"activations/{event_id}.json"],
-                check=True, capture_output=True, text=True,
-            ).stdout
-            self.assertEqual(remote_receipt, "")
 
 
     def test_receipt_retry_retains_restored_recovery_stash_when_wrapper_reports_failure_after_apply(self):
