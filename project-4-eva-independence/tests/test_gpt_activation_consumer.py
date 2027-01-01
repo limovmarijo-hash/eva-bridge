@@ -3252,7 +3252,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 return original_run(args, **kwargs)
 
             with patch("gpt_activation_consumer.subprocess.run", side_effect=timeout_lookup):
-                with self.assertRaises(subprocess.TimeoutExpired):
+                with self.assertRaisesRegex(BridgeError, "activation_receipt_lookup_failed"):
                     consumer._publish_receipt(receipt)
 
             self.assertEqual(len(attempted), 2)
