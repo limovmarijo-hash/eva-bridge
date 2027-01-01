@@ -111,7 +111,7 @@ class RecoveryStashInventoryOmissionTests(unittest.TestCase):
                     and len(args) > 5
                     and args[3] == "stash"
                     and args[4] == "list"
-                    and args[5] == "--format=%H"
+                    and args[5] == "--format=%H%x09%gs"
                 ):
                     post_apply_inventory_attempts += 1
                     # Git still contains the recovery stash, but this successful

@@ -12,7 +12,7 @@ from gpt_activation_consumer import ActivationConsumer, BridgeError
 
 
 class RecoveryStashInventoryPreservationTests(unittest.TestCase):
-    def test_interleaved_drop_that_removes_unrelated_stash_fails_closed(self):
+    def test_interleaved_drop_restores_unrelated_stash_and_fails_closed(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             relay = root / "relay"
@@ -86,6 +86,7 @@ class RecoveryStashInventoryPreservationTests(unittest.TestCase):
             post_apply_inventory_attempts = 0
             post_drop_inventory_attempts = 0
             stash_drop_attempts = 0
+            stash_store_attempts = 0
             stash_applied = False
             drop_attempted = False
             recovery_stash_sha = None
@@ -94,7 +95,7 @@ class RecoveryStashInventoryPreservationTests(unittest.TestCase):
             def report_success_with_interleaved_inventory_change(args, *, timeout=60):
                 nonlocal push_attempts, recovery_stash_attempts
                 nonlocal post_apply_inventory_attempts, post_drop_inventory_attempts
-                nonlocal stash_drop_attempts, recovery_stash_sha, stash_applied, drop_attempted
+                nonlocal stash_drop_attempts, stash_store_attempts, recovery_stash_sha, stash_applied, drop_attempted
                 if len(args) > 3 and args[3] == "push":
                     push_attempts += 1
                     if push_attempts == 1:
@@ -114,12 +115,15 @@ class RecoveryStashInventoryPreservationTests(unittest.TestCase):
                     and len(args) > 5
                     and args[3] == "stash"
                     and args[4] == "list"
-                    and args[5] == "--format=%H"
+                    and args[5] == "--format=%H%x09%gs"
                 ):
                     if drop_attempted:
                         post_drop_inventory_attempts += 1
                     else:
                         post_apply_inventory_attempts += 1
+                    return original_run(args, timeout=timeout)
+                if len(args) > 4 and args[3] == "stash" and args[4] == "store":
+                    stash_store_attempts += 1
                     return original_run(args, timeout=timeout)
                 if len(args) > 4 and args[3] == "stash" and args[4] == "drop":
                     stash_drop_attempts += 1
@@ -141,7 +145,8 @@ class RecoveryStashInventoryPreservationTests(unittest.TestCase):
             self.assertEqual(recovery_stash_attempts, 1)
             self.assertEqual(post_apply_inventory_attempts, 1)
             self.assertEqual(stash_drop_attempts, 1)
-            self.assertEqual(post_drop_inventory_attempts, 1)
+            self.assertEqual(post_drop_inventory_attempts, 2)
+            self.assertEqual(stash_store_attempts, 1)
             self.assertTrue(stash_applied)
             self.assertTrue(drop_attempted)
             self.assertEqual(forbidden_operations, [])
@@ -151,7 +156,10 @@ class RecoveryStashInventoryPreservationTests(unittest.TestCase):
                 original_status,
             )
             remaining_stashes = git("stash", "list", "--format=%H").stdout.splitlines()
-            self.assertEqual(remaining_stashes, prior_stashes[1:])
+            self.assertEqual(remaining_stashes, prior_stashes)
+            self.assertNotIn(recovery_stash_sha, remaining_stashes)
+            restored_payload = git("show", f"{prior_stashes[0]}:prior-two.txt")
+            self.assertEqual(restored_payload.stdout, "second prior stash\n")
             local_receipt = git("show", f"HEAD:activations/{event_id}.json")
             self.assertEqual(json.loads(local_receipt.stdout), receipt)
             self.assertEqual(

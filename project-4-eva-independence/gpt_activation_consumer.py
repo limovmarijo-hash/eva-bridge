@@ -501,17 +501,24 @@ class ActivationConsumer:
                     raise BridgeError("activation_receipt_stash_failed") from None
                 try:
                     stash_entries = _run([
-                        "git", "-C", str(self.relay_repo), "stash", "list", "--format=%H",
+                        "git", "-C", str(self.relay_repo), "stash", "list", "--format=%H%x09%gs",
                     ]).splitlines()
                 except (OSError, RuntimeError, subprocess.TimeoutExpired):
                     # Stash application already succeeded; keep the original stash
                     # because its identity cannot be safely re-resolved.
                     raise BridgeError("activation_receipt_stash_failed") from None
-                if stash_sha not in stash_entries:
+                stash_records = []
+                for entry in stash_entries:
+                    stash_entry_sha, separator, stash_subject = entry.partition("\t")
+                    if not separator or not stash_entry_sha or not stash_subject:
+                        raise BridgeError("activation_receipt_stash_failed")
+                    stash_records.append((stash_entry_sha, stash_subject))
+                stash_shas = [entry[0] for entry in stash_records]
+                if stash_sha not in stash_shas:
                     # A successful but incomplete inventory is not proof that the
                     # recovery stash was removed. Do not silently continue to push.
                     raise BridgeError("activation_receipt_stash_failed") from None
-                stash_index = stash_entries.index(stash_sha)
+                stash_index = stash_shas.index(stash_sha)
                 try:
                     _run([
                         "git", "-C", str(self.relay_repo), "stash", "drop",
@@ -521,17 +528,54 @@ class ActivationConsumer:
                     # The drop may have completed before timeout; restored work remains in place.
                     raise BridgeError("activation_receipt_stash_failed") from None
                 try:
-                    remaining_stashes = _run([
-                        "git", "-C", str(self.relay_repo), "stash", "list", "--format=%H",
+                    remaining_entries = _run([
+                        "git", "-C", str(self.relay_repo), "stash", "list", "--format=%H%x09%gs",
                     ]).splitlines()
                 except (OSError, RuntimeError, subprocess.TimeoutExpired):
                     # A successful drop command is not proof that the stash disappeared.
                     raise BridgeError("activation_receipt_stash_failed") from None
-                expected_remaining_stashes = [
-                    entry for entry in stash_entries if entry != stash_sha
+                remaining_records = []
+                for entry in remaining_entries:
+                    stash_entry_sha, separator, stash_subject = entry.partition("\t")
+                    if not separator or not stash_entry_sha or not stash_subject:
+                        raise BridgeError("activation_receipt_stash_failed")
+                    remaining_records.append((stash_entry_sha, stash_subject))
+                expected_remaining_records = [
+                    entry for entry in stash_records if entry[0] != stash_sha
                 ]
-                if remaining_stashes != expected_remaining_stashes:
-                    # The target must be gone and every unrelated stash identity/order preserved.
+                if remaining_records != expected_remaining_records:
+                    # A stale numeric selector can remove an unrelated stash when
+                    # another writer changes refs/stash between inventory and drop.
+                    remaining_shas = {entry[0] for entry in remaining_records}
+                    missing_records = [
+                        entry for entry in expected_remaining_records
+                        if entry[0] not in remaining_shas
+                    ]
+                    try:
+                        # Reinsert in reverse order so stash store reconstructs the
+                        # original newest-to-oldest ordering.
+                        for missing_sha, missing_subject in reversed(missing_records):
+                            _run([
+                                "git", "-C", str(self.relay_repo), "stash", "store",
+                                "-m", missing_subject, missing_sha,
+                            ])
+                    except (OSError, RuntimeError, subprocess.TimeoutExpired):
+                        raise BridgeError("activation_receipt_stash_failed") from None
+                    try:
+                        repaired_entries = _run([
+                            "git", "-C", str(self.relay_repo), "stash", "list", "--format=%H%x09%gs",
+                        ]).splitlines()
+                    except (OSError, RuntimeError, subprocess.TimeoutExpired):
+                        raise BridgeError("activation_receipt_stash_failed") from None
+                    repaired_records = []
+                    for entry in repaired_entries:
+                        stash_entry_sha, separator, stash_subject = entry.partition("\t")
+                        if not separator or not stash_entry_sha or not stash_subject:
+                            raise BridgeError("activation_receipt_stash_failed")
+                        repaired_records.append((stash_entry_sha, stash_subject))
+                    if repaired_records != expected_remaining_records:
+                        raise BridgeError("activation_receipt_stash_failed")
+                    # Restore data, but do not publish after detecting a concurrent mutation.
                     raise BridgeError("activation_receipt_stash_failed")
             try:
                 _run(["git", "-C", str(self.relay_repo), "push", self.remote, f"HEAD:{self.result_branch}"])
