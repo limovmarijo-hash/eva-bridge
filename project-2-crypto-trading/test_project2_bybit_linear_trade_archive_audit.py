@@ -51,8 +51,8 @@ class PublicTradeArchiveAuditTests(unittest.TestCase):
 
     def test_decimal_timestamps_and_source_order_are_reported_without_float(self):
         rows = [
-            trade_row("1798329600.125", side="Buy"),
-            trade_row("1798329600.125", side="Sell"),
+            trade_row("1798243200.125", side="Buy"),
+            trade_row("1798243200.125", side="Sell"),
             trade_row("1798329600.375", side="Buy"),
         ]
         report = analyze_trade_csv(
@@ -66,14 +66,14 @@ class PublicTradeArchiveAuditTests(unittest.TestCase):
         self.assertEqual(report["increasing_adjacent_timestamps"], 1)
         self.assertEqual(report["decreasing_adjacent_timestamps"], 0)
         self.assertEqual(
-            Decimal(report["min_timestamp_seconds"]), Decimal("1798329600.125")
+            Decimal(report["min_timestamp_seconds"]), Decimal("1798243200.125")
         )
 
     def test_newest_first_order_is_measured_not_rejected(self):
         rows = [
-            trade_row("1798329600.900"),
-            trade_row("1798329600.500"),
-            trade_row("1798329600.100"),
+            trade_row("1798243200.900"),
+            trade_row("1798243200.500"),
+            trade_row("1798243200.100"),
         ]
         report = analyze_trade_csv(
             io.StringIO(csv_text(rows), newline=""), "BTCUSDT", "2026-12-26"
@@ -82,15 +82,15 @@ class PublicTradeArchiveAuditTests(unittest.TestCase):
         self.assertEqual(report["increasing_adjacent_timestamps"], 0)
 
     def test_rejects_header_symbol_side_and_nonpositive_values(self):
-        valid = csv_text([trade_row("1798329600.125")])
+        valid = csv_text([trade_row("1798243200.125")])
         with self.assertRaisesRegex(ValueError, "header_mismatch"):
             analyze_trade_csv(io.StringIO(valid.replace("timestamp,", "time,")), "BTCUSDT", "2026-12-26")
         with self.assertRaisesRegex(ValueError, "symbol_mismatch"):
-            analyze_trade_csv(io.StringIO(csv_text([trade_row("1798329600.125", symbol="SOLUSDT")])), "BTCUSDT", "2026-12-26")
+            analyze_trade_csv(io.StringIO(csv_text([trade_row("1798243200.125", symbol="SOLUSDT")])), "BTCUSDT", "2026-12-26")
         with self.assertRaisesRegex(ValueError, "taker_side"):
-            analyze_trade_csv(io.StringIO(csv_text([trade_row("1798329600.125", side="Unknown")])), "BTCUSDT", "2026-12-26")
+            analyze_trade_csv(io.StringIO(csv_text([trade_row("1798243200.125", side="Unknown")])), "BTCUSDT", "2026-12-26")
         with self.assertRaisesRegex(ValueError, "price"):
-            analyze_trade_csv(io.StringIO(csv_text([trade_row("1798329600.125", price="0")])), "BTCUSDT", "2026-12-26")
+            analyze_trade_csv(io.StringIO(csv_text([trade_row("1798243200.125", price="0")])), "BTCUSDT", "2026-12-26")
 
     def test_rejects_out_of_day_timestamps_and_unapproved_dates(self):
         with self.assertRaisesRegex(ValueError, "outside_utc_day"):
@@ -100,12 +100,12 @@ class PublicTradeArchiveAuditTests(unittest.TestCase):
             )
         with self.assertRaisesRegex(ValueError, "outside_training_allowlist"):
             analyze_trade_csv(
-                io.StringIO(csv_text([trade_row("1798329600.125")])),
+                io.StringIO(csv_text([trade_row("1798243200.125")])),
                 "BTCUSDT", "2026-12-30",
             )
 
     def test_streams_gzip_and_reports_compressed_archive_digest(self):
-        payload = gzip.compress(csv_text([trade_row("1798329600.125")]).encode())
+        payload = gzip.compress(csv_text([trade_row("1798243200.125")]).encode())
         class FakeResponse(io.BytesIO):
             status = 200
             def __enter__(self):
