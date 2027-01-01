@@ -353,7 +353,9 @@ class ActivationConsumer:
         _atomic_json(target, receipt)
         try:
             _run(["git", "-C", str(self.relay_repo), "add", "--", relative])
-        except (OSError, subprocess.TimeoutExpired):
+        except OSError:
+            # Preserve the established ambiguous-timeout contract: Git may have
+            # completed the add even when the caller observes a timeout.
             raise BridgeError("activation_receipt_stage_failed") from None
         try:
             staged = subprocess.run(
