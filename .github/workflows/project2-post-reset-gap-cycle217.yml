@@ -1,0 +1,70 @@
+name: Project 2 post-reset update-ID gap accounting cycle 217
+on:
+  push:
+    branches:
+      - research/project2-reset-relative-gap-cycle217-2027-01-01
+  pull_request:
+    paths:
+      - project-2-crypto-trading/bybit_btc_orderbook_snapshot_delta_replay.py
+      - project-2-crypto-trading/test_bybit_btc_orderbook_integrity_cycle209.py
+      - project-2-crypto-trading/test_bybit_btc_orderbook_integrity_cycle210.py
+      - project-2-crypto-trading/test_bybit_btc_orderbook_integrity_cycle211.py
+      - project-2-crypto-trading/test_bybit_btc_orderbook_integrity_cycle212.py
+      - project-2-crypto-trading/test_bybit_btc_orderbook_integrity_cycle213.py
+      - project-2-crypto-trading/test_bybit_btc_orderbook_gap_count_cycle214.py
+      - project-2-crypto-trading/test_bybit_btc_orderbook_reset_snapshot_cycle215.py
+      - project-2-crypto-trading/test_bybit_btc_orderbook_consecutive_reset_cycle216.py
+      - project-2-crypto-trading/test_bybit_btc_orderbook_post_reset_gap_cycle217.py
+      - .github/workflows/project2-post-reset-gap-cycle217.yml
+
+permissions:
+  contents: read
+
+jobs:
+  python-matrix:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile replay and reset regressions
+        working-directory: project-2-crypto-trading
+        run: python -m py_compile bybit_btc_orderbook_snapshot_delta_replay.py test_bybit_btc_orderbook_reset_snapshot_cycle215.py test_bybit_btc_orderbook_consecutive_reset_cycle216.py test_bybit_btc_orderbook_post_reset_gap_cycle217.py
+      - name: Run replay integrity regressions
+        working-directory: project-2-crypto-trading
+        run: |
+          python -m unittest -v test_bybit_btc_orderbook_integrity_cycle209
+          python -m unittest -v test_bybit_btc_orderbook_integrity_cycle210
+          python -m unittest -v test_bybit_btc_orderbook_integrity_cycle211
+          python -m unittest -v test_bybit_btc_orderbook_integrity_cycle212
+          python -m unittest -v test_bybit_btc_orderbook_integrity_cycle213
+          python -m unittest -v test_bybit_btc_orderbook_gap_count_cycle214
+          python -m unittest -v test_bybit_btc_orderbook_reset_snapshot_cycle215
+          python -m unittest -v test_bybit_btc_orderbook_consecutive_reset_cycle216
+          python -m unittest -v test_bybit_btc_orderbook_post_reset_gap_cycle217
+
+  windows-tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile and run replay integrity regressions on Windows
+        working-directory: project-2-crypto-trading
+        run: |
+          python -m py_compile bybit_btc_orderbook_snapshot_delta_replay.py test_bybit_btc_orderbook_reset_snapshot_cycle215.py test_bybit_btc_orderbook_consecutive_reset_cycle216.py test_bybit_btc_orderbook_post_reset_gap_cycle217.py
+          python -m unittest -v test_bybit_btc_orderbook_integrity_cycle209
+          python -m unittest -v test_bybit_btc_orderbook_integrity_cycle210
+          python -m unittest -v test_bybit_btc_orderbook_integrity_cycle211
+          python -m unittest -v test_bybit_btc_orderbook_integrity_cycle212
+          python -m unittest -v test_bybit_btc_orderbook_integrity_cycle213
+          python -m unittest -v test_bybit_btc_orderbook_gap_count_cycle214
+          python -m unittest -v test_bybit_btc_orderbook_reset_snapshot_cycle215
+          python -m unittest -v test_bybit_btc_orderbook_consecutive_reset_cycle216
+          python -m unittest -v test_bybit_btc_orderbook_post_reset_gap_cycle217
