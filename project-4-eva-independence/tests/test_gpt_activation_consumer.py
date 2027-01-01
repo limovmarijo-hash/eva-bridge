@@ -3068,7 +3068,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 "gpt_activation_consumer._run",
                 side_effect=RuntimeError("git_or_activation_command_failed"),
             ) as run:
-                with self.assertRaisesRegex(RuntimeError, "git_or_activation_command_failed"):
+                with self.assertRaisesRegex(BridgeError, "activation_receipt_refresh_failed"):
                     consumer._publish_receipt(receipt)
             run.assert_called_once()
             actual_fetch_command = run.call_args.args[0]
@@ -3159,7 +3159,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 "gpt_activation_consumer._run",
                 side_effect=subprocess.TimeoutExpired(fetch_command, timeout=1),
             ) as run:
-                with self.assertRaises(subprocess.TimeoutExpired):
+                with self.assertRaisesRegex(BridgeError, "activation_receipt_refresh_failed"):
                     consumer._publish_receipt(receipt)
             run.assert_called_once()
             actual_fetch_command = run.call_args.args[0]
@@ -3795,7 +3795,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 "gpt_activation_consumer._run",
                 side_effect=timeout_second_push,
             ):
-                with self.assertRaises(subprocess.TimeoutExpired):
+                with self.assertRaisesRegex(BridgeError, "activation_receipt_refresh_failed"):
                     consumer._publish_receipt(receipt)
 
             # The first push really failed because the peer advanced the remote.
@@ -4047,7 +4047,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 "gpt_activation_consumer._run",
                 side_effect=fail_retry_fetch,
             ):
-                with self.assertRaisesRegex(RuntimeError, "git_or_activation_command_failed"):
+                with self.assertRaisesRegex(BridgeError, "activation_receipt_refresh_failed"):
                     consumer._publish_receipt(receipt)
 
             # The remote already owns the receipt. A timeout while refreshing
