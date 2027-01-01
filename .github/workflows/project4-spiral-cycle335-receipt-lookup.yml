@@ -46,7 +46,7 @@ jobs:
       - name: Compile and run receipt regressions on Windows
         working-directory: project-4-eva-independence
         run: |
-          python -m py_compile gpt_activation_consumer.py tests/test_gpt_activation_consumer_cycle334.py tests/test_gpt_activation_consumer_cycle335.py
+          python -m py_compile gpt_activation_consumer.py tests/test_gpt_activation_consumer_cycle334.py tests/test_gpt_activation_consumer_cycle335.py tests/test_gpt_activation_consumer_cycle336.py
           python -m unittest -v tests.test_gpt_activation_consumer_cycle334
           python -m unittest -v tests.test_gpt_activation_consumer_cycle335
           python -m unittest -v tests.test_gpt_activation_consumer_cycle336
