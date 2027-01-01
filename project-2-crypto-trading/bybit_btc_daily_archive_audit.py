@@ -70,6 +70,17 @@ def _decimal(value: Any) -> Decimal:
     return number
 
 
+def _validate_book_levels(levels: list[Any]) -> None:
+    """Reject malformed price/size pairs before counting a book event."""
+    for level in levels:
+        if not isinstance(level, list) or len(level) != 2:
+            raise ValueError("book_level_must_be_price_size_pair")
+        price = _decimal(level[0])
+        size = _decimal(level[1])
+        if price <= 0 or size < 0:
+            raise ValueError("book_level_price_or_size_out_of_range")
+
+
 def download_archive(url: str, destination: Path, timeout: float = 60.0) -> dict[str, Any]:
     request = urllib.request.Request(
         url, headers={"User-Agent": "EVA-PAPER-historical-audit/1.0"}
@@ -325,6 +336,8 @@ def audit_orderbook_lines(
             asks = data.get("a")
             if not isinstance(bids, list) or not isinstance(asks, list):
                 raise ValueError("book_event_sides_must_be_lists")
+            _validate_book_levels(bids)
+            _validate_book_levels(asks)
         except (TypeError, ValueError):
             missing_fields += 1
             continue
@@ -536,6 +549,8 @@ def audit_orderbook_event_context(
                             bids, asks = data.get("b"), data.get("a")
                             if not isinstance(bids, list) or not isinstance(asks, list):
                                 continue
+                            _validate_book_levels(bids)
+                            _validate_book_levels(asks)
                         except (json.JSONDecodeError, TypeError, ValueError):
                             continue
                         event = {
