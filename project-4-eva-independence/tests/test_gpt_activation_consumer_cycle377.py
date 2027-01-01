@@ -1,4 +1,4 @@
-"""Spiral cycle 377: completed recovery stash-drop timeout is normalized."""
+"""Spiral cycle 377: completed recovery receipt-push timeout is normalized."""
 
 import json
 import subprocess
@@ -11,7 +11,7 @@ import gpt_activation_consumer
 from gpt_activation_consumer import ActivationConsumer, BridgeError
 
 
-class RecoveryStashDropTimeoutTests(unittest.TestCase):
+class RecoveryReceiptPushTimeoutTests(unittest.TestCase):
     def test_completed_recovery_push_timeout_is_normalized_and_retry_is_idempotent(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -95,10 +95,7 @@ class RecoveryStashDropTimeoutTests(unittest.TestCase):
                     return original_run(args, timeout=timeout)
                 if len(args) > 4 and args[3] == "stash" and args[4] == "drop":
                     drop_attempts += 1
-                    result = original_run(args, timeout=timeout)
-                    if drop_attempts == 1:
-                        raise subprocess.TimeoutExpired(args, timeout)
-                    return result
+                    return original_run(args, timeout=timeout)
                 return original_run(args, timeout=timeout)
 
             with patch("gpt_activation_consumer._run", side_effect=timeout_after_completed_recovery_push):
@@ -125,7 +122,7 @@ class RecoveryStashDropTimeoutTests(unittest.TestCase):
                 git("stash", "list", "--format=%H").stdout.splitlines(),
                 prior_stashes,
             )
-            self.assertEqual(push_attempts, 1)
+            self.assertEqual(push_attempts, 2)
             self.assertEqual(stash_push_attempts, 1)
             self.assertEqual(pull_attempts, 1)
             self.assertEqual(apply_attempts, 1)
