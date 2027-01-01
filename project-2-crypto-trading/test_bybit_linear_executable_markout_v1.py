@@ -1,0 +1,129 @@
+import csv
+import gzip
+import tempfile
+import unittest
+from array import array
+from datetime import date, datetime, timezone
+from decimal import Decimal
+from pathlib import Path
+
+from bybit_linear_executable_markout_v1 import (
+    aggregate_minute_flows,
+    compute_markouts,
+    deterministic_random_direction,
+    executable_markout_bp,
+    quote_supports_notional,
+    select_quote,
+    validate_training_date,
+)
+
+
+class BybitLinearExecutableMarkoutTests(unittest.TestCase):
+    def test_select_quote_uses_latest_state_at_or_before_target(self):
+        cts = array("Q", [1000, 1100, 1100, 1200])
+        bid = array("d", [99, 100, 100.5, 101])
+        ask = array("d", [101, 102, 102.5, 103])
+        bid_size = array("d", [2, 2, 2, 2])
+        ask_size = array("d", [2, 2, 2, 2])
+        quote = select_quote(cts, bid, ask, bid_size, ask_size, 1150, 100)
+        self.assertEqual(quote["cts_ms"], 1100)
+        self.assertEqual(quote["best_bid"], Decimal("100.5"))
+        self.assertEqual(quote["age_ms"], 50)
+        self.assertIsNone(select_quote(cts, bid, ask, bid_size, ask_size, 999, 100))
+        self.assertIsNone(select_quote(cts, bid, ask, bid_size, ask_size, 1400, 100))
+
+    def test_select_quote_rejects_misaligned_arrays(self):
+        with self.assertRaisesRegex(ValueError, "book_quote_arrays_misaligned"):
+            select_quote([1000], [100], [101], [1], [], 1000)
+
+    def test_long_and_short_executable_markout_include_both_sides(self):
+        entry = {
+            "best_bid": Decimal("99.9"), "best_ask": Decimal("100.1"),
+        }
+        exit_quote = {
+            "best_bid": Decimal("100.2"), "best_ask": Decimal("100.4"),
+        }
+        long_bp = executable_markout_bp(1, entry, exit_quote)
+        short_bp = executable_markout_bp(-1, entry, exit_quote)
+        self.assertGreater(long_bp, 0)
+        self.assertGreater(short_bp, 0)
+        self.assertAlmostEqual(float(long_bp), float((Decimal("100.2") / Decimal("100.1") - 1) * 10000), places=8)
+        self.assertAlmostEqual(float(short_bp), float((Decimal("99.9") / Decimal("100.4") - 1) * 10000), places=8)
+        with self.assertRaisesRegex(ValueError, "direction_must_be_minus_one_or_plus_one"):
+            executable_markout_bp(0, entry, exit_quote)
+
+    def test_depth_gate_requires_both_sides_to_support_fixed_notional(self):
+        enough = {
+            "best_bid": Decimal("100"), "best_ask": Decimal("101"),
+            "best_bid_size": Decimal("2"), "best_ask_size": Decimal("2"),
+        }
+        too_thin = {**enough, "best_bid_size": Decimal("0.5")}
+        self.assertTrue(quote_supports_notional(enough, Decimal("100")))
+        self.assertFalse(quote_supports_notional(too_thin, Decimal("100")))
+
+    def test_training_date_allowlist_excludes_holdout_and_later_day(self):
+        self.assertEqual(validate_training_date("2026-12-26").isoformat(), "2026-12-26")
+        for blocked in ("2026-12-30", "2026-12-31", "2027-01-01"):
+            with self.subTest(date=blocked):
+                with self.assertRaisesRegex(ValueError, "training_date_must_be_allowlisted"):
+                    validate_training_date(blocked)
+
+    def test_random_control_is_deterministic_and_binary(self):
+        first = deterministic_random_direction("2026-12-26", "BTCUSDT", 1798243200000)
+        second = deterministic_random_direction("2026-12-26", "BTCUSDT", 1798243200000)
+        self.assertEqual(first, second)
+        self.assertIn(first, (-1, 1))
+
+    def test_minute_flow_uses_aggressor_side_and_exact_decimal_notional(self):
+        start = int(datetime(2026, 12, 26, tzinfo=timezone.utc).timestamp())
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "trades.csv.gz"
+            with gzip.open(path, "wt", encoding="utf-8", newline="") as stream:
+                writer = csv.DictWriter(
+                    stream, fieldnames=["timestamp", "symbol", "side", "size", "price", "trdMatchID"]
+                )
+                writer.writeheader()
+                writer.writerow({
+                    "timestamp": str(start + 1), "symbol": "BTCUSDT",
+                    "side": "Buy", "size": "0.2", "price": "100", "trdMatchID": "1",
+                })
+                writer.writerow({
+                    "timestamp": str(start + 2), "symbol": "BTCUSDT",
+                    "side": "Sell", "size": "0.1", "price": "100", "trdMatchID": "2",
+                })
+            flows = aggregate_minute_flows(path, "BTCUSDT")
+        bucket = start * 1000 // 60000 * 60000
+        self.assertEqual(flows[bucket], Decimal("10.0"))
+
+    def test_compute_markouts_uses_minute_decisions_and_cost_hurdle(self):
+        start = int(datetime(2026, 12, 26, tzinfo=timezone.utc).timestamp() * 1000)
+        cts = array("Q", [
+            start + 60_100, start + 61_100, start + 65_100, start + 90_100,
+        ])
+        bid = array("d", [100, 102, 103, 104])
+        ask = array("d", [101, 103, 104, 105])
+        bid_size = array("d", [2, 2, 2, 2])
+        ask_size = array("d", [2, 2, 2, 2])
+        result = compute_markouts(
+            "2026-12-26", "BTCUSDT", {start: Decimal("500")},
+            cts, bid, ask, bid_size, ask_size,
+        )
+        self.assertEqual(result["counts"]["nonzero_flow_minutes"], 1)
+        self.assertEqual(result["counts"]["entry_quote_and_depth_eligible_minutes"], 1)
+        for horizon in ("1000ms", "5000ms", "30000ms"):
+            row = result["horizons"][horizon]
+            self.assertEqual(row["signal"]["samples"], 1)
+            self.assertEqual(row["always_long_control"]["samples"], 1)
+            self.assertEqual(
+                row["signal"]["gross_mean_bp"],
+                row["always_long_control"]["gross_mean_bp"],
+            )
+            self.assertAlmostEqual(
+                row["signal"]["net_after_fee_slippage_mean_bp"],
+                row["signal"]["gross_mean_bp"] - 24,
+                places=6,
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
