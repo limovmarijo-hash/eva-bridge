@@ -348,12 +348,16 @@ def book_integrity_passed(replay: dict[str, Any]) -> bool:
         replay.get("snapshot_count", 0) >= 2
         and isinstance(depths, list)
         and bool(depths)
+        and replay.get("zip_crc_checked") is True
         and all(
-            item.get("bid_levels") == 200 and item.get("ask_levels") == 200
+            isinstance(item, dict)
+            and item.get("bid_levels") == 200
+            and item.get("ask_levels") == 200
             for item in depths
         )
         and isinstance(comparisons, list)
         and bool(comparisons)
+        and all(isinstance(item, dict) and item.get("matches") is True for item in comparisons)
         and replay.get("final_snapshot_matches") is True
         and replay.get("all_snapshot_comparisons_match") is True
     )
