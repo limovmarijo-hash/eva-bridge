@@ -28,6 +28,7 @@ class ReplayIntegrityGateTests(unittest.TestCase):
     def valid_report(self):
         return {
             "message_count": 3,
+            "zip_crc_checked": True,
             "parse_errors": 0,
             "missing_fields": 0,
             "symbol_mismatches": 0,
@@ -72,9 +73,12 @@ class ReplayIntegrityGateTests(unittest.TestCase):
                 report[field] = 1
                 self.assertFalse(book_integrity_passed(report))
 
-    def test_missing_integrity_counter_fails_closed(self):
+    def test_missing_integrity_counter_or_crc_evidence_fails_closed(self):
         report = self.valid_report()
         del report["deletion_misses"]
+        self.assertFalse(book_integrity_passed(report))
+        report = self.valid_report()
+        del report["zip_crc_checked"]
         self.assertFalse(book_integrity_passed(report))
 
     def test_missing_or_mismatched_snapshot_evidence_fails_closed(self):
