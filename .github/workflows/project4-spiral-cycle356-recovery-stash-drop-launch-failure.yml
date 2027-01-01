@@ -21,6 +21,7 @@ on:
       - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle352.py
       - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle353.py
       - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle354.py
+      - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle355.py
       - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle356.py
       - .github/workflows/project4-spiral-cycle352-recovery-post-stash-inventory-launch-failure.yml
       - .github/workflows/project4-spiral-cycle353-recovery-pull-rebase-launch-failure.yml
@@ -43,7 +44,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Compile consumer and Spiral 340–356 regressions
         working-directory: project-4-eva-independence
-        run: python -m py_compile gpt_activation_consumer.py tests/test_gpt_activation_consumer.py tests/test_gpt_activation_consumer_cycle340.py tests/test_gpt_activation_consumer_cycle341.py tests/test_gpt_activation_consumer_cycle342.py tests/test_gpt_activation_consumer_cycle343.py tests/test_gpt_activation_consumer_cycle345.py tests/test_gpt_activation_consumer_cycle346.py tests/test_gpt_activation_consumer_cycle347.py tests/test_gpt_activation_consumer_cycle348.py tests/test_gpt_activation_consumer_cycle349.py tests/test_gpt_activation_consumer_cycle350.py tests/test_gpt_activation_consumer_cycle351.py tests/test_gpt_activation_consumer_cycle352.py tests/test_gpt_activation_consumer_cycle353.py tests/test_gpt_activation_consumer_cycle354.py tests/test_gpt_activation_consumer_cycle356.py
+        run: python -m py_compile gpt_activation_consumer.py tests/test_gpt_activation_consumer.py tests/test_gpt_activation_consumer_cycle340.py tests/test_gpt_activation_consumer_cycle341.py tests/test_gpt_activation_consumer_cycle342.py tests/test_gpt_activation_consumer_cycle343.py tests/test_gpt_activation_consumer_cycle345.py tests/test_gpt_activation_consumer_cycle346.py tests/test_gpt_activation_consumer_cycle347.py tests/test_gpt_activation_consumer_cycle348.py tests/test_gpt_activation_consumer_cycle349.py tests/test_gpt_activation_consumer_cycle350.py tests/test_gpt_activation_consumer_cycle351.py tests/test_gpt_activation_consumer_cycle352.py tests/test_gpt_activation_consumer_cycle353.py tests/test_gpt_activation_consumer_cycle354.py tests/test_gpt_activation_consumer_cycle355.py tests/test_gpt_activation_consumer_cycle356.py
       - name: Run full consumer suite and Spiral regressions
         working-directory: project-4-eva-independence
         run: |
@@ -62,6 +63,7 @@ jobs:
           python -m unittest -v tests.test_gpt_activation_consumer_cycle352
           python -m unittest -v tests.test_gpt_activation_consumer_cycle353
           python -m unittest -v tests.test_gpt_activation_consumer_cycle354
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle355
           python -m unittest -v tests.test_gpt_activation_consumer_cycle356
 
   windows-tests:
