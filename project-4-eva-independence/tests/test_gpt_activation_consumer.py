@@ -3347,8 +3347,9 @@ class ActivationConsumerTests(unittest.TestCase):
                 "gpt_activation_consumer._run",
                 side_effect=push_succeeds_then_times_out,
             ):
-                with self.assertRaises(subprocess.TimeoutExpired):
+                with self.assertRaises(BridgeError) as caught:
                     consumer._publish_receipt(receipt)
+            self.assertEqual(str(caught.exception), "activation_receipt_push_failed")
 
             self.assertEqual(len(first_pushes), 1)
             remote_receipt = subprocess.run(
@@ -3471,8 +3472,9 @@ class ActivationConsumerTests(unittest.TestCase):
                 "gpt_activation_consumer._run",
                 side_effect=push_times_out_before_acceptance,
             ):
-                with self.assertRaises(subprocess.TimeoutExpired):
+                with self.assertRaises(BridgeError) as caught:
                     consumer._publish_receipt(receipt)
+            self.assertEqual(str(caught.exception), "activation_receipt_push_failed")
 
             self.assertEqual(len(first_pushes), 1)
             local_receipt_commit = git("rev-parse", "HEAD").stdout.strip()
