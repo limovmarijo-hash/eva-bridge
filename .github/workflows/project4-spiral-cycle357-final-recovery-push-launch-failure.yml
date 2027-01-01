@@ -78,7 +78,7 @@ jobs:
       - name: Compile and run consumer and Spiral regressions on Windows
         working-directory: project-4-eva-independence
         run: |
-          python -m py_compile gpt_activation_consumer.py tests/test_gpt_activation_consumer.py tests/test_gpt_activation_consumer_cycle340.py tests/test_gpt_activation_consumer_cycle341.py tests/test_gpt_activation_consumer_cycle342.py tests/test_gpt_activation_consumer_cycle343.py tests/test_gpt_activation_consumer_cycle345.py tests/test_gpt_activation_consumer_cycle346.py tests/test_gpt_activation_consumer_cycle347.py tests/test_gpt_activation_consumer_cycle348.py tests/test_gpt_activation_consumer_cycle349.py tests/test_gpt_activation_consumer_cycle350.py tests/test_gpt_activation_consumer_cycle351.py tests/test_gpt_activation_consumer_cycle352.py tests/test_gpt_activation_consumer_cycle353.py tests/test_gpt_activation_consumer_cycle354.py tests/test_gpt_activation_consumer_cycle357.py
+          python -m py_compile gpt_activation_consumer.py tests/test_gpt_activation_consumer.py tests/test_gpt_activation_consumer_cycle340.py tests/test_gpt_activation_consumer_cycle341.py tests/test_gpt_activation_consumer_cycle342.py tests/test_gpt_activation_consumer_cycle343.py tests/test_gpt_activation_consumer_cycle345.py tests/test_gpt_activation_consumer_cycle346.py tests/test_gpt_activation_consumer_cycle347.py tests/test_gpt_activation_consumer_cycle348.py tests/test_gpt_activation_consumer_cycle349.py tests/test_gpt_activation_consumer_cycle350.py tests/test_gpt_activation_consumer_cycle351.py tests/test_gpt_activation_consumer_cycle352.py tests/test_gpt_activation_consumer_cycle353.py tests/test_gpt_activation_consumer_cycle354.py tests/test_gpt_activation_consumer_cycle355.py tests/test_gpt_activation_consumer_cycle356.py tests/test_gpt_activation_consumer_cycle357.py
           python -m unittest -v tests.test_gpt_activation_consumer
           python -m unittest -v tests.test_gpt_activation_consumer_cycle340
           python -m unittest -v tests.test_gpt_activation_consumer_cycle341
@@ -94,4 +94,6 @@ jobs:
           python -m unittest -v tests.test_gpt_activation_consumer_cycle352
           python -m unittest -v tests.test_gpt_activation_consumer_cycle353
           python -m unittest -v tests.test_gpt_activation_consumer_cycle354
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle355
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle356
           python -m unittest -v tests.test_gpt_activation_consumer_cycle357
