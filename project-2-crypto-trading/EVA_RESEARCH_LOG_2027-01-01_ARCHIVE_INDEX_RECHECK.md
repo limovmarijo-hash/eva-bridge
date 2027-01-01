@@ -11,18 +11,18 @@ The current public Bybit Spot order-book directory pages were re-opened on 2027-
 - BTCUSDT index: https://quote-saver.bycsi.com/orderbook/spot/BTCUSDT/
 - SOLUSDT index: https://quote-saver.bycsi.com/orderbook/spot/SOLUSDT/
 
-The BTCUSDT page lists daily `ob200` ZIP filenames through **2026-12-30**. The SOLUSDT page lists daily `ob200` ZIP filenames through **2026-12-29**. Therefore **2026-12-29 is the latest jointly listed date** visible for both symbols at this check.
+The refreshed BTCUSDT and SOLUSDT pages both list daily `ob200` ZIP filenames through **2026-12-30**. Therefore **2026-12-30 is the latest jointly listed date** visible for both symbols at this recheck on 2027-01-01.
 
 Exact candidate paths:
-- `https://quote-saver.bycsi.com/orderbook/spot/BTCUSDT/2026-12-29_BTCUSDT_ob200.data.zip`
-- `https://quote-saver.bycsi.com/orderbook/spot/SOLUSDT/2026-12-29_SOLUSDT_ob200.data.zip`
+- `https://quote-saver.bycsi.com/orderbook/spot/BTCUSDT/2026-12-30_BTCUSDT_ob200.data.zip`
+- `https://quote-saver.bycsi.com/orderbook/spot/SOLUSDT/2026-12-30_SOLUSDT_ob200.data.zip`
 
 This updates the earlier 2026-12-21 source audit's directory endpoint of 2026-12-19. The earlier endpoint was accurate for that earlier observation; it is now stale.
 
 ## Acquisition attempt and result
 
-- Opened the BTCUSDT 2026-12-29 ZIP URL through the available web retrieval path; the file endpoint returned an internal/inaccessible response.
-- The available container download path rejected the URL because it could not establish a successfully opened file resource.
+- Rechecked both public directory indexes on 2027-01-01. The BTCUSDT and SOLUSDT listings now both expose the 2026-12-30 `ob200` filenames.
+- Opened both exact 2026-12-30 ZIP URLs through the available web retrieval path; both file endpoints returned internal/inaccessible responses. An independent runtime DNS attempt to the archive host also failed before any HTTP response.
 - No ZIP bytes were acquired. No archive member list, byte size, SHA-256, row/message count, timestamps, sequence continuity, duplicate count, or cross-symbol synchronization was verified.
 - No order-book replay, markout, backtest, walk-forward, or PnL calculation was run.
 
@@ -41,7 +41,7 @@ Required gate remains:
 
 ## Status at this check
 
-- Common latest Bybit Spot ob200 index date: 2026-12-29.
+- Common latest Bybit Spot ob200 index date: 2026-12-30.
 - ZIP files acquired: 0.
 - Checksums verified: 0.
 - Market observations analyzed: 0.
