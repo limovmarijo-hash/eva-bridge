@@ -81,6 +81,25 @@ Daily sign consistency is incomplete. BTCUSDT's 1-second and 5-second pooled mar
 
 The pooled linear correlations are small. Daily correlations are not uniformly stable, and the sample covers only four consecutive dates. No statistical-significance, out-of-sample, or predictive-edge claim is made.
 
+## Event-level cross-check
+
+A second calculation retained each aggTrade independently instead of netting opposite aggressors within a second. For each trade at time (t), it selects the first subsequent trade with timestamp at or after (t+h), then weights the signed log price change by that trade's absolute quote notional. This is still a trade-price-only proxy, not a mid-price or executable fill markout.
+
+| Symbol | Horizon | Event-level weighted markout (bps) | Unweighted same-direction trade share | Valid trades |
+|---|---:|---:|---:|---:|
+| BTCUSDT | 1 s | +0.653 | 64.4% | 6,012,587 |
+| BTCUSDT | 5 s | +0.579 | 59.8% | 6,012,427 |
+| BTCUSDT | 30 s | +0.323 | 53.7% | 6,011,433 |
+| BTCUSDT | 60 s | +0.313 | 52.3% | 6,010,262 |
+| SOLUSDT | 1 s | +0.477 | 10.9% | 683,331 |
+| SOLUSDT | 5 s | +0.582 | 22.0% | 683,295 |
+| SOLUSDT | 30 s | +0.450 | 37.0% | 683,090 |
+| SOLUSDT | 60 s | +0.347 | 40.4% | 682,904 |
+
+The event-level weighted markout was positive on each of the four dates for both symbols at all four horizons. However, the unweighted same-direction share for SOLUSDT is very low at short horizons, showing that a small subset of larger quote-notional observations can dominate a notional-weighted mean. This is not broad trade-level directional accuracy.
+
+The event-level and second-netted calculations differ materially, including sign changes. This is an important aggregation sensitivity, not a reason to select the more favorable result: second-level netting suppresses offsetting flow, while event-level weighting can be dominated by a few large prints. Both are retained as separate descriptive diagnostics and neither establishes a trading edge.
+
 ## Interpretation and limitations
 
 1. This is a causal, timestamp-ordered **trade-tape proxy** only. The current bucket's feature is known at its end; the future price reference is selected from a later active bucket.
