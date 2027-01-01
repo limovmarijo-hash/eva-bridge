@@ -164,6 +164,7 @@ class BybitLinearExecutableMarkoutTests(unittest.TestCase):
             scenario = result["latency_scenarios"][latency]
             self.assertEqual(scenario["counts"]["nonzero_flow_minutes"], 1)
             self.assertEqual(scenario["counts"]["entry_quote_and_depth_eligible_minutes"], 0)
+            self.assertEqual(scenario["counts"]["entry_target_outside_utc_day"], 1)
             for horizon in ("1000ms", "5000ms", "30000ms"):
                 self.assertEqual(scenario["horizons"][horizon]["signal"]["samples"], 0)
 
