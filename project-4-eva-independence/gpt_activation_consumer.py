@@ -366,7 +366,11 @@ class ActivationConsumer:
         except (OSError, subprocess.TimeoutExpired):
             raise BridgeError("activation_receipt_stage_failed") from None
         if staged.returncode == 1:
-            _run(["git", "-C", str(self.relay_repo), "commit", "--only", "-m", f"Record GPT activation handoff {event_id}", "--", relative])
+            try:
+                _run(["git", "-C", str(self.relay_repo), "commit", "--only", "-m", f"Record GPT activation handoff {event_id}", "--", relative])
+            except OSError:
+                # The commit process never started; retain the staged receipt for retry.
+                raise BridgeError("activation_receipt_commit_failed") from None
         elif staged.returncode == 0:
             # No staged delta is safe only when HEAD already contains these exact
             # receipt bytes (for example, retrying an ambiguous completed commit).
