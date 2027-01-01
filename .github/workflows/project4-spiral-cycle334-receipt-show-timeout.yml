@@ -1,4 +1,4 @@
-name: Project 4 Spiral cycle 334 receipt show timeout normalization
+name: Project 4 Spiral cycle 334 receipt show timeout normalization and retry contract
 on:
   push:
     branches:
