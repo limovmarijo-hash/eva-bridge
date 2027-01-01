@@ -24,7 +24,7 @@ def csv_text(rows):
     return stream.getvalue()
 
 
-def trade_row(timestamp, *, symbol="BTCUSDT", side="Buy", size="0.01", price="90000"):
+def trade_row(timestamp, *, symbol="BTCUSDT", side="Buy", size="0.01", price="90000", rpi="0"):
     return {
         "timestamp": timestamp,
         "symbol": symbol,
@@ -36,6 +36,7 @@ def trade_row(timestamp, *, symbol="BTCUSDT", side="Buy", size="0.01", price="90
         "grossValue": "900",
         "homeNotional": "0.01",
         "foreignNotional": "900",
+        "RPI": rpi,
     }
 
 
@@ -49,11 +50,11 @@ class PublicTradeArchiveAuditTests(unittest.TestCase):
             f"/{item['symbol']}{item['date']}.csv.gz"
         ) for item in specs))
 
-    def test_decimal_timestamps_and_source_order_are_reported_without_float(self):
+    def test_decimal_timestamps_source_order_and_rpi_counts_are_reported(self):
         rows = [
-            trade_row("1798243200.125", side="Buy"),
-            trade_row("1798243200.125", side="Sell"),
-            trade_row("1798243201.375", side="Buy"),
+            trade_row("1798243200.125", side="Buy", rpi="0"),
+            trade_row("1798243200.125", side="Sell", rpi="1"),
+            trade_row("1798243201.375", side="Buy", rpi="0"),
         ]
         report = analyze_trade_csv(
             io.StringIO(csv_text(rows), newline=""), "BTCUSDT", "2026-12-26"
@@ -61,6 +62,8 @@ class PublicTradeArchiveAuditTests(unittest.TestCase):
         self.assertEqual(report["records"], 3)
         self.assertEqual(report["buy_taker_records"], 2)
         self.assertEqual(report["sell_taker_records"], 1)
+        self.assertEqual(report["rpi_trade_records"], 1)
+        self.assertEqual(report["non_rpi_trade_records"], 2)
         self.assertEqual(report["max_timestamp_fraction_digits"], 3)
         self.assertEqual(report["equal_adjacent_timestamps"], 1)
         self.assertEqual(report["increasing_adjacent_timestamps"], 1)
@@ -81,7 +84,7 @@ class PublicTradeArchiveAuditTests(unittest.TestCase):
         self.assertEqual(report["decreasing_adjacent_timestamps"], 2)
         self.assertEqual(report["increasing_adjacent_timestamps"], 0)
 
-    def test_rejects_header_symbol_side_and_nonpositive_values(self):
+    def test_rejects_header_symbol_side_nonpositive_values_and_invalid_rpi(self):
         valid = csv_text([trade_row("1798243200.125")])
         with self.assertRaisesRegex(ValueError, "header_mismatch"):
             analyze_trade_csv(io.StringIO(valid.replace("timestamp,", "time,")), "BTCUSDT", "2026-12-26")
@@ -91,6 +94,8 @@ class PublicTradeArchiveAuditTests(unittest.TestCase):
             analyze_trade_csv(io.StringIO(csv_text([trade_row("1798243200.125", side="Unknown")])), "BTCUSDT", "2026-12-26")
         with self.assertRaisesRegex(ValueError, "price"):
             analyze_trade_csv(io.StringIO(csv_text([trade_row("1798243200.125", price="0")])), "BTCUSDT", "2026-12-26")
+        with self.assertRaisesRegex(ValueError, "invalid_rpi_flag"):
+            analyze_trade_csv(io.StringIO(csv_text([trade_row("1798243200.125", rpi="true")])), "BTCUSDT", "2026-12-26")
 
     def test_rejects_out_of_day_timestamps_and_unapproved_dates(self):
         with self.assertRaisesRegex(ValueError, "outside_utc_day"):
@@ -119,6 +124,8 @@ class PublicTradeArchiveAuditTests(unittest.TestCase):
             opener=lambda request, timeout: FakeResponse(payload),
         )
         self.assertEqual(report["records"], 1)
+        self.assertEqual(report["non_rpi_trade_records"], 1)
+        self.assertEqual(report["rpi_trade_records"], 0)
         self.assertEqual(report["archive_bytes"], len(payload))
         self.assertEqual(report["archive_sha256"], hashlib.sha256(payload).hexdigest())
 
