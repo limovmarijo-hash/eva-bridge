@@ -372,9 +372,9 @@ class ActivationConsumer:
         if staged.returncode == 1:
             try:
                 _run(["git", "-C", str(self.relay_repo), "commit", "--only", "-m", f"Record GPT activation handoff {event_id}", "--", relative])
-            except (OSError, subprocess.TimeoutExpired):
-                # The commit may have completed before the caller observed a timeout.
-                # Retry verifies the exact receipt in HEAD before attempting publication.
+            except (OSError, RuntimeError, subprocess.TimeoutExpired):
+                # A rejected or timed-out commit must leave the receipt recoverable.
+                # Retry verifies the exact receipt in HEAD or recommits the staged receipt.
                 raise BridgeError("activation_receipt_commit_failed") from None
         elif staged.returncode == 0:
             # No staged delta is safe only when HEAD already contains these exact
