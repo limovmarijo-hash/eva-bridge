@@ -45,8 +45,18 @@ The calculations use exact decimal price/quantity values. The reported samples c
 - No random-entry/time-aligned control, significance test, parameter threshold, stop/exit rule, walk-forward selection or PnL simulation was performed. The overlapping observations must not be treated as independent samples.
 - The results do not reject all possible selective order-flow strategies. They do show that the broad, unfiltered sign of one-second aggressive quote flow is not, by itself, promising enough to justify a profitability claim.
 
+## Historical order-book source audit
+
+The free historical-data path has an important limitation:
+- A Binance Public Data collaborator states that historical L2 archives and their download script are no longer provided; USD-M `bookTicker` history ends on 2024-03-30 ([official repository issue #371](https://github.com/binance/binance-public-data/issues/371), collaborator comment 2026-10-06).
+- Binance's `bookDepth` export is a much coarser 30-second series of cumulative depth/notional bands by percentage distance from mid, not a sequence-valid full L2 book ([issue #447](https://github.com/binance/binance-public-data/issues/447), collaborator explanation 2026-05-12; [issue #437](https://github.com/binance/binance-public-data/issues/437)).
+- An open data-quality report documents inner ask bands (+0.2%, +1%, +2%) freezing from 2026-09-03 across USD-M symbols despite matching published checksums ([issue #496](https://github.com/binance/binance-public-data/issues/496)).
+- Another report documents checksum-valid but incomplete UTC-day `bookDepth` archives for 2026-10-07 and 2026-10-09 ([issue #512](https://github.com/binance/binance-public-data/issues/512)).
+
+The December 2026 `bookDepth` files have not yet been downloaded or independently validated in this work. Do not assume the September exporter defect was fixed. If `bookDepth` is later used as a coarse liquidity-regime proxy, first verify all 2,880 expected 30-second snapshots per UTC day, exact percentage-band coverage, timestamp cadence, and per-band variation in both `depth` and `notional`; quarantine frozen or internally inconsistent bands. It must never be relabelled as full L2 or used to simulate queue position/passive fills.
+
 ## Next falsification gate
 
-Keep 2026-12-30 locked. Before examining it, define and implement a reproducible training-only test with time-aligned random-direction controls, non-overlapping decision samples, explicit latency stress and a predeclared selection rule. Do not convert trade-price proxies into executable fills. L2/OFI/microprice hypotheses remain blocked until a synchronized, sequence-valid historical order-book dataset is obtained.
+Keep 2026-12-30 locked. Before examining it, define and implement a reproducible training-only test with time-aligned random-direction controls, non-overlapping decision samples, explicit latency stress and a predeclared selection rule. Do not convert trade-price proxies into executable fills. True L2/OFI/microprice hypotheses remain blocked: Binance says its historical L2 archives are no longer provided, and the available `bookDepth` export is coarse and has a documented frozen-band defect. Only independently validated, non-frozen `bookDepth` bands may be considered later as a 30-second liquidity-regime proxy.
 
 **Status:** PAPER/historical only. No live orders, funded activity, trading credentials, profitability claim or strategy promotion.
