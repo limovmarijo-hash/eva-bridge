@@ -1,5 +1,4 @@
 """Project 2 cycle 219: strict JSON parsing in daily Bybit book audit paths."""
-import io
 import json
 import tempfile
 import unittest
