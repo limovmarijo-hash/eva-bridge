@@ -84,18 +84,17 @@ class PriorStashInventoryTimeoutTests(unittest.TestCase):
             with patch("gpt_activation_consumer._run", side_effect=timeout_before_stash_push):
                 with self.assertRaises(BridgeError) as caught:
                     consumer._publish_receipt(receipt)
-            self.assertEqual(str(caught.exception), "activation_receipt_stash_failed")
-            self.assertEqual(git("status", "--porcelain", "--untracked-files=all").stdout, original_status)
-            self.assertEqual(git("stash", "list", "--format=%H").stdout.splitlines(), prior_stashes)
-            self.assertEqual(stash_inventory_attempts, 1)
-            self.assertEqual(push_attempts, 1)
-            local_receipt = git("show", f"HEAD:activations/{receipt['event_id']}.json")
-            self.assertEqual(json.loads(local_receipt.stdout), receipt)
-            self.assertEqual(
-                git("ls-remote", "origin", "refs/heads/results-v2").stdout.split()[0],
-                remote_before,
-            )
-
+                self.assertEqual(str(caught.exception), "activation_receipt_stash_failed")
+                self.assertEqual(git("status", "--porcelain", "--untracked-files=all").stdout, original_status)
+                self.assertEqual(git("stash", "list", "--format=%H").stdout.splitlines(), prior_stashes)
+                self.assertEqual(stash_inventory_attempts, 1)
+                self.assertEqual(push_attempts, 1)
+                local_receipt = git("show", f"HEAD:activations/{receipt['event_id']}.json")
+                self.assertEqual(json.loads(local_receipt.stdout), receipt)
+                self.assertEqual(
+                    git("ls-remote", "origin", "refs/heads/results-v2").stdout.split()[0],
+                    remote_before,
+                )
                 consumer._publish_receipt(receipt)
             git("fetch", "origin")
             published = git("show", f"origin/results-v2:activations/{receipt['event_id']}.json")
