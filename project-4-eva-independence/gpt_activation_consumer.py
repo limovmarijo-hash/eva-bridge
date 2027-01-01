@@ -491,7 +491,7 @@ class ActivationConsumer:
                     stash_entries = _run([
                         "git", "-C", str(self.relay_repo), "stash", "list", "--format=%H",
                     ]).splitlines()
-                except (OSError, RuntimeError):
+                except (OSError, RuntimeError, subprocess.TimeoutExpired):
                     # Stash application already succeeded; keep the original stash
                     # because its identity cannot be safely re-resolved.
                     raise BridgeError("activation_receipt_stash_failed") from None
