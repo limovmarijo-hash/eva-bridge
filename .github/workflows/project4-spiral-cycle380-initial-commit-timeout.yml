@@ -1,0 +1,44 @@
+name: Project 4 Spiral cycle 380 initial receipt commit timeout
+on:
+  push:
+    branches:
+      - spiral/project4-normalize-initial-commit-timeout-cycle380-2027-01-01
+  pull_request:
+    paths:
+      - project-4-eva-independence/gpt_activation_consumer.py
+      - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle380.py
+      - .github/workflows/project4-spiral-cycle380-initial-commit-timeout.yml
+      - project-4-eva-independence/PROJECT4_SPIRAL_CYCLE380_INITIAL_COMMIT_TIMEOUT.md
+
+permissions:
+  contents: read
+
+jobs:
+  windows-tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile and run full consumer and Spiral regression suite
+        working-directory: project-4-eva-independence
+        run: |
+          python -m compileall -q .
+          python -m unittest discover -s tests -p "test_gpt_activation_consumer*.py" -v
+  python-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "${{ matrix.python-version }}"
+      - name: Compile and run full consumer and Spiral regression suite
+        working-directory: project-4-eva-independence
+        run: |
+          python -m compileall -q .
+          python -m unittest discover -s tests -p "test_gpt_activation_consumer*.py" -v
