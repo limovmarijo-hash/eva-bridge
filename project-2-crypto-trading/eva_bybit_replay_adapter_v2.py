@@ -2,6 +2,7 @@
 """Strict Bybit public trade/book feature adapter, PAPER research only."""
 from __future__ import annotations
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation, localcontext
 from typing import Sequence
 import math
 
@@ -96,3 +97,66 @@ def asof_book(book_rows: Sequence[Book], event_ts_ms: int, max_age_ms: int) -> B
         return None
     chosen = max(eligible, key=lambda b: (b.ts_ms, b.seq))
     return chosen if event_ts_ms-chosen.ts_ms <= max_age_ms else None
+
+
+@dataclass(frozen=True)
+class ArchiveTrade:
+    """Exact-decimal trade parsed from Bybit's public daily linear CSV archive."""
+
+    ts_us: int
+    price: Decimal
+    size: Decimal
+    taker_side: str
+    exec_id: str
+
+    @property
+    def signed_quote_notional(self) -> Decimal:
+        sign = Decimal(1) if self.taker_side == "Buy" else Decimal(-1)
+        with localcontext() as context:
+            context.prec = max(
+                28,
+                len(self.price.as_tuple().digits)
+                + len(self.size.as_tuple().digits) + 1,
+            )
+            return sign * self.price * self.size
+
+
+def parse_bybit_archive_trade(row: dict, expected_symbol: str | None = None) -> ArchiveTrade:
+    """Parse public archive fields without losing 100-microsecond precision.
+
+    The archive uses decimal Unix seconds, side as taker side, and trdMatchID.
+    This is separate from parse_bybit_trade(), which accepts API rows in ms.
+    """
+    try:
+        timestamp = Decimal(str(row["timestamp"]))
+        price = Decimal(str(row["price"]))
+        size = Decimal(str(row["size"]))
+    except (KeyError, TypeError, ValueError, InvalidOperation):
+        raise ValueError("invalid Bybit archive timestamp, price, or size") from None
+    if not timestamp.is_finite() or timestamp <= 0:
+        raise ValueError("invalid Bybit archive timestamp")
+    timestamp_us_decimal = timestamp * Decimal(1_000_000)
+    if timestamp_us_decimal != timestamp_us_decimal.to_integral_value():
+        raise ValueError("Bybit archive timestamp exceeds microsecond precision")
+    if not price.is_finite() or price <= 0 or not size.is_finite() or size <= 0:
+        raise ValueError("invalid Bybit archive price or size")
+
+    side = str(row.get("side", "")).capitalize()
+    if side not in ("Buy", "Sell"):
+        raise ValueError(f"invalid Bybit archive taker side: {side!r}")
+    symbol = str(row.get("symbol", ""))
+    if not symbol or symbol != symbol.upper():
+        raise ValueError("invalid Bybit archive symbol")
+    if expected_symbol is not None and symbol != expected_symbol:
+        raise ValueError("Bybit archive symbol does not match the requested symbol")
+    exec_id = str(row.get("trdMatchID", "")).strip()
+    if not exec_id:
+        raise ValueError("Bybit archive trade is missing trdMatchID")
+
+    return ArchiveTrade(
+        ts_us=int(timestamp_us_decimal),
+        price=price,
+        size=size,
+        taker_side=side,
+        exec_id=exec_id,
+    )
