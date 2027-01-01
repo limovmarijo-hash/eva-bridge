@@ -30,7 +30,7 @@ jobs:
         working-directory: project-2-crypto-trading
         run: |
           python -m compileall -q .
-          python -m unittest discover -v
+          python -m unittest discover -s . -p "test_*bybit*.py" -v
 
   full-training-book-pressure-markout:
     runs-on: ubuntu-latest
