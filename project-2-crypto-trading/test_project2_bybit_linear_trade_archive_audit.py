@@ -53,7 +53,7 @@ class PublicTradeArchiveAuditTests(unittest.TestCase):
         rows = [
             trade_row("1798243200.125", side="Buy"),
             trade_row("1798243200.125", side="Sell"),
-            trade_row("1798329600.375", side="Buy"),
+            trade_row("1798243201.375", side="Buy"),
         ]
         report = analyze_trade_csv(
             io.StringIO(csv_text(rows), newline=""), "BTCUSDT", "2026-12-26"
