@@ -120,9 +120,31 @@ class BookPressureMarkoutTests(unittest.TestCase):
     def test_future_or_stale_quote_is_rejected_without_lookahead(self):
         day_start, _ = _day_bounds("2026-12-26")
         decision = day_start
+        for invalid_cts in (decision + 1, decision - 251):
+            with self.subTest(invalid_cts=invalid_cts):
+                samples = {
+                    decision: sample(invalid_cts),
+                    decision + 100: sample(decision + 50),
+                    decision + 1_100: sample(decision + 1_050, bid="101", ask="102"),
+                }
+                report = compute_book_pressure_markouts(
+                    "2026-12-26",
+                    "BTCUSDT",
+                    samples,
+                    decision_times=[decision],
+                    latency_scenarios_ms=(100,),
+                    horizons_ms=(1_000,),
+                )
+                counts = report["latency_scenarios"]["100ms"]["microprice_displacement"]["counts"]
+                self.assertEqual(counts["decision_quote_rejected"], 1)
+                self.assertEqual(counts["eligible_decisions"], 0)
+
+    def test_entry_notional_gate_rejects_thin_quote(self):
+        day_start, _ = _day_bounds("2026-12-26")
+        decision = day_start
         samples = {
-            decision: sample(decision + 1),
-            decision + 100: sample(decision + 50),
+            decision: sample(decision - 100),
+            decision + 100: sample(decision + 50, bid_size="0.5", ask_size="0.5"),
             decision + 1_100: sample(decision + 1_050, bid="101", ask="102"),
         }
         report = compute_book_pressure_markouts(
@@ -134,7 +156,7 @@ class BookPressureMarkoutTests(unittest.TestCase):
             horizons_ms=(1_000,),
         )
         counts = report["latency_scenarios"]["100ms"]["microprice_displacement"]["counts"]
-        self.assertEqual(counts["decision_quote_rejected"], 1)
+        self.assertEqual(counts["entry_depth_rejected"], 1)
         self.assertEqual(counts["eligible_decisions"], 0)
 
 
