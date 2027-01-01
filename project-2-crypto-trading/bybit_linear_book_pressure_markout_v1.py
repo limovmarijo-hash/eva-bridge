@@ -224,7 +224,7 @@ def _markout_bp(direction: int, entry: dict[str, Any], exit_quote: dict[str, Any
     if direction == 1:
         return (exit_quote["best_bid"] / entry["best_ask"] - Decimal(1)) * Decimal(10_000)
     if direction == -1:
-        return (entry["best_bid"] / exit_quote["best_ask"] - Decimal(1)) * Decimal(10_000)
+        return ((entry["best_bid"] - exit_quote["best_ask"]) / entry["best_bid"]) * Decimal(10_000)
     raise ValueError("direction_must_be_minus_one_or_plus_one")
 
 
