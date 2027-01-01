@@ -418,9 +418,9 @@ class ActivationConsumer:
 
         try:
             _run(["git", "-C", str(self.relay_repo), "push", self.remote, f"HEAD:{self.result_branch}"])
-        except OSError:
-            # A process-launch failure means Git never started; keep it distinct
-            # from a command rejection and from an ambiguous timeout outcome.
+        except (OSError, subprocess.TimeoutExpired):
+            # The initial push may have completed before timeout; retry refreshes
+            # the remote ref and detects the exact receipt before attempting a push.
             raise BridgeError("activation_receipt_push_failed") from None
         except RuntimeError:
             # A path-limited receipt commit intentionally leaves unrelated index
