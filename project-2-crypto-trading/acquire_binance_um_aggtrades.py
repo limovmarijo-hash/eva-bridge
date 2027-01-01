@@ -259,7 +259,7 @@ def acquire_available_dates(
         result = acquire_common_date([date], symbols, output_dir)
         manifest_name = f"manifest-{date}.json"
         (output_dir / manifest_name).write_text(
-            json.dumps(result, indent=2, sort_keys=True) + "\\n",
+            json.dumps(result, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
         )
         date_manifests[date] = manifest_name
@@ -280,7 +280,7 @@ def acquire_available_dates(
         "symbols": symbols,
     }
     (output_dir / "manifest.json").write_text(
-        json.dumps(manifest, indent=2, sort_keys=True) + "\\n",
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
     return manifest
