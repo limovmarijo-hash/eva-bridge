@@ -562,7 +562,8 @@ class ActivationConsumer:
             try:
                 output = _run([
                     "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
-                    "-File", str(self.activation_script),                    "-PromptFile", str(self.prompt_file),
+                    "-File", str(self.activation_script),
+                    "-PromptFile", str(self.prompt_file),
                     "-ResponseFile", str(response_file),
                     "-CorrelationId", correlation_id,
                     "-WaitTimeoutSeconds", "600",
