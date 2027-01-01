@@ -121,7 +121,7 @@ class ReceiptRecoveryPostApplyStashInventoryLaunchFailureTests(unittest.TestCase
             )
             self.assertEqual(
                 git("status", "--porcelain", "--untracked-files=all").stdout,
-                "M  tracked.txt\\n?? untracked.txt\\n",
+                "M  tracked.txt\n?? untracked.txt\n",
             )
             stashes = git("stash", "list", "--format=%H").stdout.splitlines()
             self.assertEqual(len(stashes), 1)
