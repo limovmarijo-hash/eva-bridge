@@ -45,7 +45,7 @@ class DecimalReplayAuditTests(unittest.TestCase):
 
     def test_rejects_invalid_utf8_on_exact_binary_stream_line(self):
         valid_snapshot = json.dumps(event("snapshot", 10, 100, 1000)).encode("utf-8")
-        stream = io.BytesIO(valid_snapshot + b"\\n" + b"\\xff")
+        stream = io.BytesIO(valid_snapshot + b"\n" + b"\xff")
         with self.assertRaisesRegex(ReplayAuditError, "invalid_utf8_at_line:2"):
             replay_jsonl(stream, "BTCUSDT")
 
