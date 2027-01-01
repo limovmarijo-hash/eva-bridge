@@ -1,4 +1,4 @@
-"""Spiral cycle 390: completed recovery stash-drop timeout is normalized."""
+"""Spiral cycle 390: completed recovery stash-drop OSError is normalized."""
 
 import json
 import subprocess
@@ -82,7 +82,7 @@ class RecoveryStashDropOSErrorTests(unittest.TestCase):
                 if len(args) > 3 and args[3] == "push":
                     push_attempts += 1
                     if push_attempts == 1:
-                        raise OSError("synthetic initial receipt push rejection")
+                        raise RuntimeError("synthetic initial receipt push rejection")
                 if len(args) > 4 and args[3] == "stash" and args[4] == "push":
                     stash_push_attempts += 1
                 if len(args) > 3 and args[3] == "pull":
