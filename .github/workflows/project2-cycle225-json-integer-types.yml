@@ -1,0 +1,44 @@
+name: Project 2 cycle 225 JSON integer field types
+on:
+  push:
+    branches:
+      - research/project2-json-integer-types-cycle225-2027-01-01
+  pull_request:
+    paths:
+      - project-2-crypto-trading/test_bybit_btc_daily_archive_audit.py
+      - .github/workflows/project2-cycle225-json-integer-types.yml
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile archive audit and regressions
+        working-directory: project-2-crypto-trading
+        run: python -m py_compile bybit_btc_daily_archive_audit.py test_bybit_btc_daily_archive_audit.py
+      - name: Run archive audit regression suite
+        working-directory: project-2-crypto-trading
+        run: python -m unittest -v test_bybit_btc_daily_archive_audit
+
+  windows-tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile and run archive audit regressions on Windows
+        working-directory: project-2-crypto-trading
+        run: |
+          python -m py_compile bybit_btc_daily_archive_audit.py test_bybit_btc_daily_archive_audit.py
+          python -m unittest -v test_bybit_btc_daily_archive_audit
