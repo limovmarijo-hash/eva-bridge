@@ -95,6 +95,23 @@ class ReplayIntegrityGateTests(unittest.TestCase):
                 mutation(report)
                 self.assertFalse(book_integrity_passed(report))
 
+    def test_raw_lines_cannot_claim_archive_crc_verification(self):
+        messages = [
+            message("snapshot", 1000, 998, 1, 10,
+                    [["100", "1"], ["99", "2"]],
+                    [["101", "1"], ["102", "2"]]),
+            message("delta", 1100, 1098, 2, 11,
+                    [["100", "1.5"]], []),
+            message("snapshot", 1200, 1198, 3, 12,
+                    [["100", "1.5"], ["99", "2"]],
+                    [["101", "1"], ["102", "2"]]),
+        ]
+        report = replay_orderbook_lines(
+            [json.dumps(item) for item in messages], depth=2
+        )
+        self.assertFalse(report["zip_crc_checked"])
+        self.assertFalse(book_integrity_passed(report))
+
     def test_crossed_book_event_is_counted_even_if_later_snapshot_matches(self):
         messages = [
             message("snapshot", 1000, 998, 1, 10,
