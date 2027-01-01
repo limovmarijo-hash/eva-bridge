@@ -471,8 +471,8 @@ class ActivationConsumer:
                     "git", "-C", str(self.relay_repo), "pull", "--rebase",
                     self.remote, self.result_branch,
                 ])
-            except OSError:
-                # The recovery stash is safe; the remote refresh never started.
+            except (OSError, RuntimeError):
+                # Keep the recovery stash and local receipt when refresh fails.
                 raise BridgeError("activation_receipt_refresh_failed") from None
             if stash_sha is not None:
                 # --index restores staged additions, modifications and deletions
