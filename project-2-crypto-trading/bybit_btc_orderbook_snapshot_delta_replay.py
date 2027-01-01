@@ -305,7 +305,7 @@ def replay_orderbook_lines(lines, symbol: str = SYMBOL, depth: int = 200) -> dic
         "last_ts": last_ts,
         "first_cts": first_cts,
         "last_cts": last_cts,
-        "zip_crc_checked": True,
+        "zip_crc_checked": False,
     }
 
 
