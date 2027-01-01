@@ -736,7 +736,7 @@ def run_audit(
         book_cts_values = None
         try:
             report["archives"]["orderbook_download"] = download_archive(book_url, book_path, timeout)
-            book_report = audit_orderbook_archive(book_path)
+            book_report = audit_orderbook_archive(book_path, symbol)
             book_ts_values = book_report.pop("_clock_ts_values")
             book_cts_values = book_report.pop("_clock_cts_values")
             report["archives"]["orderbook_audit"] = book_report
