@@ -31,3 +31,7 @@ This is not a strategy simulator, fill simulator, PnL calculation, significance 
 
 ## Safety
 Historical/PAPER-only. No API credentials, private account data, live orders, funded activity, paid data, new dependencies or changes to stable EVA runtime. No holdout access and no merge to main.
+
+
+## Exact-head verification
+The dedicated workflow runs the new unit tests across Windows and Python 3.10–3.14, then executes all eight allowlisted date/symbol archive slices. The cycle remains unverified until every test and all eight data reports are inspected on the final head.
