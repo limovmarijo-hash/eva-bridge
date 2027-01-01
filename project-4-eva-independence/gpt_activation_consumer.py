@@ -347,7 +347,13 @@ class ActivationConsumer:
             capture_output=True, timeout=20, check=False,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
-        if committed.returncode != 0 or committed.stdout != target.read_bytes():
+        if committed.returncode != 0:
+            raise BridgeError("activation_receipt_commit_failed")
+        try:
+            expected_receipt = target.read_bytes()
+        except OSError:
+            raise BridgeError("activation_receipt_commit_failed") from None
+        if committed.stdout != expected_receipt:
             raise BridgeError("activation_receipt_commit_failed")
 
         try:
