@@ -79,6 +79,7 @@ def analyze_jsonl(stream, symbol):
         "duplicate_consecutive_u_seq": 0,
         "snapshot_after_first": 0,
         "snapshot_following_delta": 0,
+        "snapshot_reset_to_one": 0,
         "u_non_increasing_snapshot_to_delta": 0,
         "u_non_increasing_delta_to_delta": 0,
         "seq_non_increasing_snapshot_to_delta": 0,
@@ -168,6 +169,8 @@ def analyze_jsonl(stream, symbol):
             stats["snapshot_after_first"] += 1
             if previous is not None and previous["type"] == "delta":
                 stats["snapshot_following_delta"] += 1
+                if update_id == 1:
+                    stats["snapshot_reset_to_one"] += 1
         previous = {
             "u": update_id, "seq": sequence, "ts": ts, "cts": cts,
             "type": event_type,
