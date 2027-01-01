@@ -1,4 +1,4 @@
-"""Spiral cycle 403: preserve recovery stash when post-create inventory fails."""
+"""Spiral cycle 403: preserve recovery stash when post-create inventory omits it."""
 
 import json
 import subprocess
@@ -76,7 +76,7 @@ class RecoveryStashInventoryOmissionTests(unittest.TestCase):
             receipt = {
                 "schema_version": 1,
                 "event_id": event_id,
-                "correlation_id": "00000000-0000-4000-8000-000000000402",
+                "correlation_id": "00000000-0000-4000-8000-000000000403",
                 "status": "failed",
                 "recorded_at": "2027-01-01T19:30:00+00:00",
             }
