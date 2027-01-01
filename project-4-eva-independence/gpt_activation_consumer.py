@@ -330,11 +330,14 @@ class ActivationConsumer:
         elif staged.returncode == 0:
             # No staged delta is safe only when HEAD already contains these exact
             # receipt bytes (for example, retrying an ambiguous completed commit).
-            committed = subprocess.run(
-                ["git", "-C", str(self.relay_repo), "show", f"HEAD:{relative}"],
-                capture_output=True, timeout=20, check=False,
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            )
+            try:
+                committed = subprocess.run(
+                    ["git", "-C", str(self.relay_repo), "show", f"HEAD:{relative}"],
+                    capture_output=True, timeout=20, check=False,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+            except (OSError, subprocess.TimeoutExpired):
+                raise BridgeError("activation_receipt_stage_failed") from None
             if committed.returncode != 0:
                 raise BridgeError("activation_receipt_stage_failed")
             try:
@@ -348,11 +351,14 @@ class ActivationConsumer:
 
         # A successful commit command is not sufficient evidence that HEAD
         # actually contains the receipt. Verify the exact bytes before push.
-        committed = subprocess.run(
-            ["git", "-C", str(self.relay_repo), "show", f"HEAD:{relative}"],
-            capture_output=True, timeout=20, check=False,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
+        try:
+            committed = subprocess.run(
+                ["git", "-C", str(self.relay_repo), "show", f"HEAD:{relative}"],
+                capture_output=True, timeout=20, check=False,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            raise BridgeError("activation_receipt_commit_failed") from None
         if committed.returncode != 0:
             raise BridgeError("activation_receipt_commit_failed")
         try:
