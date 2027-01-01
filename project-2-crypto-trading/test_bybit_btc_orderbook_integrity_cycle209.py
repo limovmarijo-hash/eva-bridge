@@ -37,6 +37,7 @@ class ReplayIntegrityGateTests(unittest.TestCase):
             "update_id_regressions": 0,
             "reset_snapshots": 0,
             "update_id_gap_events": 0,
+            "update_ids_skipped": 0,
             "sequence_regressions": 0,
             "deletion_misses": 0,
             "invalid_top_of_book_events": 0,
