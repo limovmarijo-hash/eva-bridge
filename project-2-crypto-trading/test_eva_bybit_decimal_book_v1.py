@@ -55,6 +55,13 @@ class DecimalBookSnapshotTests(unittest.TestCase):
                     event(bids=[[value, "2"]]), expected_symbol="BTCUSDT"
                 )
 
+    def test_non_decimal_wire_notation_is_rejected(self):
+        for value in (" 100", "100 ", "+100", "1e2", "1_00", ".5", "1.", "１２"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                DecimalBookSnapshot.from_bybit_event(
+                    event(bids=[[value, "2"]]), expected_symbol="BTCUSDT"
+                )
+
     def test_duplicate_or_misordered_prices_are_rejected(self):
         for bids in (
             [["100", "1"], ["100", "2"]],
