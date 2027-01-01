@@ -323,11 +323,14 @@ class ActivationConsumer:
         target.parent.mkdir(parents=True, exist_ok=True)
         _atomic_json(target, receipt)
         _run(["git", "-C", str(self.relay_repo), "add", "--", relative])
-        staged = subprocess.run(
-            ["git", "-C", str(self.relay_repo), "diff", "--cached", "--quiet", "--", relative],
-            capture_output=True, timeout=20, check=False,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
+        try:
+            staged = subprocess.run(
+                ["git", "-C", str(self.relay_repo), "diff", "--cached", "--quiet", "--", relative],
+                capture_output=True, timeout=20, check=False,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            raise BridgeError("activation_receipt_stage_failed") from None
         if staged.returncode == 1:
             _run(["git", "-C", str(self.relay_repo), "commit", "--only", "-m", f"Record GPT activation handoff {event_id}", "--", relative])
         elif staged.returncode == 0:

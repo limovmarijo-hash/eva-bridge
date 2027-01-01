@@ -1,12 +1,14 @@
-name: Project 4 Spiral cycle 335 receipt lookup failure normalization
+name: Project 4 Spiral receipt publication failure normalization (cycles 334–336)
 on:
   push:
     branches:
       - spiral/project4-receipt-lookup-timeout-cycle335-2027-01-01
+      - spiral/project4-staged-diff-timeout-cycle336-2027-01-01
   pull_request:
     paths:
       - project-4-eva-independence/gpt_activation_consumer.py
       - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle335.py
+      - project-4-eva-independence/tests/test_gpt_activation_consumer_cycle336.py
       - .github/workflows/project4-spiral-cycle335-receipt-lookup.yml
 
 permissions:
@@ -26,12 +28,13 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Compile receipt consumer regressions
         working-directory: project-4-eva-independence
-        run: python -m py_compile gpt_activation_consumer.py tests/test_gpt_activation_consumer_cycle334.py tests/test_gpt_activation_consumer_cycle335.py
+        run: python -m py_compile gpt_activation_consumer.py tests/test_gpt_activation_consumer_cycle334.py tests/test_gpt_activation_consumer_cycle335.py tests/test_gpt_activation_consumer_cycle336.py
       - name: Run receipt lookup and timeout regressions
         working-directory: project-4-eva-independence
         run: |
           python -m unittest -v tests.test_gpt_activation_consumer_cycle334
           python -m unittest -v tests.test_gpt_activation_consumer_cycle335
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle336
 
   windows-tests:
     runs-on: windows-latest
@@ -43,6 +46,7 @@ jobs:
       - name: Compile and run receipt regressions on Windows
         working-directory: project-4-eva-independence
         run: |
-          python -m py_compile gpt_activation_consumer.py tests/test_gpt_activation_consumer_cycle334.py tests/test_gpt_activation_consumer_cycle335.py
+          python -m py_compile gpt_activation_consumer.py tests/test_gpt_activation_consumer_cycle334.py tests/test_gpt_activation_consumer_cycle335.py tests/test_gpt_activation_consumer_cycle336.py
           python -m unittest -v tests.test_gpt_activation_consumer_cycle334
           python -m unittest -v tests.test_gpt_activation_consumer_cycle335
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle336
