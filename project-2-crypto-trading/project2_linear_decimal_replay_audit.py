@@ -1,4 +1,4 @@
-"""Full replay of pinned Bybit Linear training archives using exact Decimal state."""
+""""Full replay of pinned Bybit Linear training archives using exact Decimal state."""
 from __future__ import annotations
 
 import hashlib
@@ -17,6 +17,19 @@ class ReplayAuditError(ValueError):
     """The archive or event stream failed a fail-closed replay gate."""
 
 
+class DuplicateJSONKeyError(ValueError):
+    """A JSON object contains the same decoded key more than once."""
+
+
+def _unique_json_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise DuplicateJSONKeyError(key)
+        result[key] = value
+    return result
+
+
 def replay_jsonl(stream, symbol: str) -> dict:
     book = DecimalStandardBook(expected_symbol=symbol, depth=200, max_levels=200)
     stats = {
@@ -24,6 +37,7 @@ def replay_jsonl(stream, symbol: str) -> dict:
         "events": 0,
         "blank_lines": 0,
         "invalid_json": 0,
+        "duplicate_json_keys": 0,
         "snapshots": 0,
         "deltas": 0,
         "snapshots_after_first": 0,
@@ -49,7 +63,10 @@ def replay_jsonl(stream, symbol: str) -> dict:
             stats["blank_lines"] += 1
             continue
         try:
-            event = json.loads(raw)
+            event = json.loads(raw, object_pairs_hook=_unique_json_object)
+        except DuplicateJSONKeyError:
+            stats["duplicate_json_keys"] += 1
+            raise ReplayAuditError(f"duplicate_json_key_at_line:{line_number}") from None
         except (json.JSONDecodeError, UnicodeDecodeError):
             stats["invalid_json"] += 1
             raise ReplayAuditError(f"invalid_json_at_line:{line_number}") from None
@@ -154,6 +171,7 @@ def main() -> int:
         item["events"] > 0
         and item["applied_events"] == item["events"]
         and item["invalid_json"] == 0
+        and item["duplicate_json_keys"] == 0
         and item["invalid_events"] == 0
         and item["final_bid_levels"] > 0
         and item["final_ask_levels"] > 0
