@@ -32,7 +32,7 @@ class AmbiguousStashStoreReconciliationTests(unittest.TestCase):
             git("stash", "push", "--include-untracked", "-m", f"prior stash {index}")
         expected = []
         for line in git("stash", "list", "--format=%H%x09%gs").stdout.splitlines():
-            sha, separator, subject = line.partition("\\t")
+            sha, separator, subject = line.partition("\t")
             self.assertTrue(separator and sha and subject)
             expected.append((sha, subject))
         self.assertEqual(len(expected), 3)
@@ -61,7 +61,7 @@ class AmbiguousStashStoreReconciliationTests(unittest.TestCase):
             self.assertEqual(store_calls, 1)
             actual = []
             for line in git("stash", "list", "--format=%H%x09%gs").stdout.splitlines():
-                sha, separator, subject = line.partition("\\t")
+                sha, separator, subject = line.partition("\t")
                 self.assertTrue(separator and sha and subject)
                 actual.append((sha, subject))
             self.assertEqual(actual, expected)
