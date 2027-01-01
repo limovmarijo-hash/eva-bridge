@@ -93,7 +93,7 @@ class ReceiptRecoveryPullLaunchFailureTests(unittest.TestCase):
 
             with patch(
                 "gpt_activation_consumer._run",
-                side_effect=fail_post_stash_inventory_once,
+                side_effect=fail_recovery_pull_once,
             ):
                 with self.assertRaisesRegex(
                     BridgeError, "activation_receipt_refresh_failed"
