@@ -683,7 +683,18 @@ def audit_day_coverage(date_utc: str, trades: dict[str, Any], book: dict[str, An
     book_cts_start_lag_ms = book_first_cts - start_ms if book_first_cts is not None else None
     book_cts_end_overhang_ms = book_last_cts - end_ms if book_last_cts is not None else None
 
-    trade_ok = (
+    # Trade archives contain executions, not a continuous heartbeat. Their
+    # first/last observed trades define an activity interval; a quiet market
+    # can legitimately have no execution near either UTC-day boundary.
+    trade_activity_bounds_ok = (
+        trade_first_us is not None and trade_last_us is not None
+        and start_us <= trade_first_us <= end_us
+        and start_us <= trade_last_us <= end_us
+        and trade_first_us <= trade_last_us
+    )
+    # Keep the former one-second endpoint proximity metric as a diagnostic,
+    # but do not use it as proof of archive completeness or as the trade gate.
+    trade_endpoint_proximity_ok = (
         trade_start_lag_us is not None and 0 <= trade_start_lag_us <= 1_000_000
         and trade_end_gap_us is not None and 0 <= trade_end_gap_us <= 1_000_000
     )
@@ -702,7 +713,8 @@ def audit_day_coverage(date_utc: str, trades: dict[str, Any], book: dict[str, An
         "trade_last_timestamp_us": trade_last_us,
         "trade_start_lag_us": trade_start_lag_us,
         "trade_end_gap_us": trade_end_gap_us,
-        "trade_coverage_ok": trade_ok,
+        "trade_coverage_ok": trade_endpoint_proximity_ok,
+        "trade_timestamps_within_utc_day": trade_activity_bounds_ok,
         "book_first_ts_ms": book_first_ts,
         "book_last_ts_ms": book_last_ts,
         "book_start_lag_ms": book_start_lag_ms,
@@ -724,7 +736,7 @@ def run_audit(
         "schema_version": 2,
         "date_utc": date_utc,
         "symbol": symbol,
-        "scope": "one-day public trade + linear orderbook archive; integrity, schema, strict book replay, UTC-day endpoint coverage and clock alignment",
+        "scope": "one-day public trade + linear orderbook archive; integrity, schema, strict book replay, trade activity bounds, UTC-day order-book endpoint coverage and clock alignment",
         "archives": {},
         "overall_status": "REVIEW_REQUIRED",
     }
@@ -772,7 +784,7 @@ def run_audit(
         and trades.get("symbol_mismatches", 0) == 0
         and trades.get("timestamp_regressions", 0) == 0
         and alignment_ok
-        and coverage.get("trade_coverage_ok") is True
+        and coverage.get("trade_timestamps_within_utc_day") is True
     )
     book_ok = (
         book.get("schema_observed") is True
