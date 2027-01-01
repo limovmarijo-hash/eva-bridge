@@ -4276,7 +4276,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 return original_run(args, timeout=timeout)
 
             with patch("gpt_activation_consumer._run", side_effect=fail_add):
-                with self.assertRaisesRegex(RuntimeError, "git_or_activation_command_failed"):
+                with self.assertRaisesRegex(BridgeError, "activation_receipt_stage_failed"):
                     consumer._publish_receipt(receipt)
 
             relative = f"activations/{receipt['event_id']}.json"
@@ -4401,7 +4401,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 return original_run(args, timeout=timeout)
 
             with patch("gpt_activation_consumer._run", side_effect=fail_commit):
-                with self.assertRaisesRegex(RuntimeError, "git_or_activation_command_failed"):
+                with self.assertRaisesRegex(BridgeError, "activation_receipt_commit_failed"):
                     consumer._publish_receipt(receipt)
 
             relative = f"activations/{receipt['event_id']}.json"
@@ -4539,7 +4539,7 @@ class ActivationConsumerTests(unittest.TestCase):
                 "gpt_activation_consumer._run",
                 side_effect=commit_then_report_error,
             ):
-                with self.assertRaisesRegex(RuntimeError, "git_or_activation_command_failed"):
+                with self.assertRaisesRegex(BridgeError, "activation_receipt_commit_failed"):
                     consumer._publish_receipt(receipt)
 
             relative = f"activations/{receipt['event_id']}.json"
