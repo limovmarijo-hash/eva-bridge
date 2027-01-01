@@ -12,6 +12,7 @@ from bybit_linear_book_pressure_markout_v1 import (
     collect_target_samples,
     compute_book_pressure_markouts,
     inspect_archive,
+    _markout_bp,
     validate_training_date,
 )
 from project2_linear_training_sequence_audit import archive_specs
@@ -192,6 +193,12 @@ class BookPressureMarkoutTests(unittest.TestCase):
         counts = report["latency_scenarios"]["100ms"]["microprice_displacement"]["counts"]
         self.assertEqual(counts["entry_depth_rejected"], 1)
         self.assertEqual(counts["eligible_decisions"], 0)
+
+
+    def test_short_markout_uses_entry_bid_as_return_denominator(self):
+        entry = sample(1_000, bid="100", ask="101")
+        exit_quote = sample(2_000, bid="98", ask="99")
+        self.assertEqual(_markout_bp(-1, entry, exit_quote), Decimal("100"))
 
 
 if __name__ == "__main__":
