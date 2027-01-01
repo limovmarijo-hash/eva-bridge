@@ -359,6 +359,12 @@ def book_integrity_passed(replay: dict[str, Any]) -> bool:
         and replay.get("zip_crc_checked") is True
         and all(
             isinstance(item, dict)
+            and type(item.get("ts")) is int
+            and item["ts"] > 0
+            and type(item.get("cts")) is int
+            and item["cts"] > 0
+            and type(item.get("update_id")) is int
+            and item["update_id"] > 0
             and type(item.get("bid_levels")) is int
             and item["bid_levels"] == 200
             and type(item.get("ask_levels")) is int
