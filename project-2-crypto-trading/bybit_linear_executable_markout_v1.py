@@ -35,7 +35,7 @@ TRAINING_DATES = frozenset({
 })
 HORIZONS_MS = (1_000, 5_000, 30_000)
 DECISION_INTERVAL_MS = 60_000
-DEFAULT_LATENCY_MS = 100
+LATENCY_SCENARIOS_MS = (100, 250, 500)
 DEFAULT_MAX_QUOTE_AGE_MS = 250
 DEFAULT_NOTIONAL_USDT = Decimal("100")
 ROUND_TRIP_FEE_SLIPPAGE_BP = Decimal("24")
@@ -166,15 +166,20 @@ def compute_markouts(
     best_ask_values,
     best_bid_size_values,
     best_ask_size_values,
-    latency_ms: int = DEFAULT_LATENCY_MS,
+    latency_scenarios_ms: tuple[int, ...] = LATENCY_SCENARIOS_MS,
     max_quote_age_ms: int = DEFAULT_MAX_QUOTE_AGE_MS,
     notional_usdt: Decimal = DEFAULT_NOTIONAL_USDT,
 ) -> dict[str, Any]:
     validate_training_date(date_utc)
     if symbol not in SUPPORTED_SYMBOLS:
         raise ValueError("unsupported_bybit_linear_symbol")
-    if type(latency_ms) is not int or latency_ms < 0:
-        raise ValueError("latency_ms_must_be_nonnegative_integer")
+    if (
+        not isinstance(latency_scenarios_ms, (tuple, list))
+        or not latency_scenarios_ms
+        or any(type(value) is not int or value < 0 for value in latency_scenarios_ms)
+        or len(set(latency_scenarios_ms)) != len(latency_scenarios_ms)
+    ):
+        raise ValueError("latency_scenarios_must_be_unique_nonnegative_integers")
     if type(max_quote_age_ms) is not int or max_quote_age_ms < 0:
         raise ValueError("max_quote_age_ms_must_be_nonnegative_integer")
     if not isinstance(notional_usdt, Decimal) or not notional_usdt.is_finite() or notional_usdt <= 0:
@@ -184,112 +189,128 @@ def compute_markouts(
     ).timestamp() * 1000)
     day_end = day_start + 86_400_000
 
-    samples = {
-        horizon: {"signal": [], "random_direction": [], "always_long": [],
-                  "entry_spread_bp": [], "exit_spread_bp": [],
-                  "entry_quote_age_ms": [], "exit_quote_age_ms": [],
-                  "exit_depth_sufficient": [], "exit_quote_rejected": 0}
-        for horizon in HORIZONS_MS
-    }
-    eligible_minutes = 0
-    nonzero_flow_minutes = 0
-    depth_rejected_minutes = 0
-    quote_rejected_minutes = 0
+    scenario_reports = {}
+    for latency_ms in latency_scenarios_ms:
+        samples = {
+            horizon: {"signal": [], "random_direction": [], "always_long": [],
+                      "entry_spread_bp": [], "exit_spread_bp": [],
+                      "entry_quote_age_ms": [], "exit_quote_age_ms": [],
+                      "exit_depth_sufficient": [], "exit_quote_rejected": 0,
+                      "exit_target_outside_utc_day": 0}
+            for horizon in HORIZONS_MS
+        }
+        nonzero_flow_minutes = 0
+        eligible_minutes = 0
+        depth_rejected_minutes = 0
+        quote_rejected_minutes = 0
 
-    # Decisions occur only at minute boundaries. A 60-second interval makes
-    # every tested horizon (<=30s) non-overlapping across successive decisions.
-    for bucket_start in range(day_start, day_end, DECISION_INTERVAL_MS):
-        flow = flows.get(bucket_start, Decimal(0))
-        if flow == 0:
-            continue
-        nonzero_flow_minutes += 1
-        decision_ms = bucket_start + DECISION_INTERVAL_MS
-        entry_target_ms = decision_ms + latency_ms
-        # Never use the archive's permitted post-midnight book overhang for
-        # a prior-day entry, even when the quote-age gate would otherwise pass.
-        if entry_target_ms >= day_end:
-            continue
-        entry = select_quote(
-            cts_values, best_bid_values, best_ask_values,
-            best_bid_size_values, best_ask_size_values,
-            entry_target_ms, max_quote_age_ms,
-        )
-        if entry is None:
-            quote_rejected_minutes += 1
-            continue
-        if not quote_supports_notional(entry, notional_usdt):
-            depth_rejected_minutes += 1
-            continue
-        eligible_minutes += 1
-        signal_direction = 1 if flow > 0 else -1
-        random_direction = deterministic_random_direction(date_utc, symbol, bucket_start)
-
-        for horizon in HORIZONS_MS:
-            exit_target_ms = entry_target_ms + horizon
-            if exit_target_ms >= day_end:
+        # Decisions occur only at minute boundaries. A 60-second interval makes
+        # every tested horizon (<=30s) non-overlapping across successive decisions.
+        for bucket_start in range(day_start, day_end, DECISION_INTERVAL_MS):
+            flow = flows.get(bucket_start, Decimal(0))
+            if flow == 0:
                 continue
-            exit_quote = select_quote(
+            nonzero_flow_minutes += 1
+            decision_ms = bucket_start + DECISION_INTERVAL_MS
+            entry_target_ms = decision_ms + latency_ms
+            # Never use the archive's permitted post-midnight book overhang for
+            # a prior-day entry, even when the quote-age gate would otherwise pass.
+            if entry_target_ms >= day_end:
+                continue
+            entry = select_quote(
                 cts_values, best_bid_values, best_ask_values,
                 best_bid_size_values, best_ask_size_values,
-                exit_target_ms, max_quote_age_ms,
+                entry_target_ms, max_quote_age_ms,
             )
-            group = samples[horizon]
-            if exit_quote is None:
-                group["exit_quote_rejected"] += 1
+            if entry is None:
+                quote_rejected_minutes += 1
                 continue
-            group["signal"].append(executable_markout_bp(signal_direction, entry, exit_quote))
-            group["random_direction"].append(executable_markout_bp(random_direction, entry, exit_quote))
-            group["always_long"].append(executable_markout_bp(1, entry, exit_quote))
-            entry_mid = (entry["best_bid"] + entry["best_ask"]) / 2
-            exit_mid = (exit_quote["best_bid"] + exit_quote["best_ask"]) / 2
-            group["entry_spread_bp"].append(
-                (entry["best_ask"] - entry["best_bid"]) / entry_mid * Decimal(10_000)
-            )
-            group["exit_spread_bp"].append(
-                (exit_quote["best_ask"] - exit_quote["best_bid"]) / exit_mid * Decimal(10_000)
-            )
-            group["entry_quote_age_ms"].append(Decimal(entry["age_ms"]))
-            group["exit_quote_age_ms"].append(Decimal(exit_quote["age_ms"]))
-            group["exit_depth_sufficient"].append(
-                quote_supports_notional(exit_quote, notional_usdt)
-            )
+            if not quote_supports_notional(entry, notional_usdt):
+                depth_rejected_minutes += 1
+                continue
+            eligible_minutes += 1
+            signal_direction = 1 if flow > 0 else -1
+            random_direction = deterministic_random_direction(date_utc, symbol, bucket_start)
 
-    horizon_report = {}
-    for horizon, group in samples.items():
-        horizon_report[f"{horizon}ms"] = {
-            "signal": _stats(group["signal"]),
-            "random_direction_control": _stats(group["random_direction"]),
-            "always_long_control": _stats(group["always_long"]),
-            "mean_entry_spread_bp": (
-                round(float(statistics.mean(group["entry_spread_bp"])), 6)
-                if group["entry_spread_bp"] else None
-            ),
-            "mean_exit_spread_bp": (
-                round(float(statistics.mean(group["exit_spread_bp"])), 6)
-                if group["exit_spread_bp"] else None
-            ),
-            "p95_entry_quote_age_ms": (
-                int(statistics.quantiles(group["entry_quote_age_ms"], n=20)[18])
-                if len(group["entry_quote_age_ms"]) >= 2 else (
-                    int(group["entry_quote_age_ms"][0]) if group["entry_quote_age_ms"] else None
+            for horizon in HORIZONS_MS:
+                group = samples[horizon]
+                exit_target_ms = entry_target_ms + horizon
+                if exit_target_ms >= day_end:
+                    group["exit_target_outside_utc_day"] += 1
+                    continue
+                exit_quote = select_quote(
+                    cts_values, best_bid_values, best_ask_values,
+                    best_bid_size_values, best_ask_size_values,
+                    exit_target_ms, max_quote_age_ms,
                 )
-            ),
-            "p95_exit_quote_age_ms": (
-                int(statistics.quantiles(group["exit_quote_age_ms"], n=20)[18])
-                if len(group["exit_quote_age_ms"]) >= 2 else (
-                    int(group["exit_quote_age_ms"][0]) if group["exit_quote_age_ms"] else None
+                if exit_quote is None:
+                    group["exit_quote_rejected"] += 1
+                    continue
+                group["signal"].append(executable_markout_bp(signal_direction, entry, exit_quote))
+                group["random_direction"].append(executable_markout_bp(random_direction, entry, exit_quote))
+                group["always_long"].append(executable_markout_bp(1, entry, exit_quote))
+                entry_mid = (entry["best_bid"] + entry["best_ask"]) / 2
+                exit_mid = (exit_quote["best_bid"] + exit_quote["best_ask"]) / 2
+                group["entry_spread_bp"].append(
+                    (entry["best_ask"] - entry["best_bid"]) / entry_mid * Decimal(10_000)
                 )
-            ),
-            "exit_quote_rejected_for_staleness_or_absence": group["exit_quote_rejected"],
-            "exit_top_level_depth_sufficient_share": (
-                round(sum(group["exit_depth_sufficient"]) / len(group["exit_depth_sufficient"]), 6)
-                if group["exit_depth_sufficient"] else None
-            ),
+                group["exit_spread_bp"].append(
+                    (exit_quote["best_ask"] - exit_quote["best_bid"]) / exit_mid * Decimal(10_000)
+                )
+                group["entry_quote_age_ms"].append(Decimal(entry["age_ms"]))
+                group["exit_quote_age_ms"].append(Decimal(exit_quote["age_ms"]))
+                # Future exit depth is descriptive only and never filters a sample.
+                group["exit_depth_sufficient"].append(
+                    quote_supports_notional(exit_quote, notional_usdt)
+                )
+
+        horizon_report = {}
+        for horizon, group in samples.items():
+            horizon_report[f"{horizon}ms"] = {
+                "signal": _stats(group["signal"]),
+                "random_direction_control": _stats(group["random_direction"]),
+                "always_long_control": _stats(group["always_long"]),
+                "mean_entry_spread_bp": (
+                    round(float(statistics.mean(group["entry_spread_bp"])), 6)
+                    if group["entry_spread_bp"] else None
+                ),
+                "mean_exit_spread_bp": (
+                    round(float(statistics.mean(group["exit_spread_bp"])), 6)
+                    if group["exit_spread_bp"] else None
+                ),
+                "p95_entry_quote_age_ms": (
+                    int(statistics.quantiles(group["entry_quote_age_ms"], n=20)[18])
+                    if len(group["entry_quote_age_ms"]) >= 2 else (
+                        int(group["entry_quote_age_ms"][0]) if group["entry_quote_age_ms"] else None
+                    )
+                ),
+                "p95_exit_quote_age_ms": (
+                    int(statistics.quantiles(group["exit_quote_age_ms"], n=20)[18])
+                    if len(group["exit_quote_age_ms"]) >= 2 else (
+                        int(group["exit_quote_age_ms"][0]) if group["exit_quote_age_ms"] else None
+                    )
+                ),
+                "exit_quote_rejected_for_staleness_or_absence": group["exit_quote_rejected"],
+                "exit_target_outside_utc_day": group["exit_target_outside_utc_day"],
+                "exit_top_level_depth_sufficient_share": (
+                    round(sum(group["exit_depth_sufficient"]) / len(group["exit_depth_sufficient"]), 6)
+                    if group["exit_depth_sufficient"] else None
+                ),
+            }
+        scenario_reports[f"{latency_ms}ms"] = {
+            "counts": {
+                "nonzero_flow_minutes": nonzero_flow_minutes,
+                "entry_quote_and_depth_eligible_minutes": eligible_minutes,
+                "entry_quote_rejected_minutes": quote_rejected_minutes,
+                "entry_depth_rejected_minutes": depth_rejected_minutes,
+            },
+            "horizons": horizon_report,
         }
+
     return {
         "method": {
             "decision_interval_ms": DECISION_INTERVAL_MS,
-            "latency_ms": latency_ms,
+            "latency_stress_scenarios_ms": list(latency_scenarios_ms),
             "max_quote_age_ms": max_quote_age_ms,
             "fixed_top_of_book_notional_usdt": str(notional_usdt),
             "fee_plus_assumed_slippage_round_trip_bp": str(ROUND_TRIP_FEE_SLIPPAGE_BP),
@@ -303,19 +324,12 @@ def compute_markouts(
             "cost_interpretation": "24 bp is the conservative round-trip fee plus assumed slippage floor; observed bid/ask crossing already embeds the spread, so no separate spread deduction is added",
             "limitations": "exit depth sufficiency is a future diagnostic, not a sample filter; top-of-book displayed size is not a fill guarantee; no queue, market impact, or actual fill simulation",
         },
-        "counts": {
-            "nonzero_flow_minutes": nonzero_flow_minutes,
-            "entry_quote_and_depth_eligible_minutes": eligible_minutes,
-            "entry_quote_rejected_minutes": quote_rejected_minutes,
-            "entry_depth_rejected_minutes": depth_rejected_minutes,
-        },
-        "horizons": horizon_report,
+        "latency_scenarios": scenario_reports,
     }
 
 
 def run_markout(
     date_utc: str, symbol: str, timeout: float = 60.0,
-    latency_ms: int = DEFAULT_LATENCY_MS,
     max_quote_age_ms: int = DEFAULT_MAX_QUOTE_AGE_MS,
     notional_usdt: Decimal = DEFAULT_NOTIONAL_USDT,
 ) -> dict[str, Any]:
@@ -404,11 +418,12 @@ def run_markout(
         flows = aggregate_minute_flows(trade_path, symbol)
         report["markout_diagnostic"] = compute_markouts(
             date_utc, symbol, flows, cts_values, best_bid, best_ask,
-            best_bid_size, best_ask_size, latency_ms, max_quote_age_ms, notional_usdt,
+            best_bid_size, best_ask_size, LATENCY_SCENARIOS_MS,
+            max_quote_age_ms, notional_usdt,
         )
         if all(
-            report["markout_diagnostic"]["horizons"][f"{horizon}ms"]["signal"]["samples"] > 0
-            for horizon in HORIZONS_MS
+            report["markout_diagnostic"]["latency_scenarios"][f"{latency}ms"]["horizons"][f"{horizon}ms"]["signal"]["samples"] > 0
+            for latency in LATENCY_SCENARIOS_MS for horizon in HORIZONS_MS
         ):
             report["overall_status"] = "TRADE_BOOK_MARKOUT_DIAGNOSTIC_OK"
     return report
@@ -419,7 +434,6 @@ def main() -> int:
     parser.add_argument("--date", required=True, choices=sorted(TRAINING_DATES))
     parser.add_argument("--symbol", required=True, choices=sorted(SUPPORTED_SYMBOLS))
     parser.add_argument("--timeout", type=float, default=60.0)
-    parser.add_argument("--latency-ms", type=int, default=DEFAULT_LATENCY_MS)
     parser.add_argument("--max-quote-age-ms", type=int, default=DEFAULT_MAX_QUOTE_AGE_MS)
     parser.add_argument("--notional-usdt", default=str(DEFAULT_NOTIONAL_USDT))
     parser.add_argument("--output", type=Path, required=True)
@@ -431,7 +445,7 @@ def main() -> int:
         if not notional.is_finite() or notional <= 0:
             raise ValueError
         report = run_markout(
-            args.date, args.symbol, args.timeout, args.latency_ms,
+            args.date, args.symbol, args.timeout,
             args.max_quote_age_ms, notional,
         )
     except (ValueError, InvalidOperation) as exc:
