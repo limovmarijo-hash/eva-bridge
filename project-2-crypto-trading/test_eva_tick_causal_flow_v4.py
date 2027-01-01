@@ -118,6 +118,20 @@ class CausalV4Tests(unittest.TestCase):
                 Trade(2, 200, Decimal(1), Decimal(1), False),
             ], symbol="BTCUSDT", venue="BINANCE_SPOT", timestamp_unit="us")
 
+    def test_overlapping_underlying_trade_id_ranges_rejected(self):
+        with self.assertRaisesRegex(ValueError, "strictly increasing and non-overlapping"):
+            CausalTradeTape([
+                Trade(1, 100, Decimal("100"), Decimal("1"), False, 10, 12, True),
+                Trade(2, 200, Decimal("101"), Decimal("1"), True, 12, 14, False),
+            ], symbol="BTCUSDT", venue="BINANCE_SPOT", timestamp_unit="us")
+
+    def test_gapped_underlying_trade_id_ranges_are_allowed(self):
+        tape = CausalTradeTape([
+            Trade(1, 100, Decimal("100"), Decimal("1"), False, 10, 12, True),
+            Trade(2, 200, Decimal("101"), Decimal("1"), True, 15, 17, False),
+        ], symbol="BTCUSDT", venue="BINANCE_SPOT", timestamp_unit="us")
+        self.assertEqual(len(tape.trades), 2)
+
     def test_invalid_latency_rejected(self):
         with self.assertRaises(ValueError):
             self.tape().signed_quote_flow_before(300, 100, latency_us=-1)

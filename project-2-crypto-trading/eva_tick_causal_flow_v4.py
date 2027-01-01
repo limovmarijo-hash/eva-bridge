@@ -111,6 +111,14 @@ class CausalTradeTape:
                 p = items[i - 1]
                 if t.ts_us < p.ts_us or t.agg_id <= p.agg_id:
                     raise ValueError("tape must be chronological with strictly increasing aggregate IDs")
+                if (
+                    p.last_trade_id is not None
+                    and t.first_trade_id is not None
+                    and t.first_trade_id <= p.last_trade_id
+                ):
+                    raise ValueError(
+                        "underlying trade ID ranges must be strictly increasing and non-overlapping"
+                    )
         object.__setattr__(self, "symbol", symbol.strip().upper())
         object.__setattr__(self, "venue", venue.strip().upper())
         object.__setattr__(self, "timestamp_unit", timestamp_unit)
