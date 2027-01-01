@@ -82,8 +82,11 @@ class CompletedInitialAddRuntimeErrorTests(unittest.TestCase):
             )
             original_run = gpt_activation_consumer._run
             add_attempts = []
+            failure_stash_operations = []
 
             def complete_add_then_runtime_error(args, *, timeout=60):
+                if len(args) > 3 and args[3] == "stash":
+                    failure_stash_operations.append(list(args))
                 if len(args) > 3 and args[3] == "add":
                     add_attempts.append(list(args))
                     if len(add_attempts) == 1:
@@ -100,6 +103,7 @@ class CompletedInitialAddRuntimeErrorTests(unittest.TestCase):
 
             self.assertEqual(str(caught.exception), "activation_receipt_stage_failed")
             self.assertEqual(len(add_attempts), 1)
+            self.assertEqual(failure_stash_operations, [])
 
             relative = f"activations/{receipt['event_id']}.json"
             target = relay / relative
@@ -109,6 +113,10 @@ class CompletedInitialAddRuntimeErrorTests(unittest.TestCase):
             self.assertIn("baseline.txt", staged_paths)
             self.assertIn("staged.txt", staged_paths)
             self.assertIn(relative, staged_paths)
+            unrelated_staged = git(
+                "diff", "--cached", "--binary", "HEAD", "--", "baseline.txt", "staged.txt"
+            ).stdout
+            self.assertEqual(unrelated_staged, before_staged)
             self.assertEqual(git("show", f":{relative}").stdout.encode("utf-8"), expected_bytes)
             self.assertEqual(git("diff", "--binary").stdout, before_unstaged)
             self.assertEqual(git("stash", "list", "--format=%H").stdout, before_stashes)
