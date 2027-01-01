@@ -456,16 +456,27 @@ class ActivationConsumer:
                     pass
                 try:
                     current_stashes = _run([
-                        "git", "-C", str(self.relay_repo), "stash", "list", "--format=%H",
+                        "git", "-C", str(self.relay_repo), "stash", "list", "--format=%H%x09%gs",
                     ]).splitlines()
                 except (OSError, RuntimeError, subprocess.TimeoutExpired):
                     # Stash creation already succeeded; the work is safely retained in Git's stash.
                     raise BridgeError("activation_receipt_stash_failed") from None
-                created_stashes = [
-                    value for value in current_stashes
-                    if value and value not in prior_stashes
-                ]
-                if not created_stashes:
+                # A concurrent writer may add an unrelated stash between our
+                # before/after inventories. Identify our stash by its unique
+                # event-scoped subject instead of assuming the newest new SHA
+                # belongs to this recovery operation.
+                expected_subject = f"EVA receipt retry {event_id}"
+                created_stashes = []
+                for entry in current_stashes:
+                    stash_sha_candidate, separator, subject = entry.partition("\t")
+                    if (
+                        separator
+                        and stash_sha_candidate
+                        and stash_sha_candidate not in prior_stashes
+                        and subject.endswith(expected_subject)
+                    ):
+                        created_stashes.append(stash_sha_candidate)
+                if len(created_stashes) != 1:
                     raise BridgeError("activation_receipt_stash_failed")
                 stash_sha = created_stashes[0]
 
