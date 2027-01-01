@@ -14,7 +14,7 @@ def fixture_report():
             for feature in ("microprice_displacement", "five_level_depth_imbalance"):
                 horizons = {}
                 for horizon in ("1000ms", "5000ms", "30000ms"):
-                    mean = Decimal(index - 3) / Decimal("10")
+                    mean = Decimal((index % 4) - 1) / Decimal("10")
                     sample_count = 100 + index
                     common = {"samples": sample_count, "gross_mean_bp": str(mean)}
                     horizons[horizon] = {
@@ -49,8 +49,8 @@ class CrossDayStabilityAuditTests(unittest.TestCase):
         self.assertEqual(first["samples_total"], sum(100 + i for i in range(4)))
         self.assertEqual(Decimal(first["random_control_gross_mean_bp"]), Decimal("0.01"))
         self.assertEqual(Decimal(first["always_long_gross_mean_bp"]), Decimal("-0.02"))
-        self.assertEqual(first["positive_training_days"], 1)
-        self.assertEqual(first["negative_training_days"], 3)
+        self.assertEqual(first["positive_training_days"], 2)
+        self.assertEqual(first["negative_training_days"], 1)
 
     def test_rejects_missing_or_duplicate_archive(self):
         report = fixture_report()
