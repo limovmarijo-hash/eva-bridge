@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "source": "https://data.binance.vision/data/futures/um/daily/aggTrades",
+  "market": "BINANCE_USDM",
+  "date_utc": "2026-12-30",
+  "retrieved_at_utc": "2027-01-01T05:40:50.761853+00:00",
+  "provider_schema": {
+    "columns": [
+      "agg_trade_id",
+      "price",
+      "quantity",
+      "first_trade_id",
+      "last_trade_id",
+      "transact_time",
+      "is_buyer_maker"
+    ],
+    "header_present": true,
+    "timestamp_unit": "milliseconds",
+    "boolean_values": [
+      "true",
+      "false"
+    ]
+  },
+  "archives": {
+    "BTCUSDT": {
+      "filename": "BTCUSDT-aggTrades-2026-12-30.zip",
+      "sha256": "4d8fe66eb6197d9bef26ddf1072d492dd96f1eee0ab38faa191d42463d84d19e",
+      "bytes": 23841558,
+      "rows": 1976328,
+      "first_aggregate_trade_id": 3659694148,
+      "last_aggregate_trade_id": 3661670475,
+      "first_underlying_trade_id": 8605648771,
+      "last_underlying_trade_id": 8610732108,
+      "first_timestamp_us": 1798588800105000,
+      "last_timestamp_us": 1798675199679000
+    },
+    "SOLUSDT": {
+      "filename": "SOLUSDT-aggTrades-2026-12-30.zip",
+      "sha256": "5b290e4f1e6c47fee9db8d881b05c9e05ea5f51ef5050d938c8bdf3c102fa813",
+      "bytes": 3564780,
+      "rows": 251539,
+      "first_aggregate_trade_id": 1125971591,
+      "last_aggregate_trade_id": 1126223129,
+      "first_underlying_trade_id": 3735873604,
+      "last_underlying_trade_id": 3737242643,
+      "first_timestamp_us": 1798588800004000,
+      "last_timestamp_us": 1798675199781000
+    }
+  },
+  "verification": {
+    "workflow_run_id": 53095795121,
+    "workflow_head_sha": "08b5750e7c3ca5926be5cd806dc63057181b2601",
+    "workflow_jobs": "2/2 success",
+    "artifact_id": 18383823643,
+    "artifact_size_bytes": 27132392,
+    "artifact_expires_at_utc": "2027-01-08T05:40:50Z",
+    "independent_revalidation": "PASS",
+    "checks": [
+      "archive SHA-256 matches official .CHECKSUM sidecar",
+      "nested ZIP CRC passes",
+      "exactly one CSV member per archive",
+      "exact optional seven-column header",
+      "all rows have exactly seven fields",
+      "IDs are ASCII nonnegative integers",
+      "price and quantity are finite positive decimals",
+      "timestamps are inside the requested UTC day and chronological",
+      "aggregate trade IDs strictly increase",
+      "underlying trade-ID ranges do not overlap"
+    ],
+    "independent_row_counts": {
+      "BTCUSDT": 1976328,
+      "SOLUSDT": 251539
+    }
+  },
+  "limitations": [
+    "This is one UTC day and is not a representative multi-period research sample.",
+    "aggTrades does not contain historical bid/ask, L2 depth, queue position or executable passive-fill evidence.",
+    "No markout, strategy return, walk-forward result or PnL was calculated.",
+    "No strategy profitability claim is made."
+  ]
+}
