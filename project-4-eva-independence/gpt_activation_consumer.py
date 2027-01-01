@@ -473,8 +473,8 @@ class ActivationConsumer:
                     "git", "-C", str(self.relay_repo), "pull", "--rebase",
                     self.remote, self.result_branch,
                 ])
-            except (OSError, RuntimeError):
-                # Keep the recovery stash and local receipt when refresh fails.
+            except (OSError, RuntimeError, subprocess.TimeoutExpired):
+                # A timed-out rebase may have completed; retain the recovery stash and local receipt.
                 raise BridgeError("activation_receipt_refresh_failed") from None
             if stash_sha is not None:
                 # --index restores staged additions, modifications and deletions
