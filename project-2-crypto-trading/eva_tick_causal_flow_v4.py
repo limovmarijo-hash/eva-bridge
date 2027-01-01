@@ -1,4 +1,4 @@
-"EVA TICK causal flow v4: explicit timestamp units and strict pre-cutoff windows.
+"""EVA TICK causal flow v4: explicit timestamp units and strict pre-cutoff windows.
 Historical/PAPER only. No execution or order placement.
 """
 from bisect import bisect_left

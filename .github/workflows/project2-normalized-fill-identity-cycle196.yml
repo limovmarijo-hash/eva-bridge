@@ -1,0 +1,52 @@
+name: Project 2 normalized fill identity collision cycle 196
+
+on:
+  push:
+    branches:
+      - research/project2-cycle195-normalized-identity-duplicate-sequence-cycle196-2026-12-31
+    paths:
+      - project-2-crypto-trading/eva_funding_fill_replay_v3.py
+      - project-2-crypto-trading/test_eva_funding_fill_replay_v3.py
+      - project-2-crypto-trading/cycle-196-normalized-fill-identity-collision.md
+      - .github/workflows/project2-normalized-fill-identity-cycle196.yml
+  pull_request:
+    paths:
+      - project-2-crypto-trading/eva_funding_fill_replay_v3.py
+      - project-2-crypto-trading/test_eva_funding_fill_replay_v3.py
+      - project-2-crypto-trading/cycle-196-normalized-fill-identity-collision.md
+      - .github/workflows/project2-normalized-fill-identity-cycle196.yml
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/project2-cycle195-normalized-identity-duplicate-sequence-cycle196-2026-12-31') || (github.event_name == 'push' && github.ref == 'refs/heads/research/project2-cycle195-normalized-identity-duplicate-sequence-cycle196-2026-12-31')
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile v3 and tests
+        working-directory: project-2-crypto-trading
+        run: python -m py_compile eva_funding_fill_replay_v3.py test_eva_funding_fill_replay_v3.py
+      - name: Run exact contract-aware tests
+        working-directory: project-2-crypto-trading
+        run: python -m unittest -v test_eva_funding_fill_replay_v3
+
+  windows-tests:
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/project2-cycle195-normalized-identity-duplicate-sequence-cycle196-2026-12-31') || (github.event_name == 'push' && github.ref == 'refs/heads/research/project2-cycle195-normalized-identity-duplicate-sequence-cycle196-2026-12-31')
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run exact contract-aware tests on Windows
+        working-directory: project-2-crypto-trading
+        run: python -m unittest -v test_eva_funding_fill_replay_v3

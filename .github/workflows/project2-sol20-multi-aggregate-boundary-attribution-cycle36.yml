@@ -1,0 +1,118 @@
+name: Project 2 SOL20 multi-aggregate boundary attribution
+
+on:
+  push:
+    branches:
+      - research/project2-sol20-boundary-multi-aggregate-attribution-cycle36-2026-12-29
+    paths:
+      - project-2-crypto-trading/audit_multiple_aggregate_boundary_attribution.py
+      - project-2-crypto-trading/test_audit_multiple_aggregate_boundary_attribution.py
+      - project-2-crypto-trading/PROJECT2_SOL20_MULTI_AGGREGATE_BOUNDARY_ATTRIBUTION_CYCLE36_2026-12-29.md
+      - .github/workflows/project2-sol20-multi-aggregate-boundary-attribution-cycle36.yml
+  pull_request:
+    paths:
+      - project-2-crypto-trading/audit_multiple_aggregate_boundary_attribution.py
+      - project-2-crypto-trading/test_audit_multiple_aggregate_boundary_attribution.py
+      - project-2-crypto-trading/PROJECT2_SOL20_MULTI_AGGREGATE_BOUNDARY_ATTRIBUTION_CYCLE36_2026-12-29.md
+      - .github/workflows/project2-sol20-multi-aggregate-boundary-attribution-cycle36.yml
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile audit and tests
+        run: python -m py_compile project-2-crypto-trading/audit_multiple_aggregate_boundary_attribution.py project-2-crypto-trading/test_audit_multiple_aggregate_boundary_attribution.py
+      - name: Run multi-group synthetic regressions
+        working-directory: project-2-crypto-trading
+        run: python -m unittest -v test_audit_multiple_aggregate_boundary_attribution
+
+  windows-path-guard:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run multi-group attribution regressions on Windows
+        working-directory: project-2-crypto-trading
+        run: python -m unittest -v test_audit_multiple_aggregate_boundary_attribution
+
+  real-boundary-attribution:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download only the SOL20 public archives and sidecars
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/sol20"
+          cd "$RUNNER_TEMP/sol20"
+          base="https://data.binance.vision/data/futures/um/daily"
+          curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/trades/SOLUSDT/SOLUSDT-trades-2026-12-20.zip" -o SOLUSDT-trades-2026-12-20.zip
+          curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/trades/SOLUSDT/SOLUSDT-trades-2026-12-20.zip.CHECKSUM" -o SOLUSDT-trades-2026-12-20.zip.CHECKSUM
+          curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/aggTrades/SOLUSDT/SOLUSDT-aggTrades-2026-12-20.zip" -o SOLUSDT-aggTrades-2026-12-20.zip
+          curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/aggTrades/SOLUSDT/SOLUSDT-aggTrades-2026-12-20.zip.CHECKSUM" -o SOLUSDT-aggTrades-2026-12-20.zip.CHECKSUM
+          curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/klines/SOLUSDT/1m/SOLUSDT-1m-2026-12-20.zip" -o SOLUSDT-1m-2026-12-20.zip
+          curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$base/klines/SOLUSDT/1m/SOLUSDT-1m-2026-12-20.zip.CHECKSUM" -o SOLUSDT-1m-2026-12-20.zip.CHECKSUM
+      - name: Verify all official SHA-256 sidecars and ZIP CRCs
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/sol20"
+          for archive in *.zip; do
+            sha256sum -c "$archive.CHECKSUM"
+            python - "$archive" <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as archive:
+              bad = archive.testzip()
+              if bad is not None:
+                  raise SystemExit(f"ZIP CRC failure: {archive.filename}:{bad}")
+              members = [name for name in archive.namelist() if not name.endswith("/")]
+              if len(members) != 1:
+                  raise SystemExit(f"Unexpected ZIP member count: {archive.filename}:{len(members)}")
+          PY
+          done
+      - name: Run all candidate-group boundary attribution
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/sol20"
+          python project-2-crypto-trading/audit_multiple_aggregate_boundary_attribution.py \
+            --date 2026-12-20 --symbol SOLUSDT \
+            --boundary-utc 2026-12-20T14:02:00Z --window-ms 100 \
+            --raw-zip "$root/SOLUSDT-trades-2026-12-20.zip" \
+            --raw-checksum "$root/SOLUSDT-trades-2026-12-20.zip.CHECKSUM" \
+            --agg-zip "$root/SOLUSDT-aggTrades-2026-12-20.zip" \
+            --agg-checksum "$root/SOLUSDT-aggTrades-2026-12-20.zip.CHECKSUM" \
+            --kline-zip "$root/SOLUSDT-1m-2026-12-20.zip" \
+            > "$root/sol20-multi-aggregate-boundary.json"
+          python - "$root/sol20-multi-aggregate-boundary.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as stream:
+              report = json.load(stream)
+          print(json.dumps(report, indent=2, sort_keys=True))
+          if report["status"] not in {"BOUNDARY_ATTRIBUTION_MATCHED", "BOUNDARY_ATTRIBUTION_NOT_EXPLAINED"}:
+              raise SystemExit(f"Unexpected audit status: {report['status']}")
+          PY
+      - name: Upload SOL boundary evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: sol20-multi-aggregate-boundary-attribution
+          path: ${{ runner.temp }}/sol20/sol20-multi-aggregate-boundary.json
+          if-no-files-found: error
+          retention-days: 14

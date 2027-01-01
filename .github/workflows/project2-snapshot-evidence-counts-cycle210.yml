@@ -1,0 +1,55 @@
+name: Project 2 snapshot evidence count gate cycle 210
+on:
+  push:
+    branches:
+      - research/project2-replay-evidence-counts-cycle210-2027-01-01
+  pull_request:
+    paths:
+      - project-2-crypto-trading/bybit_btc_orderbook_snapshot_delta_replay.py
+      - project-2-crypto-trading/test_bybit_btc_orderbook_integrity_cycle210.py
+      - project-2-crypto-trading/PROJECT2_CYCLE_210_SNAPSHOT_EVIDENCE_COUNTS_2027-01-01.md
+      - .github/workflows/project2-snapshot-evidence-counts-cycle210.yml
+
+permissions:
+  contents: read
+
+jobs:
+  python-matrix:
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/project2-replay-evidence-counts-cycle210-2027-01-01') || (github.event_name == 'push' && github.ref == 'refs/heads/research/project2-replay-evidence-counts-cycle210-2027-01-01')
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile replay and integrity tests
+        working-directory: project-2-crypto-trading
+        run: python -m py_compile bybit_btc_orderbook_snapshot_delta_replay.py test_bybit_btc_orderbook_integrity_cycle209.py test_bybit_btc_orderbook_integrity_cycle210.py test_bybit_btc_orderbook_snapshot_delta_replay.py test_bybit_btc_queue_imbalance.py
+      - name: Run replay and queue-imbalance suites
+        working-directory: project-2-crypto-trading
+        run: |
+          python -m unittest -v test_bybit_btc_orderbook_snapshot_delta_replay
+          python -m unittest -v test_bybit_btc_orderbook_integrity_cycle209
+          python -m unittest -v test_bybit_btc_orderbook_integrity_cycle210
+          python -m unittest -v test_bybit_btc_queue_imbalance
+
+  windows-tests:
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/project2-replay-evidence-counts-cycle210-2027-01-01') || (github.event_name == 'push' && github.ref == 'refs/heads/research/project2-replay-evidence-counts-cycle210-2027-01-01')
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile and run replay and queue-imbalance suites on Windows
+        working-directory: project-2-crypto-trading
+        run: |
+          python -m py_compile bybit_btc_orderbook_snapshot_delta_replay.py test_bybit_btc_orderbook_integrity_cycle209.py test_bybit_btc_orderbook_integrity_cycle210.py test_bybit_btc_orderbook_snapshot_delta_replay.py test_bybit_btc_queue_imbalance.py
+          python -m unittest -v test_bybit_btc_orderbook_snapshot_delta_replay
+          python -m unittest -v test_bybit_btc_orderbook_integrity_cycle209
+          python -m unittest -v test_bybit_btc_orderbook_integrity_cycle210
+          python -m unittest -v test_bybit_btc_queue_imbalance
