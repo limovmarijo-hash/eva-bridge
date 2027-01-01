@@ -76,7 +76,7 @@ class RecoveryStashInventoryPreservationTests(unittest.TestCase):
             receipt = {
                 "schema_version": 1,
                 "event_id": event_id,
-                "correlation_id": "00000000-0000-4000-8000-000000000405",
+                "correlation_id": "00000000-0000-4000-8000-000000000406",
                 "status": "failed",
                 "recorded_at": "2027-01-01T19:30:00+00:00",
             }
