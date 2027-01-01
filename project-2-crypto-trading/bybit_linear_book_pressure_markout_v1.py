@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
-import hashlib
 import io
 import json
 import tempfile
@@ -19,6 +18,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from bybit_linear_book_pressure_v1 import compute_book_pressure
+from bybit_linear_executable_markout_v1 import deterministic_random_direction
 from eva_bybit_decimal_standard_replay_v1 import DecimalBookReplayError, DecimalStandardBook
 from project2_linear_decimal_replay_audit import (
     DuplicateJSONKeyError,
@@ -213,8 +213,7 @@ def _direction(value: Decimal | None) -> int:
 
 
 def _random_direction(date_utc: str, symbol: str, decision_ms: int) -> int:
-    key = f"eva-p2-random-control-cycle251|{date_utc}|{symbol}|{decision_ms}".encode("ascii")
-    return 1 if hashlib.sha256(key).digest()[0] & 1 else -1
+    return deterministic_random_direction(date_utc, symbol, decision_ms)
 
 
 def _markout_bp(direction: int, entry: dict[str, Any], exit_quote: dict[str, Any]) -> Decimal:
