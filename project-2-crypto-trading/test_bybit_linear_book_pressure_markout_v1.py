@@ -1,6 +1,8 @@
+import hashlib
 import io
 import json
 import unittest
+import zipfile
 from decimal import Decimal
 
 from bybit_linear_book_pressure_markout_v1 import (
@@ -9,6 +11,7 @@ from bybit_linear_book_pressure_markout_v1 import (
     build_target_times,
     collect_target_samples,
     compute_book_pressure_markouts,
+    inspect_archive,
     validate_training_date,
 )
 from project2_linear_training_sequence_audit import archive_specs
@@ -138,6 +141,37 @@ class BookPressureMarkoutTests(unittest.TestCase):
                 counts = report["latency_scenarios"]["100ms"]["microprice_displacement"]["counts"]
                 self.assertEqual(counts["decision_quote_rejected"], 1)
                 self.assertEqual(counts["eligible_decisions"], 0)
+
+    def test_inspect_archive_verifies_sha_and_replays_zip_member(self):
+        event = book_event("snapshot", 1_000, 1, 1)
+        payload = io.BytesIO()
+        with zipfile.ZipFile(payload, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("orderbook.jsonl", json.dumps(event) + "\n")
+        archive_bytes = payload.getvalue()
+
+        class Response(io.BytesIO):
+            status = 200
+
+        def opener(request, *, timeout):
+            self.assertEqual(timeout, 180)
+            self.assertEqual(request.full_url, "https://example.invalid/archive.zip")
+            return Response(archive_bytes)
+
+        spec = {
+            "url": "https://example.invalid/archive.zip",
+            "date": "2026-12-26",
+            "symbol": "BTCUSDT",
+            "expected_size": len(archive_bytes),
+            "expected_sha256": hashlib.sha256(archive_bytes).hexdigest(),
+        }
+        report, samples = inspect_archive(spec, [1_000], opener=opener)
+
+        self.assertEqual(report["archive_bytes"], len(archive_bytes))
+        self.assertEqual(report["archive_sha256"], spec["expected_sha256"])
+        self.assertTrue(report["zip_crc_checked"])
+        self.assertEqual(report["replay_event_count"], 1)
+        self.assertEqual(report["target_count"], 1)
+        self.assertEqual(samples[1_000]["cts_ms"], 1_000)
 
     def test_entry_notional_gate_rejects_thin_quote(self):
         day_start, _ = _day_bounds("2026-12-26")
