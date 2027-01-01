@@ -339,6 +339,17 @@ class ActivationConsumer:
                 raise BridgeError("activation_receipt_stage_failed")
         else:
             raise BridgeError("activation_receipt_stage_failed")
+
+        # A successful commit command is not sufficient evidence that HEAD
+        # actually contains the receipt. Verify the exact bytes before push.
+        committed = subprocess.run(
+            ["git", "-C", str(self.relay_repo), "show", f"HEAD:{relative}"],
+            capture_output=True, timeout=20, check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        if committed.returncode != 0 or committed.stdout != target.read_bytes():
+            raise BridgeError("activation_receipt_commit_failed")
+
         try:
             _run(["git", "-C", str(self.relay_repo), "push", self.remote, f"HEAD:{self.result_branch}"])
         except RuntimeError:
