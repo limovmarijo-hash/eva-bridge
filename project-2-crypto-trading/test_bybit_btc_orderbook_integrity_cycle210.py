@@ -22,8 +22,8 @@ class SnapshotEvidenceCountTests(unittest.TestCase):
             "invalid_top_of_book_events": 0,
             "snapshot_count": 2,
             "snapshot_depths": [
-                {"bid_levels": 200, "ask_levels": 200},
-                {"bid_levels": 200, "ask_levels": 200},
+                {"ts": 1000, "cts": 998, "update_id": 1, "bid_levels": 200, "ask_levels": 200},
+                {"ts": 1200, "cts": 1198, "update_id": 3, "bid_levels": 200, "ask_levels": 200},
             ],
             "snapshot_comparisons": [{"matches": True}],
             "final_snapshot_matches": True,
@@ -38,7 +38,7 @@ class SnapshotEvidenceCountTests(unittest.TestCase):
             lambda report: report.update(snapshot_count=3),
             lambda report: report["snapshot_depths"].pop(),
             lambda report: report["snapshot_depths"].append(
-                {"bid_levels": 200, "ask_levels": 200}
+                {"ts": 1300, "cts": 1298, "update_id": 4, "bid_levels": 200, "ask_levels": 200}
             ),
         )
         for mutate in mutations:
