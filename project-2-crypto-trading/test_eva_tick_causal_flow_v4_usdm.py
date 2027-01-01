@@ -36,7 +36,7 @@ class UsdmAggTradeSchemaTests(unittest.TestCase):
             parse_aggtrade_row(self.valid_row(), timestamp_unit="ms")
 
     def test_non_ascii_or_malformed_identifiers_rejected(self):
-        for index, value in ((0, "1.0"), (3, "-1"), (4, "+2"), (0, "\\u0661")):
+        for index, value in ((0, "1.0"), (3, "-1"), (4, "+2"), (0, "١")):
             row = self.valid_row()
             row[index] = value
             with self.subTest(index=index, value=value):
