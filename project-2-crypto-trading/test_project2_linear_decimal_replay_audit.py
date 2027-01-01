@@ -111,7 +111,7 @@ class DecimalReplayAuditTests(unittest.TestCase):
     def test_rejects_utf8_decode_error_raised_by_text_iterator_at_exact_line(self):
         class FailingTextIterator:
             def __init__(self):
-                self.rows = iter([json.dumps(event("snapshot", 10, 100, 1000)) + "\\n"])
+                self.rows = iter([json.dumps(event("snapshot", 10, 100, 1000)) + "\n"])
 
             def __iter__(self):
                 return self
@@ -120,7 +120,7 @@ class DecimalReplayAuditTests(unittest.TestCase):
                 try:
                     return next(self.rows)
                 except StopIteration:
-                    raise UnicodeDecodeError("utf-8", b"\\xff", 0, 1, "invalid start byte")
+                    raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
 
         with self.assertRaisesRegex(ReplayAuditError, "invalid_utf8_at_line:2"):
             replay_jsonl(FailingTextIterator(), "BTCUSDT")
