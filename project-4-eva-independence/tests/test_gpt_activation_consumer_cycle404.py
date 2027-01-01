@@ -85,8 +85,11 @@ class RecoveryStashInventoryOmissionTests(unittest.TestCase):
             recovery_stash_attempts = 0
             post_apply_inventory_attempts = 0
             stash_applied = False
+            recovery_stash_sha = None
             forbidden_operations = []
-                      def omit_post_apply_inventory(args, *, timeout=60):
+            recovery_stash_sha = None
+
+            def omit_post_apply_inventory(args, *, timeout=60):
                 nonlocal push_attempts, recovery_stash_attempts
                 nonlocal post_apply_inventory_attempts, recovery_stash_sha, stash_applied
                 if len(args) > 3 and args[3] == "push":
@@ -117,7 +120,6 @@ class RecoveryStashInventoryOmissionTests(unittest.TestCase):
                 if len(args) > 4 and args[3] == "stash" and args[4] == "drop":
                     forbidden_operations.append("stash drop")
                 return original_run(args, timeout=timeout)
-l_run(args, timeout=timeout)
 
             with patch(
                 "gpt_activation_consumer._run",
@@ -135,7 +137,7 @@ l_run(args, timeout=timeout)
             self.assertIsNotNone(recovery_stash_sha)
             self.assertEqual(
                 git("status", "--porcelain", "--untracked-files=all").stdout,
-                "",
+                original_status,
             )
             remaining_stashes = git("stash", "list", "--format=%H").stdout.splitlines()
             self.assertEqual(remaining_stashes, [recovery_stash_sha, *prior_stashes])
