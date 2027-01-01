@@ -70,6 +70,15 @@ class CausalV4Tests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     parse_aggtrade_row(row, timestamp_unit="ms")
 
+    def test_non_ascii_identifier_digits_rejected(self):
+        # CSV identifiers must use ASCII decimal digits, not Unicode lookalikes.
+        for index in (0, 3, 4):
+            row = self.valid_row()
+            row[index] = "\u0661"
+            with self.subTest(index=index):
+                with self.assertRaisesRegex(ValueError, "nonnegative integer"):
+                    parse_aggtrade_row(row, timestamp_unit="ms")
+
     def test_reversed_underlying_trade_id_range_rejected(self):
         row = self.valid_row()
         row[3], row[4] = "23", "22"
