@@ -78,7 +78,7 @@ class Trade:
                 or isinstance(self.last_trade_id, bool)
                 or not isinstance(self.last_trade_id, int)
                 or self.last_trade_id < self.first_trade_id
-                or type(self.best_match) is not bool
+                or (self.best_match is not None and type(self.best_match) is not bool)
             ):
                 raise ValueError("underlying trade ID range and best-match flag must be complete and valid")
         object.__setattr__(self, "price", _positive_decimal(self.price, "price"))
@@ -181,4 +181,30 @@ def parse_aggtrade_row(row: Sequence[str], *, timestamp_unit: str) -> Trade:
         first_trade_id,
         last_trade_id,
         best_match,
+    )
+
+def parse_um_aggtrade_row(row: Sequence[str]) -> Trade:
+    """Parse the seven-column Binance USD-M Futures aggTrades CSV schema.
+
+    USD-M Futures archives follow /fapi/v1/aggTrades and use millisecond
+    timestamps. Unlike Spot aggTrades, they do not contain a best-match flag.
+    Source: https://github.com/binance/binance-public-data#data-information
+    """
+    if not isinstance(row, (list, tuple)) or len(row) != 7:
+        raise ValueError("Binance USD-M Futures aggTrade row requires exactly seven fields")
+    agg_id = _nonnegative_csv_integer(row[0], "aggregate trade ID")
+    first_trade_id = _nonnegative_csv_integer(row[3], "first trade ID")
+    last_trade_id = _nonnegative_csv_integer(row[4], "last trade ID")
+    if last_trade_id < first_trade_id:
+        raise ValueError("last trade ID must not precede first trade ID")
+    buyer_maker = _csv_boolean(row[6], "buyer-maker flag")
+    return Trade(
+        agg_id,
+        timestamp_to_us(row[5], "ms"),
+        _positive_decimal(row[1], "price"),
+        _positive_decimal(row[2], "quantity"),
+        buyer_maker,
+        first_trade_id,
+        last_trade_id,
+        None,
     )
