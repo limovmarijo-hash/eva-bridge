@@ -187,7 +187,8 @@ def compute_markouts(
     samples = {
         horizon: {"signal": [], "random_direction": [], "always_long": [],
                   "entry_spread_bp": [], "exit_spread_bp": [],
-                  "entry_quote_age_ms": [], "exit_quote_age_ms": []}
+                  "entry_quote_age_ms": [], "exit_quote_age_ms": [],
+                  "exit_depth_sufficient": [], "exit_quote_rejected": 0}
         for horizon in HORIZONS_MS
     }
     eligible_minutes = 0
@@ -232,11 +233,10 @@ def compute_markouts(
                 best_bid_size_values, best_ask_size_values,
                 exit_target_ms, max_quote_age_ms,
             )
-            if exit_quote is None:
-                continue
-            if not quote_supports_notional(exit_quote, notional_usdt):
-                continue
             group = samples[horizon]
+            if exit_quote is None:
+                group["exit_quote_rejected"] += 1
+                continue
             group["signal"].append(executable_markout_bp(signal_direction, entry, exit_quote))
             group["random_direction"].append(executable_markout_bp(random_direction, entry, exit_quote))
             group["always_long"].append(executable_markout_bp(1, entry, exit_quote))
@@ -250,6 +250,9 @@ def compute_markouts(
             )
             group["entry_quote_age_ms"].append(Decimal(entry["age_ms"]))
             group["exit_quote_age_ms"].append(Decimal(exit_quote["age_ms"]))
+            group["exit_depth_sufficient"].append(
+                quote_supports_notional(exit_quote, notional_usdt)
+            )
 
     horizon_report = {}
     for horizon, group in samples.items():
@@ -277,6 +280,11 @@ def compute_markouts(
                     int(group["exit_quote_age_ms"][0]) if group["exit_quote_age_ms"] else None
                 )
             ),
+            "exit_quote_rejected_for_staleness_or_absence": group["exit_quote_rejected"],
+            "exit_top_level_depth_sufficient_share": (
+                round(sum(group["exit_depth_sufficient"]) / len(group["exit_depth_sufficient"]), 6)
+                if group["exit_depth_sufficient"] else None
+            ),
         }
     return {
         "method": {
@@ -290,10 +298,10 @@ def compute_markouts(
             "signal": "sign of exact-Decimal net signed quote notional in prior UTC minute; no threshold",
             "controls": "deterministic SHA-256 random direction and always-long on identical eligible samples",
             "sample_overlap": "one decision per UTC minute; maximum horizon 30 seconds; no overlapping decision windows",
-            "depth_gate": "both top bid and ask must each display at least the fixed notional at entry and exit",
+            "depth_gate": "both top bid and ask must each display at least the fixed notional at entry; exit depth is reported but never used to filter future samples",
             "quote_numeric_representation": "book states come from the existing float-based replay guard; Decimal calculations use shortest round-trip string values, so this remains a diagnostic rather than exact-decimal accounting",
             "cost_interpretation": "24 bp is the conservative round-trip fee plus assumed slippage floor; observed bid/ask crossing already embeds the spread, so no separate spread deduction is added",
-            "limitations": "top-of-book displayed size is not a fill guarantee; no queue, market impact, or actual fill simulation",
+            "limitations": "exit depth sufficiency is a future diagnostic, not a sample filter; top-of-book displayed size is not a fill guarantee; no queue, market impact, or actual fill simulation",
         },
         "counts": {
             "nonzero_flow_minutes": nonzero_flow_minutes,
