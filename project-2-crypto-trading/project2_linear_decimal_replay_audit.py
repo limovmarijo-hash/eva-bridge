@@ -42,6 +42,11 @@ def _iter_jsonl_lines(stream):
         except UnicodeDecodeError:
             raise ReplayAuditError(f"invalid_utf8_at_line:{line_number + 1}") from None
         line_number += 1
+        if isinstance(raw, (bytes, bytearray)):
+            try:
+                raw = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                raise ReplayAuditError(f"invalid_utf8_at_line:{line_number}") from None
         yield line_number, raw
 
 
@@ -164,8 +169,7 @@ def inspect_archive(spec, *, opener=urllib.request.urlopen) -> dict:
             if len(members) != 1:
                 raise ReplayAuditError(f"unexpected_member_count:{len(members)}")
             with archive.open(members[0], "r") as raw:
-                text = io.TextIOWrapper(raw, encoding="utf-8")
-                report = replay_jsonl(text, spec["symbol"])
+                report = replay_jsonl(raw, spec["symbol"])
 
         return {
             "date": spec["date"],
