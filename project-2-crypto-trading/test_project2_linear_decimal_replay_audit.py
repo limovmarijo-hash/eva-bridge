@@ -43,6 +43,12 @@ class DecimalReplayAuditTests(unittest.TestCase):
         self.assertEqual(report["final_bid_levels"], 1)
         self.assertEqual(report["final_ask_levels"], 1)
 
+    def test_rejects_invalid_utf8_on_exact_binary_stream_line(self):
+        valid_snapshot = json.dumps(event("snapshot", 10, 100, 1000)).encode("utf-8")
+        stream = io.BytesIO(valid_snapshot + b"\n" + b"\xff")
+        with self.assertRaisesRegex(ReplayAuditError, "invalid_utf8_at_line:2"):
+            replay_jsonl(stream, "BTCUSDT")
+
     def test_rejects_delta_before_initial_snapshot(self):
         row = event("delta", 11, 101, 1001, [], [])
         with self.assertRaisesRegex(ReplayAuditError, "book_replay_rejected"):

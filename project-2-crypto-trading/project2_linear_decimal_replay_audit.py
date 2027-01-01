@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import hashlib
-import io
 import json
 import tempfile
 import urllib.request
@@ -28,6 +27,26 @@ def _unique_json_object(pairs):
             raise DuplicateJSONKeyError(key)
         result[key] = value
     return result
+
+
+def _iter_jsonl_lines(stream):
+    """Yield numbered lines and normalize decoding failures at the stream boundary."""
+    iterator = iter(stream)
+    line_number = 0
+    while True:
+        try:
+            raw = next(iterator)
+        except StopIteration:
+            return
+        except UnicodeDecodeError:
+            raise ReplayAuditError(f"invalid_utf8_at_line:{line_number + 1}") from None
+        line_number += 1
+        if isinstance(raw, (bytes, bytearray)):
+            try:
+                raw = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                raise ReplayAuditError(f"invalid_utf8_at_line:{line_number}") from None
+        yield line_number, raw
 
 
 def replay_jsonl(stream, symbol: str) -> dict:
@@ -58,7 +77,7 @@ def replay_jsonl(stream, symbol: str) -> dict:
     previous_update_id = None
     previous_sequence = None
 
-    for line_number, raw in enumerate(stream, start=1):
+    for line_number, raw in _iter_jsonl_lines(stream):
         if not raw.strip():
             stats["blank_lines"] += 1
             continue
@@ -149,8 +168,7 @@ def inspect_archive(spec, *, opener=urllib.request.urlopen) -> dict:
             if len(members) != 1:
                 raise ReplayAuditError(f"unexpected_member_count:{len(members)}")
             with archive.open(members[0], "r") as raw:
-                text = io.TextIOWrapper(raw, encoding="utf-8")
-                report = replay_jsonl(text, spec["symbol"])
+                report = replay_jsonl(raw, spec["symbol"])
 
         return {
             "date": spec["date"],
