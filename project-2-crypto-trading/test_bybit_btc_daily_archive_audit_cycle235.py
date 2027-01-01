@@ -2,7 +2,10 @@
 
 import datetime as dt
 import json
+import tempfile
 import unittest
+import zipfile
+from pathlib import Path
 from decimal import Decimal
 
 import bybit_btc_daily_archive_audit as audit
@@ -42,6 +45,33 @@ class BybitArchiveReplayTests(unittest.TestCase):
         self.assertEqual(report["book_replay_final"]["best_ask"], ["102.0", "1.0"])
         self.assertEqual(report["book_replay_final"]["bid_levels"], 1)
         self.assertEqual(report["book_replay_final"]["ask_levels"], 1)
+
+    def test_archive_aggregation_preserves_replay_summary(self):
+        snapshot = {
+            "topic": "orderbook.200.BTCUSDT", "type": "snapshot",
+            "ts": 1000, "cts": 999,
+            "data": {"s": "BTCUSDT", "u": 100, "seq": 500,
+                     "b": [["100", "1"]], "a": [["101", "1"]]},
+        }
+        delta = {
+            "topic": "orderbook.200.BTCUSDT", "type": "delta",
+            "ts": 1100, "cts": 1099,
+            "data": {"s": "BTCUSDT", "u": 101, "seq": 501,
+                     "b": [["100", "2"]], "a": [["101", "0"], ["102", "1"]]},
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            archive_path = Path(directory) / "book.zip"
+            with zipfile.ZipFile(archive_path, "w") as archive:
+                archive.writestr(
+                    "book.data",
+                    json.dumps(snapshot) + "\\n" + json.dumps(delta) + "\\n",
+                )
+            report = audit.audit_orderbook_archive(archive_path)
+        self.assertEqual(report["book_replay_applied"], 2)
+        self.assertEqual(report["book_replay_errors"], 0)
+        self.assertTrue(report["book_replay_synced"])
+        self.assertIsNone(report["book_replay_first_error"])
+        self.assertEqual(report["book_replay_final"]["best_ask"], ["102.0", "1.0"])
 
     def test_topic_mismatch_is_rejected_by_identity_bound_guard(self):
         snapshot = {
