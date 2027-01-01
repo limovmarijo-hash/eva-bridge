@@ -1,5 +1,7 @@
 import csv
 import gzip
+import io
+import json
 import tempfile
 import unittest
 from array import array
@@ -7,6 +9,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 
+from bybit_btc_daily_archive_audit import audit_orderbook_lines
 from bybit_linear_executable_markout_v1 import (
     aggregate_minute_flows,
     compute_markouts,
@@ -19,6 +22,39 @@ from bybit_linear_executable_markout_v1 import (
 
 
 class BybitLinearExecutableMarkoutTests(unittest.TestCase):
+    def test_audit_collects_only_validated_top_of_book_states(self):
+        messages = [
+            {
+                "topic": "orderbook.200.BTCUSDT", "type": "snapshot",
+                "ts": 1000, "cts": 1000,
+                "data": {
+                    "s": "BTCUSDT", "u": 1, "seq": 1,
+                    "b": [["100", "2"], ["99", "3"]],
+                    "a": [["101", "2"], ["102", "3"]],
+                },
+            },
+            {
+                "topic": "orderbook.200.BTCUSDT", "type": "delta",
+                "ts": 1100, "cts": 1100,
+                "data": {
+                    "s": "BTCUSDT", "u": 2, "seq": 2,
+                    "b": [["100.5", "1.5"]], "a": [],
+                },
+            },
+        ]
+        lines = io.StringIO("".join(json.dumps(item) + "\\n" for item in messages))
+        report = audit_orderbook_lines(
+            lines, "BTCUSDT", collect_clocks=True, collect_quotes=True
+        )
+        self.assertEqual(report["book_replay_applied"], 2)
+        self.assertEqual(report["book_replay_errors"], 0)
+        self.assertTrue(report["book_replay_synced"])
+        self.assertEqual(list(report["_clock_cts_values"]), [1000, 1100])
+        self.assertEqual(list(report["_best_bid_values"]), [100.0, 100.5])
+        self.assertEqual(list(report["_best_ask_values"]), [101.0, 101.0])
+        self.assertEqual(list(report["_best_bid_size_values"]), [2.0, 1.5])
+        self.assertEqual(list(report["_best_ask_size_values"]), [2.0, 2.0])
+
     def test_select_quote_uses_latest_state_at_or_before_target(self):
         cts = array("Q", [1000, 1100, 1100, 1200])
         bid = array("d", [99, 100, 100.5, 101])
