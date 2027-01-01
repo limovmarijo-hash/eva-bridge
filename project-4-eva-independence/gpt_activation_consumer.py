@@ -279,7 +279,7 @@ class ActivationConsumer:
                 parse_constant=_reject_nonstandard_json_constant,
             )
             return _validate_activation_receipt(value, event_id)
-        except (OSError, RuntimeError, json.JSONDecodeError, ValueError, TypeError, AttributeError):
+        except (OSError, RuntimeError, subprocess.TimeoutExpired, json.JSONDecodeError, ValueError, TypeError, AttributeError):
             raise BridgeError("activation_receipt_invalid") from None
 
     def _receipt_exists(self, event_id: str) -> bool:
