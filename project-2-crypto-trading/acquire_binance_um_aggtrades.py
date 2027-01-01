@@ -24,6 +24,10 @@ from eva_tick_causal_flow_v4 import parse_um_aggtrade_row
 BASE_URL = "https://data.binance.vision/data/futures/um/daily/aggTrades"
 USER_AGENT = "EVA-Project2-Historical-Research/1.0"
 MAX_ARCHIVE_BYTES = 512 * 1024 * 1024
+USD_M_HEADER = [
+    "agg_trade_id", "price", "quantity", "first_trade_id",
+    "last_trade_id", "transact_time", "is_buyer_maker",
+]
 
 
 class ArchiveUnavailable(Exception):
@@ -88,11 +92,17 @@ def validate_archive_bytes(
         first_agg_id = last_agg_id = None
         first_trade_id = last_trade_id = None
         previous_ts = previous_agg_id = previous_last_trade_id = None
+        header_present = False
 
         with archive.open(member) as raw:
             with io.TextIOWrapper(raw, encoding="utf-8", newline="") as stream:
                 for row_number, row in enumerate(csv.reader(stream), start=1):
                     if not row:
+                        continue
+                    if count == 0 and row and row[0] == "agg_trade_id":
+                        if row != USD_M_HEADER:
+                            raise ValueError("unexpected USD-M aggTrades CSV header")
+                        header_present = True
                         continue
                     try:
                         trade = parse_um_aggtrade_row(row)
@@ -130,6 +140,7 @@ def validate_archive_bytes(
         "date_utc": date,
         "market": "BINANCE_USDM",
         "schema": "aggTrades-7-columns",
+        "header_present": header_present,
         "csv_member": member,
         "row_count": count,
         "archive_filename": expected_filename,
