@@ -80,7 +80,10 @@ class ReceiptVerificationTimeoutRecoveryTests(unittest.TestCase):
                     "gpt_activation_consumer.subprocess.run",
                     side_effect=complete_then_timeout,
                 ):
-                    with self.assertRaises(subprocess.TimeoutExpired):
+                    with self.assertRaisesRegex(
+                        gpt_activation_consumer.BridgeError,
+                        "activation_receipt_commit_failed",
+                    ):
                         consumer._publish_receipt(receipt)
 
             self.assertEqual(pushes, [])
