@@ -21,7 +21,7 @@ TRAINING_DATES = ("2026-12-26", "2026-12-27", "2026-12-28", "2026-12-29")
 SYMBOLS = ("BTCUSDT", "SOLUSDT")
 EXPECTED_COLUMNS = (
     "timestamp", "symbol", "side", "size", "price", "tickDirection",
-    "trdMatchID", "grossValue", "homeNotional", "foreignNotional",
+    "trdMatchID", "grossValue", "homeNotional", "foreignNotional", "RPI",
 )
 CHUNK_SIZE = 1024 * 1024
 MAX_ARCHIVE_BYTES = 250_000_000
@@ -80,6 +80,8 @@ def analyze_trade_csv(
     count = 0
     buy_count = 0
     sell_count = 0
+    rpi_count = 0
+    non_rpi_count = 0
     increasing = 0
     decreasing = 0
     equal_timestamp = 0
@@ -100,6 +102,14 @@ def analyze_trade_csv(
             sell_count += 1
         else:
             raise ValueError(f"trade_archive_invalid_taker_side:{row_number}")
+
+        rpi = row.get("RPI")
+        if rpi == "1":
+            rpi_count += 1
+        elif rpi == "0":
+            non_rpi_count += 1
+        else:
+            raise ValueError(f"trade_archive_invalid_rpi_flag:{row_number}")
 
         timestamp = _decimal_field(row, "timestamp")
         if timestamp < day_start or timestamp >= day_end:
@@ -129,12 +139,16 @@ def analyze_trade_csv(
         raise ValueError("trade_archive_has_no_rows")
     if buy_count + sell_count != count:
         raise ValueError("trade_archive_side_count_mismatch")
+    if rpi_count + non_rpi_count != count:
+        raise ValueError("trade_archive_rpi_count_mismatch")
     return {
         "symbol": symbol,
         "date": date_utc,
         "records": count,
         "buy_taker_records": buy_count,
         "sell_taker_records": sell_count,
+        "rpi_trade_records": rpi_count,
+        "non_rpi_trade_records": non_rpi_count,
         "min_timestamp_seconds": str(min_timestamp),
         "max_timestamp_seconds": str(max_timestamp),
         "max_timestamp_fraction_digits": max_timestamp_fraction_digits,
