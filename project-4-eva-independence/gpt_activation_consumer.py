@@ -484,8 +484,8 @@ class ActivationConsumer:
                         "git", "-C", str(self.relay_repo), "stash", "apply",
                         "--index", stash_sha,
                     ])
-                except (OSError, RuntimeError):
-                    # Keep the original stash when restoration fails or is rejected.
+                except (OSError, RuntimeError, subprocess.TimeoutExpired):
+                    # Apply may have completed before timeout; retain the recovery stash.
                     raise BridgeError("activation_receipt_stash_failed") from None
                 try:
                     stash_entries = _run([
