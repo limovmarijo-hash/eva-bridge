@@ -73,7 +73,7 @@ class PostApplyStashInventoryRuntimeErrorTests(unittest.TestCase):
             apply_attempts = 0
             stash_list_attempts = 0
 
-            def oserror_after_completed_stash_inventory(args, *, timeout=60):
+            def runtimeerror_after_completed_stash_inventory(args, *, timeout=60):
                 nonlocal push_attempts, apply_attempts, stash_list_attempts
                 if len(args) > 3 and args[3] == "push":
                     push_attempts += 1
@@ -90,7 +90,7 @@ class PostApplyStashInventoryRuntimeErrorTests(unittest.TestCase):
                     return result
                 return original_run(args, timeout=timeout)
 
-            with patch("gpt_activation_consumer._run", side_effect=oserror_after_completed_stash_inventory):
+            with patch("gpt_activation_consumer._run", side_effect=runtimeerror_after_completed_stash_inventory):
                 with self.assertRaises(BridgeError) as caught:
                     consumer._publish_receipt(receipt)
                 self.assertEqual(str(caught.exception), "activation_receipt_stash_failed")
