@@ -51,7 +51,7 @@ jobs:
       - name: Compile and run receipt regressions on Windows
         working-directory: project-4-eva-independence
         run: |
-          python -m py_compile gpt_activation_consumer.py tests/test_gpt_activation_consumer_cycle324.py tests/test_gpt_activation_consumer_cycle325.py tests/test_gpt_activation_consumer_cycle326.py tests/test_gpt_activation_consumer_cycle327.py tests/test_gpt_activation_consumer_cycle328.py tests/test_gpt_activation_consumer_cycle329.py tests/test_gpt_activation_consumer_cycle330.py tests/test_gpt_activation_consumer_cycle331.py tests/test_gpt_activation_consumer_cycle334.py
+          python -m py_compile gpt_activation_consumer.py tests/test_gpt_activation_consumer_cycle324.py tests/test_gpt_activation_consumer_cycle325.py tests/test_gpt_activation_consumer_cycle326.py tests/test_gpt_activation_consumer_cycle327.py tests/test_gpt_activation_consumer_cycle328.py tests/test_gpt_activation_consumer_cycle329.py tests/test_gpt_activation_consumer_cycle330.py tests/test_gpt_activation_consumer_cycle331.py tests/test_gpt_activation_consumer_cycle333.py tests/test_gpt_activation_consumer_cycle334.py
           python -m unittest -v tests.test_gpt_activation_consumer_cycle324
           python -m unittest -v tests.test_gpt_activation_consumer_cycle325
           python -m unittest -v tests.test_gpt_activation_consumer_cycle326
@@ -60,4 +60,5 @@ jobs:
           python -m unittest -v tests.test_gpt_activation_consumer_cycle329
           python -m unittest -v tests.test_gpt_activation_consumer_cycle330
           python -m unittest -v tests.test_gpt_activation_consumer_cycle331
+          python -m unittest -v tests.test_gpt_activation_consumer_cycle333
           python -m unittest -v tests.test_gpt_activation_consumer_cycle334
