@@ -440,7 +440,7 @@ class ActivationConsumer:
                     prior_stashes = set(_run([
                         "git", "-C", str(self.relay_repo), "stash", "list", "--format=%H",
                     ]).splitlines())
-                except (OSError, RuntimeError):
+                except (OSError, RuntimeError, subprocess.TimeoutExpired):
                     # Stash discovery never completed; leave the index and worktree untouched.
                     raise BridgeError("activation_receipt_stash_failed") from None
                 try:
