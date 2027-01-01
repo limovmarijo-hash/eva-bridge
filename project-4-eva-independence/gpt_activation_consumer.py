@@ -357,8 +357,8 @@ class ActivationConsumer:
             raise BridgeError("activation_receipt_stage_failed") from None
         try:
             _run(["git", "-C", str(self.relay_repo), "add", "--", relative])
-        except (OSError, subprocess.TimeoutExpired):
-            # Git may have completed the add even when the caller observes a timeout.
+        except (OSError, RuntimeError, subprocess.TimeoutExpired):
+            # Normalize launch, command-rejection, and ambiguous-timeout outcomes.
             # A retry rechecks the staged path before committing the exact receipt.
             raise BridgeError("activation_receipt_stage_failed") from None
         try:
