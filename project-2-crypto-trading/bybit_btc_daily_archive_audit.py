@@ -250,7 +250,8 @@ def audit_orderbook_lines(
 ) -> dict[str, Any]:
     message_count = 0
     parse_errors = 0
-    symbol_mismatches = 0    missing_fields = 0
+    symbol_mismatches = 0
+    missing_fields = 0
     timestamp_regressions = 0
     cts_regressions = 0
     update_id_regressions = 0
@@ -499,7 +500,8 @@ def audit_orderbook_archive(path: Path, symbol: str = SYMBOL) -> dict[str, Any]:
         }
         for item in reports:
             aggregate["_clock_ts_values"].extend(item["_clock_ts_values"])
-            aggregate["_clock_cts_values"].extend(item["_clock_cts_values"])        aggregate["zip_crc_checked"] = True
+            aggregate["_clock_cts_values"].extend(item["_clock_cts_values"])
+        aggregate["zip_crc_checked"] = True
         aggregate["schema_observed"] = aggregate["message_count"] > 0 and aggregate["parse_errors"] == 0
         return aggregate
 
@@ -753,7 +755,8 @@ def run_audit(
         except Exception as exc:
             report["archives"]["trades_error"] = f"{type(exc).__name__}:{exc}"
 
-    trades = report["archives"].get("trades_audit", {})    book = report["archives"].get("orderbook_audit", {})
+    trades = report["archives"].get("trades_audit", {})
+    book = report["archives"].get("orderbook_audit", {})
     alignment = trades.get("clock_alignment", {})
     coverage = audit_day_coverage(date_utc, trades, book)
     report["day_coverage"] = coverage
