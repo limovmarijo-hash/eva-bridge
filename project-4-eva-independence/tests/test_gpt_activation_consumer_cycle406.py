@@ -124,13 +124,14 @@ class RecoveryStashInventoryPreservationTests(unittest.TestCase):
                 if len(args) > 4 and args[3] == "stash" and args[4] == "drop":
                     stash_drop_attempts += 1
                     drop_attempted = True
-                    # Simulate a command wrapper returning success without applying the drop.
-                    return ""
+                    # Simulate another writer dropping the recovery stash before this stale index is used.
+                    original_run(args, timeout=timeout)
+                    return original_run(args, timeout=timeout)
                 return original_run(args, timeout=timeout)
 
             with patch(
                 "gpt_activation_consumer._run",
-                side_effect=report_success_without_dropping,
+                side_effect=report_success_with_interleaved_inventory_change,
             ):
                 with self.assertRaises(BridgeError) as caught:
                     consumer._publish_receipt(receipt)
