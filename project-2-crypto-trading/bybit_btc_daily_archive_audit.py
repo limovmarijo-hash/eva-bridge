@@ -24,16 +24,20 @@ from eva_bybit_book_replay_guard_v7 import BookSyncError, BybitIdentityBoundBook
 
 DATE = "2026-12-20"
 SYMBOL = "BTCUSDT"
-def archive_urls(date_utc: str = DATE) -> tuple[str, str]:
+SUPPORTED_SYMBOLS = frozenset({"BTCUSDT", "SOLUSDT"})
+
+def archive_urls(date_utc: str = DATE, symbol: str = SYMBOL) -> tuple[str, str]:
     try:
         parsed = dt.date.fromisoformat(date_utc)
     except (TypeError, ValueError) as exc:
         raise ValueError("archive_date_must_be_iso_utc_date") from exc
     if parsed.isoformat() != date_utc:
         raise ValueError("archive_date_must_be_iso_utc_date")
+    if symbol not in SUPPORTED_SYMBOLS:
+        raise ValueError("unsupported_bybit_linear_symbol")
     return (
-        f"https://public.bybit.com/trading/{SYMBOL}/{SYMBOL}{date_utc}.csv.gz",
-        f"https://quote-saver.bycsi.com/orderbook/linear/{SYMBOL}/{date_utc}_{SYMBOL}_ob200.data.zip",
+        f"https://public.bybit.com/trading/{symbol}/{symbol}{date_utc}.csv.gz",
+        f"https://quote-saver.bycsi.com/orderbook/linear/{symbol}/{date_utc}_{symbol}_ob200.data.zip",
     )
 
 
@@ -246,8 +250,7 @@ def audit_orderbook_lines(
 ) -> dict[str, Any]:
     message_count = 0
     parse_errors = 0
-    symbol_mismatches = 0
-    missing_fields = 0
+    symbol_mismatches = 0    missing_fields = 0
     timestamp_regressions = 0
     cts_regressions = 0
     update_id_regressions = 0
@@ -496,8 +499,7 @@ def audit_orderbook_archive(path: Path, symbol: str = SYMBOL) -> dict[str, Any]:
         }
         for item in reports:
             aggregate["_clock_ts_values"].extend(item["_clock_ts_values"])
-            aggregate["_clock_cts_values"].extend(item["_clock_cts_values"])
-        aggregate["zip_crc_checked"] = True
+            aggregate["_clock_cts_values"].extend(item["_clock_cts_values"])        aggregate["zip_crc_checked"] = True
         aggregate["schema_observed"] = aggregate["message_count"] > 0 and aggregate["parse_errors"] == 0
         return aggregate
 
@@ -505,7 +507,8 @@ def audit_orderbook_archive(path: Path, symbol: str = SYMBOL) -> dict[str, Any]:
 
 
 def audit_trade_event_context(
-    path: Path, trade_match_id: str, before: int = 5, after: int = 5
+    path: Path, trade_match_id: str, before: int = 5, after: int = 5,
+    symbol: str = SYMBOL,
 ) -> dict[str, Any]:
     """Return bounded neighboring BTC trades for one exact match identifier."""
     preceding = deque(maxlen=before)
@@ -513,7 +516,7 @@ def audit_trade_event_context(
     target = None
     with gzip.open(path, "rt", encoding="utf-8", newline="") as stream:
         for row in csv.DictReader(stream):
-            if row.get("symbol") != SYMBOL:
+            if row.get("symbol") != symbol:
                 continue
             try:
                 timestamp = _decimal(row["timestamp"])
@@ -547,7 +550,8 @@ def audit_trade_event_context(
 
 
 def audit_orderbook_event_context(
-    path: Path, target_trade_timestamp_ms: int, before: int = 5, after: int = 5
+    path: Path, target_trade_timestamp_ms: int, before: int = 5, after: int = 5,
+    symbol: str = SYMBOL,
 ) -> dict[str, Any]:
     """Return bounded neighboring BTC book messages around a trade on both clocks."""
     windows = {
@@ -572,7 +576,7 @@ def audit_orderbook_event_context(
                             if not isinstance(message, dict) or message.get("type") not in ("snapshot", "delta"):
                                 continue
                             data = message.get("data")
-                            if not isinstance(data, dict) or data.get("s") != SYMBOL:
+                            if not isinstance(data, dict) or data.get("s") != symbol:
                                 continue
                             ts = _required_json_integer(message.get("ts", data.get("ts")))
                             cts = _required_json_integer(message.get("cts"))
@@ -608,7 +612,8 @@ def audit_orderbook_event_context(
     }
 
 def audit_max_age_event_contexts(
-    trade_path: Path, book_path: Path, alignment: dict[str, Any]
+    trade_path: Path, book_path: Path, alignment: dict[str, Any],
+    symbol: str = SYMBOL,
 ) -> dict[str, Any]:
     """Build independent bounded contexts for the ts and cts maximum-age trades."""
     contexts = {}
@@ -622,8 +627,8 @@ def audit_max_age_event_contexts(
         key = (target_timestamp, target_match_id)
         if key not in cache:
             cache[key] = {
-                "trade_neighbors": audit_trade_event_context(trade_path, target_match_id),
-                "book_neighbors": audit_orderbook_event_context(book_path, target_timestamp),
+                "trade_neighbors": audit_trade_event_context(trade_path, target_match_id, symbol=symbol),
+                "book_neighbors": audit_orderbook_event_context(book_path, target_timestamp, symbol=symbol),
             }
         contexts[clock] = {
             "max_age_trade_match_id": target_match_id,
@@ -709,17 +714,19 @@ def audit_day_coverage(date_utc: str, trades: dict[str, Any], book: dict[str, An
     }
 
 
-def run_audit(timeout: float = 60.0, date_utc: str = DATE) -> dict[str, Any]:
-    trade_url, book_url = archive_urls(date_utc)
+def run_audit(
+    timeout: float = 60.0, date_utc: str = DATE, symbol: str = SYMBOL
+) -> dict[str, Any]:
+    trade_url, book_url = archive_urls(date_utc, symbol)
     report: dict[str, Any] = {
         "schema_version": 2,
         "date_utc": date_utc,
-        "symbol": SYMBOL,
+        "symbol": symbol,
         "scope": "one-day public trade + linear orderbook archive; integrity, schema, strict book replay, UTC-day endpoint coverage and clock alignment",
         "archives": {},
         "overall_status": "REVIEW_REQUIRED",
     }
-    with tempfile.TemporaryDirectory(prefix="eva-bybit-btc-audit-") as directory:
+    with tempfile.TemporaryDirectory(prefix=f"eva-bybit-{symbol.lower()}-audit-") as directory:
         root = Path(directory)
         trade_path = root / "trades.csv.gz"
         book_path = root / "orderbook.data.zip"
@@ -736,18 +743,17 @@ def run_audit(timeout: float = 60.0, date_utc: str = DATE) -> dict[str, Any]:
         try:
             report["archives"]["trades_download"] = download_archive(trade_url, trade_path, timeout)
             report["archives"]["trades_audit"] = audit_trade_archive(
-                trade_path, SYMBOL, book_ts_values, book_cts_values
+                trade_path, symbol, book_ts_values, book_cts_values
             )
             trade_report = report["archives"]["trades_audit"]
             alignment = trade_report.get("clock_alignment", {})
-            event_contexts = audit_max_age_event_contexts(trade_path, book_path, alignment)
+            event_contexts = audit_max_age_event_contexts(trade_path, book_path, alignment, symbol)
             if event_contexts:
                 report["event_context"] = event_contexts
         except Exception as exc:
             report["archives"]["trades_error"] = f"{type(exc).__name__}:{exc}"
 
-    trades = report["archives"].get("trades_audit", {})
-    book = report["archives"].get("orderbook_audit", {})
+    trades = report["archives"].get("trades_audit", {})    book = report["archives"].get("orderbook_audit", {})
     alignment = trades.get("clock_alignment", {})
     coverage = audit_day_coverage(date_utc, trades, book)
     report["day_coverage"] = coverage
@@ -794,12 +800,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--timeout", type=float, default=60.0)
     parser.add_argument("--date", default=DATE, help="UTC archive date in YYYY-MM-DD format")
+    parser.add_argument("--symbol", choices=sorted(SUPPORTED_SYMBOLS), default=SYMBOL)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if not math.isfinite(args.timeout) or args.timeout <= 0 or args.timeout > 180:
         parser.error("--timeout must be >0 and <=180 seconds")
     try:
-        report = run_audit(args.timeout, args.date)
+        report = run_audit(args.timeout, args.date, args.symbol)
     except ValueError as exc:
         parser.error(str(exc))
     report["checked_at_utc"] = dt.datetime.now(dt.timezone.utc).isoformat()
