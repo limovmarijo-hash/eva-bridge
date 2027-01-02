@@ -194,42 +194,53 @@ def _restore_missing_stash_prefix(
     expected_records: list[tuple[str, str]],
     missing_records: list[tuple[str, str]],
 ) -> bool:
-    """Restore a missing stash prefix and reconcile ambiguous command outcomes.
+    """Restore a missing stash prefix and verify every store before continuing.
 
-    A store command can complete its side effect before the wrapper reports an
-    error. Always re-read the complete inventory after the first store error;
-    return False when a command errored even if the exact inventory was restored.
+    A successful command exit is not proof of a stash-store side effect. After
+    each successful store, reconcile the complete inventory against the exact
+    prefix that should now exist. Stop immediately on any mismatch. If a store
+    reports an error, make one final full-inventory read because its side
+    effect may nevertheless have completed.
     """
     if not _missing_stash_records_are_prefix(expected_records, missing_records):
         raise BridgeError("activation_receipt_stash_failed")
 
-    store_command_failed = False
-    for missing_sha, missing_subject in reversed(missing_records):
+    def read_inventory() -> list[tuple[str, str]]:
+        try:
+            entries = _run([
+                "git", "-C", str(relay_repo), "stash", "list", "--format=%H%x09%gs",
+            ]).splitlines()
+        except (OSError, RuntimeError, subprocess.TimeoutExpired):
+            raise BridgeError("activation_receipt_stash_failed") from None
+        records = []
+        for entry in entries:
+            stash_entry_sha, separator, stash_subject = entry.partition("\t")
+            if not separator or not stash_entry_sha or not stash_subject:
+                raise BridgeError("activation_receipt_stash_failed")
+            records.append((stash_entry_sha, stash_subject))
+        return records
+
+    missing_count = len(missing_records)
+    for index, (missing_sha, missing_subject) in enumerate(reversed(missing_records)):
         try:
             _run([
                 "git", "-C", str(relay_repo), "stash", "store",
                 "-m", missing_subject, missing_sha,
             ])
         except (OSError, RuntimeError, subprocess.TimeoutExpired):
-            store_command_failed = True
-            break
+            repaired_records = read_inventory()
+            if repaired_records != expected_records:
+                raise BridgeError("activation_receipt_stash_failed")
+            return False
 
-    try:
-        repaired_entries = _run([
-            "git", "-C", str(relay_repo), "stash", "list", "--format=%H%x09%gs",
-        ]).splitlines()
-    except (OSError, RuntimeError, subprocess.TimeoutExpired):
-        raise BridgeError("activation_receipt_stash_failed") from None
-
-    repaired_records = []
-    for entry in repaired_entries:
-        stash_entry_sha, separator, stash_subject = entry.partition("\t")
-        if not separator or not stash_entry_sha or not stash_subject:
+        # The oldest missing prefix entry is restored first. The exact suffix
+        # expected after each individual side effect prevents a later store
+        # from masking an earlier successful-but-silent no-op.
+        expected_suffix = expected_records[missing_count - index - 1:]
+        if read_inventory() != expected_suffix:
             raise BridgeError("activation_receipt_stash_failed")
-        repaired_records.append((stash_entry_sha, stash_subject))
-    if repaired_records != expected_records:
-        raise BridgeError("activation_receipt_stash_failed")
-    return not store_command_failed
+
+    return True
 
 
 class ActivationConsumer:
