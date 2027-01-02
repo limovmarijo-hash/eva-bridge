@@ -48,6 +48,20 @@ if ($null -eq $root) {
     throw "UI Automation could not bind to the foreground window."
 }
 
+function Get-EvaExistingChatRuntimeId {
+    param(
+        [Parameter(Mandatory = $true)]
+        [System.Windows.Automation.AutomationElement]$Element
+    )
+
+    # RuntimeId is optional provider metadata, never identity proof.
+    try {
+        return @($Element.GetRuntimeId() | ForEach-Object { [int]$_ })
+    } catch {
+        return @()
+    }
+}
+
 function Get-EvaExistingChatControlAncestry {
     param(
         [Parameter(Mandatory = $true)]
@@ -71,13 +85,7 @@ function Get-EvaExistingChatControlAncestry {
     while ($complete -and $null -ne $parent -and $depth -lt $MaximumDepth) {
         try {
             $currentParent = $parent.Current
-            $parentRuntimeId = @()
-            try {
-                $parentRuntimeId = @($parent.GetRuntimeId() | ForEach-Object { [int]$_ })
-            } catch {
-                # RuntimeId is optional provider metadata, never identity proof.
-                $parentRuntimeId = @()
-            }
+            $parentRuntimeId = @(Get-EvaExistingChatRuntimeId -Element $parent)
             $path += [pscustomobject]@{
                 control_type = [string]$currentParent.ControlType.ProgrammaticName
                 process_id = [int]$currentParent.ProcessId
