@@ -21,6 +21,18 @@ FILENAME_DATE = {
     5: re.compile(r"(20\d{2}-\d{2}-\d{2})(?=\.tar\.gz$)", re.IGNORECASE),
 }
 
+class _DuplicateJsonKey(ValueError):
+    """Raised when a JSON object contains a repeated key."""
+
+
+def _unique_json_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise _DuplicateJsonKey("duplicate_json_key")
+        result[key] = value
+    return result
+
 
 def _module_timezone(module: int) -> timezone:
     # OKX documents module 1 timestamps as UTC+8; order-book modules 4/5/6
@@ -61,8 +73,11 @@ def fetch_payload(module: int, start_date: str, end_date: str, opener=urlopen) -
     if len(raw) > 1_000_000:
         raise ValueError("metadata_response_too_large")
     try:
-        payload = json.loads(raw.decode("utf-8"))
-    except (UnicodeError, json.JSONDecodeError):
+        payload = json.loads(
+            raw.decode("utf-8"),
+            object_pairs_hook=_unique_json_object,
+        )
+    except (UnicodeError, json.JSONDecodeError, _DuplicateJsonKey):
         raise ValueError("metadata_response_invalid") from None
     if not isinstance(payload, dict) or payload.get("code") != "0":
         raise ValueError("okx_metadata_request_failed")
