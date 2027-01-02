@@ -27,6 +27,15 @@ class ActivationConsumerTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "^activation_response_too_large$"):
                 _read_activation_response(path)
 
+    def test_activation_response_reader_normalizes_deep_json_recursion(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "response.json"
+            path.write_text("[" * 10_000 + "0" + "]" * 10_000, encoding="utf-8")
+
+            self.assertLess(path.stat().st_size, MAX_ACTIVATION_RESPONSE_BYTES)
+            with self.assertRaisesRegex(ValueError, "^activation_response_invalid_json$"):
+                _read_activation_response(path)
+
     def test_activation_response_reader_rejects_invalid_utf8_and_ambiguous_json(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "response.json"
