@@ -1593,7 +1593,7 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         # Once any UIA provider error or traversal-budget boundary makes the
         # inventory incomplete, no later assignment may restore completeness.
         assignments = re.findall(
-            r"(?m)^\\s*\\$enumerationTruncated\\s*=\\s*(.+?)\\s*$",
+            r"(?m)^\s*\$enumerationTruncated\s*=\s*(.+?)\s*$",
             self.source,
         )
         self.assertGreaterEqual(len(assignments), 2)
