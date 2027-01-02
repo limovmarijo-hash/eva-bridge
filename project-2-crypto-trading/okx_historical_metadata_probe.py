@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import sys
 from datetime import date, datetime, time, timedelta, timezone
@@ -32,6 +33,12 @@ class _InvalidJsonConstant(ValueError):
 def _reject_json_constant(value):
     raise _InvalidJsonConstant("nonstandard_json_constant")
 
+
+def _reject_nonfinite_json_float(value):
+    parsed = float(value)
+    if not math.isfinite(parsed):
+        raise _InvalidJsonConstant("nonfinite_json_number")
+    return parsed
 
 def _unique_json_object(pairs):
     result = {}
@@ -85,6 +92,7 @@ def fetch_payload(module: int, start_date: str, end_date: str, opener=urlopen) -
             raw.decode("utf-8"),
             object_pairs_hook=_unique_json_object,
             parse_constant=_reject_json_constant,
+            parse_float=_reject_nonfinite_json_float,
         )
     except (UnicodeError, json.JSONDecodeError, _DuplicateJsonKey, _InvalidJsonConstant, RecursionError):
         raise ValueError("metadata_response_invalid") from None
