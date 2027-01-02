@@ -12,6 +12,31 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "Inspect-EvaExistingChatSession.ps1"
 HELPER = ROOT / "Eva-ChatRouteClassifier.ps1"
 
+def _evaluate_inventory_truncation_expression(
+    expression: str,
+    discovered_variable: str,
+    retained_variable: str,
+    *,
+    enumeration_truncated: bool,
+    discovered: int,
+    retained: int,
+) -> bool:
+    """Evaluate the exact supported PowerShell inventory predicate safely.
+
+    The source expression is first constrained to the one reviewed grammar;
+    the truth table is then evaluated without eval or executing PowerShell.
+    """
+    pattern = (
+        r"\(\$enumerationTruncated -or \$"
+        + re.escape(discovered_variable)
+        + r" -gt \$"
+        + re.escape(retained_variable)
+        + r"\.Count\)"
+    )
+    if re.fullmatch(pattern, expression) is None:
+        raise AssertionError(f"Unexpected inventory truncation expression: {expression!r}")
+    return bool(enumeration_truncated) or discovered > retained
+
 def _extract_assignment_expression(source: str, assignment: str) -> str:
     """Extract one balanced PowerShell assignment, honoring strings and comments."""
     assignment_start = source.index(assignment)
@@ -1408,11 +1433,22 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         )
         self.assertEqual(edit_block.count("$editControlsDiscovered++"), 1)
 
-        # The state expression distinguishes exact-capacity from overflow:
-        # 40 observed/40 retained => not truncated; 41/40 => truncated.
-        self.assertFalse(False or 40 > 40)
-        self.assertTrue(False or 41 > 40)
-        self.assertTrue(True or 40 > 40)
+        # Evaluate the extracted production expression, not a copied
+        # constant expression: exact capacity is complete; overflow or an
+        # incomplete global traversal is truncated.
+        edit_expression = _extract_assignment_expression(output, "edit_inventory_truncated =")
+        self.assertFalse(_evaluate_inventory_truncation_expression(
+            edit_expression, "editControlsDiscovered", "editControls",
+            enumeration_truncated=False, discovered=40, retained=40,
+        ))
+        self.assertTrue(_evaluate_inventory_truncation_expression(
+            edit_expression, "editControlsDiscovered", "editControls",
+            enumeration_truncated=False, discovered=41, retained=40,
+        ))
+        self.assertTrue(_evaluate_inventory_truncation_expression(
+            edit_expression, "editControlsDiscovered", "editControls",
+            enumeration_truncated=True, discovered=40, retained=40,
+        ))
         self.assertIn("thread_identity_verified = $false", output)
         self.assertIn("send_authorized = $false", output)
 
@@ -1482,9 +1518,23 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
             "$documentInventoryTruncated = ($enumerationTruncated -or $documentsDiscovered -gt $documents.Count)",
             self.source,
         )
-        self.assertFalse(False or 20 > 20)
-        self.assertTrue(False or 21 > 20)
-        self.assertTrue(True or 20 > 20)
+        # Execute the reviewed expression's truth table rather than
+        # asserting unrelated hard-coded boolean constants.
+        document_expression = _extract_assignment_expression(
+            self.source, "$documentInventoryTruncated ="
+        )
+        self.assertFalse(_evaluate_inventory_truncation_expression(
+            document_expression, "documentsDiscovered", "documents",
+            enumeration_truncated=False, discovered=20, retained=20,
+        ))
+        self.assertTrue(_evaluate_inventory_truncation_expression(
+            document_expression, "documentsDiscovered", "documents",
+            enumeration_truncated=False, discovered=21, retained=20,
+        ))
+        self.assertTrue(_evaluate_inventory_truncation_expression(
+            document_expression, "documentsDiscovered", "documents",
+            enumeration_truncated=True, discovered=20, retained=20,
+        ))
         self.assertIn("thread_identity_verified = $false", output)
         self.assertIn("send_authorized = $false", output)
 
