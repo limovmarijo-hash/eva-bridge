@@ -9,6 +9,7 @@ on:
       - research/project2/PROJECT2_CYCLE285_CI_NETWORK_BOUNDARY.md
       - research/project2/PROJECT2_CYCLE288_DUPLICATE_JSON_KEYS.md
       - research/project2/PROJECT2_CYCLE289_PARSER_BOUNDARY_REGRESSIONS.md
+      - research/project2/PROJECT2_CYCLE290_EXACT_RESPONSE_SIZE_BOUNDARY.md
       - .github/workflows/project2-okx-historical-metadata-probe-cycle281.yml
   workflow_dispatch:
     inputs:
