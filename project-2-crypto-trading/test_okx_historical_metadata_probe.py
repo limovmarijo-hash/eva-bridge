@@ -1,4 +1,5 @@
 """Unit tests for the OKX historical metadata-only probe."""
+from pathlib import Path
 import unittest
 from urllib.parse import parse_qs, urlparse
 
@@ -6,6 +7,22 @@ import okx_historical_metadata_probe as probe
 
 
 class MetadataProbeTests(unittest.TestCase):
+    def test_pull_request_validation_never_runs_the_network_probe(self):
+        workflow_path = (
+            Path(__file__).resolve().parents[1]
+            / ".github"
+            / "workflows"
+            / "project2-okx-historical-metadata-probe-cycle281.yml"
+        )
+        workflow = workflow_path.read_text(encoding="utf-8")
+        metadata_gate = "if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_metadata_probe }}"
+        self.assertIn("pull_request:", workflow)
+        self.assertIn("workflow_dispatch:", workflow)
+        self.assertNotIn("\n  push:", workflow)
+        self.assertIn("default: false", workflow)
+        self.assertEqual(workflow.count(metadata_gate), 2)
+        self.assertIn("run: python okx_historical_metadata_probe.py --output okx-historical-metadata-probe.json", workflow)
+
     def test_module_queries_use_documented_timezone_boundaries(self):
         trade = probe.build_query(1, "2026-12-26", "2026-12-29")
         book = probe.build_query(5, "2026-12-26", "2026-12-29")
