@@ -16,7 +16,10 @@ from urllib.request import Request, urlopen
 API_URL = "https://www.okx.com/api/v5/public/market-data-history"
 FAMILIES = ("BTC-USDT", "SOL-USDT")
 MODULES = (1, 5)
-FILENAME_DATE = {\n    1: re.compile(r"(20\d{2}-\d{2}-\d{2})(?=\.zip$)", re.IGNORECASE),\n    5: re.compile(r"(20\d{2}-\d{2}-\d{2})(?=\.tar\.gz$)", re.IGNORECASE),\n}
+FILENAME_DATE = {
+    1: re.compile(r"(20\d{2}-\d{2}-\d{2})(?=\.zip$)", re.IGNORECASE),
+    5: re.compile(r"(20\d{2}-\d{2}-\d{2})(?=\.tar\.gz$)", re.IGNORECASE),
+}
 
 
 def _module_timezone(module: int) -> timezone:
