@@ -408,8 +408,11 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         inventory_check = self.source.index(inventory_guard)
         self.assertLess(self.source.index("if ($pending.Count -gt 0)"), inventory_check)
         self.assertLess(inventory_check, self.source.index("foreach ($edit in $editControls)"))
-        binding_start = self.source.index("document_inventory_bound = [bool](")
-        binding_end = self.source.index(")) -Force", binding_start)
+        # The probe attaches this diagnostic field with Add-Member rather
+        # than assigning a PowerShell variable. Inspect the actual property
+        # declaration and its value expression, not a nonexistent assignment.
+        binding_start = self.source.index("-NotePropertyName document_inventory_bound")
+        binding_end = self.source.index(" -Force", binding_start)
         binding = self.source[binding_start:binding_end]
         self.assertIn("-not $documentInventoryTruncated", binding)
         self.assertIn("$documentMatches.Count -eq 1", binding)
