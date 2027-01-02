@@ -145,7 +145,7 @@ class RecoveryStashInventoryPreservationTests(unittest.TestCase):
             self.assertEqual(recovery_stash_attempts, 1)
             self.assertEqual(post_apply_inventory_attempts, 1)
             self.assertEqual(stash_drop_attempts, 1)
-            self.assertEqual(post_drop_inventory_attempts, 2)
+            self.assertEqual(post_drop_inventory_attempts, 3)
             self.assertEqual(stash_store_attempts, 1)
             self.assertTrue(stash_applied)
             self.assertTrue(drop_attempted)

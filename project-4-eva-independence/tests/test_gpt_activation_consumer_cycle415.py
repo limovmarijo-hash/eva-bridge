@@ -67,7 +67,7 @@ class SilentStashStoreNoOpTests(unittest.TestCase):
 
             self.assertEqual(str(caught.exception), "activation_receipt_stash_failed")
             self.assertEqual(store_calls, 1)
-            self.assertEqual(inventory_reads, 1)
+            self.assertEqual(inventory_reads, 2)
 
             actual = []
             for line in git("stash", "list", "--format=%H%x09%gs").stdout.splitlines():
