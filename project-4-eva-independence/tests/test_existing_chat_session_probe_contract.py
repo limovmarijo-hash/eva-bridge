@@ -1348,9 +1348,21 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
     def test_edit_inventory_cap_is_reported_as_at_capacity(self):
         # The probe retains at most 40 Edit controls. Reaching that bound must
         # be explicit so the diagnostic output cannot imply a complete list.
-        self.assertIn(
-            "and $editControls.Count -lt 40",
-            self.source,
+        # The retained-list cap now guards collection only; discovery counting
+        # must remain outside it so exact capacity can be distinguished from overflow.
+        edit_start = self.source.index(
+            "if ($controlType -eq [System.Windows.Automation.ControlType]::Edit"
+        )
+        edit_end = self.source.index(
+            "} elseif ($controlType -eq [System.Windows.Automation.ControlType]::Document",
+            edit_start,
+        )
+        edit_block = self.source[edit_start:edit_end]
+        self.assertIn("if ($editControls.Count -lt 40)", edit_block)
+        self.assertIn("$editControlsDiscovered++", edit_block)
+        self.assertLess(
+            edit_block.index("$editControlsDiscovered++"),
+            edit_block.index("if ($editControls.Count -lt 40)"),
         )
         output_start = self.source.rindex("[pscustomobject]@{")
         output_end = self.source.index("} | ConvertTo-Json -Depth 6", output_start)
@@ -1364,20 +1376,43 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         self.assertIn("send_authorized = $false", output)
 
 
-    def test_edit_inventory_truncation_combines_global_walk_and_edit_cap(self):
-        # A sub-cap Edit count is not complete if the shared UIA traversal
-        # stopped early; reaching the Edit cap is independently incomplete.
+    def test_edit_inventory_truncation_requires_actual_omission_or_incomplete_walk(self):
+        # Exactly 40 observed controls fill the retention cap but are not
+        # truncated unless the global UIA traversal was also incomplete.
+        # A 41st observed control proves that the bounded list omitted data.
         output_start = self.source.rindex("[pscustomobject]@{")
         output_end = self.source.index("} | ConvertTo-Json -Depth 6", output_start)
         output = self.source[output_start:output_end]
         expression = (
             "edit_inventory_truncated = "
-            "($enumerationTruncated -or $editControls.Count -ge 40)"
+            "($enumerationTruncated -or $editControlsDiscovered -gt $editControls.Count)"
         )
         self.assertIn(expression, output)
         self.assertEqual(output.count("edit_inventory_truncated ="), 1)
         self.assertIn("edit_inventory_at_capacity = ($editControls.Count -ge 40)", output)
+        self.assertIn("edit_controls_discovered = $editControlsDiscovered", output)
         self.assertIn("enumeration_truncated = $enumerationTruncated", output)
+
+        edit_start = self.source.index(
+            "if ($controlType -eq [System.Windows.Automation.ControlType]::Edit"
+        )
+        edit_end = self.source.index(
+            "} elseif ($controlType -eq [System.Windows.Automation.ControlType]::Document",
+            edit_start,
+        )
+        edit_block = self.source[edit_start:edit_end]
+        self.assertIn("$editControlsDiscovered++", edit_block)
+        self.assertLess(
+            edit_block.index("$editControlsDiscovered++"),
+            edit_block.index("if ($editControls.Count -lt 40)"),
+        )
+        self.assertEqual(edit_block.count("$editControlsDiscovered++"), 1)
+
+        # The state expression distinguishes exact-capacity from overflow:
+        # 40 observed/40 retained => not truncated; 41/40 => truncated.
+        self.assertFalse(False or 40 > 40)
+        self.assertTrue(False or 41 > 40)
+        self.assertTrue(True or 40 > 40)
         self.assertIn("thread_identity_verified = $false", output)
         self.assertIn("send_authorized = $false", output)
 

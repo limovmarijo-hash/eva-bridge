@@ -115,6 +115,7 @@ $omniboxes = @()
 $omniboxOwnerMismatch = $false
 $omniboxControlTypeMismatch = $false
 $editControls = @()
+$editControlsDiscovered = 0
 $documents = @()
 $documentInventoryTruncated = $false
 $conversationHost = $null
@@ -155,8 +156,11 @@ if ($process.ProcessName -ieq "chrome") {
             }
 
             if ($controlType -eq [System.Windows.Automation.ControlType]::Edit -and
-                $automationId -ne "omnibox" -and $editControls.Count -lt 40) {
-                $runtimeId = @()
+                $automationId -ne "omnibox") {
+                # Count every observed Edit independently from the retained-list cap.
+                $editControlsDiscovered++
+                if ($editControls.Count -lt 40) {
+                    $runtimeId = @()
                 try {
                     $runtimeId = @($element.GetRuntimeId() | ForEach-Object { [int]$_ })
                 } catch {
@@ -193,6 +197,7 @@ if ($process.ProcessName -ieq "chrome") {
                     has_keyboard_focus = [bool]$current.HasKeyboardFocus
                     keyboard_focusable = [bool]$current.IsKeyboardFocusable
                     offscreen = [bool]$current.IsOffscreen
+                    }
                 }
             } elseif ($controlType -eq [System.Windows.Automation.ControlType]::Document -and
                 $documents.Count -lt 20) {
@@ -497,10 +502,11 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
     document_inventory_truncated = $documentInventoryTruncated
     documents = @($documents)
     edit_control_count = $editControls.Count
-    # Reaching the bounded Edit cap means additional controls may be omitted.
+    edit_controls_discovered = $editControlsDiscovered
+    # Reaching the bounded Edit cap is observable even when exactly 40 controls exist.
     edit_inventory_at_capacity = ($editControls.Count -ge 40)
-    # The retained Edit list is incomplete if either the global walk or its own cap truncated observation.
-    edit_inventory_truncated = ($enumerationTruncated -or $editControls.Count -ge 40)
+    # Truncation requires an incomplete global walk or observed controls omitted by the retention cap.
+    edit_inventory_truncated = ($enumerationTruncated -or $editControlsDiscovered -gt $editControls.Count)
     edit_controls = @($editControls)
     read_only = $true
     focused_control_changed = $false
