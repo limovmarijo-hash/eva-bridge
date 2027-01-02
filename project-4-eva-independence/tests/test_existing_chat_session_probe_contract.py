@@ -1538,5 +1538,30 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         self.assertIn("thread_identity_verified = $false", output)
         self.assertIn("send_authorized = $false", output)
 
+    def test_document_inventory_truncation_assignment_is_unique_and_final(self):
+        # The inventory guard is initialized once, then computed once after
+        # traversal. A later reassignment could silently weaken the guard or
+        # make the serialized diagnostic disagree with the matching decision.
+        initial = "$documentInventoryTruncated = $false"
+        computed = (
+            "$documentInventoryTruncated = "
+            "($enumerationTruncated -or $documentsDiscovered -gt $documents.Count)"
+        )
+        self.assertEqual(self.source.count(initial), 1)
+        self.assertEqual(self.source.count(computed), 1)
+        self.assertEqual(self.source.count("$documentInventoryTruncated ="), 2)
+
+        initial_at = self.source.index(initial)
+        computed_at = self.source.index(computed)
+        matching_at = self.source.index("foreach ($edit in $editControls)")
+        output_start = self.source.rindex("[pscustomobject]@{")
+        self.assertLess(initial_at, computed_at)
+        self.assertLess(computed_at, matching_at)
+        self.assertLess(computed_at, output_start)
+        self.assertEqual(
+            self.source.count("document_inventory_truncated = $documentInventoryTruncated"),
+            1,
+        )
+
 if __name__ == "__main__":
     unittest.main()
