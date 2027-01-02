@@ -20,7 +20,9 @@ class MetadataProbeTests(unittest.TestCase):
         self.assertIn("workflow_dispatch:", workflow)
         self.assertNotIn("\n  push:", workflow)
         self.assertIn("default: false", workflow)
-        self.assertEqual(workflow.count(metadata_gate), 2)
+        self.assertEqual(workflow.count(metadata_gate), 1)
+        artifact_gate = "if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_metadata_probe && hashFiles("
+        self.assertEqual(workflow.count(artifact_gate), 1)
         self.assertIn("run: python okx_historical_metadata_probe.py --output okx-historical-metadata-probe.json", workflow)
 
     def test_module_queries_use_documented_timezone_boundaries(self):
