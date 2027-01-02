@@ -1568,10 +1568,10 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         # The predicate must observe the final pending-stack state after the
         # global traversal exits, not an earlier partial inventory snapshot.
         finalized_walk = (
-            "        if ($enumerationTruncated) { break }\\n"
-            "    }\\n\\n"
-            "    if ($pending.Count -gt 0) {\\n"
-            "        $enumerationTruncated = $true\\n"
+            "        if ($enumerationTruncated) { break }\n"
+            "    }\n\n"
+            "    if ($pending.Count -gt 0) {\n"
+            "        $enumerationTruncated = $true\n"
             "    }"
         )
         computed = (
