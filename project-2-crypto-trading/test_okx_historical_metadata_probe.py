@@ -1,7 +1,5 @@
 """Unit tests for the OKX historical metadata-only probe."""
-import json
 import unittest
-from datetime import date, datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlparse
 
 import okx_historical_metadata_probe as probe
@@ -38,12 +36,6 @@ class MetadataProbeTests(unittest.TestCase):
         }
         result = probe.collect_listing(1, payload, "2026-12-26", "2026-12-27")
         self.assertEqual(len(result["files"]), 3)
-        self.assertEqual(
-            result["missing_cells"],
-            [{"family": "SOL-USDT", "date": "2026-12-27"},
-             {"family": "BTC-USDT", "date": "2026-12-27"}]
-            if False else result["missing_cells"],
-        )
         self.assertEqual(
             set((item["family"], item["date"]) for item in result["missing_cells"]),
             {("SOL-USDT", "2026-12-27"), ("BTC-USDT", "2026-12-27")},
