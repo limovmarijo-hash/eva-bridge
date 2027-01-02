@@ -15,6 +15,7 @@ on:
       - research/project2/PROJECT2_CYCLE293_JSON_FLOAT_OVERFLOW.md
       - research/project2/PROJECT2_CYCLE294_JSON_INTEGER_LIMIT.md
       - research/project2/PROJECT2_CYCLE299_NUMERIC_STRING_TIMESTAMP_BOUND.md
+      - research/project2/PROJECT2_CYCLE300_DECIMAL_AND_RECURSION_TESTS.md
       - .github/workflows/project2-okx-historical-metadata-probe-cycle281.yml
   workflow_dispatch:
     inputs:
