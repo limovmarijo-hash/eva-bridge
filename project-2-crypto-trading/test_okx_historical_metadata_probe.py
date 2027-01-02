@@ -393,5 +393,43 @@ class MetadataProbeTests(unittest.TestCase):
         self.assertEqual(response.limit, 1_000_001)
 
 
+
+    def test_fetch_payload_accepts_exact_json_integer_digit_limit_when_negative_and_nested(self):
+        # The inclusive limit counts decimal digits, not a leading minus sign,
+        # and applies identically to nested JSON integer values.
+        maximum = b"9" * 4_300
+        cases = (
+            (b'{"code":"0","data":[' + b"-" + maximum + b"]}", False),
+            (b'{"code":"0","data":[{"nested":{"value":' + maximum + b"}}]}", True),
+        )
+
+        class Response:
+            def __init__(self, raw):
+                self.raw = raw
+                self.limit = None
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def read(self, limit):
+                self.limit = limit
+                return self.raw[:limit]
+
+        for raw, nested in cases:
+            with self.subTest(nested=nested):
+                response = Response(raw)
+                payload = probe.fetch_payload(
+                    5,
+                    "2026-12-26",
+                    "2026-12-26",
+                    opener=lambda request, timeout: response,
+                )
+                value = payload["data"][0]
+                if nested:
+                    value = value["nested"]["value"]
+                self.assertIsInstance(value, int)
+                self.assertGreater(value.bit_length(), 14_000)
+                self.assertEqual(response.limit, 1_000_001)
+
 if __name__ == "__main__":
     unittest.main()
