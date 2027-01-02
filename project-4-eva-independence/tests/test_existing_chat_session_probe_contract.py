@@ -1604,28 +1604,40 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
 
 
     def test_each_global_tree_walker_provider_error_marks_inventory_incomplete(self):
-        # Each operation that can interrupt the global walk must fail closed
-        # at its own catch boundary, not merely rely on a global assignment count.
-        current_read = re.compile(
-            r"try \{\s*\$current = \$element\.Current.*?"
-            r"\} catch \{\s*\$enumerationTruncated = \$true\s*\}",
-            re.DOTALL,
+        # Bind each provider operation to its own same-indentation catch block.
+        # Anchoring the catch prevents a regex from wandering into a later
+        # catch and accidentally satisfying the fail-closed assertion.
+        def matching_blocks(indent, operation):
+            spaces = " " * indent
+            pattern = re.compile(
+                rf"(?ms)^{spaces}try \{{\n(.*?)^{spaces}\}} catch \{{\n(.*?)^{spaces}\}}"
+            )
+            return [
+                (match.group(1), match.group(2))
+                for match in pattern.finditer(self.source)
+                if operation in match.group(1)
+            ]
+
+        current = matching_blocks(8, "$current = $element.Current")
+        self.assertEqual(len(current), 1)
+        self.assertEqual(current[0][1].strip(), "$enumerationTruncated = $true")
+
+        first_child = matching_blocks(8, "$walker.GetFirstChild($element)")
+        self.assertEqual(len(first_child), 1)
+        self.assertEqual(
+            [line.strip() for line in first_child[0][1].splitlines()],
+            ["$enumerationTruncated = $true", "$child = $null"],
         )
-        first_child = re.compile(
-            r"try \{\s*\$child = \$walker\.GetFirstChild\(\$element\)\s*"
-            r"\} catch \{\s*\$enumerationTruncated = \$true\s*"
-            r"\$child = \$null\s*\}",
-            re.DOTALL,
-        )
-        next_sibling = re.compile(
-            r"try \{\s*\$child = \$walker\.GetNextSibling\(\$child\)\s*"
-            r"\} catch \{.*?\$enumerationTruncated = \$true\s*"
-            r"\$child = \$null\s*\}",
-            re.DOTALL,
-        )
-        self.assertEqual(len(current_read.findall(self.source)), 1)
-        self.assertEqual(len(first_child.findall(self.source)), 1)
-        self.assertEqual(len(next_sibling.findall(self.source)), 1)
+
+        next_sibling = matching_blocks(12, "$walker.GetNextSibling($child)")
+        self.assertEqual(len(next_sibling), 1)
+        sibling_catch = [
+            line.strip() for line in next_sibling[0][1].splitlines()
+        ]
+        self.assertEqual(sibling_catch[-2:], [
+            "$enumerationTruncated = $true",
+            "$child = $null",
+        ])
 
 if __name__ == "__main__":
     unittest.main()
