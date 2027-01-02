@@ -362,5 +362,36 @@ class MetadataProbeTests(unittest.TestCase):
                 self.assertEqual(response.limit, 1_000_001)
 
 
+
+    def test_fetch_payload_accepts_exact_json_integer_digit_limit(self):
+        # The configured 4,300-digit ceiling is inclusive and must remain
+        # deterministic on every supported Python version.
+        boundary = b"9" * 4_300
+        raw = b'{"code":"0","data":[' + boundary + b"]}"
+
+        class Response:
+            def __init__(self):
+                self.limit = None
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def read(self, limit):
+                self.limit = limit
+                return raw[:limit]
+
+        response = Response()
+        payload = probe.fetch_payload(
+            5,
+            "2026-12-26",
+            "2026-12-26",
+            opener=lambda request, timeout: response,
+        )
+        value = payload["data"][0]
+        self.assertIsInstance(value, int)
+        self.assertGreater(value.bit_length(), 14_000)
+        self.assertEqual(response.limit, 1_000_001)
+
+
 if __name__ == "__main__":
     unittest.main()
