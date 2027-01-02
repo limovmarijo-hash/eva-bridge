@@ -48,11 +48,16 @@ def _read_activation_response(path: Path) -> Any:
         raw = stream.read(MAX_ACTIVATION_RESPONSE_BYTES + 1)
     if len(raw) > MAX_ACTIVATION_RESPONSE_BYTES:
         raise ValueError("activation_response_too_large")
-    return json.loads(
-        raw.decode("utf-8"),
-        object_pairs_hook=_reject_duplicate_json_keys,
-        parse_constant=_reject_nonstandard_json_constant,
-    )
+    try:
+        return json.loads(
+            raw.decode("utf-8"),
+            object_pairs_hook=_reject_duplicate_json_keys,
+            parse_constant=_reject_nonstandard_json_constant,
+        )
+    except RecursionError:
+        # A small but deeply nested JSON document can exceed the decoder's
+        # recursion budget. Normalize it so both response paths fail closed.
+        raise ValueError("activation_response_invalid_json") from None
 
 
 def _validate_activation_receipt(value: Any, event_id: str) -> dict[str, Any]:
