@@ -58,6 +58,30 @@ class MetadataProbeTests(unittest.TestCase):
         self.assertEqual(probe._file_date(lower, 5), "2026-12-26")
         self.assertEqual(probe._file_date(upper, 5), "2026-12-29")
 
+    def test_archive_suffix_is_module_specific_and_wrong_suffix_fails_closed(self):
+        module1_wrong = {
+            "filename": "BTC-USDT-SWAP-books-2026-12-26.tar.gz",
+            "dateTs": "1798329600000",
+        }
+        module5_wrong = {
+            "filename": "BTC-USDT-SWAP-trades-2026-12-26.zip",
+            "dateTs": "1798329600000",
+        }
+        self.assertIsNone(probe._file_date(module1_wrong, 1))
+        self.assertIsNone(probe._file_date(module5_wrong, 5))
+        self.assertEqual(probe._file_date({"filename": "BTC-USDT-SWAP-trades-2026-12-26.zip"}, 1), "2026-12-26")
+        self.assertEqual(probe._file_date({"filename": "BTC-USDT-SWAP-books-2026-12-26.tar.gz"}, 5), "2026-12-26")
+
+    def test_missing_instrument_type_is_not_assumed_to_be_swap(self):
+        payload = {"code": "0", "data": [{"details": [{
+            "instFamily": "BTC-USDT",
+            "groupDetails": [{"filename": "BTC-USDT-SWAP-books-2026-12-26.tar.gz", "sizeMB": "1.0"}],
+        }]}]}
+        result = probe.collect_listing(5, payload, "2026-12-26", "2026-12-26")
+        self.assertEqual(result["files"], [])
+        self.assertEqual(len(result["missing_cells"]), 2)
+        self.assertFalse(result["coverage_complete"])
+
     def test_invalid_module_and_date_ranges_fail_closed(self):
         with self.assertRaises(ValueError):
             probe.build_query(4, "2026-12-26", "2026-12-26")
