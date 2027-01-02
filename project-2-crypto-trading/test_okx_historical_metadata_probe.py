@@ -28,10 +28,10 @@ class MetadataProbeTests(unittest.TestCase):
         # Merely finding both condition strings somewhere in the file is not
         # enough: a future edit could accidentally move a gate to another step.
         def step_body(name):
-            header = f"      - name: {name}\\n"
+            header = f"      - name: {name}\n"
             self.assertEqual(workflow.count(header), 1)
             start = workflow.index(header) + len(header)
-            end = workflow.find("\\n      - name: ", start)
+            end = workflow.find("\n      - name: ", start)
             return workflow[start:] if end == -1 else workflow[start:end]
 
         metadata_step = step_body("Query public archive metadata only")
