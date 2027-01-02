@@ -1417,5 +1417,43 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         self.assertIn("send_authorized = $false", output)
 
 
+    def test_edit_discovery_count_is_initialized_and_serialized_once(self):
+        # The observed count must exist independently of the bounded retained
+        # list, start from zero for each probe, and be exposed exactly once.
+        self.assertEqual(self.source.count("$editControlsDiscovered = 0"), 1)
+
+        edit_start = self.source.index(
+            "if ($controlType -eq [System.Windows.Automation.ControlType]::Edit"
+        )
+        edit_end = self.source.index(
+            "} elseif ($controlType -eq [System.Windows.Automation.ControlType]::Document",
+            edit_start,
+        )
+        edit_block = self.source[edit_start:edit_end]
+        self.assertEqual(edit_block.count("$editControlsDiscovered++"), 1)
+        self.assertEqual(edit_block.count("if ($editControls.Count -lt 40)"), 1)
+        self.assertLess(
+            edit_block.index("$editControlsDiscovered++"),
+            edit_block.index("if ($editControls.Count -lt 40)"),
+        )
+
+        output_start = self.source.rindex("[pscustomobject]@{")
+        output_end = self.source.index("} | ConvertTo-Json -Depth 6", output_start)
+        output = self.source[output_start:output_end]
+        self.assertEqual(
+            output.count("edit_controls_discovered = $editControlsDiscovered"),
+            1,
+        )
+        self.assertEqual(output.count("edit_control_count = $editControls.Count"), 1)
+        self.assertEqual(output.count("edit_controls = @($editControls)"), 1)
+        self.assertIn("edit_inventory_at_capacity = ($editControls.Count -ge 40)", output)
+        self.assertIn(
+            "edit_inventory_truncated = ($enumerationTruncated -or $editControlsDiscovered -gt $editControls.Count)",
+            output,
+        )
+        self.assertIn("thread_identity_verified = $false", output)
+        self.assertIn("send_authorized = $false", output)
+
+
 if __name__ == "__main__":
     unittest.main()
