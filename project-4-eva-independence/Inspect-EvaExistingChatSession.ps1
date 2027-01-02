@@ -255,7 +255,8 @@ if ($process.ProcessName -ieq "chrome") {
 
     # The inventory is intentionally capped. Reaching the cap makes uniqueness
     # unknowable, so an observed match cannot be promoted to a complete binding.
-    $documentInventoryTruncated = ($documents.Count -ge 20)
+    # Either the Document cap or any incomplete global UIA traversal makes uniqueness unknowable.
+    $documentInventoryTruncated = ($enumerationTruncated -or $documents.Count -ge 20)
     foreach ($edit in $editControls) {
         $documentMatches = @()
         $ancestorRuntimeId = @($edit.document_ancestor_runtime_id)
