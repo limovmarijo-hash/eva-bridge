@@ -121,7 +121,7 @@ def collect_listing(module: int, payload: dict, start_date: str, end_date: str) 
             if not isinstance(detail, dict):
                 continue
             family = _family(detail.get("instFamily") or detail.get("instId"))
-            if family is None or detail.get("instType", "SWAP") != "SWAP":
+            if family is None or detail.get("instType") != "SWAP":
                 continue
             groups = detail.get("groupDetails", [])
             if not isinstance(groups, list):
