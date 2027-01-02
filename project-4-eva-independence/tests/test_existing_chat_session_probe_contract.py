@@ -372,8 +372,12 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
 
     def test_edit_document_ancestor_must_match_exactly_one_inventoried_document(self):
         # The nearest ancestor RuntimeId must resolve to one enumerated Document
-        # from the same UIA process. A capped inventory cannot prove uniqueness.
-        self.assertIn("$documentInventoryTruncated = ($documents.Count -ge 20)", self.source)
+        # from the same UIA process. A capped or globally incomplete inventory
+        # cannot prove uniqueness.
+        self.assertIn(
+            "$documentInventoryTruncated = ($enumerationTruncated -or $documents.Count -ge 20)",
+            self.source,
+        )
         self.assertIn("foreach ($edit in $editControls)", self.source)
         self.assertIn("$ancestorRuntimeKey = $ancestorRuntimeId -join \",\"", self.source)
         self.assertIn("$_.process_id -eq [int]$edit.process_id", self.source)
@@ -395,6 +399,21 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
             "read_only = $true",
         ):
             self.assertIn(field, output)
+
+    def test_global_uia_enumeration_truncation_blocks_document_inventory_binding(self):
+        # A partial traversal cannot establish uniqueness, even below the
+        # separate 20-Document cap. The completeness decision must precede
+        # matching and the same fail-closed guard must gate the positive result.
+        inventory_guard = "$documentInventoryTruncated = ($enumerationTruncated -or $documents.Count -ge 20)"
+        inventory_check = self.source.index(inventory_guard)
+        self.assertLess(self.source.index("if ($pending.Count -gt 0)"), inventory_check)
+        self.assertLess(inventory_check, self.source.index("foreach ($edit in $editControls)"))
+        binding_start = self.source.index("document_inventory_bound = [bool](")
+        binding_end = self.source.index(")) -Force", binding_start)
+        binding = self.source[binding_start:binding_end]
+        self.assertIn("-not $documentInventoryTruncated", binding)
+        self.assertIn("$documentMatches.Count -eq 1", binding)
+        self.assertIn("if ($enumerationTruncated)", self.source)
 
     def test_control_inventory_exposes_only_bounded_provenance_fields(self):
         for field in (
