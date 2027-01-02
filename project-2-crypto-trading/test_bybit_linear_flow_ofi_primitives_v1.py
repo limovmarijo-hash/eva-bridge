@@ -58,5 +58,17 @@ class FullDepthOfiTests(unittest.TestCase):
         expected=Decimal(200)/sum(full_depth_displayed_notional(before))
         self.assertEqual(Decimal(got[1798243200000]["normalized_ofi"]),expected)
 
+    def test_multiple_deltas_in_same_minute_are_accumulated(self):
+        before = make_book()
+        middle = make_book(bid_top_size="2", cts_ms=1798243200100)
+        after = make_book(bid_top_size="3", cts_ms=1798243200200)
+        got = aggregate_full_depth_ofi([
+            (1798243200000, "delta", before, middle),
+            (1798243200000, "delta", middle, after),
+        ])
+        self.assertEqual(got[1798243200000]["ofi_numerator"], "400")
+        self.assertEqual(got[1798243200000]["event_count"], 2)
+        self.assertIsNone(got[1798243200000]["invalid_reason"])
+
 if __name__=="__main__":
     unittest.main()
