@@ -1563,5 +1563,30 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
             1,
         )
 
+
+    def test_document_inventory_truncation_waits_for_global_walk_finalization(self):
+        # The predicate must observe the final pending-stack state after the
+        # global traversal exits, not an earlier partial inventory snapshot.
+        finalized_walk = (
+            "        if ($enumerationTruncated) { break }\\n"
+            "    }\\n\\n"
+            "    if ($pending.Count -gt 0) {\\n"
+            "        $enumerationTruncated = $true\\n"
+            "    }"
+        )
+        computed = (
+            "$documentInventoryTruncated = "
+            "($enumerationTruncated -or $documentsDiscovered -gt $documents.Count)"
+        )
+        self.assertEqual(self.source.count(finalized_walk), 1)
+        self.assertEqual(self.source.count(computed), 1)
+        finalization_at = self.source.index(finalized_walk)
+        computed_at = self.source.index(computed)
+        matching_at = self.source.index("foreach ($edit in $editControls)")
+        output_start = self.source.rindex("[pscustomobject]@{")
+        self.assertLess(finalization_at, computed_at)
+        self.assertLess(computed_at, matching_at)
+        self.assertLess(computed_at, output_start)
+
 if __name__ == "__main__":
     unittest.main()
