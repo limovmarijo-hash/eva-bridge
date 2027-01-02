@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from gpt_activation_consumer import BridgeError, _restore_missing_stash_prefix
+from gpt_activation_consumer import BridgeError, _restore_missing_stash_prefix, _run as _original_run
 
 
 class ConcurrentStashBetweenRestoresTests(unittest.TestCase):
@@ -74,8 +74,6 @@ class ConcurrentStashBetweenRestoresTests(unittest.TestCase):
                         self.assertTrue(separator and sha and subject)
                         concurrent_record = (sha, subject)
                 return _original_run(args, timeout=timeout)
-
-            from gpt_activation_consumer import _run as _original_run
             with patch(
                 "gpt_activation_consumer._run",
                 side_effect=interleave_before_second_store,
