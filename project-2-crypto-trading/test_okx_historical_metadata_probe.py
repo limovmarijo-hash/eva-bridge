@@ -429,6 +429,10 @@ class MetadataProbeTests(unittest.TestCase):
                     value = value["nested"]["value"]
                 self.assertIsInstance(value, int)
                 self.assertGreater(value.bit_length(), 14_000)
+                if nested:
+                    self.assertGreater(value, 0)
+                else:
+                    self.assertLess(value, 0)
                 self.assertEqual(response.limit, 1_000_001)
 
 if __name__ == "__main__":
