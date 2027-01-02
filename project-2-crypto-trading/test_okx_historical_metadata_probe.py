@@ -309,6 +309,36 @@ class MetadataProbeTests(unittest.TestCase):
             "dataTs": "1798300800000",
         }, 1))
 
+    def test_timestamp_aliases_compare_module_local_days_not_exact_instants(self):
+        cases = (
+            (
+                1,
+                "BTC-USDT-SWAP-trades-2026-12-26.zip",
+                1798214400000,  # 2026-12-26 00:00:00 UTC+8
+                1798300799000,  # 2026-12-26 23:59:59 UTC+8
+            ),
+            (
+                5,
+                "BTC-USDT-SWAP-books-2026-12-26.tar.gz",
+                1798243200000,  # 2026-12-26 00:00:00 UTC
+                1798329599000,  # 2026-12-26 23:59:59 UTC
+            ),
+        )
+        for module, filename, current_alias, legacy_alias in cases:
+            with self.subTest(module=module):
+                same_day = {
+                    "filename": filename,
+                    "dateTs": current_alias,
+                    "dataTs": legacy_alias,
+                }
+                self.assertEqual(probe._file_date(same_day, module), "2026-12-26")
+
+                next_day_conflict = dict(
+                    same_day,
+                    dataTs=1798329600000 if module == 5 else 1798300800000,
+                )
+                self.assertIsNone(probe._file_date(next_day_conflict, module))
+
     def test_timestamp_only_fallback_remains_supported(self):
         # Keep compatibility with metadata records that omit a filename.
         self.assertEqual(
