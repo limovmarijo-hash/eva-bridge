@@ -52,6 +52,12 @@ class MetadataProbeTests(unittest.TestCase):
         self.assertEqual(len(result["missing_cells"]), 2)
         self.assertFalse(result["coverage_complete"])
 
+    def test_module5_tar_gz_filename_date_is_parsed_without_timestamp_fallback(self):
+        lower = {"filename": "BTC-USDT-SWAP-books-2026-12-26.tar.gz", "sizeMB": "1.0"}
+        upper = {"filename": "SOL-USDT-SWAP-books-2026-12-29.TAR.GZ", "sizeMB": "2.0"}
+        self.assertEqual(probe._file_date(lower, 5), "2026-12-26")
+        self.assertEqual(probe._file_date(upper, 5), "2026-12-29")
+
     def test_invalid_module_and_date_ranges_fail_closed(self):
         with self.assertRaises(ValueError):
             probe.build_query(4, "2026-12-26", "2026-12-26")
