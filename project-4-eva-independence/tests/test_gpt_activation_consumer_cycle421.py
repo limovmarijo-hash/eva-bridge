@@ -73,11 +73,7 @@ class ConcurrentStashBetweenRestoresTests(unittest.TestCase):
                         sha, separator, subject = line.partition("\\t")
                         self.assertTrue(separator and sha and subject)
                         concurrent_record = (sha, subject)
-                return subprocess.run(
-                    args, text=True, encoding="utf-8", errors="replace",
-                    capture_output=True, timeout=timeout, check=False,
-                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                ).stdout.strip() if False else _original_run(args, timeout=timeout)
+                return _original_run(args, timeout=timeout)
 
             from gpt_activation_consumer import _run as _original_run
             with patch(
