@@ -436,5 +436,34 @@ class MetadataProbeTests(unittest.TestCase):
                     self.assertLess(value, 0)
                 self.assertEqual(response.limit, 1_000_001)
 
+
+    def test_file_date_rejects_boolean_timestamp_values(self):
+        # bool is a subclass of int in Python, but JSON true/false are not
+        # valid millisecond timestamps and must never create coverage.
+        for timestamp in (False, True):
+            with self.subTest(timestamp=timestamp):
+                payload = {
+                    "code": "0",
+                    "data": [{
+                        "details": [{
+                            "instType": "SWAP",
+                            "instFamily": "BTC-USDT",
+                            "groupDetails": [{"dateTs": timestamp}],
+                        }],
+                    }],
+                }
+                result = probe.collect_listing(
+                    5, payload, "2026-12-26", "2026-12-26"
+                )
+                self.assertEqual(len(result["unparsed_date_records"]), 1)
+                self.assertEqual(
+                    result["unparsed_date_records"][0]["date"], None
+                )
+                self.assertIn(
+                    {"family": "BTC-USDT", "date": "2026-12-26"},
+                    result["missing_cells"],
+                )
+                self.assertFalse(result["coverage_complete"])
+
 if __name__ == "__main__":
     unittest.main()
