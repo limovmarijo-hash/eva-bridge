@@ -1625,8 +1625,8 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         first_child = matching_blocks(8, "$walker.GetFirstChild($element)")
         self.assertEqual(len(first_child), 1)
         self.assertEqual(
-            first_child[0][1].strip(),
-            "$enumerationTruncated = $true\n$child = $null",
+            [line.strip() for line in first_child[0][1].splitlines()],
+            ["$enumerationTruncated = $true", "$child = $null"],
         )
 
         next_sibling = matching_blocks(12, "$walker.GetNextSibling($child)")
