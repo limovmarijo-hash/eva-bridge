@@ -39,6 +39,14 @@ The correct current result is a data-availability no-go, not a strategy-performa
 3. Resume historical feature calculations only if a candidate preserves every required field and its BTCUSDT/SOLUSDT target-date coverage is independently sample-verified before any outcome calculation.
 4. Treat any future live capture as a separately preregistered prospective study; it cannot backfill the already-pinned historical training dates.
 
+## Primary references
+
+- [Bybit V5 Get Recent Public Trades](https://bybit-exchange.github.io/docs/v5/market/recent-trade) — documents `seq`, string price/size, RPI flag, and recent endpoint pagination limits.
+- [Bybit Historical Market Data](https://www.cryptohftdata.com/exchanges/bybit) — describes official public archive depth and the independent archive's 50-level coverage.
+- [CryptoHFTData Bybit wire-format mapping](https://www.cryptohftdata.com/docs/wire-format-bybit) — source schema mapping reviewed in cycle 275.
+- [Monte Bybit Market Data](https://www.monte.trade/venues/market-data/bybit) — explicitly live-only; documents retained `sourceSequence` and time-conflated book lanes.
+- [Bybit historical order-book reconstruction notes](https://github.com/MaxGnesi/systematic-trading-notes/blob/master/lectures/extended/24-the-order-book/lecture.md) — documents the public `ob200` archive and its historical coverage window.
+
 ## Scope and safety
 
 Documentation-only decision record. No dataset files downloaded, no market-data capture, no strategy calculations, no holdout access, no fill simulation, no threshold tuning, no live trading, no credentials, no paid data, no new dependencies, and no local runtime changes. No merge to main.
