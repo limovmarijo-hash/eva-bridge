@@ -30,7 +30,7 @@ class ActivationConsumerTests(unittest.TestCase):
     def test_activation_response_reader_rejects_invalid_utf8_and_ambiguous_json(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "response.json"
-            path.write_bytes(b'{"ok":"\\xff"}')
+            path.write_bytes(b'{"ok":"' + bytes([0xff]) + b'"}')
             with self.assertRaises(UnicodeError):
                 _read_activation_response(path)
 
