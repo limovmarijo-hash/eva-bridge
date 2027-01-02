@@ -1,5 +1,5 @@
 import unittest
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from eva_bybit_decimal_book_v1 import DecimalBookLevel, DecimalBookSnapshot
 from bybit_linear_flow_ofi_primitives_v1 import aggregate_full_depth_ofi, aggregate_signed_aggressive_notional, full_depth_displayed_notional, full_depth_ofi_event
 
@@ -56,7 +56,6 @@ class FullDepthOfiTests(unittest.TestCase):
         before,after=make_book(),make_book(bid_top_size="2",cts_ms=1798243200100)
         got=aggregate_full_depth_ofi([(1798243200000,"delta",before,after)])
         # Match the production primitive's explicit 50-digit Decimal context.
-        from decimal import localcontext
         with localcontext() as context:
             context.prec = 50
             expected = Decimal(200) / sum(full_depth_displayed_notional(before))
