@@ -327,5 +327,40 @@ class MetadataProbeTests(unittest.TestCase):
                     )
                 self.assertEqual(response.limit, 1_000_001)
 
+
+    def test_fetch_payload_rejects_oversized_json_integer_tokens(self):
+        # Keep integer token limits deterministic on Python versions both with
+        # and without the standard library's process-wide digit guard.
+        oversized = b"9" * 4_301
+        cases = (
+            b'{"code":"0","data":[' + oversized + b"]}",
+            b'{"code":"0","data":[{"nested":{"value":' + oversized + b"}}]}",
+        )
+
+        class Response:
+            def __init__(self, raw):
+                self.raw = raw
+                self.limit = None
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def read(self, limit):
+                self.limit = limit
+                return self.raw[:limit]
+
+        for raw in cases:
+            with self.subTest(length=len(raw)):
+                response = Response(raw)
+                with self.assertRaisesRegex(ValueError, "^metadata_response_invalid$"):
+                    probe.fetch_payload(
+                        5,
+                        "2026-12-26",
+                        "2026-12-26",
+                        opener=lambda request, timeout: response,
+                    )
+                self.assertEqual(response.limit, 1_000_001)
+
+
 if __name__ == "__main__":
     unittest.main()
