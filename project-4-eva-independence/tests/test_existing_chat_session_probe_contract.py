@@ -1345,5 +1345,24 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         self.assertIn("-MaximumDepth 6", self.source[document_start:document_record])
 
 
+    def test_edit_inventory_cap_is_reported_as_at_capacity(self):
+        # The probe retains at most 40 Edit controls. Reaching that bound must
+        # be explicit so the diagnostic output cannot imply a complete list.
+        self.assertIn(
+            "and $editControls.Count -lt 40",
+            self.source,
+        )
+        output_start = self.source.rindex("[pscustomobject]@{")
+        output_end = self.source.index("} | ConvertTo-Json -Depth 6", output_start)
+        output = self.source[output_start:output_end]
+        self.assertIn(
+            "edit_inventory_at_capacity = ($editControls.Count -ge 40)",
+            output,
+        )
+        self.assertEqual(output.count("edit_inventory_at_capacity ="), 1)
+        self.assertIn("thread_identity_verified = $false", output)
+        self.assertIn("send_authorized = $false", output)
+
+
 if __name__ == "__main__":
     unittest.main()
