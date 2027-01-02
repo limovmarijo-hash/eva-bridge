@@ -1602,5 +1602,30 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         self.assertTrue(all(value == "$true" for value in assignments[1:]))
 
 
+
+    def test_each_global_tree_walker_provider_error_marks_inventory_incomplete(self):
+        # Each operation that can interrupt the global walk must fail closed
+        # at its own catch boundary, not merely rely on a global assignment count.
+        current_read = re.compile(
+            r"try \\{\\s*\\$current = \\$element\\.Current.*?"
+            r"\\} catch \\{\\s*\\$enumerationTruncated = \\$true\\s*\\}",
+            re.DOTALL,
+        )
+        first_child = re.compile(
+            r"try \\{\\s*\\$child = \\$walker\\.GetFirstChild\\(\\$element\\)\\s*"
+            r"\\} catch \\{\\s*\\$enumerationTruncated = \\$true\\s*"
+            r"\\$child = \\$null\\s*\\}",
+            re.DOTALL,
+        )
+        next_sibling = re.compile(
+            r"try \\{\\s*\\$child = \\$walker\\.GetNextSibling\\(\\$child\\)\\s*"
+            r"\\} catch \\{.*?\\$enumerationTruncated = \\$true\\s*"
+            r"\\$child = \\$null\\s*\\}",
+            re.DOTALL,
+        )
+        self.assertEqual(len(current_read.findall(self.source)), 1)
+        self.assertEqual(len(first_child.findall(self.source)), 1)
+        self.assertEqual(len(next_sibling.findall(self.source)), 1)
+
 if __name__ == "__main__":
     unittest.main()
