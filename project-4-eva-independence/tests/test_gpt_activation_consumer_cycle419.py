@@ -27,18 +27,18 @@ class StashInventoryPreflightTests(unittest.TestCase):
             git("config", "user.name", "EVA test")
             git("config", "user.email", "eva-test@example.invalid")
             git("checkout", "-b", "test")
-            (relay / "baseline.txt").write_text("baseline\\n", encoding="utf-8")
+            (relay / "baseline.txt").write_text("baseline\n", encoding="utf-8")
             git("add", "baseline.txt")
             git("commit", "-m", "baseline")
             for index in range(3):
                 path = relay / f"prior-{index}.txt"
-                path.write_text(f"stash payload {index}\\n", encoding="utf-8")
+                path.write_text(f"stash payload {index}\n", encoding="utf-8")
                 git("add", path.name)
                 git("stash", "push", "--include-untracked", "-m", f"prior stash {index}")
 
             expected = []
             for line in git("stash", "list", "--format=%H%x09%gs").stdout.splitlines():
-                sha, separator, subject = line.partition("\\t")
+                sha, separator, subject = line.partition("\t")
                 self.assertTrue(separator and sha and subject)
                 expected.append((sha, subject))
             self.assertEqual(len(expected), 3)
@@ -49,13 +49,13 @@ class StashInventoryPreflightTests(unittest.TestCase):
             # An independent writer changes the inventory after the caller's
             # snapshot but before recovery starts.
             (relay / "concurrent.txt").write_text(
-                "concurrent writer payload\\n", encoding="utf-8"
+                "concurrent writer payload\n", encoding="utf-8"
             )
             git("add", "concurrent.txt")
             git("stash", "push", "--include-untracked", "-m", "concurrent writer stash")
             actual_before = []
             for line in git("stash", "list", "--format=%H%x09%gs").stdout.splitlines():
-                sha, separator, subject = line.partition("\\t")
+                sha, separator, subject = line.partition("\t")
                 self.assertTrue(separator and sha and subject)
                 actual_before.append((sha, subject))
             self.assertEqual(len(actual_before), 2)
@@ -86,17 +86,17 @@ class StashInventoryPreflightTests(unittest.TestCase):
 
             actual_after = []
             for line in git("stash", "list", "--format=%H%x09%gs").stdout.splitlines():
-                sha, separator, subject = line.partition("\\t")
+                sha, separator, subject = line.partition("\t")
                 self.assertTrue(separator and sha and subject)
                 actual_after.append((sha, subject))
             self.assertEqual(actual_after, actual_before)
             self.assertEqual(
                 git("show", "stash@{0}:concurrent.txt").stdout,
-                "concurrent writer payload\\n",
+                "concurrent writer payload\n",
             )
             self.assertEqual(
                 git("show", "stash@{1}:prior-2.txt").stdout,
-                "stash payload 2\\n",
+                "stash payload 2\n",
             )
             git("cat-file", "-e", f"{expected[1][0]}^{{commit}}")
 
