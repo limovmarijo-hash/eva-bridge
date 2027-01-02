@@ -11,6 +11,7 @@ on:
       - research/project2/PROJECT2_CYCLE289_PARSER_BOUNDARY_REGRESSIONS.md
       - research/project2/PROJECT2_CYCLE290_EXACT_RESPONSE_SIZE_BOUNDARY.md
       - research/project2/PROJECT2_CYCLE291_JSON_RECURSION_GUARD.md
+      - research/project2/PROJECT2_CYCLE292_STRICT_JSON_CONSTANTS.md
       - .github/workflows/project2-okx-historical-metadata-probe-cycle281.yml
   workflow_dispatch:
     inputs:

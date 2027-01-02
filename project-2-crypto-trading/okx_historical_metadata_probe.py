@@ -25,6 +25,14 @@ class _DuplicateJsonKey(ValueError):
     """Raised when a JSON object contains a repeated key."""
 
 
+class _InvalidJsonConstant(ValueError):
+    """Raised when JSON contains a non-standard numeric constant."""
+
+
+def _reject_json_constant(value):
+    raise _InvalidJsonConstant("nonstandard_json_constant")
+
+
 def _unique_json_object(pairs):
     result = {}
     for key, value in pairs:
@@ -76,8 +84,9 @@ def fetch_payload(module: int, start_date: str, end_date: str, opener=urlopen) -
         payload = json.loads(
             raw.decode("utf-8"),
             object_pairs_hook=_unique_json_object,
+            parse_constant=_reject_json_constant,
         )
-    except (UnicodeError, json.JSONDecodeError, _DuplicateJsonKey, RecursionError):
+    except (UnicodeError, json.JSONDecodeError, _DuplicateJsonKey, _InvalidJsonConstant, RecursionError):
         raise ValueError("metadata_response_invalid") from None
     if not isinstance(payload, dict) or payload.get("code") != "0":
         raise ValueError("okx_metadata_request_failed")
