@@ -79,6 +79,35 @@ class MetadataProbeTests(unittest.TestCase):
                         opener=opener,
                     )
 
+    def test_fetch_payload_rejects_invalid_utf8_and_oversized_responses(self):
+        class Response:
+            def __init__(self, raw):
+                self.raw = raw
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def read(self, limit):
+                self.limit = limit
+                return self.raw[:limit]
+
+        cases = (
+            (b'{"code":"0","data":[]}' + bytes([0xff]), "metadata_response_invalid"),
+            (b"x" * 1_000_001, "metadata_response_too_large"),
+        )
+        for raw, expected_error in cases:
+            with self.subTest(expected_error=expected_error):
+                def opener(request, timeout):
+                    return Response(raw)
+
+                with self.assertRaisesRegex(ValueError, "^" + expected_error + "$"):
+                    probe.fetch_payload(
+                        5,
+                        "2026-12-26",
+                        "2026-12-26",
+                        opener=opener,
+                    )
+
     def test_module_queries_use_documented_timezone_boundaries(self):
         trade = probe.build_query(1, "2026-12-26", "2026-12-29")
         book = probe.build_query(5, "2026-12-26", "2026-12-29")
