@@ -16,7 +16,10 @@ from urllib.request import Request, urlopen
 API_URL = "https://www.okx.com/api/v5/public/market-data-history"
 FAMILIES = ("BTC-USDT", "SOL-USDT")
 MODULES = (1, 5)
-FILENAME_DATE = re.compile(r"(20\d{2}-\d{2}-\d{2})(?=(?:\.zip|\.tar\.gz)$)", re.IGNORECASE)
+FILENAME_DATE = {
+    1: re.compile(r"(20\d{2}-\d{2}-\d{2})(?=\.zip$)", re.IGNORECASE),
+    5: re.compile(r"(20\d{2}-\d{2}-\d{2})(?=\.tar\.gz$)", re.IGNORECASE),
+}
 
 
 def _module_timezone(module: int) -> timezone:
@@ -82,12 +85,16 @@ def _family(value) -> str | None:
 def _file_date(group: dict, module: int) -> str | None:
     filename = group.get("filename")
     if isinstance(filename, str):
-        match = FILENAME_DATE.search(filename)
+        match = FILENAME_DATE[module].search(filename)
         if match:
             try:
                 return date.fromisoformat(match.group(1)).isoformat()
             except ValueError:
                 return None
+        # A known archive suffix for the wrong module is contradictory evidence;
+        # do not let an optional timestamp silently make that cell look valid.
+        if filename.lower().endswith((".zip", ".tar.gz")):
+            return None
     timestamp = group.get("dateTs", group.get("dataTs"))
     if isinstance(timestamp, str) and timestamp.isdigit():
         timestamp = int(timestamp)
@@ -121,7 +128,7 @@ def collect_listing(module: int, payload: dict, start_date: str, end_date: str) 
             if not isinstance(detail, dict):
                 continue
             family = _family(detail.get("instFamily") or detail.get("instId"))
-            if family is None or detail.get("instType", "SWAP") != "SWAP":
+            if family is None or detail.get("instType") != "SWAP":
                 continue
             groups = detail.get("groupDetails", [])
             if not isinstance(groups, list):
