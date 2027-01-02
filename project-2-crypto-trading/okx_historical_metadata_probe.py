@@ -165,7 +165,7 @@ def _file_date(group: dict, module: int) -> str | None:
                 timestamp = int(timestamp)
             except (ValueError, OverflowError):
                 return None
-        if not isinstance(timestamp, int) or isinstance(timestamp, bool):
+        if not isinstance(timestamp, int) or isinstance(timestamp, bool) or timestamp < 0:
             return None
         try:
             timestamp_days.append(

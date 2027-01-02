@@ -530,6 +530,14 @@ class MetadataProbeTests(unittest.TestCase):
                 self.assertEqual(response.limit, 1_000_001)
 
 
+    def test_file_date_rejects_negative_integer_timestamp_aliases(self):
+        # Negative epoch values can be converted to a plausible 1969 date;
+        # archive metadata timestamps must be non-negative milliseconds.
+        for module in (1, 5):
+            for key in ("dateTs", "dataTs"):
+                with self.subTest(module=module, key=key):
+                    self.assertIsNone(probe._file_date({key: -1}, module))
+
     def test_file_date_rejects_boolean_timestamp_values(self):
         # bool is a subclass of int in Python, but JSON true/false are not
         # valid millisecond timestamps and must never create coverage.
