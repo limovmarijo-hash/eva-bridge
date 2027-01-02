@@ -308,7 +308,7 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         fields = re.findall(r"^\s*([a-z_]+)\s*=", record, re.MULTILINE)
         self.assertEqual(fields, [
             "control_type", "process_id", "automation_id",
-            "class_name", "framework_id", "native_window_handle",
+            "class_name", "framework_id", "native_window_handle", "runtime_id",
         ])
         for forbidden in (
             ".Name", ".Value", "TextPattern", "ValuePattern",
@@ -340,6 +340,28 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
                 self.assertNotIn(forbidden, helper)
         self.assertIn("$Walker.GetParent($Element)", helper)
         self.assertIn("$Walker.GetParent($parent)", helper)
+
+    def test_edit_records_nearest_document_ancestor_runtime_id_without_trusting_it(self):
+        helper_start = self.source.index("function Get-EvaExistingChatControlAncestry")
+        helper_end = self.source.index("\n}\n", helper_start) + len("\n}\n")
+        helper = self.source[helper_start:helper_end]
+        self.assertIn("$parent.GetRuntimeId()", helper)
+        self.assertIn("runtime_id = @($parentRuntimeId)", helper)
+        self.assertIn("# RuntimeId is optional provider metadata, never identity proof.", helper)
+
+        edit_start = self.source.index("$editControls += [pscustomobject]@{")
+        edit_end = self.source.index("\n                }", edit_start)
+        edit = self.source[edit_start:edit_end]
+        self.assertIn('$_.control_type -eq "ControlType.Document"', self.source)
+        self.assertIn("document_ancestor_runtime_id = @($documentAncestorRuntimeId)", edit)
+        self.assertIn("document_ancestor_bound = [bool]$documentAncestorBound", edit)
+        self.assertIn("$ancestry.complete", self.source)
+        output_start = self.source.rindex("[pscustomobject]@{")
+        output_end = self.source.index("} | ConvertTo-Json -Depth 6", output_start)
+        output = self.source[output_start:output_end]
+        self.assertIn("thread_id_candidate_is_trusted = $false", output)
+        self.assertIn("thread_identity_verified = $false", output)
+        self.assertIn("send_authorized = $false", output)
 
     def test_control_inventory_exposes_only_bounded_provenance_fields(self):
         for field in (
