@@ -161,6 +161,36 @@ class MetadataProbeTests(unittest.TestCase):
         self.assertLess(len(raw), 1_000_000)
         self.assertEqual(response.limit, 1_000_001)
 
+    def test_fetch_payload_rejects_nonstandard_json_numeric_constants(self):
+        class Response:
+            def __init__(self, raw):
+                self.raw = raw
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def read(self, limit):
+                self.limit = limit
+                return self.raw[:limit]
+
+        cases = (
+            b'{"code":"0","data":[NaN]}',
+            b'{"code":"0","data":[Infinity]}',
+            b'{"code":"0","data":[-Infinity]}',
+            b'{"code":"0","data":[{"nested":{"value":NaN}}]}',
+        )
+        for raw in cases:
+            with self.subTest(raw=raw):
+                response = Response(raw)
+                with self.assertRaisesRegex(ValueError, "^metadata_response_invalid$"):
+                    probe.fetch_payload(
+                        5,
+                        "2026-12-26",
+                        "2026-12-26",
+                        opener=lambda request, timeout: response,
+                    )
+                self.assertEqual(response.limit, 1_000_001)
+
     def test_module_queries_use_documented_timezone_boundaries(self):
         trade = probe.build_query(1, "2026-12-26", "2026-12-29")
         book = probe.build_query(5, "2026-12-26", "2026-12-29")
