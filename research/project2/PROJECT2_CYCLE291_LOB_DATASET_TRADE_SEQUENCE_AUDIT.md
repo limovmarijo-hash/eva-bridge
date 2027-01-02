@@ -21,7 +21,7 @@ Sources:
 2. The v2 `depth` table publishes `first_update_id` and `last_update_id`. For Bybit and Bybit Linear these are the book update ID `u`, not the common trade/book `seq`.
 3. The dataset defines `timestamp_ms` as recorder receive time and `exchange_ts` as exchange event time. Neither is a substitute for the omitted cross-sequence value. Arrival timestamps can tie at millisecond resolution and do not establish matching-engine ordering.
 4. The dictionary notes Bybit Linear trade IDs may be UUID text hashed to 64 bits. The stable hash was introduced on 2026-12-12; earlier IDs are not comparable across recorder days.
-5. Bybit's official public trade WebSocket does expose `seq` per trade item, and its order-book WebSocket exposes `seq` per book message. The candidate dataset's published normalized trade schema drops the trade-side `seq`; the public documentation alone does not prove that the dataset retained it in another published table.
+5. Bybit's official public trade WebSocket does expose `seq` per trade item, and its order-book WebSocket exposes `seq` per book message. The candidate dataset's published normalized trade schema drops the trade-side `seq`. The visible `v2/` table inventory lists checkpoints, connections, coverage, depth, funding, funding settlements, gaps, liquidations, maintenance, manifests, open interest, snapshots, and trades; it contains no published `raw` table or raw event-envelope table.
 6. Bybit's recent-trades REST endpoint also returns `seq`, but is a bounded recent-history endpoint (up to 1,000 records for non-Spot categories) and documents no historical date-range or cursor parameter. It does not backfill the historical archives.
 
 ## Decision
