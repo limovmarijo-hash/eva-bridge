@@ -1588,5 +1588,19 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         self.assertLess(computed_at, matching_at)
         self.assertLess(computed_at, output_start)
 
+
+    def test_enumeration_truncation_flag_is_monotonic(self):
+        # Once any UIA provider error or traversal-budget boundary makes the
+        # inventory incomplete, no later assignment may restore completeness.
+        assignments = re.findall(
+            r"(?m)^\s*\$enumerationTruncated\s*=\s*(.+?)\s*$",
+            self.source,
+        )
+        self.assertGreaterEqual(len(assignments), 2)
+        self.assertEqual(assignments[0], "$false")
+        self.assertEqual(assignments.count("$false"), 1)
+        self.assertTrue(all(value == "$true" for value in assignments[1:]))
+
+
 if __name__ == "__main__":
     unittest.main()
