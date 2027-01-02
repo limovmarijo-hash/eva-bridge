@@ -126,12 +126,18 @@ def aggregate_full_depth_ofi(events: Iterable[tuple[int, str, DecimalBookSnapsho
             if before is None or after is None:
                 bucket["invalid_reason"] = "missing_before_after_book_state"
                 continue
-            if before.cts_ms > minute or not (minute <= after.cts_ms < minute + MINUTE_MS):
+            first_event_in_minute = bucket["starting_displayed_notional"] is None
+            before_time_valid = (
+                before.cts_ms <= minute
+                if first_event_in_minute
+                else minute <= before.cts_ms < minute + MINUTE_MS
+            )
+            if not before_time_valid or not (minute <= after.cts_ms < minute + MINUTE_MS):
                 bucket["invalid_reason"] = "minute_baseline_or_event_time_mismatch"
                 continue
             try:
                 before_bid, before_ask = full_depth_displayed_notional(before)
-                if bucket["starting_displayed_notional"] is None:
+                if first_event_in_minute:
                     bucket["starting_displayed_notional"] = before_bid + before_ask
                     if bucket["starting_displayed_notional"] <= 0:
                         raise ValueError("empty_starting_displayed_notional")
