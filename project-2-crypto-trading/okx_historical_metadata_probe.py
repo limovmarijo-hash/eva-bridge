@@ -145,22 +145,20 @@ def _file_date(group: dict, module: int) -> str | None:
         elif filename.lower().endswith((".zip", ".tar.gz")):
             return None
 
-    # OKX documents dateTs as the date represented by the archive, using the
-    # module-specific timezone. When both fields exist, require agreement:
-    # filename-only acceptance could otherwise hide contradictory metadata.
-    timestamp_key = (
-        "dateTs" if "dateTs" in group
-        else "dataTs" if "dataTs" in group
-        else None
-    )
-    timestamp_day = None
-    if timestamp_key is not None:
+    # Validate every present timestamp alias. If an API payload contains both
+    # the current dateTs field and the legacy dataTs field, neither may hide
+    # an invalid or contradictory value in the other.
+    timestamp_days = []
+    zone = _module_timezone(module)
+    for timestamp_key in ("dateTs", "dataTs"):
+        if timestamp_key not in group:
+            continue
         timestamp = group[timestamp_key]
         if isinstance(timestamp, str):
             if not timestamp.isascii() or not timestamp.isdecimal():
                 return None
             # Bound textual integers as well as JSON integer tokens. A huge
-            # dateTs string must not leak Python's process-dependent int limit.
+            # timestamp string must not leak Python's process-dependent int limit.
             if len(timestamp) > _MAX_JSON_INTEGER_DIGITS:
                 return None
             try:
@@ -169,15 +167,18 @@ def _file_date(group: dict, module: int) -> str | None:
                 return None
         if not isinstance(timestamp, int) or isinstance(timestamp, bool):
             return None
-        zone = _module_timezone(module)
         try:
-            timestamp_day = datetime.fromtimestamp(timestamp / 1000, tz=zone).date().isoformat()
+            timestamp_days.append(
+                datetime.fromtimestamp(timestamp / 1000, tz=zone).date().isoformat()
+            )
         except (OverflowError, OSError, ValueError):
             return None
 
-    if filename_day is not None and timestamp_day is not None:
-        if filename_day != timestamp_day:
-            return None
+    if timestamp_days and any(day != timestamp_days[0] for day in timestamp_days[1:]):
+        return None
+    timestamp_day = timestamp_days[0] if timestamp_days else None
+    if filename_day is not None and timestamp_day is not None and filename_day != timestamp_day:
+        return None
     return filename_day if filename_day is not None else timestamp_day
 
 
