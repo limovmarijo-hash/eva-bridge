@@ -95,10 +95,10 @@ class StashInventoryPreflightTests(unittest.TestCase):
                 "concurrent writer payload\n",
             )
             self.assertEqual(
-                git("show", "stash@{1}:prior-2.txt").stdout,
-                "stash payload 2\n",
+                git("show", "stash@{1}:prior-0.txt").stdout,
+                "stash payload 0\n",
             )
-            git("cat-file", "-e", f"{expected[1][0]}^{{commit}}")
+            git("cat-file", "-e", f"{expected[2][0]}^{{commit}}")
 
 
 if __name__ == "__main__":
