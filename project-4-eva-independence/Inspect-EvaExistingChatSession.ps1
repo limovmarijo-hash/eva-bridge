@@ -117,6 +117,7 @@ $omniboxControlTypeMismatch = $false
 $editControls = @()
 $editControlsDiscovered = 0
 $documents = @()
+$documentsDiscovered = 0
 $documentInventoryTruncated = $false
 $conversationHost = $null
 $routeClass = "not_chrome"
@@ -199,28 +200,31 @@ if ($process.ProcessName -ieq "chrome") {
                     offscreen = [bool]$current.IsOffscreen
                     }
                 }
-            } elseif ($controlType -eq [System.Windows.Automation.ControlType]::Document -and
-                $documents.Count -lt 20) {
-                $runtimeId = @()
-                try {
-                    $runtimeId = @($element.GetRuntimeId() | ForEach-Object { [int]$_ })
-                } catch {
+            } elseif ($controlType -eq [System.Windows.Automation.ControlType]::Document) {
+                # Count every observed Document independently of the bounded retained list.
+                $documentsDiscovered++
+                if ($documents.Count -lt 20) {
                     $runtimeId = @()
-                }
-                $ancestry = Get-EvaExistingChatControlAncestry -Element $element -Walker $walker -MaximumDepth 6
-                $documents += [pscustomobject]@{
-                    control_type = "Document"
-                    process_id = [int]$current.ProcessId
-                    parent_path = @($ancestry.path)
-                    parent_path_complete = [bool]$ancestry.complete
-                    automation_id = $automationId
-                    class_name = [string]$current.ClassName
-                    framework_id = [string]$current.FrameworkId
-                    native_window_handle = [int]$current.NativeWindowHandle
-                    runtime_id = @($runtimeId)
-                    enabled = [bool]$current.IsEnabled
-                    has_keyboard_focus = [bool]$current.HasKeyboardFocus
-                    offscreen = [bool]$current.IsOffscreen
+                    try {
+                        $runtimeId = @($element.GetRuntimeId() | ForEach-Object { [int]$_ })
+                    } catch {
+                        $runtimeId = @()
+                    }
+                    $ancestry = Get-EvaExistingChatControlAncestry -Element $element -Walker $walker -MaximumDepth 6
+                    $documents += [pscustomobject]@{
+                        control_type = "Document"
+                        process_id = [int]$current.ProcessId
+                        parent_path = @($ancestry.path)
+                        parent_path_complete = [bool]$ancestry.complete
+                        automation_id = $automationId
+                        class_name = [string]$current.ClassName
+                        framework_id = [string]$current.FrameworkId
+                        native_window_handle = [int]$current.NativeWindowHandle
+                        runtime_id = @($runtimeId)
+                        enabled = [bool]$current.IsEnabled
+                        has_keyboard_focus = [bool]$current.HasKeyboardFocus
+                        offscreen = [bool]$current.IsOffscreen
+                    }
                 }
             }
         } catch {
@@ -258,10 +262,9 @@ if ($process.ProcessName -ieq "chrome") {
         $enumerationTruncated = $true
     }
 
-    # The inventory is intentionally capped. Reaching the cap makes uniqueness
-    # unknowable, so an observed match cannot be promoted to a complete binding.
-    # Either the Document cap or any incomplete global UIA traversal makes uniqueness unknowable.
-    $documentInventoryTruncated = ($enumerationTruncated -or $documents.Count -ge 20)
+    # The retained inventory is capped, but discovery continues through the global walk.
+    # Only an incomplete walk or observed Documents omitted by the cap makes uniqueness unknown.
+    $documentInventoryTruncated = ($enumerationTruncated -or $documentsDiscovered -gt $documents.Count)
     foreach ($edit in $editControls) {
         $documentMatches = @()
         $ancestorRuntimeId = @($edit.document_ancestor_runtime_id)
@@ -499,6 +502,8 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
     thread_identity_verified = $false
     send_authorized = $false
     document_count = $documents.Count
+    documents_discovered = $documentsDiscovered
+    document_inventory_at_capacity = ($documents.Count -ge 20)
     document_inventory_truncated = $documentInventoryTruncated
     documents = @($documents)
     edit_control_count = $editControls.Count
