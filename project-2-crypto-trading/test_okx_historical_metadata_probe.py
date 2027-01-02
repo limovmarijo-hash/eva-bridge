@@ -108,6 +108,32 @@ class MetadataProbeTests(unittest.TestCase):
                         opener=opener,
                     )
 
+    def test_fetch_payload_accepts_exact_maximum_response_size(self):
+        valid = b'{"code":"0","data":[]}'
+        raw = valid + (b" " * (1_000_000 - len(valid)))
+
+        class Response:
+            def __init__(self):
+                self.limit = None
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def read(self, limit):
+                self.limit = limit
+                return raw[:limit]
+
+        response = Response()
+        payload = probe.fetch_payload(
+            5,
+            "2026-12-26",
+            "2026-12-26",
+            opener=lambda request, timeout: response,
+        )
+        self.assertEqual(len(raw), 1_000_000)
+        self.assertEqual(response.limit, 1_000_001)
+        self.assertEqual(payload, {"code": "0", "data": []})
+
     def test_module_queries_use_documented_timezone_boundaries(self):
         trade = probe.build_query(1, "2026-12-26", "2026-12-29")
         book = probe.build_query(5, "2026-12-26", "2026-12-29")
