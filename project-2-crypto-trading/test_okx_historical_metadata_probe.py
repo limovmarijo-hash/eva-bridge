@@ -134,6 +134,33 @@ class MetadataProbeTests(unittest.TestCase):
         self.assertEqual(response.limit, 1_000_001)
         self.assertEqual(payload, {"code": "0", "data": []})
 
+    def test_fetch_payload_normalizes_excessively_nested_json(self):
+        # A small response can still exceed the JSON decoder's nesting depth.
+        # It must fail closed through the same stable parser error, not leak
+        # RecursionError or a traceback to the CLI.
+        depth = 10_000
+        raw = b'{"code":"0","data":[' + (b"[" * depth) + b"0" + (b"]" * depth) + b"]}"
+
+        class Response:
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def read(self, limit):
+                self.limit = limit
+                return raw[:limit]
+
+        response = Response()
+        with self.assertRaisesRegex(ValueError, "^metadata_response_invalid$"):
+            probe.fetch_payload(
+                5,
+                "2026-12-26",
+                "2026-12-26",
+                opener=lambda request, timeout: response,
+            )
+        self.assertLess(len(raw), 1_000_000)
+        self.assertEqual(response.limit, 1_000_001)
+
     def test_module_queries_use_documented_timezone_boundaries(self):
         trade = probe.build_query(1, "2026-12-26", "2026-12-29")
         book = probe.build_query(5, "2026-12-26", "2026-12-29")

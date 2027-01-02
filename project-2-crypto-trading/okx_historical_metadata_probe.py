@@ -77,7 +77,7 @@ def fetch_payload(module: int, start_date: str, end_date: str, opener=urlopen) -
             raw.decode("utf-8"),
             object_pairs_hook=_unique_json_object,
         )
-    except (UnicodeError, json.JSONDecodeError, _DuplicateJsonKey):
+    except (UnicodeError, json.JSONDecodeError, _DuplicateJsonKey, RecursionError):
         raise ValueError("metadata_response_invalid") from None
     if not isinstance(payload, dict) or payload.get("code") != "0":
         raise ValueError("okx_metadata_request_failed")
