@@ -257,6 +257,45 @@ class MetadataProbeTests(unittest.TestCase):
         self.assertEqual(probe._file_date({"filename": "BTC-USDT-SWAP-trades-2026-12-26.zip"}, 1), "2026-12-26")
         self.assertEqual(probe._file_date({"filename": "BTC-USDT-SWAP-books-2026-12-26.tar.gz"}, 5), "2026-12-26")
 
+    def test_filename_and_datets_must_agree_in_module_specific_timezone(self):
+        # OKX interprets module-1 dateTs in UTC+8 and module-5 dateTs in UTC.
+        # Both values below represent the named 2026-12-26 archive date.
+        module1 = {
+            "filename": "BTC-USDT-SWAP-trades-2026-12-26.zip",
+            "dateTs": "1798214400000",
+        }
+        module5 = {
+            "filename": "BTC-USDT-SWAP-books-2026-12-26.tar.gz",
+            "dateTs": "1798243200000",
+        }
+        self.assertEqual(probe._file_date(module1, 1), "2026-12-26")
+        self.assertEqual(probe._file_date(module5, 5), "2026-12-26")
+
+        # A valid filename must not override a contradictory date timestamp.
+        module1["dateTs"] = "1798300800000"  # 2026-12-27 in UTC+8
+        module5["dateTs"] = "1798329600000"  # 2026-12-27 in UTC
+        self.assertIsNone(probe._file_date(module1, 1))
+        self.assertIsNone(probe._file_date(module5, 5))
+
+    def test_invalid_present_datets_cannot_be_hidden_by_valid_filename(self):
+        filename = "BTC-USDT-SWAP-trades-2026-12-26.zip"
+        for timestamp in (None, True, "١٧٩٨٢١٤٤٠٠٠٠٠", "9" * (probe._MAX_JSON_INTEGER_DIGITS + 1)):
+            with self.subTest(timestamp=timestamp if len(str(timestamp)) < 40 else "oversized"):
+                self.assertIsNone(probe._file_date(
+                    {"filename": filename, "dateTs": timestamp}, 1
+                ))
+
+    def test_timestamp_only_fallback_remains_supported(self):
+        # Keep compatibility with metadata records that omit a filename.
+        self.assertEqual(
+            probe._file_date({"dateTs": "1798214400000"}, 1),
+            "2026-12-26",
+        )
+        self.assertEqual(
+            probe._file_date({"dataTs": 1798243200000}, 5),
+            "2026-12-26",
+        )
+
     def test_missing_instrument_type_is_not_assumed_to_be_swap(self):
         payload = {"code": "0", "data": [{"details": [{
             "instFamily": "BTC-USDT",
