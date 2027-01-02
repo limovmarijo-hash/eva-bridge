@@ -27,11 +27,11 @@ def _evaluate_inventory_truncation_expression(
     the truth table is then evaluated without eval or executing PowerShell.
     """
     pattern = (
-        r"\(\$enumerationTruncated -or \$"
+        r"\$enumerationTruncated -or \$"
         + re.escape(discovered_variable)
         + r" -gt \$"
         + re.escape(retained_variable)
-        + r"\.Count\)"
+        + r"\.Count"
     )
     if re.fullmatch(pattern, expression) is None:
         raise AssertionError(f"Unexpected inventory truncation expression: {expression!r}")
@@ -1521,7 +1521,7 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         # Execute the reviewed expression's truth table rather than
         # asserting unrelated hard-coded boolean constants.
         document_expression = _extract_assignment_expression(
-            self.source, "$documentInventoryTruncated ="
+            self.source, "$documentInventoryTruncated = ($enumerationTruncated"
         )
         self.assertFalse(_evaluate_inventory_truncation_expression(
             document_expression, "documentsDiscovered", "documents",
