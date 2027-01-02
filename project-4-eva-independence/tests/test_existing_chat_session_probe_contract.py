@@ -376,7 +376,7 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         self.assertIn("$documentInventoryTruncated = ($documents.Count -ge 20)", self.source)
         self.assertIn("foreach ($edit in $editControls)", self.source)
         self.assertIn("$ancestorRuntimeKey = $ancestorRuntimeId -join \",\"", self.source)
-        self.assertIn("$_ .process_id", self.source.replace("$_ .process_id", "$_.process_id"))
+        self.assertIn("$_.process_id -eq [int]$edit.process_id", self.source)
         self.assertIn("$_.process_id -eq [int]$edit.process_id", self.source)
         self.assertIn("(@($_.runtime_id) -join \",\") -ceq $ancestorRuntimeKey", self.source)
         self.assertIn("document_inventory_match_count", self.source)
