@@ -45,6 +45,12 @@ class MetadataProbeTests(unittest.TestCase):
         self.assertIn("        uses: actions/upload-artifact@v4", artifact_step)
         self.assertEqual(workflow.count("uses: actions/upload-artifact@v4"), 1)
 
+        # The file whose existence is checked must be the exact file uploaded.
+        artifact_path = "project-2-crypto-trading/okx-historical-metadata-probe.json"
+        self.assertIn(f"hashFiles('{artifact_path}') != ''", artifact_step)
+        self.assertIn(f"          path: {artifact_path}", artifact_step)
+        self.assertEqual(workflow.count(f"path: {artifact_path}"), 1)
+
     def test_module_queries_use_documented_timezone_boundaries(self):
         trade = probe.build_query(1, "2026-12-26", "2026-12-29")
         book = probe.build_query(5, "2026-12-26", "2026-12-29")
