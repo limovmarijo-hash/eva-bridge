@@ -229,6 +229,12 @@ def _restore_missing_stash_prefix(
         return True
 
     missing_count = len(missing_records)
+    # Reconcile the caller-observed suffix again immediately before the first
+    # mutation. Another local Git writer may have changed the inventory since
+    # the caller's initial snapshot; do not compound that change with a restore.
+    if read_inventory() != expected_records[missing_count:]:
+        raise BridgeError("activation_receipt_stash_failed")
+
     for index, (missing_sha, missing_subject) in enumerate(reversed(missing_records)):
         try:
             _run([
