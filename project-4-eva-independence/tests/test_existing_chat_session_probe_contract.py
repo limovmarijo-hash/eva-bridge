@@ -1639,5 +1639,43 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
             "$child = $null",
         ])
 
+
+    def test_global_current_provider_failure_covers_candidate_extraction_and_blocks_route(self):
+        # Current/property access and all candidate extraction performed from
+        # that snapshot must share the same fail-closed provider boundary.
+        walk_start = self.source.index('if ($process.ProcessName -ieq "chrome")')
+        operation = "            $current = $element.Current"
+        guard_start = self.source.rindex("        try {", walk_start, self.source.index(operation, walk_start))
+        guard_end = self.source.index("\n        } catch {", self.source.index(operation, walk_start))
+        guarded = self.source[guard_start:guard_end]
+        for expression in (
+            "$current = $element.Current",
+            "$controlType = $current.ControlType",
+            "$automationId = [string]$current.AutomationId",
+            "$omniboxes += $element",
+            "$editControlsDiscovered++",
+            "$editControls += [pscustomobject]@{",
+            "$documentsDiscovered++",
+            "$documents += [pscustomobject]@{",
+        ):
+            with self.subTest(expression=expression):
+                self.assertIn(expression, guarded)
+
+        catch_end = self.source.index("\n        }", guard_end + len("\n        } catch {"))
+        catch = self.source[guard_end:catch_end]
+        self.assertIn("$enumerationTruncated = $true", catch)
+
+        # A partial inventory must win before any URL-derived route candidate
+        # can be emitted, regardless of whether an omnibox was already seen.
+        truncated_route = self.source.index(
+            'if ($enumerationTruncated) {\n        $routeClass = "uia_enumeration_truncated"'
+        )
+        ambiguous_route = self.source.index(
+            "} elseif ($omniboxControlTypeMismatch)", truncated_route
+        )
+        self.assertLess(truncated_route, ambiguous_route)
+        self.assertIn('thread_identity_verified = $false', self.source)
+        self.assertIn('send_authorized = $false', self.source)
+
 if __name__ == "__main__":
     unittest.main()
