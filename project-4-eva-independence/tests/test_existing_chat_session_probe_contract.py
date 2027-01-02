@@ -370,6 +370,32 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         self.assertIn("thread_identity_verified = $false", output)
         self.assertIn("send_authorized = $false", output)
 
+    def test_edit_document_ancestor_must_match_exactly_one_inventoried_document(self):
+        # The nearest ancestor RuntimeId must resolve to one enumerated Document
+        # from the same UIA process. A capped inventory cannot prove uniqueness.
+        self.assertIn("$documentInventoryTruncated = ($documents.Count -ge 20)", self.source)
+        self.assertIn("foreach ($edit in $editControls)", self.source)
+        self.assertIn("$ancestorRuntimeKey = $ancestorRuntimeId -join \",\"", self.source)
+        self.assertIn("$_.process_id -eq [int]$edit.process_id", self.source)
+        self.assertIn("(@($_.runtime_id) -join \",\") -ceq $ancestorRuntimeKey", self.source)
+        self.assertIn("document_inventory_match_count", self.source)
+        self.assertIn("document_inventory_bound", self.source)
+        self.assertIn("$documentMatches.Count -eq 1", self.source)
+        self.assertIn("-not $documentInventoryTruncated", self.source)
+        self.assertIn("document_inventory_truncated = $documentInventoryTruncated", self.source)
+
+        output_start = self.source.rindex("[pscustomobject]@{")
+        output_end = self.source.index("} | ConvertTo-Json -Depth 6", output_start)
+        output = self.source[output_start:output_end]
+        for field in (
+            "thread_id_candidate_is_trusted = $false",
+            "thread_identity_verified = $false",
+            "send_authorized = $false",
+            "message_sent = $false",
+            "read_only = $true",
+        ):
+            self.assertIn(field, output)
+
     def test_control_inventory_exposes_only_bounded_provenance_fields(self):
         for field in (
             "control_type", "automation_id", "class_name", "framework_id",

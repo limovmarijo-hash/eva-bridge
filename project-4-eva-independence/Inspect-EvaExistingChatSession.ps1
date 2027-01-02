@@ -116,6 +116,7 @@ $omniboxOwnerMismatch = $false
 $omniboxControlTypeMismatch = $false
 $editControls = @()
 $documents = @()
+$documentInventoryTruncated = $false
 $conversationHost = $null
 $routeClass = "not_chrome"
 $threadId = $null
@@ -250,6 +251,27 @@ if ($process.ProcessName -ieq "chrome") {
 
     if ($pending.Count -gt 0) {
         $enumerationTruncated = $true
+    }
+
+    # The inventory is intentionally capped. Reaching the cap makes uniqueness
+    # unknowable, so an observed match cannot be promoted to a complete binding.
+    $documentInventoryTruncated = ($documents.Count -ge 20)
+    foreach ($edit in $editControls) {
+        $documentMatches = @()
+        $ancestorRuntimeId = @($edit.document_ancestor_runtime_id)
+        if ($edit.parent_path_complete -and $ancestorRuntimeId.Count -gt 0) {
+            $ancestorRuntimeKey = $ancestorRuntimeId -join ","
+            $documentMatches = @($documents | Where-Object {
+                $_.process_id -eq [int]$edit.process_id -and
+                (@($_.runtime_id) -join ",") -ceq $ancestorRuntimeKey
+            })
+        }
+        $edit | Add-Member -NotePropertyName document_inventory_match_count -NotePropertyValue $documentMatches.Count -Force
+        $edit | Add-Member -NotePropertyName document_inventory_bound -NotePropertyValue ([bool](
+            -not $documentInventoryTruncated -and
+            $edit.document_ancestor_bound -and
+            $documentMatches.Count -eq 1
+        )) -Force
     }
 
     if ($enumerationTruncated) {
@@ -471,6 +493,7 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
     thread_identity_verified = $false
     send_authorized = $false
     document_count = $documents.Count
+    document_inventory_truncated = $documentInventoryTruncated
     documents = @($documents)
     edit_control_count = $editControls.Count
     edit_controls = @($editControls)
