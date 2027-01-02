@@ -1,0 +1,54 @@
+name: Project 2 Bybit Linear trade archive audit cycle 271
+
+on:
+  push:
+    branches:
+      - research/project2-trade-archive-synchronization-audit-cycle271-2027-01-01
+  pull_request:
+    paths:
+      - project-2-crypto-trading/project2_bybit_linear_trade_archive_audit.py
+      - project-2-crypto-trading/test_project2_bybit_linear_trade_archive_audit.py
+      - project-2-crypto-trading/PROJECT2_CYCLE271_TRADE_ARCHIVE_SYNCHRONIZATION_AUDIT.md
+      - .github/workflows/project2-trade-archive-audit-cycle271.yml
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile Project 2 and run trade archive audit regressions
+        working-directory: project-2-crypto-trading
+        run: |
+          python -m compileall -q .
+          python -m unittest test_project2_bybit_linear_trade_archive_audit -v
+
+  full-training-trade-archive-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Stream and validate the eight allowlisted training trade archives
+        working-directory: project-2-crypto-trading
+        run: python project2_bybit_linear_trade_archive_audit.py --output project2-cycle271-trade-archive-report.json
+      - name: Upload aggregate archive metadata only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: project2-cycle271-trade-archive-report
+          path: project-2-crypto-trading/project2-cycle271-trade-archive-report.json
+          if-no-files-found: warn
+          retention-days: 7

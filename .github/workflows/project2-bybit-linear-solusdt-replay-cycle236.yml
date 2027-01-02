@@ -1,0 +1,45 @@
+name: Project 2 Bybit Linear SOLUSDT replay and coverage cycle 236
+on:
+  push:
+    branches:
+      - research/project2-bybit-linear-solusdt-replay-cycle236-2027-01-01
+  pull_request:
+    paths:
+      - project-2-crypto-trading/bybit_btc_daily_archive_audit.py
+      - project-2-crypto-trading/test_bybit_btc_daily_archive_audit_cycle235.py
+      - project-2-crypto-trading/test_bybit_btc_daily_archive_audit_cycle236.py
+      - project-2-crypto-trading/eva_bybit_book_replay_guard_v6.py
+      - project-2-crypto-trading/eva_bybit_book_replay_guard_v7.py
+      - .github/workflows/project2-bybit-linear-solusdt-replay-cycle236.yml
+
+permissions:
+  contents: read
+
+jobs:
+  archive-probe-solusdt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile the historical archive audit
+        working-directory: project-2-crypto-trading
+        run: python -m py_compile bybit_btc_daily_archive_audit.py eva_bybit_book_replay_guard_v6.py eva_bybit_book_replay_guard_v7.py test_bybit_btc_daily_archive_audit_cycle235.py test_bybit_btc_daily_archive_audit_cycle236.py
+      - name: Test strict snapshot/delta replay and UTC-day coverage
+        working-directory: project-2-crypto-trading
+        run: |
+          python -m unittest -v test_bybit_btc_daily_archive_audit_cycle235
+          python -m unittest -v test_bybit_btc_daily_archive_audit_cycle236
+      - name: Download and replay 2026-12-26 SOLUSDT Linear trade and ob200 book archives
+        working-directory: project-2-crypto-trading
+        run: python bybit_btc_daily_archive_audit.py --symbol SOLUSDT --date 2026-12-26 --timeout 180 --output bybit-linear-solusdt-2026-12-26-replay-audit.json
+      - name: Upload audit report (no raw archives)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bybit-linear-solusdt-2026-12-26-replay-audit-report
+          path: project-2-crypto-trading/bybit-linear-solusdt-2026-12-26-replay-audit.json
+          if-no-files-found: warn
+          retention-days: 7

@@ -1,0 +1,127 @@
+{
+  "schema_version": 1,
+  "market": "BINANCE_USDM",
+  "data_type": "daily_aggTrades",
+  "source": "https://data.binance.vision",
+  "date_range_utc": [
+    "2026-12-26",
+    "2026-12-30"
+  ],
+  "retrieved_at_utc": "2027-01-01T05:47:19.721001+00:00",
+  "symbols": [
+    "BTCUSDT",
+    "SOLUSDT"
+  ],
+  "totals": {
+    "BTCUSDT_rows": 7988943,
+    "SOLUSDT_rows": 934879
+  },
+  "validation": {
+    "archives": 10,
+    "sha256_sidecar_match": true,
+    "zip_crc": true,
+    "exact_7_column_header": true,
+    "all_rows_within_utc_day": true,
+    "timestamp_monotonic": true,
+    "aggregate_trade_ids_strictly_increasing": true,
+    "underlying_trade_ranges_non_overlapping": true,
+    "independent_recheck": true
+  },
+  "days": [
+    {
+      "date_utc": "2026-12-26",
+      "symbol": "BTCUSDT",
+      "rows": 1218245,
+      "archive_bytes": 14968043,
+      "sha256": "15ad900ffb6b22607ac35e236968b95f3340c5ae0b019cfa958f90fc522605c7",
+      "first_agg_trade_id": 3653681533,
+      "last_agg_trade_id": 3654899777
+    },
+    {
+      "date_utc": "2026-12-26",
+      "symbol": "SOLUSDT",
+      "rows": 141934,
+      "archive_bytes": 2048152,
+      "sha256": "680add4c11642b1bb714227e4597e499baab4b0af1275f70a9747c018ca8dc73",
+      "first_agg_trade_id": 1125288251,
+      "last_agg_trade_id": 1125430184
+    },
+    {
+      "date_utc": "2026-12-27",
+      "symbol": "BTCUSDT",
+      "rows": 1414641,
+      "archive_bytes": 17267350,
+      "sha256": "9b0f8f964cf6f96e8428e7ca8e700f40a3a41a0357eba319d0e34f330de88efd",
+      "first_agg_trade_id": 3654899778,
+      "last_agg_trade_id": 3656314418
+    },
+    {
+      "date_utc": "2026-12-27",
+      "symbol": "SOLUSDT",
+      "rows": 156337,
+      "archive_bytes": 2268814,
+      "sha256": "c34feb7f37a47ccda739b83caa9fcddb400a4cd24e3b8485969f130fae543f0e",
+      "first_agg_trade_id": 1125430185,
+      "last_agg_trade_id": 1125586521
+    },
+    {
+      "date_utc": "2026-12-28",
+      "symbol": "BTCUSDT",
+      "rows": 1781155,
+      "archive_bytes": 21793817,
+      "sha256": "276777330975bcd2712b5d9a90c99ad61ce4fad31e1e5868f5c60606deb76a54",
+      "first_agg_trade_id": 3656314419,
+      "last_agg_trade_id": 3658095573
+    },
+    {
+      "date_utc": "2026-12-28",
+      "symbol": "SOLUSDT",
+      "rows": 189915,
+      "archive_bytes": 2735990,
+      "sha256": "8cd009d2119fa456994e1d75ab6b25cfaaa29df19bb36bb837c0b884481fb573",
+      "first_agg_trade_id": 1125586522,
+      "last_agg_trade_id": 1125776436
+    },
+    {
+      "date_utc": "2026-12-29",
+      "symbol": "BTCUSDT",
+      "rows": 1598574,
+      "archive_bytes": 19654252,
+      "sha256": "aa78ce1948c83d22f83fa763c469d24ffc458d0d4095feed046a611bd50b29d1",
+      "first_agg_trade_id": 3658095574,
+      "last_agg_trade_id": 3659694147
+    },
+    {
+      "date_utc": "2026-12-29",
+      "symbol": "SOLUSDT",
+      "rows": 195154,
+      "archive_bytes": 2775679,
+      "sha256": "f87ec5fc20b7639bcef3e9450e7462e2d436da1eaa243557f0f5b7f176970512",
+      "first_agg_trade_id": 1125776437,
+      "last_agg_trade_id": 1125971590
+    },
+    {
+      "date_utc": "2026-12-30",
+      "symbol": "BTCUSDT",
+      "rows": 1976328,
+      "archive_bytes": 23841558,
+      "sha256": "4d8fe66eb6197d9bef26ddf1072d492dd96f1eee0ab38faa191d42463d84d19e",
+      "first_agg_trade_id": 3659694148,
+      "last_agg_trade_id": 3661670475
+    },
+    {
+      "date_utc": "2026-12-30",
+      "symbol": "SOLUSDT",
+      "rows": 251539,
+      "archive_bytes": 3564780,
+      "sha256": "5b290e4f1e6c47fee9db8d881b05c9e05ea5f51ef5050d938c8bdf3c102fa813",
+      "first_agg_trade_id": 1125971591,
+      "last_agg_trade_id": 1126223129
+    }
+  ],
+  "limitations": [
+    "Trade-only data: no historical bid/ask, L2 depth, queue position or passive-fill evidence.",
+    "Five-day sample is not an untouched holdout and does not prove a profitable strategy.",
+    "No executable-side markout, backtest or PnL result is asserted."
+  ]
+}

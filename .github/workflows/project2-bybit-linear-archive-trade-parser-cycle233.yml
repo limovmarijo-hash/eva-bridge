@@ -1,0 +1,50 @@
+name: Project 2 Bybit Linear archive trade parser cycle 233
+on:
+  push:
+    branches:
+      - research/project2-bybit-linear-archive-trade-parser-cycle233-rebased-2027-01-01
+  pull_request:
+    paths:
+      - project-2-crypto-trading/eva_bybit_replay_adapter_v2.py
+      - project-2-crypto-trading/test_eva_bybit_replay_v2.py
+      - project-2-crypto-trading/eva_bybit_book_replay_guard_v7.py
+      - project-2-crypto-trading/test_eva_bybit_book_replay_guard_v7.py
+      - .github/workflows/project2-bybit-linear-archive-trade-parser-cycle233.yml
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile Bybit adapter and strict replay guards
+        working-directory: project-2-crypto-trading
+        run: python -m py_compile eva_bybit_replay_adapter_v2.py eva_bybit_book_replay_guard_v3.py eva_bybit_book_replay_guard_v4.py eva_bybit_book_replay_guard_v5.py eva_bybit_book_replay_guard_v6.py eva_bybit_book_replay_guard_v7.py test_eva_bybit_replay_v2.py test_eva_bybit_book_replay_guard_v7.py
+      - name: Run archive adapter and strict replay regressions
+        working-directory: project-2-crypto-trading
+        run: |
+          python -m unittest -v test_eva_bybit_replay_v2
+          python -m unittest -v test_eva_bybit_book_replay_guard_v7
+
+  windows-tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile and run Bybit archive adapter and replay regressions
+        working-directory: project-2-crypto-trading
+        run: |
+          python -m py_compile eva_bybit_replay_adapter_v2.py eva_bybit_book_replay_guard_v3.py eva_bybit_book_replay_guard_v4.py eva_bybit_book_replay_guard_v5.py eva_bybit_book_replay_guard_v6.py eva_bybit_book_replay_guard_v7.py test_eva_bybit_replay_v2.py test_eva_bybit_book_replay_guard_v7.py
+          python -m unittest -v test_eva_bybit_replay_v2
+          python -m unittest -v test_eva_bybit_book_replay_guard_v7

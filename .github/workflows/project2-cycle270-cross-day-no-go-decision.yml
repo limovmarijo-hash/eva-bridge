@@ -1,0 +1,43 @@
+name: Project 2 cycle 270 cross-day no-go decision record
+
+on:
+  push:
+    branches:
+      - research/project2-close-cycle269-cross-day-no-go-cycle270-2027-01-01
+  pull_request:
+    paths:
+      - project-2-crypto-trading/PROJECT2_CYCLE270_CROSS_DAY_STABILITY_DECISION.md
+      - .github/workflows/project2-cycle270-cross-day-no-go-decision.yml
+
+permissions:
+  contents: read
+
+jobs:
+  decision-record:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate decision evidence and safety boundaries
+        working-directory: project-2-crypto-trading
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          path = Path("PROJECT2_CYCLE270_CROSS_DAY_STABILITY_DECISION.md")
+          text = path.read_text(encoding="utf-8")
+          required = (
+              "0/36 cells",
+              "10/10 unit-test matrix jobs passed",
+              "eight-archive replay",
+              "7f1ee02e51b7011012bb6440da2de1352f08423fbebd3bfe1ec498f8d5251a0b",
+              "-25.717989 to -23.804655 bp",
+              "2026-12-30 candidate holdout remains locked",
+              "2026-12-31 remains data-quality-only",
+              "Historical/PAPER only",
+              "No merge to `main`",
+          )
+          missing = [item for item in required if item not in text]
+          if missing:
+              raise SystemExit("decision_record_missing_required_evidence:" + repr(missing))
+          print("cycle270_decision_record_validated")
+          PY

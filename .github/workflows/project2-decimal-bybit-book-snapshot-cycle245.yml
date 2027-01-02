@@ -1,0 +1,44 @@
+name: Project 2 Decimal Bybit book snapshot cycle 245
+on:
+  push:
+    branches:
+      - research/project2-decimal-bybit-book-snapshot-cycle245-2027-01-01
+  pull_request:
+    paths:
+      - project-2-crypto-trading/eva_bybit_decimal_book_v1.py
+      - project-2-crypto-trading/test_eva_bybit_decimal_book_v1.py
+      - .github/workflows/project2-decimal-bybit-book-snapshot-cycle245.yml
+      - project-2-crypto-trading/PROJECT2_CYCLE245_DECIMAL_BYBIT_BOOK_SNAPSHOT.md
+
+permissions:
+  contents: read
+
+jobs:
+  windows-tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile Project 2 and run Bybit regression suite
+        working-directory: project-2-crypto-trading
+        run: |
+          python -m compileall -q .
+          python -m unittest discover -s . -p "test_*.py" -v
+  python-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "${{ matrix.python-version }}"
+      - name: Compile Project 2 and run Bybit regression suite
+        working-directory: project-2-crypto-trading
+        run: |
+          python -m compileall -q .
+          python -m unittest discover -s . -p "test_*.py" -v

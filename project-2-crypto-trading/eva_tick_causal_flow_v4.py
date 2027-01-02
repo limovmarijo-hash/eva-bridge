@@ -1,4 +1,4 @@
-"EVA TICK causal flow v4: explicit timestamp units and strict pre-cutoff windows.
+"""EVA TICK causal flow v4: explicit timestamp units and strict pre-cutoff windows.
 Historical/PAPER only. No execution or order placement.
 """
 from bisect import bisect_left
@@ -15,6 +15,22 @@ def _positive_decimal(value, field):
     if not d.is_finite() or d <= 0:
         raise ValueError(f"{field} must be finite and positive")
     return d
+
+
+def _nonnegative_csv_integer(value, field):
+    """Parse an exact unsigned decimal integer from a Binance CSV field."""
+    if not isinstance(value, str) or not value or not value.isascii() or not value.isdigit():
+        raise ValueError(f"{field} must be a nonnegative integer")
+    return int(value)
+
+
+def _csv_boolean(value, field):
+    """Accept only the lowercase boolean tokens emitted by Binance CSV archives."""
+    if value == "true":
+        return True
+    if value == "false":
+        return False
+    raise ValueError(f"{field} must be literal true or false")
 
 
 def timestamp_to_us(raw, unit: str) -> int:
@@ -42,6 +58,9 @@ class Trade:
     price: Decimal
     qty: Decimal
     buyer_maker: bool
+    first_trade_id: int | None = None
+    last_trade_id: int | None = None
+    best_match: bool | None = None
 
     def __post_init__(self):
         if isinstance(self.agg_id, bool) or not isinstance(self.agg_id, int) or self.agg_id < 0:
@@ -50,6 +69,18 @@ class Trade:
             raise ValueError("timestamp must be positive integer microseconds")
         if type(self.buyer_maker) is not bool:
             raise ValueError("buyer_maker must be bool")
+        metadata = (self.first_trade_id, self.last_trade_id, self.best_match)
+        if any(value is not None for value in metadata):
+            if (
+                isinstance(self.first_trade_id, bool)
+                or not isinstance(self.first_trade_id, int)
+                or self.first_trade_id < 0
+                or isinstance(self.last_trade_id, bool)
+                or not isinstance(self.last_trade_id, int)
+                or self.last_trade_id < self.first_trade_id
+                or (self.best_match is not None and type(self.best_match) is not bool)
+            ):
+                raise ValueError("underlying trade ID range and best-match flag must be complete and valid")
         object.__setattr__(self, "price", _positive_decimal(self.price, "price"))
         object.__setattr__(self, "qty", _positive_decimal(self.qty, "quantity"))
 
@@ -80,6 +111,14 @@ class CausalTradeTape:
                 p = items[i - 1]
                 if t.ts_us < p.ts_us or t.agg_id <= p.agg_id:
                     raise ValueError("tape must be chronological with strictly increasing aggregate IDs")
+                if (
+                    p.last_trade_id is not None
+                    and t.first_trade_id is not None
+                    and t.first_trade_id <= p.last_trade_id
+                ):
+                    raise ValueError(
+                        "underlying trade ID ranges must be strictly increasing and non-overlapping"
+                    )
         object.__setattr__(self, "symbol", symbol.strip().upper())
         object.__setattr__(self, "venue", venue.strip().upper())
         object.__setattr__(self, "timestamp_unit", timestamp_unit)
@@ -123,13 +162,49 @@ class CausalTradeTape:
 
 
 def parse_aggtrade_row(row: Sequence[str], *, timestamp_unit: str) -> Trade:
-    if len(row) < 7:
-        raise ValueError("aggTrade row requires at least seven fields")
-    try:
-        agg_id = int(row[0])
-    except (ValueError, TypeError) as exc:
-        raise ValueError("invalid aggregate trade ID") from exc
-    flag = str(row[6]).strip().lower()
-    if flag not in ("true", "false"):
-        raise ValueError("buyer-maker flag must be literal true or false")
-    return Trade(agg_id, timestamp_to_us(row[5], timestamp_unit), _positive_decimal(row[1], "price"), _positive_decimal(row[2], "quantity"), flag == "true")
+    """Parse the complete eight-column Binance Spot aggTrades CSV schema."""
+    if not isinstance(row, (list, tuple)) or len(row) != 8:
+        raise ValueError("Binance Spot aggTrade row requires exactly eight fields")
+    agg_id = _nonnegative_csv_integer(row[0], "aggregate trade ID")
+    first_trade_id = _nonnegative_csv_integer(row[3], "first trade ID")
+    last_trade_id = _nonnegative_csv_integer(row[4], "last trade ID")
+    if last_trade_id < first_trade_id:
+        raise ValueError("last trade ID must not precede first trade ID")
+    buyer_maker = _csv_boolean(row[6], "buyer-maker flag")
+    best_match = _csv_boolean(row[7], "best-match flag")
+    return Trade(
+        agg_id,
+        timestamp_to_us(row[5], timestamp_unit),
+        _positive_decimal(row[1], "price"),
+        _positive_decimal(row[2], "quantity"),
+        buyer_maker,
+        first_trade_id,
+        last_trade_id,
+        best_match,
+    )
+
+def parse_um_aggtrade_row(row: Sequence[str]) -> Trade:
+    """Parse the seven-column Binance USD-M Futures aggTrades CSV schema.
+
+    USD-M Futures archives follow /fapi/v1/aggTrades and use millisecond
+    timestamps. Unlike Spot aggTrades, they do not contain a best-match flag.
+    Source: https://github.com/binance/binance-public-data#data-information
+    """
+    if not isinstance(row, (list, tuple)) or len(row) != 7:
+        raise ValueError("Binance USD-M Futures aggTrade row requires exactly seven fields")
+    agg_id = _nonnegative_csv_integer(row[0], "aggregate trade ID")
+    first_trade_id = _nonnegative_csv_integer(row[3], "first trade ID")
+    last_trade_id = _nonnegative_csv_integer(row[4], "last trade ID")
+    if last_trade_id < first_trade_id:
+        raise ValueError("last trade ID must not precede first trade ID")
+    buyer_maker = _csv_boolean(row[6], "buyer-maker flag")
+    return Trade(
+        agg_id,
+        timestamp_to_us(row[5], "ms"),
+        _positive_decimal(row[1], "price"),
+        _positive_decimal(row[2], "quantity"),
+        buyer_maker,
+        first_trade_id,
+        last_trade_id,
+        None,
+    )
