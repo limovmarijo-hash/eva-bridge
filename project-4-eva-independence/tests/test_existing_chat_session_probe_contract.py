@@ -1475,6 +1475,7 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         output_end = self.source.index("} | ConvertTo-Json -Depth 6", output_start)
         output = self.source[output_start:output_end]
         self.assertEqual(output.count("documents_discovered = $documentsDiscovered"), 1)
+        self.assertEqual(output.count("document_count = $documents.Count"), 1)
         self.assertEqual(output.count("document_inventory_at_capacity = ($documents.Count -ge 20)"), 1)
         self.assertEqual(output.count("document_inventory_truncated = $documentInventoryTruncated"), 1)
         self.assertIn(
