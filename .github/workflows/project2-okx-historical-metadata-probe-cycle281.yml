@@ -19,6 +19,7 @@ on:
       - research/project2/PROJECT2_CYCLE301_FILENAME_DATETS_CONSISTENCY.md
       - research/project2/PROJECT2_CYCLE302_ALL_TIMESTAMP_ALIASES_AGREE.md
       - research/project2/PROJECT2_CYCLE303_SAME_LOCAL_DAY_TIMESTAMP_ALIASES.md
+      - research/project2/PROJECT2_CYCLE304_REJECT_NEGATIVE_TIMESTAMPS.md
       - .github/workflows/project2-okx-historical-metadata-probe-cycle281.yml
   workflow_dispatch:
     inputs:
