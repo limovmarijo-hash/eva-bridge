@@ -285,6 +285,30 @@ class MetadataProbeTests(unittest.TestCase):
                     {"filename": filename, "dateTs": timestamp}, 1
                 ))
 
+    def test_all_present_timestamp_aliases_must_agree(self):
+        filename = "BTC-USDT-SWAP-trades-2026-12-26.zip"
+        agreeing = {
+            "filename": filename,
+            "dateTs": "1798214400000",
+            "dataTs": 1798214400000,
+        }
+        self.assertEqual(probe._file_date(agreeing, 1), "2026-12-26")
+
+        conflicting = dict(agreeing, dataTs=1798300800000)
+        self.assertIsNone(probe._file_date(conflicting, 1))
+
+        invalid_legacy_alias = dict(agreeing, dataTs=None)
+        self.assertIsNone(probe._file_date(invalid_legacy_alias, 1))
+
+        invalid_current_alias = dict(agreeing, dateTs="١٧٩٨٢١٤٤٠٠٠٠٠")
+        self.assertIsNone(probe._file_date(invalid_current_alias, 1))
+
+        # Alias agreement is required even when no filename is supplied.
+        self.assertIsNone(probe._file_date({
+            "dateTs": "1798214400000",
+            "dataTs": "1798300800000",
+        }, 1))
+
     def test_timestamp_only_fallback_remains_supported(self):
         # Keep compatibility with metadata records that omit a filename.
         self.assertEqual(
