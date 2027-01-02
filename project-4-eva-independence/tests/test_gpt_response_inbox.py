@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from gpt_response_inbox import (
+    MAX_RESPONSE_RECEIPT_BYTES,
     acknowledge_responses,
     load_pending_responses,
     persist_confirmed_thread_identity,
@@ -51,6 +52,49 @@ class GPTResponseInboxTests(unittest.TestCase):
             self.assertFalse((inbox / f"{event_id}.json").exists())
             self.assertTrue((inbox / "processed" / f"{event_id}.json").exists())
             self.assertEqual(load_pending_responses(inbox), ([], []))
+
+    def test_accepts_receipt_at_exact_bounded_read_limit(self):
+        with tempfile.TemporaryDirectory() as temp:
+            inbox = Path(temp)
+            event_id = "1" * 32
+            raw = json.dumps(self.make_receipt(event_id)).encode("utf-8")
+            self.assertLess(len(raw), MAX_RESPONSE_RECEIPT_BYTES)
+            raw += b" " * (MAX_RESPONSE_RECEIPT_BYTES - len(raw))
+            path = inbox / f"{event_id}.json"
+            path.write_bytes(raw)
+
+            responses, paths = load_pending_responses(inbox)
+
+            self.assertEqual(len(raw), MAX_RESPONSE_RECEIPT_BYTES)
+            self.assertEqual([item["event_id"] for item in responses], [event_id])
+            self.assertEqual(paths, [path])
+
+    def test_rejects_receipt_over_bounded_read_limit(self):
+        with tempfile.TemporaryDirectory() as temp:
+            inbox = Path(temp)
+            event_id = "2" * 32
+            raw = json.dumps(self.make_receipt(event_id)).encode("utf-8")
+            raw += b" " * (MAX_RESPONSE_RECEIPT_BYTES + 1 - len(raw))
+            path = inbox / f"{event_id}.json"
+            path.write_bytes(raw)
+
+            self.assertEqual(len(raw), MAX_RESPONSE_RECEIPT_BYTES + 1)
+            self.assertEqual(load_pending_responses(inbox), ([], []))
+
+    def test_invalid_utf8_receipt_is_skipped_without_aborting_valid_receipts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            inbox = Path(temp)
+            invalid_id = "3" * 32
+            valid_id = "4" * 32
+            (inbox / f"{invalid_id}.json").write_bytes(b'{"invalid":"\xff"}')
+            (inbox / f"{valid_id}.json").write_text(
+                json.dumps(self.make_receipt(valid_id)), encoding="utf-8"
+            )
+
+            responses, paths = load_pending_responses(inbox)
+
+            self.assertEqual([item["event_id"] for item in responses], [valid_id])
+            self.assertEqual(paths, [inbox / f"{valid_id}.json"])
 
     def test_rejects_missing_or_malformed_thread_id(self):
         for thread_id in (None, "invalid thread id"):
