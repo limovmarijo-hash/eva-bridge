@@ -1364,5 +1364,23 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         self.assertIn("send_authorized = $false", output)
 
 
+    def test_edit_inventory_truncation_combines_global_walk_and_edit_cap(self):
+        # A sub-cap Edit count is not complete if the shared UIA traversal
+        # stopped early; reaching the Edit cap is independently incomplete.
+        output_start = self.source.rindex("[pscustomobject]@{")
+        output_end = self.source.index("} | ConvertTo-Json -Depth 6", output_start)
+        output = self.source[output_start:output_end]
+        expression = (
+            "edit_inventory_truncated = "
+            "($enumerationTruncated -or $editControls.Count -ge 40)"
+        )
+        self.assertIn(expression, output)
+        self.assertEqual(output.count("edit_inventory_truncated ="), 1)
+        self.assertIn("edit_inventory_at_capacity = ($editControls.Count -ge 40)", output)
+        self.assertIn("enumeration_truncated = $enumerationTruncated", output)
+        self.assertIn("thread_identity_verified = $false", output)
+        self.assertIn("send_authorized = $false", output)
+
+
 if __name__ == "__main__":
     unittest.main()
