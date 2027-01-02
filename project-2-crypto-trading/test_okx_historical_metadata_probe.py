@@ -334,6 +334,7 @@ class MetadataProbeTests(unittest.TestCase):
         oversized = b"9" * 4_301
         cases = (
             b'{"code":"0","data":[' + oversized + b"]}",
+            b'{"code":"0","data":[' + b"-" + oversized + b"]}",
             b'{"code":"0","data":[{"nested":{"value":' + oversized + b"}}]}",
         )
 
