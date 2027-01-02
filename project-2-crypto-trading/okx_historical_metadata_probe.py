@@ -131,35 +131,54 @@ def _family(value) -> str | None:
 
 
 def _file_date(group: dict, module: int) -> str | None:
+    filename_day = None
     filename = group.get("filename")
     if isinstance(filename, str):
         match = FILENAME_DATE[module].search(filename)
         if match:
             try:
-                return date.fromisoformat(match.group(1)).isoformat()
+                filename_day = date.fromisoformat(match.group(1)).isoformat()
             except ValueError:
                 return None
         # A known archive suffix for the wrong module is contradictory evidence;
         # do not let an optional timestamp silently make that cell look valid.
-        if filename.lower().endswith((".zip", ".tar.gz")):
+        elif filename.lower().endswith((".zip", ".tar.gz")):
             return None
-    timestamp = group.get("dateTs", group.get("dataTs"))
-    if isinstance(timestamp, str) and timestamp.isascii() and timestamp.isdecimal():
-        # Bound textual integers as well as JSON integer tokens. A huge
-        # dateTs string must not leak Python's process-dependent int limit.
-        if len(timestamp) > _MAX_JSON_INTEGER_DIGITS:
+
+    # OKX documents dateTs as the date represented by the archive, using the
+    # module-specific timezone. When both fields exist, require agreement:
+    # filename-only acceptance could otherwise hide contradictory metadata.
+    timestamp_key = (
+        "dateTs" if "dateTs" in group
+        else "dataTs" if "dataTs" in group
+        else None
+    )
+    timestamp_day = None
+    if timestamp_key is not None:
+        timestamp = group[timestamp_key]
+        if isinstance(timestamp, str):
+            if not timestamp.isascii() or not timestamp.isdecimal():
+                return None
+            # Bound textual integers as well as JSON integer tokens. A huge
+            # dateTs string must not leak Python's process-dependent int limit.
+            if len(timestamp) > _MAX_JSON_INTEGER_DIGITS:
+                return None
+            try:
+                timestamp = int(timestamp)
+            except (ValueError, OverflowError):
+                return None
+        if not isinstance(timestamp, int) or isinstance(timestamp, bool):
             return None
-        try:
-            timestamp = int(timestamp)
-        except (ValueError, OverflowError):
-            return None
-    if isinstance(timestamp, int) and not isinstance(timestamp, bool):
         zone = _module_timezone(module)
         try:
-            return datetime.fromtimestamp(timestamp / 1000, tz=zone).date().isoformat()
+            timestamp_day = datetime.fromtimestamp(timestamp / 1000, tz=zone).date().isoformat()
         except (OverflowError, OSError, ValueError):
             return None
-    return None
+
+    if filename_day is not None and timestamp_day is not None:
+        if filename_day != timestamp_day:
+            return None
+    return filename_day if filename_day is not None else timestamp_day
 
 
 def collect_listing(module: int, payload: dict, start_date: str, end_date: str) -> dict:
