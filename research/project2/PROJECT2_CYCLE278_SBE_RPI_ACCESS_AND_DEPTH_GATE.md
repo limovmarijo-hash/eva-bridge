@@ -12,6 +12,12 @@ The official SBE Basic Information page says SBE feeds are available only throug
 
 The official SBE Level 50 order-book feed is also MMWS-only and provides 50 levels per side, not the preregistered 200 levels. The SBE BBO/RPI feed is Level 1 only; its RPI price/size fields are themselves marked deprecated. Neither can replace the required 200-level synchronized book.
 
+## Additional official changelog corroboration
+
+Bybit's V5 API changelog records on **2026-12-29** that the **RPI feature is deprecated**. This independently corroborates that the problem is not limited to a transport-specific SBE field label: the venue's own API change history marks the underlying RPI feature deprecated. The SBE schema's `isRPI` field therefore cannot be treated as a durable, non-deprecated provenance contract for this preregistered study.
+
+Source: https://bybit-exchange.github.io/docs/changelog/v5 (2026-12-29 entry).
+
 ## Decision
 
 Reject the SBE feed as a current candidate for Project 2's signed-flow research contract. It does not solve the deprecated RPI provenance problem, requires institutional MMWS eligibility, and its documented order-book depth is below the 200-level requirement.
