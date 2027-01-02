@@ -342,12 +342,19 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         self.assertIn("$Walker.GetParent($parent)", helper)
 
     def test_edit_records_nearest_document_ancestor_runtime_id_without_trusting_it(self):
+        runtime_start = self.source.index("function Get-EvaExistingChatRuntimeId")
+        runtime_end = self.source.index("\n}\n", runtime_start) + len("\n}\n")
+        runtime_helper = self.source[runtime_start:runtime_end]
+        self.assertIn("$Element.GetRuntimeId()", runtime_helper)
+        self.assertIn("catch {", runtime_helper)
+        self.assertIn("return @()", runtime_helper)
+        self.assertIn("# RuntimeId is optional provider metadata, never identity proof.", runtime_helper)
+
         helper_start = self.source.index("function Get-EvaExistingChatControlAncestry")
         helper_end = self.source.index("\n}\n", helper_start) + len("\n}\n")
         helper = self.source[helper_start:helper_end]
-        self.assertIn("$parent.GetRuntimeId()", helper)
+        self.assertIn("Get-EvaExistingChatRuntimeId -Element $parent", helper)
         self.assertIn("runtime_id = @($parentRuntimeId)", helper)
-        self.assertIn("# RuntimeId is optional provider metadata, never identity proof.", helper)
 
         edit_start = self.source.index("$editControls += [pscustomobject]@{")
         edit_end = self.source.index("\n                }", edit_start)
