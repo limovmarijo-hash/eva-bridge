@@ -11,6 +11,8 @@ from typing import Any
 
 from thread_identity_state import ThreadIdentityStateError, save_confirmed_thread_state
 
+MAX_RESPONSE_RECEIPT_BYTES = 512 * 1024
+
 
 def _is_symlink_or_junction(path: Path) -> bool:
     """Return whether an existing path redirects through a link or junction."""
@@ -55,7 +57,13 @@ def load_pending_responses(
     for path in candidate_paths:
         _reject_linked_path_components(path)
         try:
-            value: Any = json.loads(path.read_text(encoding="utf-8"))
+            # Bound the bytes actually read, not only a prior stat() result:
+            # a replaced or oversized receipt must not trigger unbounded memory use.
+            with path.open("rb") as stream:
+                raw = stream.read(MAX_RESPONSE_RECEIPT_BYTES + 1)
+            if len(raw) > MAX_RESPONSE_RECEIPT_BYTES:
+                continue
+            value: Any = json.loads(raw.decode("utf-8"))
             if not isinstance(value, dict):
                 continue
             event_id = value.get("event_id")
@@ -91,7 +99,7 @@ def load_pending_responses(
                 "response_text": response_text,
             })
             paths.append(path)
-        except (OSError, json.JSONDecodeError):
+        except (OSError, UnicodeError, json.JSONDecodeError):
             continue
     # Keep the batch bounded, but drain the oldest receipts first. Selecting
     # by filename can persist a newer thread-state receipt while leaving an
