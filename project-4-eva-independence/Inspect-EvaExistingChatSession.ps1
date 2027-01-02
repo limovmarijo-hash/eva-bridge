@@ -48,6 +48,20 @@ if ($null -eq $root) {
     throw "UI Automation could not bind to the foreground window."
 }
 
+function Get-EvaExistingChatRuntimeId {
+    param(
+        [Parameter(Mandatory = $true)]
+        [System.Windows.Automation.AutomationElement]$Element
+    )
+
+    # RuntimeId is optional provider metadata, never identity proof.
+    try {
+        return @($Element.GetRuntimeId() | ForEach-Object { [int]$_ })
+    } catch {
+        return @()
+    }
+}
+
 function Get-EvaExistingChatControlAncestry {
     param(
         [Parameter(Mandatory = $true)]
@@ -71,6 +85,7 @@ function Get-EvaExistingChatControlAncestry {
     while ($complete -and $null -ne $parent -and $depth -lt $MaximumDepth) {
         try {
             $currentParent = $parent.Current
+            $parentRuntimeId = @(Get-EvaExistingChatRuntimeId -Element $parent)
             $path += [pscustomobject]@{
                 control_type = [string]$currentParent.ControlType.ProgrammaticName
                 process_id = [int]$currentParent.ProcessId
@@ -78,6 +93,7 @@ function Get-EvaExistingChatControlAncestry {
                 class_name = [string]$currentParent.ClassName
                 framework_id = [string]$currentParent.FrameworkId
                 native_window_handle = [int]$currentParent.NativeWindowHandle
+                runtime_id = @($parentRuntimeId)
             }
             $parent = $Walker.GetParent($parent)
         } catch {
@@ -146,11 +162,27 @@ if ($process.ProcessName -ieq "chrome") {
                     $runtimeId = @()
                 }
                 $ancestry = Get-EvaExistingChatControlAncestry -Element $element -Walker $walker -MaximumDepth 6
+                # Bind this Edit structurally to its nearest Document ancestor.
+                # RuntimeIds are transient UIA metadata, not durable thread identity.
+                $documentAncestor = $ancestry.path |
+                    Where-Object { $_.control_type -eq "ControlType.Document" } |
+                    Select-Object -First 1
+                $documentAncestorRuntimeId = @()
+                if ($null -ne $documentAncestor) {
+                    $documentAncestorRuntimeId = @($documentAncestor.runtime_id)
+                }
+                $documentAncestorBound = (
+                    $ancestry.complete -and
+                    $null -ne $documentAncestor -and
+                    $documentAncestorRuntimeId.Count -gt 0
+                )
                 $editControls += [pscustomobject]@{
                     control_type = "Edit"
                     process_id = [int]$current.ProcessId
                     parent_path = @($ancestry.path)
                     parent_path_complete = [bool]$ancestry.complete
+                    document_ancestor_runtime_id = @($documentAncestorRuntimeId)
+                    document_ancestor_bound = [bool]$documentAncestorBound
                     automation_id = $automationId
                     class_name = [string]$current.ClassName
                     framework_id = [string]$current.FrameworkId
