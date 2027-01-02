@@ -27,18 +27,18 @@ class StashReconciliationReadFailureTests(unittest.TestCase):
             git("config", "user.name", "EVA test")
             git("config", "user.email", "eva-test@example.invalid")
             git("checkout", "-b", "test")
-            (relay / "baseline.txt").write_text("baseline\\n", encoding="utf-8")
+            (relay / "baseline.txt").write_text("baseline\n", encoding="utf-8")
             git("add", "baseline.txt")
             git("commit", "-m", "baseline")
             for index in range(3):
                 path = relay / f"prior-{index}.txt"
-                path.write_text(f"stash payload {index}\\n", encoding="utf-8")
+                path.write_text(f"stash payload {index}\n", encoding="utf-8")
                 git("add", path.name)
                 git("stash", "push", "--include-untracked", "-m", f"prior stash {index}")
 
             expected = []
             for line in git("stash", "list", "--format=%H%x09%gs").stdout.splitlines():
-                sha, separator, subject = line.partition("\\t")
+                sha, separator, subject = line.partition("\t")
                 self.assertTrue(separator and sha and subject)
                 expected.append((sha, subject))
             self.assertEqual(len(expected), 3)
@@ -74,7 +74,7 @@ class StashReconciliationReadFailureTests(unittest.TestCase):
 
             actual = []
             for line in git("stash", "list", "--format=%H%x09%gs").stdout.splitlines():
-                sha, separator, subject = line.partition("\\t")
+                sha, separator, subject = line.partition("\t")
                 self.assertTrue(separator and sha and subject)
                 actual.append((sha, subject))
             self.assertEqual(actual, expected[1:])
