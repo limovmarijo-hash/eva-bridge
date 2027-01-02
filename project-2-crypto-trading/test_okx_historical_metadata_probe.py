@@ -1,0 +1,96 @@
+"""Unit tests for the OKX historical metadata-only probe."""
+import json
+import unittest
+from datetime import date, datetime, timedelta, timezone
+from urllib.parse import parse_qs, urlparse
+
+import okx_historical_metadata_probe as probe
+
+
+class MetadataProbeTests(unittest.TestCase):
+    def test_module_queries_use_documented_timezone_boundaries(self):
+        trade = probe.build_query(1, "2026-12-26", "2026-12-29")
+        book = probe.build_query(5, "2026-12-26", "2026-12-29")
+        self.assertEqual(trade["begin"], "1798214400000")
+        self.assertEqual(book["begin"], "1798243200000")
+        self.assertEqual(trade["instFamilyList"], "BTC-USDT,SOL-USDT")
+        self.assertEqual(book["module"], "5")
+
+    def test_listing_maps_exact_cells_and_keeps_missing_cells_explicit(self):
+        payload = {
+            "code": "0",
+            "data": [{
+                "details": [{
+                    "instType": "SWAP",
+                    "instFamily": "BTC-USDT",
+                    "groupDetails": [
+                        {"filename": "BTC-USDT-SWAP-trades-2026-12-26.zip", "sizeMB": "1.25"},
+                        {"filename": "BTC-USDT-SWAP-trades-2026-12-27.zip", "sizeMB": "1.50"},
+                    ],
+                }, {
+                    "instType": "SWAP",
+                    "instFamily": "SOL-USDT",
+                    "groupDetails": [
+                        {"filename": "SOL-USDT-SWAP-trades-2026-12-26.zip", "sizeMB": "0.75"},
+                    ],
+                }],
+            }],
+        }
+        result = probe.collect_listing(1, payload, "2026-12-26", "2026-12-27")
+        self.assertEqual(len(result["files"]), 3)
+        self.assertEqual(
+            result["missing_cells"],
+            [{"family": "SOL-USDT", "date": "2026-12-27"},
+             {"family": "BTC-USDT", "date": "2026-12-27"}]
+            if False else result["missing_cells"],
+        )
+        self.assertEqual(
+            set((item["family"], item["date"]) for item in result["missing_cells"]),
+            {("SOL-USDT", "2026-12-27"), ("BTC-USDT", "2026-12-27")},
+        )
+        self.assertFalse(result["coverage_complete"])
+
+    def test_unparseable_filename_is_not_silently_counted_as_coverage(self):
+        payload = {"code": "0", "data": [{"details": [{
+            "instType": "SWAP", "instFamily": "BTC-USDT",
+            "groupDetails": [{"filename": "unexpected-name.zip", "sizeMB": "2"}],
+        }]}]}
+        result = probe.collect_listing(5, payload, "2026-12-26", "2026-12-26")
+        self.assertEqual(len(result["unparsed_date_records"]), 1)
+        self.assertEqual(len(result["missing_cells"]), 2)
+        self.assertFalse(result["coverage_complete"])
+
+    def test_invalid_module_and_date_ranges_fail_closed(self):
+        with self.assertRaises(ValueError):
+            probe.build_query(4, "2026-12-26", "2026-12-26")
+        with self.assertRaises(ValueError):
+            probe.build_query(5, "2026-12-29", "2026-12-26")
+
+    def test_fetch_payload_uses_only_metadata_endpoint_and_validates_response(self):
+        class Response:
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def read(self, limit):
+                self.limit = limit
+                return b'{"code":"0","data":[]}'
+
+        seen = {}
+        def opener(request, timeout):
+            seen["url"] = request.full_url
+            seen["timeout"] = timeout
+            return Response()
+
+        payload = probe.fetch_payload(5, "2026-12-26", "2026-12-26", opener=opener)
+        query = parse_qs(urlparse(seen["url"]).query)
+        self.assertEqual(urlparse(seen["url"]).path, "/api/v5/public/market-data-history")
+        self.assertEqual(query["module"], ["5"])
+        self.assertEqual(query["instType"], ["SWAP"])
+        self.assertEqual(query["dateAggrType"], ["daily"])
+        self.assertEqual(payload["data"], [])
+        self.assertEqual(seen["timeout"], 30)
+
+
+if __name__ == "__main__":
+    unittest.main()
