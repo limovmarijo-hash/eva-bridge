@@ -1610,7 +1610,7 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         def matching_blocks(indent, operation):
             spaces = " " * indent
             pattern = re.compile(
-                rf"(?ms)^{spaces}try \\{{\\n(.*?)^{spaces}\\}} catch \\{{\\n(.*?)^{spaces}\\}}"
+                rf"(?ms)^{spaces}try \{{\n(.*?)^{spaces}\}} catch \{{\n(.*?)^{spaces}\}}"
             )
             return [
                 (match.group(1), match.group(2))
@@ -1626,7 +1626,7 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         self.assertEqual(len(first_child), 1)
         self.assertEqual(
             first_child[0][1].strip(),
-            "$enumerationTruncated = $true\\n$child = $null",
+            "$enumerationTruncated = $true\n$child = $null",
         )
 
         next_sibling = matching_blocks(12, "$walker.GetNextSibling($child)")
