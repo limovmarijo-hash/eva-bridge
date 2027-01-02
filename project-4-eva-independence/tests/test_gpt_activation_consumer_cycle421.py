@@ -26,18 +26,18 @@ class ConcurrentStashBetweenRestoresTests(unittest.TestCase):
             git("config", "user.name", "EVA test")
             git("config", "user.email", "eva-test@example.invalid")
             git("checkout", "-b", "test")
-            (relay / "baseline.txt").write_text("baseline\\n", encoding="utf-8")
+            (relay / "baseline.txt").write_text("baseline\n", encoding="utf-8")
             git("add", "baseline.txt")
             git("commit", "-m", "baseline")
             for index in range(3):
                 path = relay / f"prior-{index}.txt"
-                path.write_text(f"stash payload {index}\\n", encoding="utf-8")
+                path.write_text(f"stash payload {index}\n", encoding="utf-8")
                 git("add", path.name)
                 git("stash", "push", "--include-untracked", "-m", f"prior stash {index}")
 
             expected = []
             for line in git("stash", "list", "--format=%H%x09%gs").stdout.splitlines():
-                sha, separator, subject = line.partition("\\t")
+                sha, separator, subject = line.partition("\t")
                 self.assertTrue(separator and sha and subject)
                 expected.append((sha, subject))
             self.assertEqual(len(expected), 3)
@@ -60,7 +60,7 @@ class ConcurrentStashBetweenRestoresTests(unittest.TestCase):
                         # full-inventory verification. An independent writer
                         # inserts a stash immediately before the next store.
                         (relay / "concurrent.txt").write_text(
-                            "concurrent writer payload\\n", encoding="utf-8"
+                            "concurrent writer payload\n", encoding="utf-8"
                         )
                         git("add", "concurrent.txt")
                         git(
@@ -70,7 +70,7 @@ class ConcurrentStashBetweenRestoresTests(unittest.TestCase):
                         line = git(
                             "stash", "list", "--format=%H%x09%gs"
                         ).stdout.splitlines()[0]
-                        sha, separator, subject = line.partition("\\t")
+                        sha, separator, subject = line.partition("\t")
                         self.assertTrue(separator and sha and subject)
                         concurrent_record = (sha, subject)
                 return _original_run(args, timeout=timeout)
@@ -88,7 +88,7 @@ class ConcurrentStashBetweenRestoresTests(unittest.TestCase):
 
             actual = []
             for line in git("stash", "list", "--format=%H%x09%gs").stdout.splitlines():
-                sha, separator, subject = line.partition("\\t")
+                sha, separator, subject = line.partition("\t")
                 self.assertTrue(separator and sha and subject)
                 actual.append((sha, subject))
             self.assertEqual(
@@ -97,19 +97,19 @@ class ConcurrentStashBetweenRestoresTests(unittest.TestCase):
 
             self.assertEqual(
                 git("show", "stash@{0}:prior-2.txt").stdout,
-                "stash payload 2\\n",
+                "stash payload 2\n",
             )
             self.assertEqual(
                 git("show", "stash@{1}:concurrent.txt").stdout,
-                "concurrent writer payload\\n",
+                "concurrent writer payload\n",
             )
             self.assertEqual(
                 git("show", "stash@{2}:prior-1.txt").stdout,
-                "stash payload 1\\n",
+                "stash payload 1\n",
             )
             self.assertEqual(
                 git("show", "stash@{3}:prior-0.txt").stdout,
-                "stash payload 0\\n",
+                "stash payload 0\n",
             )
             git("cat-file", "-e", f"{expected[0][0]}^{{commit}}")
 
