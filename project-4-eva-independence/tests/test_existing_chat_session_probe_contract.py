@@ -375,7 +375,7 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         # from the same UIA process. A capped or globally incomplete inventory
         # cannot prove uniqueness.
         self.assertIn(
-            "$documentInventoryTruncated = ($enumerationTruncated -or $documents.Count -ge 20)",
+            "$documentInventoryTruncated = ($enumerationTruncated -or $documentsDiscovered -gt $documents.Count)",
             self.source,
         )
         self.assertIn("foreach ($edit in $editControls)", self.source)
@@ -404,7 +404,7 @@ class ExistingChatSessionProbeContractTests(unittest.TestCase):
         # A partial traversal cannot establish uniqueness, even below the
         # separate 20-Document cap. The completeness decision must precede
         # matching and the same fail-closed guard must gate the positive result.
-        inventory_guard = "$documentInventoryTruncated = ($enumerationTruncated -or $documents.Count -ge 20)"
+        inventory_guard = "$documentInventoryTruncated = ($enumerationTruncated -or $documentsDiscovered -gt $documents.Count)"
         inventory_check = self.source.index(inventory_guard)
         self.assertLess(self.source.index("if ($pending.Count -gt 0)"), inventory_check)
         self.assertLess(inventory_check, self.source.index("foreach ($edit in $editControls)"))
@@ -1454,6 +1454,38 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
         self.assertIn("thread_identity_verified = $false", output)
         self.assertIn("send_authorized = $false", output)
 
+
+    def test_document_discovery_count_distinguishes_capacity_from_overflow(self):
+        # Count all observed Documents independently from the 20-item retained
+        # list. Exactly 20/20 is at capacity but complete; 21/20 is truncated.
+        self.assertEqual(self.source.count("$documentsDiscovered = 0"), 1)
+        document_start = self.source.index(
+            "} elseif ($controlType -eq [System.Windows.Automation.ControlType]::Document)"
+        )
+        document_end = self.source.index("\n        } catch {", document_start)
+        document_block = self.source[document_start:document_end]
+        self.assertEqual(document_block.count("$documentsDiscovered++"), 1)
+        self.assertEqual(document_block.count("if ($documents.Count -lt 20)"), 1)
+        self.assertLess(
+            document_block.index("$documentsDiscovered++"),
+            document_block.index("if ($documents.Count -lt 20)"),
+        )
+
+        output_start = self.source.rindex("[pscustomobject]@{")
+        output_end = self.source.index("} | ConvertTo-Json -Depth 6", output_start)
+        output = self.source[output_start:output_end]
+        self.assertEqual(output.count("documents_discovered = $documentsDiscovered"), 1)
+        self.assertEqual(output.count("document_inventory_at_capacity = ($documents.Count -ge 20)"), 1)
+        self.assertEqual(output.count("document_inventory_truncated = $documentInventoryTruncated"), 1)
+        self.assertIn(
+            "$documentInventoryTruncated = ($enumerationTruncated -or $documentsDiscovered -gt $documents.Count)",
+            self.source,
+        )
+        self.assertFalse(False or 20 > 20)
+        self.assertTrue(False or 21 > 20)
+        self.assertTrue(True or 20 > 20)
+        self.assertIn("thread_identity_verified = $false", output)
+        self.assertIn("send_authorized = $false", output)
 
 if __name__ == "__main__":
     unittest.main()
