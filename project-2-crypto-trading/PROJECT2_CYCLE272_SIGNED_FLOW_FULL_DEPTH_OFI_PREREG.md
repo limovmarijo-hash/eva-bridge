@@ -45,7 +45,7 @@ The two features are evaluated separately. No feature combination, post-result t
 - Use the latest validated Decimal book state with matching-engine CTS at or before each entry/exit target. Maximum quote age is 250 ms; never select a future quote.
 - At entry require both best bid and best ask displayed notional to be at least 100 USDT. This is an eligibility gate, not a fill guarantee.
 - Longs enter at ask and exit at bid; shorts enter at bid and exit at ask. Observed spread is embedded.
-- Compare each feature against deterministic SHA-256 random-direction and always-long controls on that feature's identical eligible minutes.
+- Compare each feature against deterministic SHA-256 random-direction and always-long controls on that feature's identical eligible minutes. Reuse the already established `deterministic_random_direction(date_utc, symbol, decision_minute_start_ms)` implementation unchanged: hash the ASCII key `eva-p2-random-control-v1|{date_utc}|{symbol}|{decision_minute_start_ms}` with SHA-256 and choose +1 when the least-significant bit of digest byte 0 is 1, otherwise -1. The always-long control is +1 on every identical eligible minute.
 - Deduct the unchanged 24 bp round-trip fee-plus-assumed-slippage hurdle. Report gross and net results separately.
 - Retain all symbol/date/feature/latency/horizon cells. Report per-day signs and sample counts; do not pool away adverse cells.
 - Do not claim significance, realized PnL, execution quality, passive fills, or profitability from this four-day descriptive training sample.
