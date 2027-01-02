@@ -1348,9 +1348,21 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
     def test_edit_inventory_cap_is_reported_as_at_capacity(self):
         # The probe retains at most 40 Edit controls. Reaching that bound must
         # be explicit so the diagnostic output cannot imply a complete list.
-        self.assertIn(
-            "and $editControls.Count -lt 40",
-            self.source,
+        # The retained-list cap now guards collection only; discovery counting
+        # must remain outside it so exact capacity can be distinguished from overflow.
+        edit_start = self.source.index(
+            "if ($controlType -eq [System.Windows.Automation.ControlType]::Edit"
+        )
+        edit_end = self.source.index(
+            "} elseif ($controlType -eq [System.Windows.Automation.ControlType]::Document",
+            edit_start,
+        )
+        edit_block = self.source[edit_start:edit_end]
+        self.assertIn("if ($editControls.Count -lt 40)", edit_block)
+        self.assertIn("$editControlsDiscovered++", edit_block)
+        self.assertLess(
+            edit_block.index("$editControlsDiscovered++"),
+            edit_block.index("if ($editControls.Count -lt 40)"),
         )
         output_start = self.source.rindex("[pscustomobject]@{")
         output_end = self.source.index("} | ConvertTo-Json -Depth 6", output_start)
