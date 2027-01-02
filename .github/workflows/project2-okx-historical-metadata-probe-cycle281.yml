@@ -13,6 +13,7 @@ on:
       - research/project2/PROJECT2_CYCLE291_JSON_RECURSION_GUARD.md
       - research/project2/PROJECT2_CYCLE292_STRICT_JSON_CONSTANTS.md
       - research/project2/PROJECT2_CYCLE293_JSON_FLOAT_OVERFLOW.md
+      - research/project2/PROJECT2_CYCLE294_JSON_INTEGER_LIMIT.md
       - .github/workflows/project2-okx-historical-metadata-probe-cycle281.yml
   workflow_dispatch:
     inputs:

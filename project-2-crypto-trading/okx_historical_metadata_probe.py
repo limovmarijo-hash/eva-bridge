@@ -40,6 +40,21 @@ def _reject_nonfinite_json_float(value):
         raise _InvalidJsonConstant("nonfinite_json_number")
     return parsed
 
+# Match the standard library's default decimal integer conversion bound across
+# supported Python versions, including versions without that built-in guard.
+_MAX_JSON_INTEGER_DIGITS = 4_300
+
+
+def _parse_json_integer(value):
+    digits = value[1:] if value.startswith("-") else value
+    if len(digits) > _MAX_JSON_INTEGER_DIGITS:
+        raise _InvalidJsonConstant("json_integer_too_large")
+    try:
+        return int(value)
+    except ValueError:
+        # Python may enforce a stricter process-wide conversion limit.
+        raise _InvalidJsonConstant("invalid_json_integer") from None
+
 def _unique_json_object(pairs):
     result = {}
     for key, value in pairs:
@@ -93,6 +108,7 @@ def fetch_payload(module: int, start_date: str, end_date: str, opener=urlopen) -
             object_pairs_hook=_unique_json_object,
             parse_constant=_reject_json_constant,
             parse_float=_reject_nonfinite_json_float,
+            parse_int=_parse_json_integer,
         )
     except (UnicodeError, json.JSONDecodeError, _DuplicateJsonKey, _InvalidJsonConstant, RecursionError):
         raise ValueError("metadata_response_invalid") from None
