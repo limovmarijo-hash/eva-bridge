@@ -465,5 +465,32 @@ class MetadataProbeTests(unittest.TestCase):
                 )
                 self.assertFalse(result["coverage_complete"])
 
+    def test_file_date_rejects_oversized_numeric_string_timestamps(self):
+        # JSON string timestamps bypass parse_int, so apply the same explicit
+        # digit ceiling and normalize non-convertible digit-like strings.
+        oversized = "9" * (probe._MAX_JSON_INTEGER_DIGITS + 1)
+        for timestamp in (oversized, "²"):
+            with self.subTest(timestamp_length=len(timestamp)):
+                payload = {
+                    "code": "0",
+                    "data": [{
+                        "details": [{
+                            "instType": "SWAP",
+                            "instFamily": "BTC-USDT",
+                            "groupDetails": [{"dateTs": timestamp}],
+                        }],
+                    }],
+                }
+                result = probe.collect_listing(
+                    5, payload, "2026-12-26", "2026-12-26"
+                )
+                self.assertEqual(len(result["unparsed_date_records"]), 1)
+                self.assertIsNone(result["unparsed_date_records"][0]["date"])
+                self.assertIn(
+                    {"family": "BTC-USDT", "date": "2026-12-26"},
+                    result["missing_cells"],
+                )
+                self.assertFalse(result["coverage_complete"])
+
 if __name__ == "__main__":
     unittest.main()

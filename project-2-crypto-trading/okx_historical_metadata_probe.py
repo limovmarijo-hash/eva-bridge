@@ -145,7 +145,14 @@ def _file_date(group: dict, module: int) -> str | None:
             return None
     timestamp = group.get("dateTs", group.get("dataTs"))
     if isinstance(timestamp, str) and timestamp.isdigit():
-        timestamp = int(timestamp)
+        # Bound textual integers as well as JSON integer tokens. A huge
+        # dateTs string must not leak Python's process-dependent int limit.
+        if len(timestamp) > _MAX_JSON_INTEGER_DIGITS:
+            return None
+        try:
+            timestamp = int(timestamp)
+        except (ValueError, OverflowError):
+            return None
     if isinstance(timestamp, int) and not isinstance(timestamp, bool):
         zone = _module_timezone(module)
         try:
