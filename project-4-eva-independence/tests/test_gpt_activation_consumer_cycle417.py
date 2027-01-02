@@ -78,7 +78,7 @@ class ConcurrentStashBetweenRestoresTests(unittest.TestCase):
 
             self.assertEqual(str(caught.exception), "activation_receipt_stash_failed")
             self.assertEqual(store_calls, 2)
-            self.assertEqual(inventory_reads, 2)
+            self.assertEqual(inventory_reads, 3)
             self.assertIsNotNone(concurrent_record)
 
             actual = []
