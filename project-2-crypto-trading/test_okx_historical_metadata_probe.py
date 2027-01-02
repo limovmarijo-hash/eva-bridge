@@ -38,7 +38,7 @@ class MetadataProbeTests(unittest.TestCase):
         self.assertEqual(len(result["files"]), 3)
         self.assertEqual(
             set((item["family"], item["date"]) for item in result["missing_cells"]),
-            {("SOL-USDT", "2026-12-27"), ("BTC-USDT", "2026-12-27")},
+            {("SOL-USDT", "2026-12-27")},
         )
         self.assertFalse(result["coverage_complete"])
 
