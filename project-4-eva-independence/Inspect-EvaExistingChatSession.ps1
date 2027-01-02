@@ -499,6 +499,8 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
     edit_control_count = $editControls.Count
     # Reaching the bounded Edit cap means additional controls may be omitted.
     edit_inventory_at_capacity = ($editControls.Count -ge 40)
+    # The retained Edit list is incomplete if either the global walk or its own cap truncated observation.
+    edit_inventory_truncated = ($enumerationTruncated -or $editControls.Count -ge 40)
     edit_controls = @($editControls)
     read_only = $true
     focused_control_changed = $false
