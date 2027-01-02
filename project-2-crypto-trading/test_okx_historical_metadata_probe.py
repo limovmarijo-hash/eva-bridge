@@ -51,6 +51,34 @@ class MetadataProbeTests(unittest.TestCase):
         self.assertIn(f"          path: {artifact_path}", artifact_step)
         self.assertEqual(workflow.count(f"path: {artifact_path}"), 1)
 
+    def test_fetch_payload_rejects_duplicate_json_keys_at_any_object_depth(self):
+        class Response:
+            def __init__(self, raw):
+                self.raw = raw
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def read(self, limit):
+                return self.raw[:limit]
+
+        cases = (
+            b'{"code":"0","data":[],"data":[]}',
+            b'{"code":"0","data":[{"details":[],"details":[]}]}',
+        )
+        for raw in cases:
+            with self.subTest(raw=raw):
+                def opener(request, timeout):
+                    return Response(raw)
+
+                with self.assertRaisesRegex(ValueError, "^metadata_response_invalid$"):
+                    probe.fetch_payload(
+                        5,
+                        "2026-12-26",
+                        "2026-12-26",
+                        opener=opener,
+                    )
+
     def test_module_queries_use_documented_timezone_boundaries(self):
         trade = probe.build_query(1, "2026-12-26", "2026-12-29")
         book = probe.build_query(5, "2026-12-26", "2026-12-29")
