@@ -497,6 +497,8 @@ if ($routeClass -ceq "existing_conversation_candidate" -and -not $conversationCa
     document_inventory_truncated = $documentInventoryTruncated
     documents = @($documents)
     edit_control_count = $editControls.Count
+    # Reaching the bounded Edit cap means additional controls may be omitted.
+    edit_inventory_at_capacity = ($editControls.Count -ge 40)
     edit_controls = @($editControls)
     read_only = $true
     focused_control_changed = $false
