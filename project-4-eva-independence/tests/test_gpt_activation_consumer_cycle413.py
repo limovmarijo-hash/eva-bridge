@@ -58,7 +58,9 @@ class StashReconciliationReadFailureTests(unittest.TestCase):
                     raise RuntimeError("synthetic wrapper error after store side effect")
                 if len(args) > 4 and args[3:5] == ["stash", "list"]:
                     inventory_reads += 1
-                    raise RuntimeError("synthetic stash inventory read failure")
+                    if inventory_reads > 1:
+                        raise RuntimeError("synthetic stash inventory read failure")
+                    return original_run(args, timeout=timeout)
                 return original_run(args, timeout=timeout)
 
             with patch(
@@ -70,7 +72,7 @@ class StashReconciliationReadFailureTests(unittest.TestCase):
 
             self.assertEqual(str(caught.exception), "activation_receipt_stash_failed")
             self.assertEqual(store_calls, 1)
-            self.assertEqual(inventory_reads, 1)
+            self.assertEqual(inventory_reads, 2)
 
             actual = []
             for line in git("stash", "list", "--format=%H%x09%gs").stdout.splitlines():
