@@ -469,7 +469,7 @@ class MetadataProbeTests(unittest.TestCase):
         # JSON string timestamps bypass parse_int, so apply the same explicit
         # digit ceiling and normalize non-convertible digit-like strings.
         oversized = "9" * (probe._MAX_JSON_INTEGER_DIGITS + 1)
-        for timestamp in (oversized, "²"):
+        for timestamp in (oversized, "²", "١٢٣", "１２３"):
             with self.subTest(timestamp_length=len(timestamp)):
                 payload = {
                     "code": "0",
