@@ -262,9 +262,8 @@ if ($process.ProcessName -ieq "chrome") {
         $enumerationTruncated = $true
     }
 
-    # The inventory is intentionally capped. Reaching the cap makes uniqueness
-    # unknowable, so an observed match cannot be promoted to a complete binding.
-    # Either the Document cap or any incomplete global UIA traversal makes uniqueness unknowable.
+    # The retained inventory is capped, but discovery continues through the global walk.
+    # Only an incomplete walk or observed Documents omitted by the cap makes uniqueness unknown.
     $documentInventoryTruncated = ($enumerationTruncated -or $documentsDiscovered -gt $documents.Count)
     foreach ($edit in $editControls) {
         $documentMatches = @()
