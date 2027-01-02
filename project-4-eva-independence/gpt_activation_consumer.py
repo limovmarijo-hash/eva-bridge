@@ -220,6 +220,14 @@ def _restore_missing_stash_prefix(
             records.append((stash_entry_sha, stash_subject))
         return records
 
+    if not missing_records:
+        # Even when no prefix is missing, verify that the observed inventory
+        # still matches the expected one (for example, detect a silent no-op
+        # stash drop before treating recovery as complete).
+        if read_inventory() != expected_records:
+            raise BridgeError("activation_receipt_stash_failed")
+        return True
+
     missing_count = len(missing_records)
     for index, (missing_sha, missing_subject) in enumerate(reversed(missing_records)):
         try:
