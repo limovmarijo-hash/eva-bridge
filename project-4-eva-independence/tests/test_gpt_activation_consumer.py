@@ -6,10 +6,43 @@ from pathlib import Path
 from unittest.mock import patch
 
 from development_handoff import build_handoff_event
-from gpt_activation_consumer import ActivationConsumer, BridgeError, EVENT_RE, build_activation_prompt, configure_logging, _load_config, _ConsumerFileHandler
+from gpt_activation_consumer import ActivationConsumer, BridgeError, EVENT_RE, MAX_ACTIVATION_RESPONSE_BYTES, _read_activation_response, build_activation_prompt, configure_logging, _load_config, _ConsumerFileHandler
 
 
 class ActivationConsumerTests(unittest.TestCase):
+    def test_activation_response_reader_accepts_exact_byte_limit(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "response.json"
+            raw = b'{"ok":true}' + b" " * (MAX_ACTIVATION_RESPONSE_BYTES - len(b'{"ok":true}'))
+            path.write_bytes(raw)
+
+            self.assertEqual(len(raw), MAX_ACTIVATION_RESPONSE_BYTES)
+            self.assertEqual(_read_activation_response(path), {"ok": True})
+
+    def test_activation_response_reader_rejects_oversized_file(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "response.json"
+            path.write_bytes(b'{"ok":true}' + b" " * MAX_ACTIVATION_RESPONSE_BYTES)
+
+            with self.assertRaisesRegex(ValueError, "^activation_response_too_large$"):
+                _read_activation_response(path)
+
+    def test_activation_response_reader_rejects_invalid_utf8_and_ambiguous_json(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "response.json"
+            path.write_bytes(b'{"ok":"' + bytes([0xff]) + b'"}')
+            with self.assertRaises(UnicodeError):
+                _read_activation_response(path)
+
+            path.write_text('{"ok":true,"ok":false}', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "^duplicate_json_key$"):
+                _read_activation_response(path)
+
+            path.write_text('{"value":NaN}', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "^nonstandard_json_constant$"):
+                _read_activation_response(path)
+
+
     def test_consumer_rejects_unsafe_git_remote_names(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

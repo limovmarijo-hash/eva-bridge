@@ -23,6 +23,7 @@ from eva_local_bridge import BridgeError, validate_handoff_event
 
 EVENT_RE = re.compile(r"^events/([a-f0-9]{32})\.json$")
 THREAD_ID_RE = re.compile(r"^[A-Za-z0-9_-]{16,80}$")
+MAX_ACTIVATION_RESPONSE_BYTES = 512 * 1024
 logger = logging.getLogger("gpt_activation_consumer")
 
 
@@ -39,6 +40,19 @@ def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 def _reject_nonstandard_json_constant(value: str) -> None:
     """Reject NaN and Infinity tokens, which are not valid JSON constants."""
     raise ValueError("nonstandard_json_constant")
+
+
+def _read_activation_response(path: Path) -> Any:
+    """Read and decode one bounded response envelope without an unbounded allocation."""
+    with Path(path).open("rb") as stream:
+        raw = stream.read(MAX_ACTIVATION_RESPONSE_BYTES + 1)
+    if len(raw) > MAX_ACTIVATION_RESPONSE_BYTES:
+        raise ValueError("activation_response_too_large")
+    return json.loads(
+        raw.decode("utf-8"),
+        object_pairs_hook=_reject_duplicate_json_keys,
+        parse_constant=_reject_nonstandard_json_constant,
+    )
 
 
 def _validate_activation_receipt(value: Any, event_id: str) -> dict[str, Any]:
@@ -719,7 +733,7 @@ class ActivationConsumer:
                 # the PowerShell process exits nonzero afterward.
                 recovered_response = False
                 try:
-                    recovered = json.loads(response_file.read_text(encoding="utf-8"), object_pairs_hook=_reject_duplicate_json_keys, parse_constant=_reject_nonstandard_json_constant)
+                    recovered = _read_activation_response(response_file)
                     recovered_text = recovered.get("response_text") if isinstance(recovered, dict) else None
                     if (
                         isinstance(recovered, dict)
@@ -765,7 +779,7 @@ class ActivationConsumer:
                 return "failed"
 
             try:
-                payload = json.loads(response_file.read_text(encoding="utf-8"), object_pairs_hook=_reject_duplicate_json_keys, parse_constant=_reject_nonstandard_json_constant)
+                payload = _read_activation_response(response_file)
                 response_text = payload.get("response_text") if isinstance(payload, dict) else None
                 if (
                     "EVA_GPT_HANDOFF_RESPONSE_RECEIVED" not in output
