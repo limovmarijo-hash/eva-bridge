@@ -299,5 +299,33 @@ class MetadataProbeTests(unittest.TestCase):
         self.assertEqual(seen["timeout"], 30)
 
 
+
+    def test_fetch_payload_rejects_json_float_overflow(self):
+        cases = (
+            b'{"code":"0","data":[1e9999]}',
+            b'{"code":"0","data":[-1e9999]}',
+            b'{"code":"0","data":[{"nested":{"value":1e9999}}]}',
+        )
+        for raw in cases:
+            with self.subTest(raw=raw):
+                class Response:
+                    def __enter__(self):
+                        return self
+                    def __exit__(self, *args):
+                        return False
+                    def read(self, limit):
+                        self.limit = limit
+                        return raw[:limit]
+
+                response = Response()
+                with self.assertRaisesRegex(ValueError, "^metadata_response_invalid$"):
+                    probe.fetch_payload(
+                        5,
+                        "2026-12-26",
+                        "2026-12-26",
+                        opener=lambda request, timeout: response,
+                    )
+                self.assertEqual(response.limit, 1_000_001)
+
 if __name__ == "__main__":
     unittest.main()
