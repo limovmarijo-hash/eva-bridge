@@ -23,7 +23,27 @@ class MetadataProbeTests(unittest.TestCase):
         self.assertEqual(workflow.count(metadata_gate), 1)
         artifact_gate = "if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_metadata_probe && hashFiles("
         self.assertEqual(workflow.count(artifact_gate), 1)
-        self.assertIn("run: python okx_historical_metadata_probe.py --output okx-historical-metadata-probe.json", workflow)
+
+        # Verify that each condition protects its own exact workflow step.
+        # Merely finding both condition strings somewhere in the file is not
+        # enough: a future edit could accidentally move a gate to another step.
+        def step_body(name):
+            header = f"      - name: {name}\n"
+            self.assertEqual(workflow.count(header), 1)
+            start = workflow.index(header) + len(header)
+            end = workflow.find("\n      - name: ", start)
+            return workflow[start:] if end == -1 else workflow[start:end]
+
+        metadata_step = step_body("Query public archive metadata only")
+        self.assertIn(f"        {metadata_gate}", metadata_step)
+        metadata_command = "run: python okx_historical_metadata_probe.py --output okx-historical-metadata-probe.json"
+        self.assertIn(f"        {metadata_command}", metadata_step)
+        self.assertEqual(workflow.count(metadata_command), 1)
+
+        artifact_step = step_body("Upload metadata report only")
+        self.assertIn(f"        {artifact_gate}", artifact_step)
+        self.assertIn("        uses: actions/upload-artifact@v4", artifact_step)
+        self.assertEqual(workflow.count("uses: actions/upload-artifact@v4"), 1)
 
     def test_module_queries_use_documented_timezone_boundaries(self):
         trade = probe.build_query(1, "2026-12-26", "2026-12-29")
