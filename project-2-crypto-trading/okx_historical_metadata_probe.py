@@ -144,7 +144,7 @@ def _file_date(group: dict, module: int) -> str | None:
         if filename.lower().endswith((".zip", ".tar.gz")):
             return None
     timestamp = group.get("dateTs", group.get("dataTs"))
-    if isinstance(timestamp, str) and timestamp.isdigit():
+    if isinstance(timestamp, str) and timestamp.isascii() and timestamp.isdecimal():
         # Bound textual integers as well as JSON integer tokens. A huge
         # dateTs string must not leak Python's process-dependent int limit.
         if len(timestamp) > _MAX_JSON_INTEGER_DIGITS:
